@@ -110,11 +110,11 @@ final readonly class EmitIncidentReminders
                 if ($opening?->sent_at !== null) {
                     $since = max($since, $opening->sent_at);
                 }
-                // Only the sequence position matters; the final interval repeats for the rest of the incident.
+                // Only the sequence position matters; once every interval has sent its reminder, the outage stays red in the app only.
                 $reminders = Event::query()->where('incident_id', $incident->id)->where('type', 'incident.still_down');
-                $reminders->getQuery()->whereRaw("NOT (payload @> '{\"maintenance_first_alert\":true}'::jsonb)")->orderByDesc('occurred_at')->limit(count($intervals) - 1);
+                $reminders->getQuery()->whereRaw("NOT (payload @> '{\"maintenance_first_alert\":true}'::jsonb)")->orderByDesc('occurred_at')->limit(count($intervals));
                 $position = count($reminders->get(['id'])->all());
-                if ($since->addSeconds($intervals[$position])->greaterThan($at)) {
+                if ($position === count($intervals) || $since->addSeconds($intervals[$position])->greaterThan($at)) {
                     return;
                 }
                 $this->outbox->record($check, $at, 'incident.still_down', $check->latest_run_result, $check->latest_run_result,

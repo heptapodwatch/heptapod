@@ -22,7 +22,7 @@ it('derives timing examples that show a quiet outage, an alerted one and distinc
         );
         expect(lists[0], `${minutes}/${checks}`).toBe('');
         expect(lists[1], `${minutes}/${checks}`).toBe('alert,recovery');
-        // "After 1 h, 4 h, then daily" shows its first reminder; daily reminders start after 24 h and add no example.
+        // "After 1 h, 4 h and 1 day" shows its first reminder; "Once, after a day" reminds after 24 h and adds no example.
         expect(lists.slice(2), `${minutes}/${checks}`).toEqual(
             reminders === 'standard' ? ['alert,reminder,recovery'] : [],
         );

@@ -51,6 +51,16 @@ $retentionValue = static function (string $key, int $default): int {
     return $value;
 };
 
+// The installed libzip ignored the level under its default method (CM_DEFAULT), so a level selects CM_DEFLATE. The upgrade lifecycle backup sets 1: checks
+// stay frozen until its archive exists. Scheduled and manual backups leave it unset and keep libzip's default.
+$compressionLevel = env('BACKUP_COMPRESSION_LEVEL');
+if ($compressionLevel !== null) {
+    $compressionLevel = filter_var($compressionLevel, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 9]]);
+    if ($compressionLevel === false) {
+        throw new InvalidArgumentException('BACKUP_COMPRESSION_LEVEL must be an integer from 1 to 9.');
+    }
+}
+
 return [
 
     'backup' => [
@@ -182,7 +192,7 @@ return [
              *
              * For more check https://www.php.net/manual/zip.constants.php and confirm it's supported by your system.
              */
-            'compression_method' => ZipArchive::CM_DEFAULT,
+            'compression_method' => $compressionLevel === null ? ZipArchive::CM_DEFAULT : ZipArchive::CM_DEFLATE,
 
             /*
              * The compression level corresponding to the used algorithm; an integer between 0 and 9.
@@ -192,7 +202,7 @@ return [
              *
              * Setting of 0 for some algorithms may switch to the strongest compression.
              */
-            'compression_level' => 9,
+            'compression_level' => $compressionLevel ?? 9,
 
             /*
              * The filename prefix used for the backup zip file.

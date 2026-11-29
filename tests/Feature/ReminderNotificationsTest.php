@@ -90,7 +90,7 @@ function reminderIncidentEvent(): Event
     return Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->sole();
 }
 
-it('emits reminders after one hour then four hours then daily with fresh snooze snapshots and global off', function (): void {
+it('emits reminders after one hour, four hours and one day, then stops, with fresh snooze snapshots and global off', function (): void {
     Http::preventStrayRequests();
     Http::fake(['https://receiver.test/alerts' => Http::response([], 200)]);
     notificationRule(notificationWebhook());
@@ -108,7 +108,7 @@ it('emits reminders after one hour then four hours then daily with fresh snooze 
     expect($reminder->suppressed)->toBeTrue()->and($reminder->suppression_reason)->not->toBeNull();
     foreach (['2026-10-05T05:29:59Z' => 1, '2026-10-05T05:30:00Z' => 2,
         '2026-10-06T05:29:59Z' => 2, '2026-10-06T05:30:00Z' => 3,
-        '2026-10-07T05:29:59Z' => 3, '2026-10-07T05:30:00Z' => 4] as $at => $count) {
+        '2026-10-07T05:30:00Z' => 3, '2026-10-12T05:30:00Z' => 3] as $at => $count) {
         $this->travelTo(CarbonImmutable::parse($at));
         dispatchNotifications();
         dispatchNotifications();
@@ -117,11 +117,11 @@ it('emits reminders after one hour then four hours then daily with fresh snooze 
     config(['notifications.renotify_intervals_seconds' => null]);
     $this->travel(2)->days();
     dispatchNotifications();
-    expect(Event::query()->where('type', 'incident.still_down')->count())->toBe(4);
-    Http::assertSentCount(4);
+    expect(Event::query()->where('type', 'incident.still_down')->count())->toBe(3);
+    Http::assertSentCount(3);
 });
 
-it('reminds of an ongoing outage once a day on a site whose sensitivity has daily reminders', function (): void {
+it('reminds of an ongoing outage once, after a day, on a site whose sensitivity has daily reminders', function (): void {
     Http::fake(['https://receiver.test/alerts' => Http::response([], 200)]);
     notificationRule(notificationWebhook());
     $event = reminderIncidentEvent();
@@ -129,13 +129,13 @@ it('reminds of an ongoing outage once a day on a site whose sensitivity has dail
     $event->site->update(['alert_after_minutes' => 1, 'alert_recovery_checks' => 3, 'alert_confirms_other_checks' => true, 'alert_reminders' => AlertReminders::Daily]);
     dispatchNotifications();
     foreach (['2026-10-05T01:30:00Z' => 0, '2026-10-05T05:30:00Z' => 0, '2026-10-06T00:29:59Z' => 0, '2026-10-06T00:30:00Z' => 1,
-        '2026-10-07T00:29:59Z' => 1, '2026-10-07T00:30:00Z' => 2] as $at => $count) {
+        '2026-10-07T00:30:00Z' => 1, '2026-10-12T00:30:00Z' => 1] as $at => $count) {
         $this->travelTo(CarbonImmutable::parse($at));
         dispatchNotifications();
         dispatchNotifications();
         expect(Event::query()->where('type', 'incident.still_down')->count())->toBe($count);
     }
-    Http::assertSentCount(3);
+    Http::assertSentCount(2);
 });
 
 it('sends the first outage reminder during personal quiet but stops due reminders during incident snooze', function (): void {

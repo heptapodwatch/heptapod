@@ -119,20 +119,20 @@ Alert sensitivity decides when a problem sends an alert and how often Down remin
 
 A sensitivity has four settings. A preset fills all four; you can then change each one.
 
-| Preset       | Alert after (failed minutes) | Recovery after (good checks) | Other checks: wait for a confirming run | Down reminders             |
-| ------------ | ---------------------------- | ---------------------------- | --------------------------------------- | -------------------------- |
-| **Strict**   | 2                            | 1                            | No                                      | After 1 h, 4 h, then daily |
-| **Balanced** | 5                            | 3                            | Yes                                     | After 1 h, 4 h, then daily |
-| **Relaxed**  | 30                           | 3                            | Yes                                     | Once a day                 |
-| **Patient**  | 60                           | 3                            | Yes                                     | Once a day                 |
-| **Custom**   | 2–60                         | 1–10                         | Yes or No                               | Either                     |
+| Preset       | Alert after (failed minutes) | Recovery after (good checks) | Other checks: wait for a confirming run | Down reminders           |
+| ------------ | ---------------------------- | ---------------------------- | --------------------------------------- | ------------------------ |
+| **Strict**   | 2                            | 1                            | No                                      | After 1 h, 4 h and 1 day |
+| **Balanced** | 5                            | 3                            | Yes                                     | After 1 h, 4 h and 1 day |
+| **Relaxed**  | 30                           | 3                            | Yes                                     | Once, after a day        |
+| **Patient**  | 60                           | 3                            | Yes                                     | Once, after a day        |
+| **Custom**   | 2–60                         | 1–10                         | Yes or No                               | Either                   |
 
 - The page shows the preset that matches all four settings, otherwise **Custom**.
 - A site set to **Team default** shows the team's settings read-only. Choose a preset to override them.
 - Alert sensitivity delays or skips alerts only. Incidents, check results and uptime history stay complete.
 - **Alert after** and **Recovery after** apply to new outages, not to a running episode.
 - **Wait for a confirming run** and **Down reminders** apply at once, also to open incidents.
-- **What you would receive** shows example outages for the current settings: one shorter than the alert delay, one that crosses it and, with **After 1 h, 4 h, then daily**, one long enough for a reminder. Each example names its length and the number of messages. A numbered marker above the five-minute squares shows when each message goes out, and the list below names it. With **Wait for a confirming run** on, a short example shows a check that fails once and sends nothing.
+- **What you would receive** shows example outages for the current settings: one shorter than the alert delay, one that crosses it and, with **After 1 h, 4 h and 1 day**, one long enough for a reminder. Each example names its length and the number of messages. A numbered marker above the five-minute squares shows when each message goes out, and the list below names it. With **Wait for a confirming run** on, a short example shows a check that fails once and sends nothing.
 
 ### Uptime outages
 
@@ -159,7 +159,8 @@ The API exposes alert sensitivity on monitors; see [monitors and checks](./api.m
 
 Only open uptime Down incidents send reminders. Other incidents send an opening and a resolution alert; their recovery title says Resolved.
 
-- The site's alert sensitivity sets the schedule. **After 1 h, 4 h, then daily** sends the first reminder one hour after the opening alert, the second four hours later, then one every 24 hours. **Once a day** sends one every 24 hours.
+- The site's alert sensitivity sets the schedule. **After 1 h, 4 h and 1 day** sends the first reminder one hour after the opening alert, the second four hours later and the last 24 hours after that. **Once, after a day** sends one reminder 24 hours after the opening alert.
+- Reminders then stop. A longer outage stays **Down** in the app, and its recovery still alerts.
 - Only channels whose opening alert was accepted get reminders. Reminders stay at least one hour apart per channel.
 - Quiet hours do not delay outage reminders. An incident snooze stops them.
 - Muted maintenance stops reminders while active, also for incidents opened before it. See [maintenance](./maintenance.md).

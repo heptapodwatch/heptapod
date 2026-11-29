@@ -965,7 +965,7 @@ export function IncidentEpisode({
                                               {
                                                   label: t('Reminders'),
                                                   value: t(
-                                                      'Only uptime outages receive reminders: after 1 hour, then 4 hours later, then every 24 hours.',
+                                                      'Only uptime outages receive reminders. They stop after the one-day reminder.',
                                                   ),
                                               },
                                           ]

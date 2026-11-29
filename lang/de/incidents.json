@@ -64,7 +64,7 @@
     "incident.still_not_checkable": "Weiterhin nicht prüfbar",
     "incident.resolved": "Behoben",
     "incident.cause_changed": "Ursache geändert",
-    "Only uptime outages receive reminders: after 1 hour, then 4 hours later, then every 24 hours.": "Nur Ausfälle erhalten Erinnerungen: nach 1 Stunde, dann 4 Stunden später, danach alle 24 Stunden.",
+    "Only uptime outages receive reminders. They stop after the one-day reminder.": "Nur Ausfälle erhalten Erinnerungen. Sie enden mit der Erinnerung nach einem Tag.",
     "incidents.resolution.check_disabled": "Prüfung deaktiviert",
     "incidents.resolution.site_paused": "Website pausiert",
     "incidents.resolution.site_deleted": "Website gelöscht oder zur Löschung vorgemerkt",

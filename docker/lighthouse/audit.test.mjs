@@ -233,10 +233,10 @@ async function runWorker(message, report = null) {
         const lighthouseStub = `
             import log from ${JSON.stringify(import.meta.resolve('lighthouse-logger'))};
             export const defaultConfig = {}, desktopConfig = {};
-            export default async function () {
+            export default async function (url, flags, config) {
                 log.setLevel('silent');
                 for (const message of ${JSON.stringify(message === null ? [] : Array.isArray(message) ? message : [message])}) log.log('status', message);
-                if (${JSON.stringify(report)} !== null) return {lhr: ${JSON.stringify(report)}};
+                if (${JSON.stringify(report)} !== null) return {lhr: {...${JSON.stringify(report)}, settings: config.settings}};
                 throw Object.assign(new Error('Internal detail'), {code: 'PROTOCOL_TIMEOUT', friendlyMessage: 'Owned error detail'});
             }
         `;
@@ -317,4 +317,14 @@ void test('flags the pinned Lighthouse load-timeout warning without flagging oth
             assert.equal(report.load_timed_out, true);
         else assert.ok(!Object.hasOwn(report, 'load_timed_out'));
     }
+});
+
+void test('skips the charset audit, whose unfinished main document body fails the whole report', async () => {
+    const result = await runWorker([], {
+        runWarnings: [UIStrings.warningTimeout],
+    });
+    assert.equal(result.code, 0);
+    assert.ok(
+        JSON.parse(result.stdout).settings.skipAudits.includes('charset'),
+    );
 });
