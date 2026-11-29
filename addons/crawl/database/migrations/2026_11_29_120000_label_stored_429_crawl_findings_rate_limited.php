@@ -43,7 +43,7 @@ return new class extends Migration
                     }
                 }
             });
-            $after = $ids[array_key_last($ids)];
+            $after = array_last($ids);
         } while (count($ids) === self::BATCH);
     }
 
