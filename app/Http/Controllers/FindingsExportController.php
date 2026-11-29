@@ -110,9 +110,10 @@ final class FindingsExportController extends Controller
             }
             // The page lists each group (findings, not verifiable) in this order; once every group is past its listed page,
             // the provider's remaining pages are not read. A group without a page window has no rows on This page.
+            // The Ignored view lists every ignored row in one list, whatever its class.
             $counts = ['finding' => 0, 'not_verifiable' => 0];
             foreach ($rows as $row) {
-                $group = $row['status'] === FindingStatus::NotVerifiable ? 'not_verifiable' : 'finding';
+                $group = $row['status'] === FindingStatus::NotVerifiable && $view !== FindingsView::Ignored ? 'not_verifiable' : 'finding';
                 $counts[$group]++;
                 if ($paged && ! isset($pages[$group])) {
                     continue;

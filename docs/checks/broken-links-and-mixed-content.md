@@ -31,8 +31,9 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 A failure that may be temporary is checked again before it is reported. Only the last answer counts.
 
 - Retried: a timeout, a failed or reset connection, a server error (5xx) and a rate limit (429) that names a wait in `Retry-After`, on pages, resources and external links.
-- Up to two retries, after all other links: the first after 2 seconds, the second after 10 seconds. A longer wait that the site asks for in `Retry-After` replaces the pause, up to 60 seconds; a link that asks for longer is not retried.
-- One request at a time per host, with three times the normal request timeout.
+- Up to two retries per link, after all other links: the first after 2 seconds, the second after 10 seconds.
+- A `Retry-After` on a 429 or 503 makes the whole host wait, pages included: Heptapod sends it nothing more until the wait ends, at most 60 seconds. A link that asks for a longer wait is not asked again.
+- One request at a time per host, with three times the normal request timeout, and at most 10 retries per host in one crawl.
 - A retry starts only if it can finish within the crawl's run time, so retries never make a crawl hit its time limit.
 
 ## Links that are not broken
@@ -95,6 +96,7 @@ A crawl that hits a limit is incomplete and says so, for example "Crawl incomple
 - A time limit or the comparison limit opens nothing, escalates nothing and sends no change events. It keeps every earlier finding, even links it saw fixed, and records `time_limit_reached` or the comparison flag in the run evidence.
 - A clean run that hit a limit is OK but incomplete.
 - A 404 or 410 link does not make a crawl incomplete. Unavailable pages, timeouts and limits do.
+- A rate-limited link makes a crawl incomplete unless it is ignored.
 
 Progress reads "N pages checked · M URLs discovered · limit reached". M includes resources and external URLs, so it is not a page count.
 

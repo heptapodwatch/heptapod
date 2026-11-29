@@ -188,6 +188,8 @@ final readonly class CrawlEvaluation
         $rateLimitedCount = count(array_unique(array_map(static fn (CrawlFinding $finding): string => $finding->crawled_url,
             array_filter($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding)))));
         $rateLimited = $rateLimitedCount > 0;
+        // A reported rate-limited URL was not verified, so the run is incomplete; an ignored one does not count.
+        $artifact->truncated = $visible->truncated = $artifact->truncated || $rateLimited;
         $result = $mixed ? ($metrics->mixed_content > 0 ? RunResult::Failed : RunResult::Succeeded) : ($brokenInternal > 0 ? RunResult::Failed : (count($broken) > 0 || $uncheckedCount > 0 || $rateLimited ? RunResult::Warning : RunResult::Succeeded));
 
         if ($overflow && $previous !== null && $previous['finding_ids'] !== []) {
