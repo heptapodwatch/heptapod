@@ -403,7 +403,7 @@ dkim: string | null,
 dmarc: string | null,
 spf_domain?: string | null,
 dkim_domains?: {
-domain: string,
+domain: string | null,
 verdict: string,
 }[] | null,
 from_domain?: string | null,
@@ -411,10 +411,6 @@ dmarc_policy?: string | null,
 } | null,
 readonly last_mail_at: string | null,
 readonly expected_by: string | null,
-readonly explanation: {
-key: string,
-params: Record<string, string>,
-}[],
 readonly check_type: Heptapod.Contracts.CheckKey,
 };
 export type MailDeliveryMetrics = {

@@ -61,7 +61,7 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
         DB::table('mail_delivery_inboxes')->insertOrIgnore(['check_id' => $checkId]);
         $row = DB::table('mail_delivery_inboxes')->where('check_id', $checkId)->first() ?? throw new \LogicException('The inbox was not created.');
         /** @var \stdClass&object{token: string, last_mail: string|null, last_mail_at: string|null, watching_since: string|null} $row */
-        /** @var array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string, verdict: string}>|null, from_domain?: string|null, dmarc_policy?: string|null}|null $lastMail */
+        /** @var array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string|null, verdict: string}>|null, from_domain?: string|null, dmarc_policy?: string|null}|null $lastMail */
         $lastMail = $row->last_mail === null ? null : json_decode($row->last_mail, true, 4, JSON_THROW_ON_ERROR);
 
         return new MailDeliveryInbox($row->token, $lastMail, $row->last_mail_at === null ? null : CarbonImmutable::parse($row->last_mail_at),

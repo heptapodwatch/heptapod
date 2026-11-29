@@ -69,7 +69,15 @@ final class MailCanaryController
         }
         // Laravel runs only implicit rules on blank strings, so a blank value would pass the enum and date rules: the
         // contract has null for "no value", never "".
-        if (is_array($decoded) && array_filter($decoded, static fn (mixed $value): bool => is_string($value) && trim($value) === '') !== []) {
+        $blank = false;
+        if (is_array($decoded)) {
+            array_walk_recursive($decoded, static function (mixed $value) use (&$blank): void {
+                $blank = $blank || (is_string($value) && trim($value) === '');
+            });
+        }
+        // Associative decoding reads a JSON object such as {} as a PHP list: the signatures must be a JSON array.
+        $object = json_decode($body, false, 4);
+        if ($blank || (is_object($object) && property_exists($object, 'dkim_domains') && ! is_array($object->dkim_domains))) {
             throw new ExpectedRefusal(422, 'errors.mail_canary.invalid', errorCode: 'mail_canary_invalid');
         }
         // Wrapped, so an unknown top-level key fails the array rule.
@@ -86,7 +94,7 @@ final class MailCanaryController
             'canary.spf_domain' => [self::DomainKeys, 'nullable', 'string', self::Domain],
             'canary.dkim_domains' => [self::DomainKeys, 'list', 'max:10'],
             'canary.dkim_domains.*' => ['array:domain,verdict'],
-            'canary.dkim_domains.*.domain' => ['required', 'string', self::Domain],
+            'canary.dkim_domains.*.domain' => ['present', 'nullable', 'string', self::Domain],
             'canary.dkim_domains.*.verdict' => ['required', self::Verdict],
             'canary.from_domain' => [self::DomainKeys, 'nullable', 'string', self::Domain],
             'canary.dmarc_policy' => [self::DomainKeys, 'nullable', 'in:none,quarantine,reject'],
@@ -94,7 +102,7 @@ final class MailCanaryController
         if ($validator->fails()) {
             throw new ExpectedRefusal(422, 'errors.mail_canary.invalid', errorCode: 'mail_canary_invalid');
         }
-        /** @var array{recipient: string, received_at: string, from: string|null, date: string|null, message_id: string|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string, verdict: string}>, from_domain?: string|null, dmarc_policy?: string|null} $canary */
+        /** @var array{recipient: string, received_at: string, from: string|null, date: string|null, message_id: string|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string|null, verdict: string}>, from_domain?: string|null, dmarc_policy?: string|null} $canary */
         $canary = $validator->validated()['canary'];
         [$local, $domain] = explode('@', $address, 2);
         if (preg_match('/^'.preg_quote($local, '/').'\+([0-9a-f]{32})@'.preg_quote($domain, '/').'$/Di', $canary['recipient'], $token) !== 1) {

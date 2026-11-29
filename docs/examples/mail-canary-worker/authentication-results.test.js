@@ -231,6 +231,30 @@ describe('domains', () => {
         ).toMatchObject({ spf: 'pass', spf_domain: null });
     });
 
+    test('takes the domain after the whole mailbox, never a piece of its local part', () => {
+        expect(
+            authentication(
+                mail(
+                    'Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom=dept.team=tag@bounce.example',
+                ),
+            ).spf_domain,
+        ).toBe('bounce.example');
+        expect(
+            authentication(
+                mail(
+                    'Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom=a/b.c@bounce.example header.x=y',
+                ),
+            ).spf_domain,
+        ).toBe('bounce.example');
+        expect(
+            authentication(
+                mail(
+                    'Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom="a@b.example"@bounce.example',
+                ),
+            ).spf_domain,
+        ).toBe('bounce.example');
+    });
+
     test('lists every DKIM signature with its verdict, and none without one', () => {
         expect(
             authentication(
@@ -243,6 +267,8 @@ describe('domains', () => {
             dkim_domains: [
                 { domain: 'client.example', verdict: 'fail' },
                 { domain: 'provider.example', verdict: 'pass' },
+                // A signature without its domain still counts: Heptapod must not read it as missing.
+                { domain: null, verdict: 'pass' },
             ],
         });
         expect(
@@ -271,7 +297,7 @@ describe('domains', () => {
         ).toHaveLength(MAX_DKIM_DOMAINS);
     });
 
-    test('reads quoted and commented values and drops what is not a domain', () => {
+    test('reads quoted and commented values and reports what is not a domain as null', () => {
         expect(
             authentication(
                 mail(
@@ -283,7 +309,7 @@ describe('domains', () => {
             dkim: 'pass',
             dmarc: 'fail',
             spf_domain: null,
-            dkim_domains: [],
+            dkim_domains: [{ domain: null, verdict: 'pass' }],
             from_domain: 'client.example',
             dmarc_policy: 'reject',
         });

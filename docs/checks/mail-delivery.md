@@ -13,24 +13,26 @@ The mail delivery check answers one question: can this site send mail? The site 
 
 ## What the results mean
 
-| Situation                                                     | Result                                               |
-| ------------------------------------------------------------- | ---------------------------------------------------- |
-| A mail arrived within the expected interval plus grace        | **OK**                                               |
-| No mail arrived within the expected interval plus grace       | **Failed**: "No mail received since …"               |
-| The last mail arrived, but SPF, DKIM or DMARC reported `fail` | **Warning**, naming the failed check and what to fix |
-| The receiving server reported no SPF, DKIM or DMARC result    | **OK**, shown as Not reported                        |
+| Situation                                                     | Result                                 |
+| ------------------------------------------------------------- | -------------------------------------- |
+| A mail arrived within the expected interval plus grace        | **OK**                                 |
+| No mail arrived within the expected interval plus grace       | **Failed**: "No mail received since …" |
+| The last mail arrived, but SPF, DKIM or DMARC reported `fail` | **Warning**, naming the failed check   |
+| The receiving server reported no SPF, DKIM or DMARC result    | **OK**, shown as Not reported          |
 
 Before the first mail arrives, the check waits one expected interval plus grace before it fails. Failures open incidents and send alerts like every other check.
 
-The check page and the site overview show the last mail: when it arrived and its delay after its `Date` header. They also show the SPF, DKIM and DMARC results of the receiving server. A result the server did not report is never a failure. When a result is `fail`, the check page explains why and what to fix, from the domains the relay reports.
+The check page and the site overview show the last mail: when it arrived and its delay after its `Date` header. They also show the SPF, DKIM and DMARC results of the receiving server. A result the server did not report is never a failure. Each result shows the domain it was checked for: SPF the envelope sender's domain, each DKIM signature its signing domain, and DMARC the sender domain with its policy.
 
 Heptapod never receives the mail. The relay reports its arrival time, envelope sender, `Date`, `Message-ID`, the three results and the domains they were checked for, and Heptapod keeps only the latest of these per check.
 
 ## Why DMARC can fail when SPF and DKIM pass
 
-DMARC passes only when SPF or DKIM passes for a domain that matches the sender domain in the mail's `From`. A subdomain matches: DKIM for `mail.example.com` counts for `example.com`. Mail providers often sign and send for their own domains, so SPF and DKIM pass but neither matches yours.
+DMARC passes only when SPF or DKIM passes for a domain that matches the sender domain in the mail's `From`. Under relaxed alignment, the default, a subdomain matches: DKIM for `mail.example.com` counts for `example.com`. A domain with strict alignment needs the exact domain.
 
-For example, a shop sends as `shop@example.com` through a mail provider. SPF passes for `bounces.mailprovider.example` and DKIM for `mailprovider.example`, but DMARC fails because neither is `example.com`. The fix is the provider's domain authentication: a DKIM key for `example.com`. With the DMARC policy `none`, receivers still deliver the mail but may file it as spam; with `quarantine` they file it as spam, and with `reject` they refuse it.
+For example, a shop sends as `shop@example.com` through a mail provider. SPF passes for `bounces.mailprovider.example`, which authorizes the provider's server, and DKIM for `mailprovider.example`. DMARC fails because neither is `example.com`. Set up the provider's domain authentication, usually a DKIM key for `example.com`.
+
+The DMARC policy is what the domain owner requests for failing mail. `none` requests no action, `quarantine` asks receivers to treat it as spam, and `reject` asks them to refuse it. Each receiver decides itself.
 
 ## Add the check
 
@@ -68,18 +70,18 @@ Leave the address empty to turn the canary off: mail delivery checks then show *
 
 The relay posts one JSON object per received mail to the **Relay endpoint**, with `Authorization: Bearer <relay secret>` and `Content-Type: application/json`. The body is at most 8 KB. The domain keys are optional and come together: send all four or none. Every other key is required:
 
-| Key                    | Value                                                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `recipient`            | The SMTP envelope recipient, such as `canary+<token>@example.com`                                                |
-| `received_at`          | When the relay received the mail, ISO 8601, such as `2026-11-29T10:00:00.000Z`                                   |
-| `from`                 | The envelope sender, or `null`                                                                                   |
-| `date`                 | The mail's `Date` header as ISO 8601, or `null`                                                                  |
-| `message_id`           | The mail's `Message-ID` header, or `null`                                                                        |
-| `spf`, `dkim`, `dmarc` | The receiving server's result: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror` or `null` |
-| `spf_domain`           | The domain of the envelope sender SPF was checked for (`smtp.mailfrom`), or `null`                               |
-| `dkim_domains`         | Each DKIM signature as `{"domain": …, "verdict": …}`, its signing domain (`header.d`) and result; at most 10     |
-| `from_domain`          | The sender domain DMARC checked (`header.from`), or `null`                                                       |
-| `dmarc_policy`         | The domain's DMARC policy (`policy.dmarc`): `none`, `quarantine`, `reject` or `null`                             |
+| Key                    | Value                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `recipient`            | The SMTP envelope recipient, such as `canary+<token>@example.com`                                                           |
+| `received_at`          | When the relay received the mail, ISO 8601, such as `2026-11-29T10:00:00.000Z`                                              |
+| `from`                 | The envelope sender, or `null`                                                                                              |
+| `date`                 | The mail's `Date` header as ISO 8601, or `null`                                                                             |
+| `message_id`           | The mail's `Message-ID` header, or `null`                                                                                   |
+| `spf`, `dkim`, `dmarc` | The receiving server's result: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror` or `null`            |
+| `spf_domain`           | The domain of the envelope sender SPF was checked for (`smtp.mailfrom`), or `null`                                          |
+| `dkim_domains`         | Each DKIM signature as `{"domain": …, "verdict": …}`: its signing domain (`header.d`) or `null`, and its result; at most 10 |
+| `from_domain`          | The sender domain DMARC checked (`header.from`), or `null`                                                                  |
+| `dmarc_policy`         | The domain's DMARC policy (`policy.dmarc`): `none`, `quarantine`, `reject` or `null`                                        |
 
 A domain is lowercase, has at least two labels, at most 253 characters, and is never an address. Without the domain keys, the check page shows the results and asks to update the relay.
 

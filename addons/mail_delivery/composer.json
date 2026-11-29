@@ -8,7 +8,6 @@
         "php": "^8.5",
         "illuminate/database": "^13.34",
         "illuminate/support": "^13.34",
-        "jeremykendall/php-domain-parser": "^6.4",
         "nesbot/carbon": "^3.14",
         "spatie/laravel-data": "^4.22",
         "spatie/typescript-transformer": "^3.3"

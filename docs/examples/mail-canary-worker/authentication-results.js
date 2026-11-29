@@ -105,14 +105,15 @@ export function authentication(block) {
             }
             continue;
         }
-        if (method === 'dkim') {
-            const signer = domain(properties['header.d']);
-            if (
-                signer !== null &&
-                result.dkim_domains.length < MAX_DKIM_DOMAINS
-            ) {
-                result.dkim_domains.push({ domain: signer, verdict });
-            }
+        // Every signature counts, one without a usable domain as null: Heptapod must not read it as absent.
+        if (
+            method === 'dkim' &&
+            result.dkim_domains.length < MAX_DKIM_DOMAINS
+        ) {
+            result.dkim_domains.push({
+                domain: domain(properties['header.d']),
+                verdict,
+            });
         }
         // Several DKIM signatures: one passing signature authenticates the mail.
         if (result[method] === null || verdict === 'pass') {
@@ -175,7 +176,10 @@ export function parseAuthenticationResults(value) {
     return { authservId: authservId.text, results };
 }
 
-/** method [ "/" version ] "=" result, then the ptype.property = value pairs (the first of each name); a reason is ignored. */
+/**
+ * method [ "/" version ] "=" result, then the ptype.property = value pairs (the first of each name); a reason is ignored.
+ * A value runs on over every token glued to it, so a mailbox such as dept.team=tag@bounce.example stays whole.
+ */
 function methodSpec(tokens) {
     const [method, ...rest] = tokens;
     if (method?.type !== 'word') return null;
@@ -199,22 +203,36 @@ function methodSpec(tokens) {
             equals.text === '=' &&
             (value.type === 'word' || value.type === 'quoted')
         ) {
-            properties[name.text.toLowerCase()] ??= value.text;
-            position += 2;
+            let text = value.text;
+            for (position += 3; rest[position]?.glued; position++) {
+                text += rest[position].text;
+            }
+            properties[name.text.toLowerCase()] ??= text;
+            position--;
         }
     }
     return { method: method.text.toLowerCase(), verdict, properties };
 }
 
-/** Words, quoted strings and the specials ";", "=", "/"; comments and whitespace dropped. Null on an unbalanced field. */
+/**
+ * Words, quoted strings and the specials ";", "=", "/"; comments and whitespace dropped, and each token marks whether it
+ * directly follows the previous one (glued). Null on an unbalanced field.
+ */
 function tokenize(value) {
     const tokens = [];
     let index = 0;
+    let glued = false;
+    const push = (token) => {
+        tokens.push({ ...token, glued });
+        glued = true;
+    };
     while (index < value.length) {
         const char = value[index];
         if (/\s/.test(char)) {
+            glued = false;
             index++;
         } else if (char === '(') {
+            glued = false;
             let depth = 0;
             for (; index < value.length; index++) {
                 if (value[index] === '\\') index++;
@@ -232,13 +250,13 @@ function tokenize(value) {
             }
             if (index >= value.length) return null;
             index++;
-            tokens.push({ type: 'quoted', text });
+            push({ type: 'quoted', text });
         } else if (char === ';' || char === '=' || char === '/') {
-            tokens.push({ type: char === ';' ? ';' : 'special', text: char });
+            push({ type: char === ';' ? ';' : 'special', text: char });
             index++;
         } else {
             const word = /^[^\s();="/]+/.exec(value.slice(index))[0];
-            tokens.push({ type: 'word', text: word });
+            push({ type: 'word', text: word });
             index += word.length;
         }
     }

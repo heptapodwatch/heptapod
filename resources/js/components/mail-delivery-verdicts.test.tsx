@@ -52,3 +52,47 @@ it('shows pass as OK, fail as Warning, other protocol words as recorded and anyt
         ['none', 'pending', 'DMARC Not reported'],
     ]);
 });
+
+it('shows each result with the domain the receiving server checked, and no domain it did not report', async () => {
+    await i18n.changeLanguage('en');
+
+    render(
+        <I18nextProvider i18n={i18n}>
+            <MailVerdicts
+                mail={{
+                    ...mail('pass', 'pass', 'fail'),
+                    spf_domain: 'bounce.provider.example',
+                    dkim_domains: [
+                        { domain: 'provider.example', verdict: 'pass' },
+                        { domain: null, verdict: 'fail' },
+                    ],
+                    from_domain: 'client.example',
+                    dmarc_policy: 'none',
+                }}
+            />
+            <MailVerdicts
+                mail={{
+                    ...mail('fail', null, 'pass'),
+                    spf_domain: null,
+                    dkim_domains: [],
+                    from_domain: 'client.example',
+                    dmarc_policy: null,
+                }}
+            />
+        </I18nextProvider>,
+    );
+
+    expect(
+        [...document.querySelectorAll('[data-verdict]')].map(
+            (element) => element.textContent,
+        ),
+    ).toEqual([
+        'SPF pass · bounce.provider.example',
+        'DKIM pass · provider.example',
+        'DKIM fail',
+        'DMARC fail · client.example · policy none',
+        'SPF fail',
+        'DKIM Not reported',
+        'DMARC pass · client.example',
+    ]);
+});

@@ -96,27 +96,7 @@ export function MailDeliveryDetail({
                                       hint: t(
                                           'mail_delivery.authentication_hint',
                                       ),
-                                      value: (
-                                          <>
-                                              <MailVerdicts mail={mail} />
-                                              {history.explanation.length >
-                                                  0 && (
-                                                  <p
-                                                      data-mail-explanation
-                                                      className="mt-2"
-                                                  >
-                                                      {history.explanation
-                                                          .map((sentence) =>
-                                                              t(
-                                                                  sentence.key,
-                                                                  sentence.params,
-                                                              ),
-                                                          )
-                                                          .join(' ')}
-                                                  </p>
-                                              )}
-                                          </>
-                                      ),
+                                      value: <MailVerdicts mail={mail} />,
                                   },
                               ]),
                     ]}
