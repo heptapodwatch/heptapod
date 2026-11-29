@@ -297,7 +297,7 @@ it('uses real bounded WHOIS without referrals after supported HTTP failures', fu
     'RDAP TLS fallback' => ['example.ch', FetchFailureKind::Tls],
     'RDAP DNS fallback' => ['example.ch', FetchFailureKind::Dns],
     'RDAP connection fallback' => ['example.ch', FetchFailureKind::Connect],
-    'RDAP missing-date fallback' => ['example.ch', 'missing-date'],
+    'RDAP missing-date fallback' => ['example.us', 'missing-date'],
 ]);
 
 it('records WHOIS dates honestly at day precision when the package loses timezone information', function (string $date, string $day): void {
@@ -531,6 +531,22 @@ it('retains authoritative RDAP danger without expiry instead of contradictory WH
         $server->stop();
     }
 })->with(['pending delete', 'redemptionPeriod', 'clientHold', 'server hold']);
+
+it('records a .ch domain without a published expiry as not published instead of a Check error', function (): void {
+    $server = new Process([PHP_BINARY, base_path('addons/domain/tests/Support/whois-server.php')]);
+    $server->start();
+    try {
+        expect($server->waitUntil(static fn (string $type, string $output): bool => $type === Process::OUT && str_contains($output, "\n")))->toBeTrue();
+        app()->instance(ServerRegistry::class, new ServerRegistry(tldServers: ['.ch' => [trim(explode("\n", $server->getOutput())[0]), null]]));
+        // SWITCH RDAP lists registration but never expiration; its WHOIS refuses automated clients.
+        app(OutboundHttp::class)->respondWith(domainHttpRequest('https://rdap.nic.ch/domain/example.ch', 'example.ch'), new FetchResult(200, json_encode(domainRdap('example.ch', null), JSON_THROW_ON_ERROR)));
+        $run = executeDomainJob(domainCheckFor('https://example.ch'));
+        expect([$run->result, $run->summary, $run->evidence['source'], $run->evidence['not_supported_reason']])
+            ->toBe([RunResult::Succeeded, 'domain.registry_does_not_publish', 'rdap', 'registry_does_not_publish']);
+    } finally {
+        $server->stop();
+    }
+});
 
 it('rejects known secrets in every evidence key and scalar before persistence and events', function (string $kind): void {
     $fake = new FakeDomainRegistrationLookup;

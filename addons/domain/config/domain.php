@@ -10,5 +10,6 @@ return [
         'us' => 'https://rdap.nic.us/',
     ],
     'whois_only' => ['at', 'eu'],
-    'registry_does_not_publish' => ['de'],
+    // DENIC and SWITCH publish no expiry date in RDAP, and their WHOIS refuses automated clients or omits it too.
+    'registry_does_not_publish' => ['de', 'ch'],
 ];
