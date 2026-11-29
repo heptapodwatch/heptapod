@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -46,6 +47,8 @@ use Uri\WhatWg\Url;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-21T12:00:00Z'));
+    // Retry pauses of the crawl collector.
+    Sleep::fake();
     // Public-suffix fixtures retain their real host spelling, but even automatic icon discovery stays offline.
     app()->instance(OutboundHttp::class, new FakeOutboundHttp);
     $prefix = 'crawl-evaluation-test:'.Str::uuid().':';

@@ -288,6 +288,10 @@ final readonly class CrawlCollector
      */
     private function retryTransient(CrawlObserver $observer, Client $client, int $timeoutSeconds, CheckContext $context, array $retryAfter): void
     {
+        // A site that is not crawlable reports no link findings.
+        if ($observer->notCrawlableReason instanceof NotCrawlableReason) {
+            return;
+        }
         $deadline = $context->deadline->getTimestampMs() / 1000;
         foreach (self::RETRY_DELAYS_SECONDS as $delay) {
             /** @var array<string, array<string, list<CrawlFinding>>> $byHost */
