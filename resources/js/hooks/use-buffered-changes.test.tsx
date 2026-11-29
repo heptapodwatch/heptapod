@@ -24,10 +24,14 @@ function emit(event: string, detail: Record<string, unknown>) {
     }
 }
 
-it('updates existing rows while buffering insertion and reordering', () => {
+it('updates values in place while order and membership stay, and holds the whole snapshot while an insertion or reorder waits', () => {
     const initial = [
         { id: 1, status: 'healthy' },
         { id: 2, status: 'healthy' },
+    ];
+    const sameOrder = [
+        { id: 1, status: 'healthy' },
+        { id: 2, status: 'warning' },
     ];
     const fresh = [
         { id: 2, status: 'failed' },
@@ -39,11 +43,13 @@ it('updates existing rows while buffering insertion and reordering', () => {
         { initialProps: { rows: initial } },
     );
 
+    rerender({ rows: sameOrder });
+    expect(result.current.rows).toEqual(sameOrder);
+    expect(result.current.pendingCount).toBe(0);
+
+    // Row 2's new value comes with its new place: neither shows before apply.
     rerender({ rows: fresh });
-    expect(result.current.rows).toEqual([
-        { id: 1, status: 'healthy' },
-        { id: 2, status: 'failed' },
-    ]);
+    expect(result.current.rows).toEqual(sameOrder);
     expect(result.current.pendingCount).toBe(1);
 
     act(() => result.current.apply());

@@ -26,8 +26,9 @@ return new class extends Migration
             $table->integer('memory_over');
             // The hourly peaks: list of {at, cpu, load (per vCPU), memory, cpu_some, memory_some, io_some, disks: {mount: used}}.
             $table->jsonb('hours');
-            // The day's lowest disk use per mount: {mount: used}.
+            // The day's lowest disk use per mount: {mount: used}, and how many samples reported each mount: {mount: count}.
             $table->jsonb('disk_lows');
+            $table->jsonb('disk_samples');
             $table->primary(['server_id', 'day']);
         });
     }

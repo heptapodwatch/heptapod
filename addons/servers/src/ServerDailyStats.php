@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * without samples gets an empty row, so it is not read again.
  *
  * @phpstan-type Hour array{at: string, cpu: float|null, load: float|null, memory: float|null, cpu_some: float|null, memory_some: float|null, io_some: float|null, disks: array<string, float>}
- * @phpstan-type Day array{samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: list<Hour>, disk_lows: array<string, float>}
+ * @phpstan-type Day array{samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: list<Hour>, disk_lows: array<string, float>, disk_samples: array<string, int>}
  */
 final readonly class ServerDailyStats
 {
@@ -41,7 +41,8 @@ final readonly class ServerDailyStats
                 }
                 $stats = $this->day($server->id, $thresholds, $day, $day->addDay());
                 $row = ['server_id' => $server->id, 'day' => $day->toDateString(), ...$stats,
-                    'hours' => json_encode($stats['hours'], JSON_THROW_ON_ERROR), 'disk_lows' => json_encode((object) $stats['disk_lows'], JSON_THROW_ON_ERROR)];
+                    'hours' => json_encode($stats['hours'], JSON_THROW_ON_ERROR), 'disk_lows' => json_encode((object) $stats['disk_lows'], JSON_THROW_ON_ERROR),
+                    'disk_samples' => json_encode((object) $stats['disk_samples'], JSON_THROW_ON_ERROR)];
                 $written += $recent
                     ? DB::table('server_daily_stats')->upsert($row, ['server_id', 'day'], array_keys(array_diff_key($row, ['server_id' => 0, 'day' => 0])))
                     : DB::table('server_daily_stats')->insertOrIgnore($row);
@@ -53,8 +54,8 @@ final readonly class ServerDailyStats
 
     /**
      * One server's samples from $from up to before $until (at most a day, through the (server_id, observed_at) index),
-     * in one statement so every number comes from the same snapshot: the counts, the hourly peaks and the lowest disk
-     * use per mount. The over counts compare with the server's thresholds at the time of the roll-up; the short counts
+     * in one statement so every number comes from the same snapshot: the counts, the hourly peaks, and per mount the
+     * lowest disk use and the samples that reported it. The over counts compare with the server's thresholds at the time of the roll-up; the short counts
      * with the waiting line.
      *
      * @return Day
@@ -71,19 +72,21 @@ final readonly class ServerDailyStats
                     max(cpu) AS cpu, max(load) AS load, max(memory) AS memory, max(cpu_some) AS cpu_some, max(memory_some) AS memory_some, max(io_some) AS io_some
                 FROM (SELECT s.observed_at, ".ServerMetrics::Values." FROM s) v GROUP BY 1),
             d AS (SELECT date_trunc('hour', s.observed_at, 'UTC') AS hour, f->>'mount' AS mount, max(".ServerMetrics::DiskUsed.') AS peak,
-                    min('.ServerMetrics::DiskUsed.") AS low
+                    min('.ServerMetrics::DiskUsed.') AS low, count('.ServerMetrics::DiskUsed.") AS samples
                 FROM s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f GROUP BY 1, 2)
-            SELECT h.*, (SELECT jsonb_object_agg(d.mount, jsonb_build_array(d.peak, d.low)) FROM d WHERE d.hour = h.hour AND d.peak IS NOT NULL) AS disks
+            SELECT h.*, (SELECT jsonb_object_agg(d.mount, jsonb_build_array(d.peak, d.low, d.samples)) FROM d WHERE d.hour = h.hour AND d.peak IS NOT NULL) AS disks
             FROM h ORDER BY h.hour", [$serverId, $from->utc()->format('Y-m-d H:i:s.uP'), $until->utc()->format('Y-m-d H:i:s.uP'),
             $line, $line, $line, $thresholds->load_per_core, $thresholds->memory_percent]);
         $round = static fn (float|int|null $value): ?float => $value === null ? null : round((float) $value, 2);
         $lows = [];
+        $mountSamples = [];
         $out = [];
         foreach ($hours as $hour) {
-            /** @var array<string, array{float|int, float|int}> $disks */
+            /** @var array<string, array{float|int, float|int, int}> $disks */
             $disks = $hour->disks === null ? [] : json_decode($hour->disks, true, flags: JSON_THROW_ON_ERROR);
-            foreach ($disks as $mount => [, $low]) {
+            foreach ($disks as $mount => [, $low, $samples]) {
                 $lows[$mount] = round(min($lows[$mount] ?? 100.0, (float) $low), 2);
+                $mountSamples[$mount] = ($mountSamples[$mount] ?? 0) + $samples;
             }
             $out[] = ['at' => CarbonImmutable::parse($hour->hour)->utc()->toIso8601String(), 'cpu' => $round($hour->cpu), 'load' => $round($hour->load),
                 'memory' => $round($hour->memory), 'cpu_some' => $round($hour->cpu_some), 'memory_some' => $round($hour->memory_some),
@@ -93,6 +96,6 @@ final readonly class ServerDailyStats
 
         return ['samples' => $sum('samples'), 'pressure_samples' => $sum('pressure_samples'), 'cpu_short' => $sum('cpu_short'),
             'memory_short' => $sum('memory_short'), 'io_short' => $sum('io_short'), 'load_over' => $sum('load_over'), 'memory_over' => $sum('memory_over'),
-            'hours' => $out, 'disk_lows' => $lows];
+            'hours' => $out, 'disk_lows' => $lows, 'disk_samples' => $mountSamples];
     }
 }

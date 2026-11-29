@@ -77,11 +77,14 @@ function server(id: number): Heptapod.Addons.Servers.Data.ServerRowData {
     };
 }
 
-function metrics(id: number): Heptapod.Addons.Servers.Data.ServerMetricsData {
+function metrics(
+    id: number,
+    waiting = id,
+): Heptapod.Addons.Servers.Data.ServerMetricsData {
     return {
         server_id: id,
         psi: true,
-        waiting_share: id,
+        waiting_share: waiting,
         waiting_cause: 'cpu',
         waiting_line: 10,
         load_busy_share: 0,
@@ -92,7 +95,12 @@ function metrics(id: number): Heptapod.Addons.Servers.Data.ServerMetricsData {
     };
 }
 
-function page(ids: number[], search: string | null) {
+function page(
+    ids: number[],
+    search: string | null,
+    waiting: Record<number, number> = {},
+    sort = 'status',
+) {
     return (
         <ServersIndex
             servers={ids.map(server)}
@@ -111,8 +119,8 @@ function page(ids: number[], search: string | null) {
                     value: search,
                 }),
             }}
-            sort="status"
-            metrics={ids.map(metrics)}
+            sort={sort}
+            metrics={ids.map((id) => metrics(id, waiting[id] ?? id))}
             waiting_line={10}
         />
     );
@@ -144,5 +152,41 @@ it('reloads the rows and their metrics together, on one cadence and after cleari
         ['web-1', 1],
         ['web-2', 1],
         ['web-3', 1],
+    ]);
+});
+
+it('holds the shown rows and their values while a poll reorders them, and updates values in place while the order stays', () => {
+    inertia.url = '/servers?sort=waiting';
+    const shown = () =>
+        Array.from(document.querySelectorAll('tbody tr')).map(
+            (row) =>
+                [
+                    within(row as HTMLElement).getByText(/^web-\d$/)
+                        .textContent,
+                    within(row as HTMLElement).getByText(/%$/).textContent,
+                ] as const,
+        );
+    const { rerender } = render(
+        page([1, 2], null, { 1: 20, 2: 10 }, 'waiting'),
+    );
+
+    // Same order, new values: shown at once, nothing pending.
+    rerender(page([1, 2], null, { 1: 25, 2: 12 }, 'waiting'));
+    expect(shown()).toEqual([
+        ['web-1', '25%'],
+        ['web-2', '12%'],
+    ]);
+    expect(screen.queryByRole('button', { name: /new change/ })).toBeNull();
+
+    // web-2 now waits more and sorts first: the old order keeps its old values until Apply.
+    rerender(page([2, 1], null, { 1: 5, 2: 30 }, 'waiting'));
+    expect(shown()).toEqual([
+        ['web-1', '25%'],
+        ['web-2', '12%'],
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '1 new change ↑' }));
+    expect(shown()).toEqual([
+        ['web-2', '30%'],
+        ['web-1', '5%'],
     ]);
 });

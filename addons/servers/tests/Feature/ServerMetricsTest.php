@@ -86,18 +86,18 @@ it('rolls days up from the day the server was added, keeps older days as written
     rollUpEvent()->run(app());
 
     $days = fn (): array => DB::table('server_daily_stats')->orderBy('day')->get()->map(fn (object $day): array => [...(array) $day,
-        'hours' => json_decode($day->hours, true), 'disk_lows' => json_decode($day->disk_lows, true)])->all();
+        'hours' => json_decode($day->hours, true), 'disk_lows' => json_decode($day->disk_lows, true), 'disk_samples' => json_decode($day->disk_samples, true)])->all();
     $empty = ['server_id' => $server->id, 'samples' => 0, 'pressure_samples' => 0, 'cpu_short' => 0, 'memory_short' => 0, 'io_short' => 0, 'load_over' => 0,
-        'memory_over' => 0, 'hours' => [], 'disk_lows' => []];
+        'memory_over' => 0, 'hours' => [], 'disk_lows' => [], 'disk_samples' => []];
     expect($days())->toEqual([
         [...$empty, 'day' => '2026-11-24', 'samples' => 2, 'pressure_samples' => 2, 'cpu_short' => 1, 'hours' => [['at' => '2026-11-24T13:00:00+00:00',
-            'cpu' => 50, 'load' => 0.5, 'memory' => 60, 'cpu_some' => 12, 'memory_some' => null, 'io_some' => 2, 'disks' => ['/' => 55]]], 'disk_lows' => ['/' => 50]],
+            'cpu' => 50, 'load' => 0.5, 'memory' => 60, 'cpu_some' => 12, 'memory_some' => null, 'io_some' => 2, 'disks' => ['/' => 55]]], 'disk_lows' => ['/' => 50], 'disk_samples' => ['/' => 2]],
         [...$empty, 'day' => '2026-11-25'],
         [...$empty, 'day' => '2026-11-26', 'samples' => 1, 'load_over' => 1, 'memory_over' => 1, 'hours' => [['at' => '2026-11-26T10:00:00+00:00',
             'cpu' => 20, 'load' => 2.5, 'memory' => 90, 'cpu_some' => null, 'memory_some' => null, 'io_some' => null, 'disks' => ['/' => 60, '/srv' => 10]]],
-            'disk_lows' => ['/' => 60, '/srv' => 10]],
+            'disk_lows' => ['/' => 60, '/srv' => 10], 'disk_samples' => ['/' => 1, '/srv' => 1]],
         [...$empty, 'day' => '2026-11-27', 'samples' => 1, 'hours' => [['at' => '2026-11-27T06:00:00+00:00', 'cpu' => 10, 'load' => 0.5, 'memory' => 50,
-            'cpu_some' => null, 'memory_some' => null, 'io_some' => null, 'disks' => ['/' => 50]]], 'disk_lows' => ['/' => 50]],
+            'cpu_some' => null, 'memory_some' => null, 'io_some' => null, 'disks' => ['/' => 50]]], 'disk_lows' => ['/' => 50], 'disk_samples' => ['/' => 1]],
     ]);
 
     // A later pass leaves days before yesterday as they are, even if a sample appeared for one of them.
@@ -149,6 +149,9 @@ it('words what 14 days of each resource say, and filters the list by it on the s
     // One load spike on one day is no pattern; a nearly empty /boot/efi says nothing about the server.
     metricsFortnight(metricsServer('fine'), fn (int $hour, int $day): array => ['cpu' => 50.0, 'memory' => 60.0, 'load' => $day === 5 && $hour === 13 ? 3.0 : 0.5,
         'disks' => ['/' => 60.0, '/boot/efi' => 2.0]]);
+    // A disk first mounted at 23:00 yesterday, already over 90 %: its one sample does not cover the day.
+    metricsFortnight(metricsServer('mounted'), fn (int $hour, int $day): array => ['cpu' => 50.0, 'memory' => 60.0,
+        'disks' => ['/' => 60.0, ...($day === 13 && $hour === 23 ? ['/mnt' => 95.0] : [])]]);
     // Installed yesterday evening: two samples with the disk over 90 % do not make a day over the threshold all day.
     metricsSamples(metricsServer('installed'), [[CarbonImmutable::parse('2026-11-26T22:00:00Z'), ['disks' => ['/' => 95.0]]],
         [CarbonImmutable::parse('2026-11-26T23:00:00Z'), ['disks' => ['/' => 95.0]]]]);
@@ -165,7 +168,8 @@ it('words what 14 days of each resource say, and filters the list by it on the s
             $verdict('disk', 'over', ['mount' => '/', 'days' => 14])])
         ->and($verdicts('growing'))->toBe([$verdict('disk', 'full_in', ['mount' => '/srv', 'days' => 27])])
         ->and($verdicts('fine'))->toBe([])
-        ->and($verdicts('installed'))->toBe([]);
+        ->and($verdicts('installed'))->toBe([])
+        ->and($verdicts('mounted'))->toBe([]);
 
     $names = fn (string $filter): array => collect($this->get('/servers?filter[verdict]='.$filter)->inertiaProps('servers'))->pluck('name')->all();
     expect($names('tight'))->toBe(['busy', 'growing', 'legacy', 'tight'])

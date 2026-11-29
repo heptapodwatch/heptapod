@@ -151,7 +151,7 @@ final readonly class ServerMetrics
      * The rolled-up days of the retention window with samples, per server oldest first: one index range per server.
      *
      * @param  list<int>  $ids
-     * @return list<object{server_id: int, day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string}>
+     * @return list<object{server_id: int, day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string, disk_samples: string}>
      */
     private function days(array $ids, CarbonImmutable $now, ?int $lastDays = null): array
     {
@@ -160,7 +160,7 @@ final readonly class ServerMetrics
             return [];
         }
 
-        /** @var list<object{server_id: int, day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string}> */
+        /** @var list<object{server_id: int, day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string, disk_samples: string}> */
         return DB::select('SELECT * FROM server_daily_stats WHERE server_id = ANY(?::bigint[]) AND samples > 0 AND day >= ? AND day < ? ORDER BY server_id, day',
             ['{'.implode(',', $ids).'}', $today->subDays($lastDays ?? config()->integer('servers.retention_days'))->toDateString(), $today->toDateString()]);
     }
@@ -248,7 +248,7 @@ final readonly class ServerMetrics
     }
 
     /**
-     * @param  list<object{day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string}>  $days
+     * @param  list<object{day: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, hours: string, disk_lows: string, disk_samples: string}>  $days
      * @param  list<string>  $ignored
      * @return list<ServerVerdictData>
      */
@@ -289,10 +289,13 @@ final readonly class ServerMetrics
             foreach ($days as $day) {
                 /** @var array<string, float> $dayLows */
                 $dayLows = json_decode($day->disk_lows, true, flags: JSON_THROW_ON_ERROR);
+                /** @var array<string, int> $daySamples */
+                $daySamples = json_decode($day->disk_samples, true, flags: JSON_THROW_ON_ERROR);
                 if (isset($dayLows[$mount])) {
                     $lows[] = ['at' => $day->day, 'used' => $dayLows[$mount]];
-                    // Over all day only on a day the samples cover: an install day or an outage says nothing about the rest of it.
-                    $over += $dayLows[$mount] >= $limit && $day->samples >= $covered ? 1 : 0;
+                    // Over all day only on a day this mount's samples cover: an install day, an outage or a disk mounted
+                    // late in the day says nothing about the rest of it.
+                    $over += $dayLows[$mount] >= $limit && ($daySamples[$mount] ?? 0) >= $covered ? 1 : 0;
                 }
             }
             $fullIn = $this->fullInDays($lows);

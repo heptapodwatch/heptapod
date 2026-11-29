@@ -254,21 +254,10 @@ function useBufferedRows<T, P>(
             contentKey,
         );
         if (differences > 0) {
-            const freshByKey = new Map(
-                rows.map((row) => [getKey.current(row), row]),
-            );
-            const nextVisible = base.map((row) => {
-                const fresh = freshByKey.get(getKey.current(row));
-                if (fresh === undefined) {
-                    return row;
-                }
-                return contentKey !== undefined &&
-                    contentKey(row) !== contentKey(fresh)
-                    ? row
-                    : fresh;
-            });
-            visibleRef.current = nextVisible;
-            setVisible(nextVisible);
+            // A pending change holds the whole shown snapshot, its order and its rows' values, until apply: fresh
+            // values beside an old order would show a state the server never had (a list sorted by a value).
+            visibleRef.current = base;
+            setVisible(base);
             setPendingCount(differences);
         } else {
             visibleRef.current = rows;
