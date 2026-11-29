@@ -11,6 +11,8 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
@@ -25,6 +27,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
@@ -321,3 +324,41 @@ it('skips recovered incidents and does not catch up legacy windows', function ()
     expect(Event::query()->where('type', 'maintenance.catch_up')->count())->toBe(0)
         ->and($window->fresh()->catch_up_processed_at)->not->toBeNull();
 });
+
+it('catches up nothing for a check whose type cannot run now', function (string $state): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-04T00:30:00Z'));
+    config(['notifications.renotify_intervals_seconds' => null]);
+    Http::preventStrayRequests();
+    Http::fake(['https://receiver.test/maintenance' => Http::response([], 200)]);
+    $site = Site::factory()->create();
+    $window = MaintenancePeriod::factory()->create(['site_id' => $site->id, 'starts_at' => now()->subHour(),
+        'ends_at' => now()->subMinute(), 'catch_up_at_end' => true]);
+    $incidents = [];
+    foreach ([CheckKey::Uptime, CheckKey::MailDelivery] as $type) {
+        $check = Check::factory()->create(['site_id' => $site->id, 'type' => $type]);
+        $incident = Incident::factory()->create(['site_id' => $site->id, 'check_id' => $check->id,
+            'opened_at' => now()->subMinutes(30), 'opened_during_maintenance_window_id' => $window->id]);
+        Event::factory()->create(['site_id' => $site->id, 'check_id' => $check->id, 'incident_id' => $incident->id,
+            'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
+            'suppressed' => true, 'suppression_reason' => 'maintenance']);
+        $incidents[$type->value] = $incident->id;
+    }
+    $destination = maintenanceDestination();
+    maintenanceRule($destination, 'site.down');
+    maintenanceRule($destination, 'check.failing');
+    config(['heptapod.features.mail_delivery' => $state !== 'feature off']);
+    InstanceFeature::MailDelivery->turn(true);
+    $settings = app(InstanceSettings::class);
+    $settings->canary_mail_address = 'canary@example.com';
+    $settings->save();
+    app(CanaryMailRelaySecret::class)->replace('hpm_catch_up');
+    if ($state === 'addon unbound') {
+        app()->offsetUnset(MailCanaryInbox::class);
+    }
+
+    app()->call(new DispatchNotifications()->handle(...));
+
+    $caughtUp = DB::table('maintenance_catch_up_incidents')->pluck('incident_id')->all();
+    expect($caughtUp)->toContain($incidents['uptime'])
+        ->and(in_array($incidents['mail_delivery'], $caughtUp, true))->toBe($state === 'on');
+})->with(['on', 'feature off', 'addon unbound']);

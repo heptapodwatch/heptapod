@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c6da109e7f8188ceaa771aea96d9b1a6",
+    "content-hash": "0ed30427beed502e8614f433401d1b65",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2035,6 +2035,43 @@
                 "AGPL-3.0-or-later"
             ],
             "description": "Lighthouse monitoring for Heptapod",
+            "transport-options": {
+                "relative": true
+            }
+        },
+        {
+            "name": "heptapod/addon-mail_delivery",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "addons/mail_delivery",
+                "reference": "98a4defb69ef815bcee98428d351a52fea968f5a"
+            },
+            "require": {
+                "illuminate/database": "^13.34",
+                "illuminate/support": "^13.34",
+                "nesbot/carbon": "^3.14",
+                "php": "^8.5",
+                "spatie/laravel-data": "^4.22",
+                "spatie/typescript-transformer": "^3.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Heptapod\\Addons\\MailDelivery\\MailDeliveryServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Heptapod\\Addons\\MailDelivery\\": "src/"
+                }
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Mail delivery monitoring for Heptapod: a client app's canary mail must arrive",
             "transport-options": {
                 "relative": true
             }

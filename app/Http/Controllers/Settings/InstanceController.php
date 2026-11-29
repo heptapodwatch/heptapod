@@ -35,18 +35,22 @@ final class InstanceController extends Controller
 
     public function update(Request $request, SaveInstanceSettings $save): JsonResponse|RedirectResponse
     {
-        /** @var array{name: string, mail_design?: string, timezone?: string, features?: array<value-of<InstanceFeature>, bool>, servers_enabled?: bool} $data */
+        /** @var array{name: string, mail_design?: string, timezone?: string, features?: array<value-of<InstanceFeature>, bool>, servers_enabled?: bool, canary_mail_address?: string|null} $data */
         $data = Validator::make($request->all(), ['name' => ['required', 'string', 'max:120'], 'mail_design' => ['sometimes', 'required', Rule::enum(MailDesign::class)],
             'timezone' => ['sometimes', 'required', 'string', 'timezone:all'],
             'features' => ['sometimes', 'array:'.implode(',', array_column(InstanceFeature::cases(), 'value'))], 'features.*' => ['boolean:strict'],
             // The servers toggle's name before `features`, kept for API clients.
-            'servers_enabled' => ['sometimes', 'boolean:strict']],
-            attributes: ['mail_design' => __('instance.mail_design.label')])->validate();
+            'servers_enabled' => ['sometimes', 'boolean:strict'],
+            // A plus in the local part would make the check's subaddress ambiguous.
+            'canary_mail_address' => ['sometimes', 'nullable', 'string', 'max:200', 'email:strict', 'not_regex:/\+.*@/']],
+            ['canary_mail_address.not_regex' => __('instance.canary_mail.no_plus')],
+            ['mail_design' => __('instance.mail_design.label'), 'canary_mail_address' => __('instance.canary_mail.address')])->validate();
         $toggles = $data['features'] ?? [];
         if (isset($data['servers_enabled'])) {
             $toggles[InstanceFeature::Servers->value] = $data['servers_enabled'];
         }
-        $save($data['name'], isset($data['mail_design']) ? MailDesign::from($data['mail_design']) : null, $data['timezone'] ?? null, $toggles);
+        $save($data['name'], isset($data['mail_design']) ? MailDesign::from($data['mail_design']) : null, $data['timezone'] ?? null, $toggles,
+            array_key_exists('canary_mail_address', $data) ? $data['canary_mail_address'] : false);
 
         if ($request->expectsJson()) {
             return response()->json(['name' => $data['name'], 'mail_design' => app(InstanceSettings::class)->mail_design->value]);

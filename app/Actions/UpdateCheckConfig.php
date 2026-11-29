@@ -44,7 +44,11 @@ final readonly class UpdateCheckConfig
             if (! in_array($check->type, $this->registry->keys(), true)) {
                 throw ValidationException::withMessages(['type' => __('api.unsupported')]);
             }
-            $reason = $this->registry->availability($check->type)->reason;
+            $availability = $this->registry->availability($check->type);
+            if ($availability->hidden) {
+                throw ValidationException::withMessages(['type' => __('api.unsupported')]);
+            }
+            $reason = $availability->reason;
             if (! $check->exists && $reason !== null) {
                 throw ValidationException::withMessages(['type' => __($reason)]);
             }
@@ -96,6 +100,10 @@ final readonly class UpdateCheckConfig
                 $check->interval_seconds = $schedule['frequency_value'] * match ($schedule['frequency_unit'] ?? 'minute') {
                     'minute' => 60, 'hour' => 3600, 'day' => 86400,
                 };
+                $definition = $this->registry->definition($check->type);
+                if ($definition->fixedInterval && $check->interval_seconds !== $definition->defaultInterval) {
+                    throw ValidationException::withMessages(['frequency_value' => __('checks.fixed_interval')]);
+                }
             }
             if (array_key_exists('failed_notification_threshold', $schedule)) {
                 $minutes = $schedule['failed_notification_threshold'];

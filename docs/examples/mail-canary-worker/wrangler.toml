@@ -1,0 +1,10 @@
+name = "heptapod-mail-canary"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Settings → General → Mail canary → Relay endpoint of your Heptapod instance.
+HEPTAPOD_CANARY_URL = "https://monitoring.example.com/mail/canary"
+
+# The relay secret is a Worker secret, never a plain variable:
+#   npx wrangler secret put HEPTAPOD_SECRET

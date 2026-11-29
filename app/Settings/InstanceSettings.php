@@ -53,6 +53,9 @@ final class InstanceSettings extends Settings
 
     public ?int $mail_logo_dark_height = null;
 
+    // Scheduled tasks pinged by email receive mail at <local>+<task uuid>@<domain> of this address; null hides the feature.
+    public ?string $canary_mail_address = null;
+
     public static function group(): string
     {
         return 'instance';

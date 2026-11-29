@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Events\Notifications;
 
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Mail\ListBlock;
 use Heptapod\Contracts\Mail\MailModel;
 use Heptapod\Contracts\Mail\NoteBlock;
@@ -21,7 +22,7 @@ final readonly class DigestMail
 {
     private const int ShownItems = 20;
 
-    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private ServerIssueMailer $serverIssues) {}
+    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private ServerIssueMailer $serverIssues, private CheckRegistry $registry) {}
 
     public function build(Event $digest, NotificationDestination $destination): MailModel
     {
@@ -53,8 +54,10 @@ final readonly class DigestMail
             $sites[$siteId] = ['name' => $event->site_name ?? throw new \LogicException('A digest source must retain its site label.'),
                 'client' => ($event->client?->is_internal === true ? $event->client->displayName($locale) : $event->client_name) ?? throw new \LogicException('A digest source must retain its client.'),
                 'url' => $event->site_url ?? throw new \LogicException('A digest source must retain its URL.')];
+            // A catch-up names its oldest monitored check, as its own alert lists them; its event's check may be left out.
             $rows[] = ['site' => $siteId, 'category' => $category, 'meta' => null,
-                'check' => $event->check->type ?? $event->check_type ?? throw new \LogicException('A digest source needs its check type.')];
+                'check' => ($event->type === 'maintenance.catch_up' ? CatchUpIncidents::of($event, $this->registry)->checkKeys()[0] ?? null : $event->check->type ?? $event->check_type)
+                    ?? throw new \LogicException('A digest source needs its check type.')];
         }
         if ($rows === []) {
             throw new \LogicException('A digest mail needs its retained sources.');

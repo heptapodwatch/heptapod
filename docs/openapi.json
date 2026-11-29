@@ -336,7 +336,8 @@
                     "lighthouse",
                     "cron",
                     "application_health",
-                    "sitemap"
+                    "sitemap",
+                    "mail_delivery"
                 ],
                 "title": "CheckKey",
                 "type": "string"
@@ -10799,6 +10800,49 @@
                                         "required": [],
                                         "type": "object"
                                     },
+                                    "mail_delivery_check_settings": {
+                                        "additionalProperties": false,
+                                        "description": "Omitted settings keep their value; the merged settings must satisfy the check's rules. Secret values are write-only; `********` keeps the stored value.",
+                                        "properties": {
+                                            "expected_interval": {
+                                                "default": "daily",
+                                                "enum": [
+                                                    "hourly",
+                                                    "six_hours",
+                                                    "daily",
+                                                    "weekly"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "failed_notification_threshold": {
+                                                "description": "Failed checks before an incident opens.",
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "frequency_unit": {
+                                                "enum": [
+                                                    "minute",
+                                                    "hour",
+                                                    "day"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "frequency_value": {
+                                                "maximum": 60,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "grace_minutes": {
+                                                "default": 60,
+                                                "maximum": 1440,
+                                                "minimum": 5,
+                                                "type": "integer"
+                                            }
+                                        },
+                                        "required": [],
+                                        "type": "object"
+                                    },
                                     "mixed_content_check_settings": {
                                         "additionalProperties": false,
                                         "description": "Omitted settings keep their value; the merged settings must satisfy the check's rules. Secret values are write-only; `********` keeps the stored value.",
@@ -12805,6 +12849,49 @@
                                                     "object",
                                                     "null"
                                                 ]
+                                            }
+                                        },
+                                        "required": [],
+                                        "type": "object"
+                                    },
+                                    "mail_delivery_check_settings": {
+                                        "additionalProperties": false,
+                                        "description": "Omitted settings keep their value; the merged settings must satisfy the check's rules. Secret values are write-only; `********` keeps the stored value.",
+                                        "properties": {
+                                            "expected_interval": {
+                                                "default": "daily",
+                                                "enum": [
+                                                    "hourly",
+                                                    "six_hours",
+                                                    "daily",
+                                                    "weekly"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "failed_notification_threshold": {
+                                                "description": "Failed checks before an incident opens.",
+                                                "maximum": 1000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "frequency_unit": {
+                                                "enum": [
+                                                    "minute",
+                                                    "hour",
+                                                    "day"
+                                                ],
+                                                "type": "string"
+                                            },
+                                            "frequency_value": {
+                                                "maximum": 60,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "grace_minutes": {
+                                                "default": 60,
+                                                "maximum": 1440,
+                                                "minimum": 5,
+                                                "type": "integer"
                                             }
                                         },
                                         "required": [],

@@ -15,7 +15,11 @@ export default defineConfig({
         fakeTimers: { now: Date.parse('2026-10-21T12:00:00Z') },
         retry: 0,
         sequence: { shuffle: true },
-        include: ['resources/js/**/*.test.{ts,tsx}'],
+        // The example mail relay's parser decides which mail verdicts Heptapod trusts, so its test runs with the app's.
+        include: [
+            'resources/js/**/*.test.{ts,tsx}',
+            'docs/examples/**/*.test.js',
+        ],
         exclude: [...configDefaults.exclude, '**/.worktrees/**'],
     },
 });

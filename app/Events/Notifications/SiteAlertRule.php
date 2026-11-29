@@ -7,6 +7,8 @@ namespace Heptapod\Events\Notifications;
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\HandleDeferredUptimeOpening;
 use Heptapod\Actions\SendClientMessage;
+use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -31,13 +33,32 @@ use Illuminate\Support\Facades\DB;
 final readonly class SiteAlertRule implements AlertRule
 {
     public function __construct(private NotificationTiming $timing, private NotificationEventTypes $types, private HandleDeferredUptimeOpening $deferredOpenings,
-        private NotificationMessage $messages, private SendClientMessage $clientMessages) {}
+        private NotificationMessage $messages, private SendClientMessage $clientMessages, private CheckRegistry $registry) {}
+
+    /**
+     * Whether the alert is only about checks whose installed type cannot run now (CheckRegistry::unavailableKeys): their
+     * queued alerts stop like those of a turned-off check. A catch-up stops only when nothing monitored is left to report
+     * (CatchUpIncidents); otherwise its message leaves only the others out.
+     */
+    public static function stopsMonitoring(Event $event, CheckRegistry $registry): bool
+    {
+        $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $registry->unavailableKeys());
+        if ($unavailable === []) {
+            return false;
+        }
+
+        return $event->type === 'maintenance.catch_up' ? CatchUpIncidents::of($event, $registry)->stopsMonitoring()
+            : in_array($event->check_type?->value, $unavailable, true);
+    }
 
     public function decide(Delivery $delivery, NotificationDestination $channel, Event $event, CarbonImmutable $at, bool $claimed): DeliveryDecision
     {
         if ($event->site_id === null || ($event->check_id === null && $event->check_type !== null)
             || (in_array($event->type, ['incident.still_down', 'incident.resolved'], true) && $event->incident_id === null)) {
             return DeliveryDecision::suppress($event->site_id === null ? 'site_deleted' : 'monitoring_stopped');
+        }
+        if (self::stopsMonitoring($event, $this->registry)) {
+            return DeliveryDecision::suppress('monitoring_stopped');
         }
         if (UptimeDependencies::isGrouped($event->incident)) {
             return DeliveryDecision::suppress(UptimeDependencies::SuppressionReason);

@@ -12,6 +12,7 @@ import StartOhDearImportController from './StartOhDearImportController'
 import RetryOhDearImportController from './RetryOhDearImportController'
 import AlertSensitivityController from './AlertSensitivityController'
 import InstanceController from './InstanceController'
+import CanaryMailSecretController from './CanaryMailSecretController'
 import EmailController from './EmailController'
 import EmailPreviewController from './EmailPreviewController'
 import EmailLogoController from './EmailLogoController'
@@ -32,6 +33,7 @@ const Settings = {
     RetryOhDearImportController: Object.assign(RetryOhDearImportController, RetryOhDearImportController),
     AlertSensitivityController: Object.assign(AlertSensitivityController, AlertSensitivityController),
     InstanceController: Object.assign(InstanceController, InstanceController),
+    CanaryMailSecretController: Object.assign(CanaryMailSecretController, CanaryMailSecretController),
     EmailController: Object.assign(EmailController, EmailController),
     EmailPreviewController: Object.assign(EmailPreviewController, EmailPreviewController),
     EmailLogoController: Object.assign(EmailLogoController, EmailLogoController),

@@ -37,7 +37,7 @@ it('provides installed schemas and only visible clients without secrets', functi
     $hidden = Site::factory()->create();
     $hidden->attachTag('Invisible tag', 'sites');
     Tag::findOrCreate('Unused tag', 'sites', 'en');
-    $keys = array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->keys());
+    $keys = array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->offeredKeys());
 
     $response = $this->actingAs($user)->get('/sites/create')->assertInertia(fn (Assert $page): Assert => $page->component('sites/create')->where('only_client_id', $client->id)
         ->missing('tags')->has('checks', count($keys)));

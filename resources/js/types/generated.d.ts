@@ -387,6 +387,29 @@ readonly total_blocking_time_in_ms: number | null,
 readonly cumulative_layout_shift: number | null,
 };
 }
+namespace MailDelivery {
+export type MailDeliveryDetailData = {
+readonly address: string | null,
+readonly expected_interval: string,
+readonly grace_minutes: number,
+readonly last_mail: {
+received_at: string,
+sent_at: string | null,
+from: string | null,
+message_id: string | null,
+delay_seconds: number | null,
+spf: string | null,
+dkim: string | null,
+dmarc: string | null,
+} | null,
+readonly last_mail_at: string | null,
+readonly expected_by: string | null,
+readonly check_type: Heptapod.Contracts.CheckKey,
+};
+export type MailDeliveryMetrics = {
+readonly seconds_since_last_mail: number | null,
+};
+}
 namespace Performance {
 export type PerformanceMetrics = {
 readonly average_response_time_in_ms: number,
@@ -701,6 +724,7 @@ readonly recommended: boolean,
 readonly detailDataClass: string | null,
 readonly minimumIncreaseInMs: number | null,
 readonly intervalPresetsMinutes: number[],
+readonly fixedInterval: boolean,
 };
 export type CheckDetailData = Heptapod.Addons.CertificateHealth.CertificateSnapshot & {
 readonly check_type: 'certificate_health',
@@ -735,10 +759,12 @@ readonly check_type: 'cron',
 readonly check_type: 'dns',
 } | Heptapod.Addons.Lighthouse.LighthouseHistoryData & {
 readonly check_type: 'lighthouse',
+} | Heptapod.Addons.MailDelivery.MailDeliveryDetailData & {
+readonly check_type: 'mail_delivery',
 } | Heptapod.Addons.Uptime.UptimeHistoryData & {
 readonly check_type: 'uptime',
 };
-export type CheckKey = 'uptime' | 'performance' | 'certificate_health' | 'broken_links' | 'mixed_content' | 'dns' | 'domain' | 'lighthouse' | 'cron' | 'application_health' | 'sitemap';
+export type CheckKey = 'uptime' | 'performance' | 'certificate_health' | 'broken_links' | 'mixed_content' | 'dns' | 'domain' | 'lighthouse' | 'cron' | 'application_health' | 'sitemap' | 'mail_delivery';
 export type CheckOutcome = {
 readonly result: Heptapod.Contracts.RunResult,
 readonly summary: string,
@@ -784,7 +810,7 @@ readonly client_name: string | null,
 export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'history-range' | 'history';
-export type InstanceFeature = 'servers';
+export type InstanceFeature = 'servers' | 'mail_delivery';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -811,7 +837,7 @@ export type ListScore = {
 readonly label_key: string,
 readonly score: number,
 };
-export type NoResultReason = 'performance_no_samples' | 'performance_uptime_interval_too_long' | 'mixed_content_start_page_not_scanned' | 'cron_tasks_pending';
+export type NoResultReason = 'performance_no_samples' | 'performance_uptime_interval_too_long' | 'mixed_content_start_page_not_scanned' | 'cron_tasks_pending' | 'mail_delivery_awaiting_first_mail';
 export type PaginationData = {
 readonly current_page: number,
 readonly per_page: number,
@@ -1288,6 +1314,7 @@ readonly settings: object,
 readonly can_update: boolean,
 readonly attention_reason: string | null,
 readonly interval_presets_minutes: number[],
+readonly fixed_interval: boolean,
 };
 export type CheckStripData = {
 readonly state: Heptapod.Enums.SiteStatus,
@@ -1734,6 +1761,9 @@ description_key: string,
 }[],
 readonly servers_enabled: boolean,
 readonly servers_enabled_by_server: boolean,
+readonly canary_mail_endpoint: string | null,
+readonly canary_mail_address: string | null,
+readonly canary_mail_secret_set: boolean,
 };
 export type InvitationData = {
 readonly instance: string,
@@ -2173,6 +2203,7 @@ readonly maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null,
 readonly response_ms?: number | null,
 readonly alert_channels?: number | null,
 readonly lighthouse?: Heptapod.Contracts.CheckHistoryData | null,
+readonly mail_delivery?: Heptapod.Contracts.CheckHistoryData | null,
 readonly can_move: boolean,
 readonly resume_at: string | null,
 readonly repositories: Heptapod.Data.Ui.SiteRepositoryData[],

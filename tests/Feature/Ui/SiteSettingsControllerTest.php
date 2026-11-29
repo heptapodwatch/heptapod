@@ -64,7 +64,7 @@ it('updates a site through existing validation and requires its exact display na
     $this->assertDatabaseMissing('incidents', ['id' => $incident->id]);
 });
 
-it('offers every installed check type and creates a check the site lacked on save, refusing an unavailable one', function (): void {
+it('offers every check type a user may add and creates a check the site lacked on save, refusing an unavailable one', function (): void {
     $this->withoutVite();
     config(['heptapod.browser.enabled' => false]);
     $owner = User::factory()->owner()->create();
@@ -72,7 +72,7 @@ it('offers every installed check type and creates a check the site lacked on sav
     Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('check_options', fn (Collection $options): bool => $options->pluck('key')->all() === array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->keys())
+        ->where('check_options', fn (Collection $options): bool => $options->pluck('key')->all() === array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->offeredKeys())
             && $options->firstWhere('key', 'lighthouse')['unavailable_reason'] === 'lighthouse.browser_unavailable'
             && $options->firstWhere('key', 'domain')['unavailable_reason'] === null));
 

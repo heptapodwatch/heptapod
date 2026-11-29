@@ -37,6 +37,7 @@
     "heptapod/addon-dns": "^0.1",
     "heptapod/addon-domain": "^0.1",
     "heptapod/addon-lighthouse": "^0.1",
+    "heptapod/addon-mail_delivery": "^0.1",
     "heptapod/addon-performance": "^0.1",
     "heptapod/addon-servers": "^0.1",
     "heptapod/addon-sitemap": "^0.1",

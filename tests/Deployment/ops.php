@@ -254,6 +254,12 @@ foreach (['/agent/v1/report', '/agent/v1/report/', '/agent'] as $path) {
         'body' => json_encode(['padding' => str_repeat('x', 16 * 1024)], JSON_THROW_ON_ERROR)]);
     verify($oversize->getStatusCode() === 413 && (string) $oversize->getBody() === '' && $oversize->getHeader('Content-Type') === [], 'An oversize agent report must be refused by the web server before PHP: '.$path.' '.$oversize->getStatusCode());
 }
+// A mail relay's canary report is at most 8 KiB; Caddy refuses larger bodies before PHP, with or without the feature on.
+foreach (['/mail/canary', '/mail/canary/'] as $path) {
+    $oversize = $request('POST', $path, ['headers' => ['Authorization' => 'Bearer hpm_ops', 'Content-Type' => 'application/json'],
+        'body' => json_encode(['padding' => str_repeat('x', 8 * 1024)], JSON_THROW_ON_ERROR)]);
+    verify($oversize->getStatusCode() === 413 && (string) $oversize->getBody() === '', 'An oversize canary report must be refused by the web server before PHP: '.$path.' '.$oversize->getStatusCode());
+}
 $acceptedReport = $serverReport($serverToken);
 verify($acceptedReport->getStatusCode() === 202 && json_decode((string) $acceptedReport->getBody(), true, flags: JSON_THROW_ON_ERROR) === ['interval_seconds' => 60], 'Agent report through nginx must be accepted: '.$acceptedReport->getStatusCode().' '.$acceptedReport->getBody());
 $tooSoon = $serverReport($serverToken);

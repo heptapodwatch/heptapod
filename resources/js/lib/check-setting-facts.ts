@@ -99,6 +99,7 @@ const summaryFields: Partial<Record<CheckKey, string[]>> = {
     sitemap: ['urls_per_run', 'speed'],
     broken_links: ['max_pages'],
     lighthouse: ['device_emulation'],
+    mail_delivery: ['expected_interval'],
 };
 
 /** The compact summary of a stored check's key settings: its interval, then the type's summary fields with their effective values. */

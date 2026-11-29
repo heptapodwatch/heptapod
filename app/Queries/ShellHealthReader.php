@@ -86,6 +86,10 @@ final readonly class ShellHealthReader
                 ...$issue->kind->navigationAction($user)];
         }
         foreach ($this->registry->unavailableKeys() as $key) {
+            // A switched-off experimental type is a choice, not a system issue.
+            if ($this->registry->availability($key)->hidden) {
+                continue;
+            }
             if ((clone $checks)->where('type', $key)->getQuery()->exists()) {
                 $causes[] = ['severity' => 1, 'title_key' => $this->registry->availability($key)->reason ?? throw new \LogicException('An unavailable check needs a reason.'),
                     ...$healthAction];

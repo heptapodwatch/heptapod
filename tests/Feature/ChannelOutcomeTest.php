@@ -20,6 +20,8 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\ChannelRecipient;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
@@ -43,6 +45,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeSmtpTransport;
@@ -805,4 +808,109 @@ it('answers 404 for an alert preview whose site is deleted while the preview loa
 
     $this->actingAs($owner)->getJson(route('incidents.alert-preview', ['incident' => $incident->id, 'event' => $opened->id]))->assertNotFound();
     expect($deleted)->toBeTrue();
+});
+
+/** Mail delivery as one check type that may or may not run now: on with its relay, switched off, or without its addon bound. */
+function mailDeliveryTypeState(string $state): void
+{
+    config(['heptapod.features.mail_delivery' => $state !== 'feature off']);
+    InstanceFeature::MailDelivery->turn(true);
+    $settings = app(InstanceSettings::class);
+    $settings->canary_mail_address = 'canary@example.com';
+    $settings->save();
+    app(CanaryMailRelaySecret::class)->replace('hpm_alerts');
+    if ($state === 'addon unbound') {
+        app()->offsetUnset(MailCanaryInbox::class);
+    }
+}
+
+it('stops queued alerts of a check whose type cannot run now, as for a turned-off check', function (string $state): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    $channel = channelOutcomeMailChannel('en');
+    $check = Check::factory()->for(channelOutcomeSite('mail'))->create(['type' => CheckKey::MailDelivery]);
+    $incident = Incident::factory()->for($check)->create(['site_id' => $check->site_id, 'opened_at' => now()->subMinutes(4)]);
+    $opened = Event::factory()->create(['site_id' => $check->site_id, 'check_id' => $check->id, 'incident_id' => $incident->id,
+        'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
+        'payload' => ['summary' => 'mail_delivery.no_mail_since', 'summary_params' => ['date' => now()->subDay()->toIso8601String()]]]);
+    $delivery = Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    mailDeliveryTypeState($state);
+
+    app()->call(new SendNotification($delivery->id)->handle(...));
+
+    // Running normally, the type's alert is not stopped here (later rules may still hold it); unavailable, it is.
+    $stopped = $state !== 'on';
+    expect($delivery->refresh()->suppressed)->toBe($stopped)
+        ->and($delivery->suppression_reason)->toBe($stopped ? 'monitoring_stopped' : null);
+    if ($stopped) {
+        expect($transport->messages())->toHaveCount(0);
+    }
+})->with(['on', 'feature off', 'addon unbound']);
+
+/**
+ * A queued catch-up of the given checks, opened the given minutes ago, on its first check (as the emitter does).
+ *
+ * @param  array<string, int>  $openedMinutesAgo  check type => minutes
+ */
+function channelOutcomeCatchUp(Site $site, array $openedMinutesAgo): Event
+{
+    $incidents = [];
+    foreach ($openedMinutesAgo as $type => $minutes) {
+        $incidents[] = Incident::factory()->for(Check::factory()->for($site)->create(['type' => CheckKey::from($type)]))
+            ->create(['site_id' => $site->id, 'opened_at' => now()->subMinutes($minutes)]);
+    }
+    $catchUp = Event::factory()->create(['site_id' => $site->id, 'check_id' => $incidents[0]->check_id, 'incident_id' => $incidents[0]->id,
+        'type' => 'maintenance.catch_up', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
+        'payload' => ['uptime_episode' => false, 'count' => count($incidents), 'check_keys' => array_keys($openedMinutesAgo),
+            'since' => now()->subMinutes(max($openedMinutesAgo))->toIso8601String()]]);
+    DB::table('maintenance_catch_up_incidents')->insert(array_map(static fn (Incident $incident): array => ['event_id' => $catchUp->id, 'incident_id' => $incident->id], $incidents));
+
+    return $catchUp;
+}
+
+it('stops a queued catch-up whose only incidents belong to a check type switched off since', function (): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    $catchUp = channelOutcomeCatchUp(channelOutcomeSite('catch-up-mail-only'), ['mail_delivery' => 60]);
+    $delivery = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => channelOutcomeMailChannel('en')->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    mailDeliveryTypeState('feature off');
+
+    app()->call(new SendNotification($delivery->id)->handle(...));
+
+    expect($delivery->refresh()->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'monitoring_stopped'])
+        ->and($transport->messages())->toHaveCount(0);
+});
+
+it('renders a mixed catch-up from its monitored incidents alone on every channel once a check type is switched off', function (): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    Http::preventStrayRequests();
+    Http::fake(['https://receiver.test/catch-up' => Http::response('', 200)]);
+    // The mail incident is the oldest and the catch-up's own check.
+    $catchUp = channelOutcomeCatchUp(channelOutcomeSite('catch-up-mixed'), ['mail_delivery' => 180, 'uptime' => 60]);
+    $mail = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => channelOutcomeMailChannel('en')->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    $webhook = Delivery::query()->create(['event_id' => $catchUp->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now(),
+        'destination_id' => channelOutcomeChannel('webhook', ['url' => 'https://receiver.test/catch-up', 'secret' => 'secret-for-catch-up'])->id]);
+    $digestChannel = channelOutcomeMailChannel('en');
+    $source = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => $digestChannel->id, 'digest' => true, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    $digest = Event::factory()->create(['check_id' => null, 'site_id' => null, 'type' => 'notification.digest', 'from_result' => null, 'to_result' => null,
+        'payload' => ['count' => 1, 'sites' => 'Golden shop', 'remaining_sites' => 0, 'delivery_ids' => [$source->id]]]);
+    $digestDelivery = Delivery::query()->create(['event_id' => $digest->id, 'destination_id' => $digestChannel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    mailDeliveryTypeState('feature off');
+
+    foreach ([$mail, $webhook, $digestDelivery] as $delivery) {
+        app()->call(new SendNotification($delivery->id)->handle(...));
+        expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
+    }
+
+    [$alertMail, $digestMail] = array_map(static fn ($message): string => $message->getOriginalMessage()->getTextBody(), $transport->messages()->all());
+    expect($alertMail)->toContain('Uptime')->not->toContain('Mail delivery')
+        ->and($digestMail)->toContain('Uptime')->not->toContain('Mail delivery');
+    // Since the oldest remaining incident, one check: the uptime one.
+    Http::assertSent(static function (HttpRequest $request): bool {
+        $payload = $request->data();
+
+        return $payload['since'] === now()->subHour()->toIso8601String()
+            && str_contains((string) $payload['summary'], '1 check still failing') && ! str_contains($request->body(), 'mail_delivery');
+    });
 });

@@ -40,6 +40,8 @@ final class SiteOverviewPageData extends Data
         public readonly InertiaDeferred|int|null $alert_channels,
         /** The Lighthouse tab's own score history for the launchpad card; null without an enabled Lighthouse check. */
         public readonly InertiaDeferred|CheckHistoryData|null $lighthouse,
+        /** The mail delivery check's last mail for its launchpad card; null without an enabled mail delivery check. */
+        public readonly InertiaDeferred|CheckHistoryData|null $mail_delivery,
         public readonly ClosureLazy|bool $can_move = false,
         public readonly ClosureLazy|string|null $resume_at = null,
         public readonly ClosureLazy|array $repositories = [],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Heptapod\Http\Controllers\CronPingController;
 use Heptapod\Http\Controllers\HealthController;
+use Heptapod\Http\Controllers\MailCanaryController;
 use Heptapod\Http\ErrorResponses;
 use Heptapod\Http\Middleware\EnsureInstanceFeature;
 use Heptapod\Http\Middleware\HandleAppearance;
@@ -42,6 +43,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::match(['GET', 'POST'], 'cron/{uuid}/{phase?}', CronPingController::class)
                 ->whereUuid('uuid')->where('phase', 'starting|finished|failed')
                 ->middleware('throttle:cron-pings')->name('cron.ping');
+            // Authenticated and rate-limited by the relay secret in the controller.
+            Route::post('mail/canary', MailCanaryController::class)->middleware('feature:mail_delivery')->name('mail.canary');
             // Fortify's vendor routes omit throttles on password confirmation and reset endpoints.
             $routes = Route::getRoutes();
             if ($routes instanceof RouteCollection) {

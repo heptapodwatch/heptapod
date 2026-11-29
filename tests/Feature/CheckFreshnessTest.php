@@ -668,6 +668,7 @@ it('classifies every no-result contract case and rejects unknown persisted reaso
         'performance_no_samples' => ['counts', 'freshness.no_result.uptime_disabled', 'No response-time data: the uptime check is disabled.', 'Keine Antwortzeiten: Die Erreichbarkeitsprüfung ist deaktiviert.'],
         'mixed_content_start_page_not_scanned' => ['counts', 'freshness.no_result.mixed_content_start_page', 'Mixed content not checked: the start page was not scanned in the last crawl.', 'Mixed Content nicht geprüft: Die Startseite wurde beim letzten Crawl nicht gescannt.'],
         'cron_tasks_pending' => ['resets', null, null, null],
+        'mail_delivery_awaiting_first_mail' => ['resets', null, null, null],
     ];
     foreach (NoResultReason::cases() as $reason) {
         [$action, $key, $en, $de] = $expected[$reason->value];

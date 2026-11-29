@@ -145,11 +145,14 @@ function webhookContractEvents(): array
         'maintenance catch-up' => static function (NotificationDestination $channel): Event {
             $check = webhookContractCheck(webhookContractSite('catch-up'), CheckKey::CertificateHealth);
             $incident = Incident::factory()->for($check)->create(['site_id' => $check->site_id, 'opened_at' => now()->subHour()]);
+            // The message lists the linked incidents: the payload below describes these two.
+            $uptime = Incident::factory()->for(webhookContractCheck(Site::query()->findOrFail($check->site_id), CheckKey::Uptime))
+                ->create(['site_id' => $check->site_id, 'opened_at' => now()->subMinutes(30)]);
 
             $catchUp = Event::factory()->create(['site_id' => $check->site_id, 'check_id' => $check->id, 'incident_id' => $incident->id,
                 'type' => 'maintenance.catch_up', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
                 'payload' => ['uptime_episode' => false, 'count' => 2, 'check_keys' => ['certificate_health', 'uptime'], 'since' => '2026-10-30T08:15:00+00:00']]);
-            DB::table('maintenance_catch_up_incidents')->insert(['event_id' => $catchUp->id, 'incident_id' => $incident->id]);
+            DB::table('maintenance_catch_up_incidents')->insert([['event_id' => $catchUp->id, 'incident_id' => $incident->id], ['event_id' => $catchUp->id, 'incident_id' => $uptime->id]]);
 
             return $catchUp;
         },

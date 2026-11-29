@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Events\Notifications;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\DeliveryDecisionKind;
@@ -55,6 +56,9 @@ final readonly class DigestRule implements AlertRule
         }
         if ($event->site === null || $event->check_id === null) {
             return DeliveryDecision::suppress($event->site === null ? 'site_deleted' : 'monitoring_stopped');
+        }
+        if (SiteAlertRule::stopsMonitoring($event, app(CheckRegistry::class))) {
+            return DeliveryDecision::suppress('monitoring_stopped');
         }
 
         return SiteAlertRule::access($event, $channel, $source);

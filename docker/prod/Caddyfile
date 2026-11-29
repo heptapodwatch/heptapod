@@ -70,6 +70,11 @@ http://:8080 {
     request_body @agent {
         max_size 16KiB
     }
+    # A mail relay posts one small JSON canary (at most 8 KiB) to /mail/canary; larger bodies are refused before PHP reads them.
+    @canary path /mail/canary /mail/canary/
+    request_body @canary {
+        max_size 8KiB
+    }
     @reverb path /app/*
     handle @reverb {
         reverse_proxy reverb:8080

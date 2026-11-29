@@ -77,6 +77,9 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
     ],
     servers_enabled: false,
     servers_enabled_by_server: true,
+    canary_mail_endpoint: null,
+    canary_mail_address: null,
+    canary_mail_secret_set: false,
 };
 
 const submitted = async (change: () => void) => {

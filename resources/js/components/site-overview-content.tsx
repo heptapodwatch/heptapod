@@ -1,10 +1,11 @@
 import { Deferred, Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertChannelsLine } from '@/components/alert-channels-line';
 import { LighthouseScoreGrid } from '@/components/check-evidence';
 import { EvidenceFacts } from '@/components/evidence-facts';
+import { ExperimentalBadge } from '@/components/experimental-badge';
 import {
     MonitoringTime,
     responseLineColor,
@@ -29,6 +30,11 @@ import { checkState } from '@/lib/status';
 import { show as checkShow } from '@/routes/sites/checks';
 
 type Page = Heptapod.Data.Ui.SiteOverviewPageData;
+
+// Only sites with a mail delivery check show its card, so its body loads with that card.
+const MailDeliveryLastMail = lazy(
+    () => import('@/components/mail-delivery-verdicts'),
+);
 type Check = Heptapod.Data.Ui.CheckStripData;
 
 /**
@@ -117,11 +123,14 @@ function SiteRepositories({
     );
 }
 
-/** Uptime and Response time side by side, Lighthouse full width below: sized by the right column, not the viewport. */
+/** Uptime and Response time side by side, then Mail delivery; Lighthouse full width below: sized by the right column, not the viewport. */
 function SiteLaunchpad({ page, uptime }: { page: Page; uptime: Check }) {
     const { site } = page;
     const lighthouseCheck = site.checks.find(
         (check) => check.key === 'lighthouse' && check.enabled,
+    );
+    const mailDeliveryCheck = site.checks.find(
+        (check) => check.key === 'mail_delivery' && check.enabled,
     );
     return (
         <div className="@container/launchpad">
@@ -139,6 +148,9 @@ function SiteLaunchpad({ page, uptime }: { page: Page; uptime: Check }) {
                         ) ?? uptime
                     }
                 />
+                {mailDeliveryCheck && (
+                    <MailDeliveryCard page={page} check={mailDeliveryCheck} />
+                )}
                 {lighthouseCheck && (
                     <div className="@[44rem]/launchpad:col-span-2">
                         <LighthouseCard
@@ -210,7 +222,7 @@ function LaunchpadCard({
     check,
     children,
 }: {
-    title: string;
+    title: ReactNode;
     siteId: number;
     check: Check;
     children: ReactNode;
@@ -284,6 +296,41 @@ function ResponseCard({ page, check }: { page: Page; check: Check }) {
                     {t('site_overview.response_peaks')}
                 </p>
             </div>
+        </LaunchpadCard>
+    );
+}
+
+/** The mail delivery check's last canary mail: when it arrived, its delay and the receiving side's verdicts. */
+function MailDeliveryCard({ page, check }: { page: Page; check: Check }) {
+    const { t } = useTranslation();
+    const history =
+        page.mail_delivery?.check_type === 'mail_delivery'
+            ? page.mail_delivery
+            : null;
+    const mail = history?.last_mail ?? null;
+    return (
+        <LaunchpadCard
+            title={
+                <span className="inline-flex flex-wrap items-center gap-2">
+                    {t(check.label_key)}
+                    <ExperimentalBadge feature="mail_delivery" />
+                </span>
+            }
+            siteId={page.site.id}
+            check={check}
+        >
+            <Deferred
+                data="mail_delivery"
+                fallback={<Skeleton aria-busy="true" className="h-12 w-full" />}
+            >
+                <Suspense
+                    fallback={
+                        <Skeleton aria-busy="true" className="h-12 w-full" />
+                    }
+                >
+                    <MailDeliveryLastMail mail={mail} />
+                </Suspense>
+            </Deferred>
         </LaunchpadCard>
     );
 }
