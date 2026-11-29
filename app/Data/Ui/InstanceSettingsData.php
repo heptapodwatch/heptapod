@@ -54,7 +54,7 @@ final class InstanceSettingsData extends Data
         $retention = config()->array('backup.cleanup.default_strategy');
         $toggles = [];
         foreach (InstanceFeature::cases() as $feature) {
-            if ($feature->hasOwnerToggle() && $feature->enabledByServer()) {
+            if ($feature->hasOwnerToggle() && $feature->available()) {
                 $toggles[] = ['feature' => $feature, 'enabled' => $feature->isToggledOn(), ...$feature->toggleKeys()];
             }
         }
@@ -66,6 +66,6 @@ final class InstanceSettingsData extends Data
             config()->string('mail.default'), ! SystemIssueMailer::canDeliver(), config()->string('mail.from.name'), config()->string('mail.from.address'),
             filled(config('instance.heartbeat_url')), ReadSystemHealth::lastExternalPing(), url('/up'),
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
-            $toggles, InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->enabledByServer());
+            $toggles, InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available());
     }
 }

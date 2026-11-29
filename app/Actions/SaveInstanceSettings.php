@@ -23,7 +23,7 @@ final readonly class SaveInstanceSettings
     {
         foreach (array_keys($featureToggles) as $value) {
             $feature = InstanceFeature::from($value);
-            if (! $feature->enabledByServer() || ! $feature->hasOwnerToggle()) {
+            if (! $feature->available() || ! $feature->hasOwnerToggle()) {
                 throw new ExpectedRefusal(status: 422, messageKey: 'errors.features.disabled_by_server', errorCode: $feature->value.'_disabled_by_server');
             }
         }

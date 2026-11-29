@@ -25,12 +25,23 @@ enum InstanceFeature: string
 
     public function enabled(): bool
     {
-        return $this->enabledByServer() && (! $this->hasOwnerToggle() || $this->isToggledOn());
+        return $this->available() && (! $this->hasOwnerToggle() || $this->isToggledOn());
     }
 
-    public function enabledByServer(): bool
+    /** Its addon is installed and the environment allows it: only then may an Owner switch it. */
+    public function available(): bool
     {
-        return config()->boolean('heptapod.features.'.$this->value);
+        $addon = $this->addonContract();
+
+        return ($addon === null || app()->bound($addon)) && config()->boolean('heptapod.features.'.$this->value);
+    }
+
+    /** @return ?class-string the contract its addon binds, so the feature is off without that addon; null for a core feature */
+    public function addonContract(): ?string // @phpstan-ignore return.unusedType (no core feature yet)
+    {
+        return match ($this) {
+            self::Servers => SiteServers::class,
+        };
     }
 
     public function hasOwnerToggle(): bool

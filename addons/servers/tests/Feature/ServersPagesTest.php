@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\SiteServers;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Console\Scheduling\Event;
@@ -68,6 +69,18 @@ it('hides navigation and answers 404 while switched off, by the environment or b
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false));
     expect(Server::query()->count())->toBe(1);
 })->with(['environment', 'Owner toggle']);
+
+it('turns servers off without the addon, even where the environment and the Owner switched them on', function (): void {
+    app()->offsetUnset(SiteServers::class);
+    $this->actingAs(serversUser('Owner'));
+
+    $this->get('/servers')->assertNotFound();
+    $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false)->where('features', []));
+    $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('instancePage.feature_toggles', [])->where('instancePage.servers_enabled_by_server', false));
+    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
+        ->assertJsonPath('code', 'servers_disabled_by_server');
+});
 
 it('lets the Owner switch servers in Settings → General only where the environment allows it, keeping the data', function (): void {
     serversSwitch(false);

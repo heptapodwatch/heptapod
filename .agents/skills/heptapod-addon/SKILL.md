@@ -34,7 +34,7 @@ Core edits left: a `CheckKey` case, `NotificationCategory::ChangeKeys` for chang
 
 ## Experimental features
 
-An experimental, instance-wide feature is one `Heptapod\Contracts\InstanceFeature` case plus its line in `config/heptapod.php` `features` (`HEPTAPOD_<FEATURE>_ENABLED`, the environment's hard off); never a switch contract or settings group of its own (architecture test). The case says whether an Owner may toggle it (`hasOwnerToggle()`, its `toggleKeys()` in EN and DE; Settings → General lists it) and which `apiPaths()` answer like unknown paths while off. Ask `InstanceFeature::X->enabled()`; gate pages with the `feature:<value>` route middleware; mark pages with `<ExperimentalBadge feature="…" />`, which reads the shared `features` prop. `tests/Feature/InstanceFeaturesTest.php` runs every case through that path.
+An experimental, instance-wide feature is one `Heptapod\Contracts\InstanceFeature` case plus its line in `config/heptapod.php` `features` (`HEPTAPOD_<FEATURE>_ENABLED`, the environment's hard off); never a switch contract or settings group of its own (architecture test). The case names the contract its addon binds (`addonContract()`, null for a core feature), so the feature is off without that addon. It says whether an Owner may toggle it (`hasOwnerToggle()`, its `toggleKeys()` in EN and DE; Settings → General lists it) and which `apiPaths()` answer like unknown paths while off. Ask `InstanceFeature::X->enabled()`; gate pages with the `feature:<value>` route middleware; mark pages with `<ExperimentalBadge feature="…" />`, which reads the shared `features` prop. `tests/Feature/InstanceFeaturesTest.php` runs every case through that path.
 
 ## Evidence
 
