@@ -74,6 +74,7 @@
     "errors.clipboard_unavailable": "Konnte nicht automatisch kopiert werden. Markieren und kopieren Sie den Wert manuell.",
     "errors.activity.group_pruned": "Diese zusammengefasste Gruppe ist nicht mehr gespeichert. Die Ansicht wurde aktualisiert.",
     "errors.logo_load_failed": "Die Vorschau des gespeicherten Logos konnte nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
+    "errors.chart_load_failed": "Das Diagramm konnte nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
     "errors.run_poll_failed": "Der Status des Prüflaufs konnte nach der Wiederverbindung nicht geprüft werden. Aktualisieren Sie die Seite.",
     "errors.run_all_cooldown": "Abkühlzeit bis :time",
     "errors.mail_canary.too_large": "Die Canary-Meldung ist größer als 8 KB. Senden Sie nur die dokumentierten Felder.",

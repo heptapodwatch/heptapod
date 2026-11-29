@@ -74,6 +74,7 @@
     "errors.clipboard_unavailable": "Could not copy automatically. Select and copy the value manually.",
     "errors.activity.group_pruned": "This collapsed group is no longer retained. The view has been refreshed.",
     "errors.logo_load_failed": "Could not load the saved logo preview. Refresh the page and try again.",
+    "errors.chart_load_failed": "Could not load the chart. Refresh the page and try again.",
     "errors.run_poll_failed": "Could not verify the run status after reconnecting. Refresh the page to check.",
     "errors.run_all_cooldown": "In cooldown until :time",
     "errors.mail_canary.too_large": "The canary report is larger than 8 KB. Send only the documented fields.",
