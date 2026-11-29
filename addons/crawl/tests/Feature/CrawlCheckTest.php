@@ -2203,9 +2203,9 @@ it('combines a page cap root failure and redirected child without losing mixed e
             ? new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500))
             : new FetchResult(200, '<a href="'.$child.'">Alias</a>', ['Content-Type' => ['text/html']]));
         if (! in_array($phase, ['cap', 'root-failure'], true)) {
-            crawlEveryAttempt($fake, $child, headers: $headers, result: $phase === 'child-failure'
+            crawlEveryAttempt($fake, $child, result: $phase === 'child-failure'
                 ? new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500))
-                : new FetchResult(200, '<img src="http://fixtures.test/combined-image">', ['Content-Type' => ['text/html'], 'X-Guzzle-Redirect-History' => [$final]]));
+                : new FetchResult(200, '<img src="http://fixtures.test/combined-image">', ['Content-Type' => ['text/html'], 'X-Guzzle-Redirect-History' => [$final]]), headers: $headers);
         }
         app()->instance(OutboundHttp::class, $fake);
         $secrets = $phase === 'initial' ? [] : [['name' => 'X-Crawl-Secret', 'value' => 'second-secret']];
