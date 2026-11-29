@@ -18,7 +18,7 @@ final class ServerMetricsData extends Data
 {
     /**
      * @param  list<array{waiting: float|null, load: float|null}>  $series  48 half-hour peaks, oldest first; waiting in percent, load per vCPU
-     * @param  list<array{mount: string, peak: float|null, full_in_days: int|null}>  $disks  every shown mount: its 24-hour peak and forecast
+     * @param  list<array{mount: string, peak: float|null, full_in_days: int|null}>  $disks  the server page every shown mount, the list its fullest shown mount: its 24-hour peak and forecast
      */
     public function __construct(
         public readonly int $server_id,

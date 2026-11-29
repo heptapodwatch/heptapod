@@ -64,17 +64,17 @@ final readonly class ServerDailyStats
     {
         $line = config()->float('servers.verdicts.waiting_percent');
         /** @var list<object{hour: string, samples: int, pressure_samples: int, cpu_short: int, memory_short: int, io_short: int, load_over: int, memory_over: int, cpu: float|null, load: float|null, memory: float|null, cpu_some: float|null, memory_some: float|null, io_some: float|null, disks: string|null}> $hours */
-        $hours = DB::select("WITH s AS (SELECT observed_at, metrics FROM server_samples WHERE server_id = ? AND observed_at >= ? AND observed_at < ?),
+        $hours = DB::select("WITH s AS (SELECT * FROM server_samples s WHERE server_id = ? AND observed_at >= ? AND observed_at < ?),
             h AS (SELECT date_trunc('hour', observed_at, 'UTC') AS hour, count(*) AS samples,
-                    count(greatest(cpu_some, memory_some, io_some)) AS pressure_samples, count(*) FILTER (WHERE cpu_some >= ?) AS cpu_short,
+                    count(waiting) AS pressure_samples, count(*) FILTER (WHERE cpu_some >= ?) AS cpu_short,
                     count(*) FILTER (WHERE memory_some >= ?) AS memory_short, count(*) FILTER (WHERE io_some >= ?) AS io_short,
                     count(*) FILTER (WHERE load >= ?) AS load_over, count(*) FILTER (WHERE memory >= ?) AS memory_over,
                     max(cpu) AS cpu, max(load) AS load, max(memory) AS memory, max(cpu_some) AS cpu_some, max(memory_some) AS memory_some, max(io_some) AS io_some
                 FROM (SELECT s.observed_at, ".ServerMetrics::Values." FROM s) v GROUP BY 1),
-            d AS (SELECT date_trunc('hour', s.observed_at, 'UTC') AS hour, f->>'mount' AS mount, max(".ServerMetrics::DiskUsed.') AS peak,
-                    min('.ServerMetrics::DiskUsed.') AS low, count('.ServerMetrics::DiskUsed.") AS samples
-                FROM s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f GROUP BY 1, 2)
-            SELECT h.*, (SELECT jsonb_object_agg(d.mount, jsonb_build_array(d.peak, d.low, d.samples)) FROM d WHERE d.hour = h.hour AND d.peak IS NOT NULL) AS disks
+            d AS (SELECT date_trunc('hour', s.observed_at, 'UTC') AS hour, d.key AS mount, max(d.value::float8) AS peak, min(d.value::float8) AS low,
+                    count(*) AS samples
+                FROM s CROSS JOIN LATERAL jsonb_each_text(s.disk_used) d GROUP BY 1, 2)
+            SELECT h.*, (SELECT jsonb_object_agg(d.mount, jsonb_build_array(d.peak, d.low, d.samples)) FROM d WHERE d.hour = h.hour) AS disks
             FROM h ORDER BY h.hour", [$serverId, $from->utc()->format('Y-m-d H:i:s.uP'), $until->utc()->format('Y-m-d H:i:s.uP'),
             $line, $line, $line, $thresholds->load_per_core, $thresholds->memory_percent]);
         $round = static fn (float|int|null $value): ?float => $value === null ? null : round((float) $value, 2);

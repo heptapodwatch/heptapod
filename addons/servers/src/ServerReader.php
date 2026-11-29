@@ -61,7 +61,7 @@ final readonly class ServerReader
     {
         $servers = Server::query();
         $servers->getQuery()->fromSub($this->query($now), 'servers');
-        $query = ServerMetrics::join($filters->query($servers)->getEloquentBuilder()->toBase()->select('servers.*'), $now);
+        $query = ServerMetrics::join($filters->query($servers)->getEloquentBuilder()->toBase()->select('servers.*'), $now, everyMount: false);
         $key = ltrim($sort, '-');
         $descending = str_starts_with($sort, '-');
         // A leading minus on a numeric expression puts the highest first in the ascending order.
@@ -198,7 +198,7 @@ final readonly class ServerReader
      */
     public function serverWithMetrics(CarbonImmutable $now, int $serverId): array
     {
-        $item = ServerMetrics::join($this->query($now)->where('servers.id', $serverId), $now)->sole();
+        $item = ServerMetrics::join(DB::query()->fromSub($this->query($now)->where('servers.id', $serverId), 'servers')->select('servers.*'), $now, everyMount: true)->sole();
         $row = $this->row($item);
 
         return [$row, $this->metrics->fromRow($item, $row)];
@@ -236,18 +236,17 @@ final readonly class ServerReader
      */
     private function query(CarbonImmutable $now): Builder
     {
-        $latest = DB::table('server_samples')->select(['observed_at', 'metrics'])->whereColumn('server_id', 'servers.id')
+        $latest = DB::table('server_samples')->select(['observed_at', 'metrics', 'disk_used'])->whereColumn('server_id', 'servers.id')
             ->orderByDesc('observed_at')->limit(1);
 
         // The samples of the server's longest alert duration (plus one missed report) up to the newest, newest first, for
         // the held levels; aggregated, so it stays one index range per server.
-        $held = DB::query()->fromRaw("(SELECT observed_at, metrics FROM server_samples WHERE server_id = servers.id
+        $held = DB::query()->fromRaw("(SELECT observed_at, memory_used_percent, disk_used FROM server_samples WHERE server_id = servers.id
                 AND observed_at >= latest.observed_at - make_interval(secs => ? + 60 * greatest(coalesce((servers.settings->>'memory_minutes')::int, ?), ?,
                     coalesce((SELECT max((m->>'minutes')::int) FROM jsonb_array_elements(coalesce(servers.settings->'mounts', '[]'::jsonb)) m), 0)))) s",
             [EvaluateServerIssues::GapSeconds, config()->integer('servers.thresholds.memory.minutes'), config()->integer('servers.thresholds.disk.minutes')])
-            ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at,
-                'memory', 100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0),
-                'filesystems', metrics->'filesystems') ORDER BY observed_at DESC), '[]') AS held_samples");
+            ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at, 'memory', memory_used_percent, 'disks', disk_used)
+                ORDER BY observed_at DESC), '[]') AS held_samples");
 
         return DB::table('servers')->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
             ->select(['servers.id', 'servers.name', 'servers.last_report_at', 'servers.agent_version', 'servers.settings', 'servers.hostname',
@@ -261,9 +260,11 @@ final readonly class ServerReader
                 ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]') FROM server_issues i WHERE i.server_id = servers.id AND i.resolved_at IS NULL) AS issues",
                 [$this->kindOrder()])
             ->selectRaw(self::StateSql.' AS state', $this->stateBindings($now))
-            ->selectRaw("(SELECT max(100 - 100 * (f->>'free_bytes')::float8 / nullif((f->>'total_bytes')::float8, 0))
-                FROM jsonb_array_elements(latest.metrics->'filesystems') f
-                WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), f->>'mount')) AS disk_used");
+            ->selectRaw("(SELECT max(d.value::float8) FROM jsonb_each_text(latest.disk_used) d
+                WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)) AS disk_used")
+            // The mount the list's Disk column shows: the fullest shown one, the first by name on a tie (as the agent orders them).
+            ->selectRaw("(SELECT d.key FROM jsonb_each_text(latest.disk_used) d WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)
+                ORDER BY d.value::float8 DESC, d.key LIMIT 1) AS fullest_mount");
     }
 
     /**
@@ -275,25 +276,19 @@ final readonly class ServerReader
      */
     private function held(string $samplesJson, ServerThresholdsData $t): array
     {
-        /** @var list<array{at: string, memory: float|int|null, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}> $samples */
+        /** @var list<array{at: string, memory: float|int|null, disks: array<string, float|int>}> $samples */
         $samples = json_decode($samplesJson, true, flags: JSON_THROW_ON_ERROR);
         if ($samples === []) {
             return ['memory' => null, 'disks' => []];
         }
         $newest = CarbonImmutable::parse($samples[0]['at']);
         $memory = [];
-        $mounts = array_fill_keys(array_column($samples[0]['filesystems'], 'mount'), []);
+        $mounts = array_fill_keys(array_map(strval(...), array_keys($samples[0]['disks'])), []);
         foreach ($samples as $sample) {
             $at = CarbonImmutable::parse($sample['at']);
             $memory[] = ['at' => $at, 'value' => $sample['memory'] === null ? null : (float) $sample['memory']];
-            $used = [];
-            foreach ($sample['filesystems'] as $filesystem) {
-                if ($filesystem['total_bytes'] > 0) {
-                    $used[$filesystem['mount']] = 100 - 100 * $filesystem['free_bytes'] / $filesystem['total_bytes'];
-                }
-            }
             foreach (array_keys($mounts) as $mount) {
-                $mounts[$mount][] = ['at' => $at, 'value' => $used[$mount] ?? null];
+                $mounts[$mount][] = ['at' => $at, 'value' => isset($sample['disks'][$mount]) ? (float) $sample['disks'][$mount] : null];
             }
         }
         $disks = [];

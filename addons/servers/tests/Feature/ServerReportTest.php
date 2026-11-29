@@ -56,6 +56,30 @@ function reportSample(TestCase $test, ?string $token, array $sample, string $met
         + ($token === null ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$token]), content: json_encode($sample, JSON_THROW_ON_ERROR));
 }
 
+it('stores beside the metrics the numbers the lists read: CPU, load per vCPU, RAM, waiting and disk use per mount', function (?array $pressure, array $filesystems, array $expected): void {
+    [, $token] = addReportingServer($this);
+    $sample = serverSample(['pressure' => $pressure]);
+    $sample['filesystems'] = $filesystems;
+    if ($pressure === null) {
+        unset($sample['pressure']);
+    }
+
+    reportSample($this, $token, $sample)->assertStatus(202);
+
+    $columns = ['cpu_percent', 'load_per_vcpu', 'memory_used_percent', 'pressure_cpu', 'pressure_memory', 'pressure_io', 'waiting_percent', 'disk_used'];
+    $stored = (array) DB::table('server_samples')->sole($columns);
+    expect([...$stored, 'disk_used' => json_decode($stored['disk_used'], true)])->toEqual([
+        'cpu_percent' => 23.4, 'load_per_vcpu' => 0.4, 'memory_used_percent' => 100 - 100 * 1825361100 / 8589934592, ...$expected]);
+})->with([
+    'with PSI: waiting is the largest share' => [['cpu' => ['some' => 12.5], 'memory' => ['some' => 3, 'full' => 1], 'io' => ['some' => 20.25, 'full' => 4]],
+        [['mount' => '/', 'total_bytes' => 1000, 'free_bytes' => 250], ['mount' => '/srv', 'total_bytes' => 400, 'free_bytes' => 300]],
+        ['pressure_cpu' => 12.5, 'pressure_memory' => 3, 'pressure_io' => 20.25, 'waiting_percent' => 20.25, 'disk_used' => ['/' => 75, '/srv' => 25]]],
+    'without PSI, an empty disk left out' => [null, [['mount' => '/', 'total_bytes' => 1000, 'free_bytes' => 900], ['mount' => '/empty', 'total_bytes' => 0, 'free_bytes' => 0]],
+        ['pressure_cpu' => null, 'pressure_memory' => null, 'pressure_io' => null, 'waiting_percent' => null, 'disk_used' => ['/' => 10]]],
+    'without filesystems' => [['cpu' => ['some' => 1]], [],
+        ['pressure_cpu' => 1, 'pressure_memory' => null, 'pressure_io' => null, 'waiting_percent' => 1, 'disk_used' => []]],
+]);
+
 it('stores a valid sample, refreshes liveness and tells the agent its interval', function (): void {
     [$server, $token] = addReportingServer($this);
     $sample = serverSample(['unknown' => 'dropped', 'cpu' => ['vendor' => 'dropped']]);
