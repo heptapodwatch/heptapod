@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * SYNTHETIC dev-only servers for the Servers list and server page: six servers with 14 days of one-minute samples written
@@ -25,13 +27,13 @@ final class ServersDemoSeeder extends Seeder
         if (! app()->environment(['local', 'testing'])) {
             throw new \LogicException('Demo fixtures are restricted to local and testing environments.');
         }
-        mt_srand(20261128);
+        $random = new Randomizer(new Mt19937(20261128));
         $gib = 1024 ** 3;
         $gb = 1000 ** 3;
         $now = CarbonImmutable::now('UTC')->startOfMinute();
         $minutes = 14 * 1440;
         $start = $now->subMinutes($minutes - 1);
-        $noise = static fn (float $spread): float => (mt_rand() / mt_getrandmax() * 2 - 1) * $spread;
+        $noise = static fn (float $spread): float => $random->getFloat(-1, 1) * $spread;
         $clamp = static fn (float $value, float $low = 0, float $high = 100): float => max($low, min($high, $value));
         // Daytime traffic 0..1, peaking at 14:00 UTC.
         $traffic = static fn (float $hour): float => max(0, sin(M_PI * ($hour - 6) / 16)) ** 1.5;
@@ -42,8 +44,8 @@ final class ServersDemoSeeder extends Seeder
         /** @var array<string, array{host: string, ips: list<string>, cores: int, memory: int, distro: string, mounts: array<string, int>, rebootDaysAgo?: int, settings?: array<string, mixed>, sample: \Closure(float, int): array{cpu: float, load: float, psi: array<string, array{float, float}>, memory: float, disks: array<string, float>}}> $servers */
         $servers = [
             'web-busy' => ['host' => 'web-busy.fsn1.example.net', 'ips' => ['49.12.88.204', '10.0.0.2'], 'cores' => 2, 'memory' => 4 * $gib, 'distro' => 'Debian 13',
-                'mounts' => ['/' => 80 * $gb], 'sample' => static function (float $h) use ($traffic, $backup, $dumpKept, $noise, $clamp): array {
-                    $a = $clamp($traffic($h) + $noise(0.15) + (mt_rand(0, 40) === 0 ? 0.5 : 0), 0, 1.2);
+                'mounts' => ['/' => 80 * $gb], 'sample' => static function (float $h) use ($traffic, $backup, $dumpKept, $noise, $clamp, $random): array {
+                    $a = $clamp($traffic($h) + $noise(0.15) + ($random->getInt(0, 40) === 0 ? 0.5 : 0), 0, 1.2);
                     $perCore = $clamp(0.5 + 3.5 * $a ** 2 + $noise(0.2), 0.3, 5);
 
                     return ['cpu' => $clamp(22 + 55 * $a + $noise(8), 2), 'load' => $perCore * 2,
@@ -83,7 +85,7 @@ final class ServersDemoSeeder extends Seeder
                     return ['cpu' => $clamp(15 + 35 * $a + 40 * $import + $noise(5), 1), 'load' => $clamp(1 + 2 * $a + 8 * $import + $noise(0.5), 0.1, 16), 'psi' => [],
                         'memory' => $clamp(61 + 4 * $a + 18 * $backup($h) + $noise(1.5)), 'disks' => ['/' => 84 + 6 * $dumpKept($h)]];
                 }],
-            'mail-relay' => ['host' => 'mx1.example.net', 'ips' => ['116.203.9.14'], 'cores' => 1, 'memory' => 1 * $gib, 'distro' => 'Debian 12',
+            'mail-relay' => ['host' => 'mx1.example.net', 'ips' => ['116.203.9.14'], 'cores' => 1, 'memory' => $gib, 'distro' => 'Debian 12',
                 'mounts' => ['/' => 25 * $gb], 'sample' => static function (float $h, int $i) use ($traffic, $noise, $clamp): array {
                     $a = $clamp($traffic($h) + $noise(0.2), 0, 1);
 

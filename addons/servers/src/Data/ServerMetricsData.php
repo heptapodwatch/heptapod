@@ -30,7 +30,7 @@ final class ServerMetricsData extends Data
         /** The waiting line (config servers.verdicts.waiting_percent). */
         public readonly float $waiting_line,
         public readonly ?float $load_busy_share,
-        /** The shown share is over the line in at least the "short" share of the samples: the sparkline takes the warning colour. */
+        /** The shown share is over the line in at least the "short" share of the samples: the sparkline takes the warning color. */
         public readonly bool $short,
         public readonly array $series,
         public readonly ?float $memory_peak,

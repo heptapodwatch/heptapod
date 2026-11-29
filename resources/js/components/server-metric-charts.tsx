@@ -10,6 +10,7 @@ import {
     YAxis,
 } from 'recharts';
 import { InfoTooltip } from '@/components/info-tooltip';
+import { SectionHeading } from '@/components/section-heading';
 import { SegmentedControl } from '@/components/segmented-control';
 import { usePercentText } from '@/components/server-metrics';
 import { diskThreshold, diskUsedPercent } from '@/components/server-values';
@@ -271,9 +272,9 @@ export function ServerMetricCharts({
     return (
         <section className="@container/charts space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold">
+                <SectionHeading>
                     {t('servers.metrics.charts_title')}
-                </h2>
+                </SectionHeading>
                 <SegmentedControl
                     label={t('Time range')}
                     value={range}

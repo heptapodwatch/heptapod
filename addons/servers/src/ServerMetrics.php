@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Data\ServerMetricsData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
+use Heptapod\Addons\Servers\Data\ServerValuesData;
 use Heptapod\Addons\Servers\Data\ServerVerdictData;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,7 @@ final readonly class ServerMetrics
     public function __construct(private ServerDailyStats $daily) {}
 
     /**
-     * The list's Waiting and RAM columns over the last 24 hours, as a lateral subquery of a query whose servers are
+     * The list's Waiting and RAM columns over the last 24 hours, as a lateral query below a query whose servers are
      * `servers`, in one pass over the samples: the average waited share (the largest of the three per sample, over the
      * samples with PSI) and per resource, the share of those samples over the waiting line, the share of the samples
      * whose load per vCPU is at or above the server's threshold, the RAM peak, and the 48 half-hour peaks of waiting and
@@ -81,7 +82,7 @@ final readonly class ServerMetrics
      */
     public function summaries(array $rows, CarbonImmutable $now): array
     {
-        $rows = array_values(array_filter($rows, static fn (ServerRowData $row): bool => $row->values !== null));
+        $rows = array_values(array_filter($rows, static fn (ServerRowData $row): bool => $row->values instanceof ServerValuesData));
         if ($rows === []) {
             return [];
         }
@@ -118,7 +119,7 @@ final readonly class ServerMetrics
             foreach ($row->values->filesystems ?? [] as $filesystem) {
                 $mount = $filesystem['mount'];
                 $disks[] = ['mount' => $mount, 'peak' => $peaks[$row->id][$mount] ?? null, 'held' => $held[$row->id]['disks'][$mount] ?? null,
-                    'full_in_days' => self::fullInDays($lows[$row->id][$mount] ?? [])];
+                    'full_in_days' => $this->fullInDays($lows[$row->id][$mount] ?? [])];
             }
             $out[] = new ServerMetricsData($row->id, $psi, self::round($day->waiting_share), $cause === null ? null : ServerResource::from($cause), self::waitingLine(),
                 self::round($day->load_busy_share, 1), (($psi ? $day->waiting_over_share : $day->load_busy_share) ?? 0.0) >= $short, array_values($series),
@@ -221,7 +222,7 @@ final readonly class ServerMetrics
      *
      * @param  list<array{at: string, used: float}>  $lows  one per day, oldest first
      */
-    private static function fullInDays(array $lows): ?int
+    private function fullInDays(array $lows): ?int
     {
         $n = count($lows);
         if ($n < config()->integer('servers.verdicts.forecast_min_days')) {
@@ -304,7 +305,7 @@ final readonly class ServerMetrics
             return [];
         }
         $of = count($days);
-        $hours = array_merge(...array_map(self::hours(...), $days));
+        $hours = array_merge(...array_map($this->hours(...), $days));
         $sum = static fn (string $count): int => array_sum(array_column($days, $count));
         $share = static fn (int $part, int $whole): ?float => $whole === 0 ? null : 100 * $part / $whole;
         $samples = $sum('samples');
@@ -337,7 +338,7 @@ final readonly class ServerMetrics
                     $lows[] = ['at' => $day->day, 'used' => $dayLows[$mount]];
                 }
             }
-            $fullIn = self::fullInDays($lows);
+            $fullIn = $this->fullInDays($lows);
             $over = count(array_filter($lows, static fn (array $low): bool => $low['used'] >= $limit));
             $verdicts[] = match (true) {
                 $fullIn !== null => new ServerVerdictData(ServerResource::Disk, $mount, ServerVerdictKind::FullIn, $of, null, $fullIn, null),
@@ -400,7 +401,7 @@ final readonly class ServerMetrics
             $since = $now->subDays($days);
             $rolled = $this->days([$row->id], $now, $days);
             $today = $now->utc()->startOfDay();
-            $hours = array_values(array_filter([...array_merge(...array_map(self::hours(...), $rolled)), ...$this->daily->day($row->id, $row->thresholds, $today, $now)['hours']],
+            $hours = array_values(array_filter([...array_merge(...array_map($this->hours(...), $rolled)), ...$this->daily->day($row->id, $row->thresholds, $today, $now)['hours']],
                 static fn (array $hour): bool => CarbonImmutable::parse($hour['at'])->greaterThanOrEqualTo($since->startOfHour())));
             $lows = [];
             foreach ($rolled as $day) {
@@ -456,7 +457,7 @@ final readonly class ServerMetrics
      * @param  object{hours: string}  $day
      * @return list<Hour>
      */
-    private static function hours(object $day): array
+    private function hours(object $day): array
     {
         /** @var list<Hour> */
         return json_decode($day->hours, true, flags: JSON_THROW_ON_ERROR);

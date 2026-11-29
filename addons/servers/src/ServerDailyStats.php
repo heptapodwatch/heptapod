@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Rolls a server's raw samples up into one server_daily_stats row per UTC day. The scheduled pass writes every completed
- * day of the retention window that has no row yet, from the day the server was added: its first run backfills what the
+ * day of the retention window that has no row yet, from the day the server was added: its first run fills in what the
  * samples still hold, later runs add yesterday. A day is written once (insertOrIgnore), so passes that overlap or repeat
  * converge on the same rows; a day without samples gets an empty row, so it is not read again.
  *
