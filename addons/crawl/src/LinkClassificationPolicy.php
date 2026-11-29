@@ -155,6 +155,16 @@ final class LinkClassificationPolicy
         return $status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true);
     }
 
+    /**
+     * A retry replaces the main-pass observation only when it is conclusive: a working answer (2xx, after the redirects
+     * were followed) or a missing page (404, 410). A refusal, a rate limit, a 5xx, an oversized body, a transport
+     * failure or a redirect that was not followed cannot verify the link.
+     */
+    public static function conclusiveRetry(?int $status, ?FetchFailure $failure): bool
+    {
+        return ! $failure instanceof FetchFailure && $status !== null && (($status >= 200 && $status < 300) || in_array($status, [404, 410], true));
+    }
+
     public static function unchecked(?string $label): bool
     {
         return in_array($label, self::UNCHECKED, true);

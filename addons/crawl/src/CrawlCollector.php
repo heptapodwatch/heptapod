@@ -224,7 +224,7 @@ final readonly class CrawlCollector
                 }
                 $retryTimeout = self::RETRY_TIMEOUT_FACTOR * Config::integer('heptapod.crawl.request_timeout_seconds');
                 // The client sends the configured headers like the crawler; the outbound policy strips them from other origins.
-                $this->retryTransient($observer, $parser, new Client($this->http->clientConfig($statusRequest($retryTimeout), $context)), $retryTimeout, $context, $retryAfter);
+                $this->retryTransient($observer, $parser, new Client($this->http->clientConfig($statusRequest($retryTimeout), $context)), $retryTimeout, $context, $targetUrl, $retryAfter);
                 $context->runProgress?->report(min(count($observer->observedPages), $config['max_pages']), $config['max_pages'], 'crawl');
                 $pageCapReached = $reason === FinishReason::CrawlLimitReached && $crawler->getCrawlProgress()->urlsPending > 0;
                 $timeLimitReached = $timeLimitReached || microtime(true) >= $context->deadline->getTimestampMs() / 1000;
@@ -287,7 +287,7 @@ final readonly class CrawlCollector
      *
      * @param  array<string, string>  $retryAfter  The Retry-After header of each status check in the main pass.
      */
-    private function retryTransient(CrawlObserver $observer, CrawlUrlParser $parser, Client $client, int $timeoutSeconds, CheckContext $context, array $retryAfter): void
+    private function retryTransient(CrawlObserver $observer, CrawlUrlParser $parser, Client $client, int $timeoutSeconds, CheckContext $context, string $targetUrl, array $retryAfter): void
     {
         // A site that is not crawlable reports no link findings.
         if ($observer->notCrawlableReason instanceof NotCrawlableReason) {
@@ -300,8 +300,9 @@ final readonly class CrawlCollector
         foreach ($observer->urls as $finding) {
             $url = $finding->crawled_url;
             $wait = $this->retryAfterSeconds($retryAfter[$url] ?? '');
-            // A bounded evidence URL ends in a hash fragment and is no longer the requested URL.
-            if (str_contains($url, '#') || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $wait)) {
+            // A bounded evidence URL ends in a hash fragment and is no longer the requested URL. The start page is
+            // never retried: its failure decides the run.
+            if ($url === $targetUrl || str_contains($url, '#') || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $wait)) {
                 continue;
             }
             $byHost[(string) Uri::new($url)->getAuthority()][$url] ??= ['findings' => [], 'attempts' => 1, 'answeredAt' => $mainPassEnd, 'retryAfter' => $wait];
@@ -325,7 +326,7 @@ final readonly class CrawlCollector
                 $link = $links[$url];
                 $internal = $link['findings'][0]->internal;
                 $header = '';
-                $final = false;
+                $failure = null;
                 try {
                     $response = $client->send(new Request('GET', $url));
                     $status = $response->getStatusCode();
@@ -335,26 +336,24 @@ final readonly class CrawlCollector
                 } catch (FetchException $exception) {
                     $failure = $exception->failure;
                     $status = $failure->status;
-                    // An oversized body is classified like in the main pass and not asked again; without a status the
-                    // earlier observation stays.
-                    $final = $failure->kind === FetchFailureKind::TooLarge;
-                    if ($final && $status === null) {
-                        unset($links[$url]);
-
-                        continue;
-                    }
-                    $label = in_array($failure->kind, [FetchFailureKind::HttpStatus, FetchFailureKind::TooLarge], true)
+                    $label = $failure->kind === FetchFailureKind::HttpStatus
                         ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.', $exception->getCode(), $exception), [], '')
                         : LinkClassificationPolicy::failureLabel($failure);
                 }
-                foreach ($link['findings'] as $finding) {
-                    $finding->status_code = $status;
-                    $finding->error_message = $label;
+                if (LinkClassificationPolicy::conclusiveRetry($status, $failure)) {
+                    foreach ($link['findings'] as $finding) {
+                        $finding->status_code = $status;
+                        $finding->error_message = $label;
+                    }
+                    // A page that answers only now was never read: the links on it were not checked.
+                    $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $status < 300);
+                    unset($links[$url]);
+
+                    continue;
                 }
-                // A page that answers only now was never read: the links on it were not checked.
-                $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $status !== null && $status < 400);
+                // Any other answer keeps the main-pass observation; it is asked again only while it stays transient.
                 $link = [...$link, 'attempts' => $link['attempts'] + 1, 'answeredAt' => $this->now(), 'retryAfter' => $this->retryAfterSeconds($header)];
-                if ($final || $link['attempts'] > count(self::RETRY_DELAYS_SECONDS) || ! LinkClassificationPolicy::transient($status, $label, $link['retryAfter'])) {
+                if ($failure?->kind === FetchFailureKind::TooLarge || $link['attempts'] > count(self::RETRY_DELAYS_SECONDS) || ! LinkClassificationPolicy::transient($status, $label, $link['retryAfter'])) {
                     unset($links[$url]);
                 } else {
                     $links[$url] = $link;
@@ -381,16 +380,22 @@ final readonly class CrawlCollector
         }
     }
 
-    /** Retry-After is delay seconds or an HTTP date (RFC 9110); anything else is no hint. */
+    /** Retry-After is delay-seconds or an HTTP-date in one of the three RFC 7231 formats; anything else is no hint. */
     private function retryAfterSeconds(string $value): ?int
     {
         $value = trim($value);
-        if ($value !== '' && ctype_digit($value)) {
+        if (preg_match('/^\d+$/D', $value) === 1) {
             return (int) $value;
         }
-        $at = $value === '' ? false : strtotime($value);
+        foreach (['D, d M Y H:i:s \\G\\M\\T', 'l, d-M-y H:i:s \\G\\M\\T', 'D M j H:i:s Y'] as $format) {
+            $at = \DateTimeImmutable::createFromFormat('!'.$format, $value, new \DateTimeZone('UTC'));
+            // Formatting it back rejects whatever the parser tolerated (asctime pads the day with a space).
+            if ($at !== false && $at->format($format) === preg_replace('/ {2,}/', ' ', $value)) {
+                return max(0, (int) ceil($at->getTimestamp() - $this->now()));
+            }
+        }
 
-        return $at === false ? null : max(0, (int) ceil($at - $this->now()));
+        return null;
     }
 
     /**

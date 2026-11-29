@@ -28,11 +28,13 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 
 ## Retries
 
-A failure that may be temporary is checked again before it is reported. Only the last answer counts.
+A failure that may be temporary is checked again before it is reported.
 
 - Retried: a timeout, a failed or reset connection, and a server error other than 503.
-- A 429 or 503 is retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Without one, or with a longer one, the link is not asked again.
+- A 429 or 503 is retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. It must be a number of seconds or an HTTP date. Otherwise the link is not asked again.
 - The start page is never retried.
+- A retry replaces the first result only if it is conclusive: a working answer (2xx, after following redirects) or a missing page (404 or 410).
+- Any other retry answer keeps the first result: a refusal, a rate limit, a server error, a timeout, an unfollowed redirect or an oversized body. An oversized retry gets no HEAD request.
 - Retries start after all other links. A link gets at most two retries.
 - The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
 - Retries go out one at a time, host by host, with three times the normal request timeout. A host gets at most 10 retries in one crawl.
@@ -43,7 +45,7 @@ A failure that may be temporary is checked again before it is reported. Only the
 
 These links appear in their own group and do not count as broken:
 
-- **Could not be checked**: the request timed out, could not connect or was reset on its last attempt (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
+- **Could not be checked**: the first request timed out, could not connect or was reset, and no retry was conclusive (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
 - **Not verifiable**: the site blocks automated checks (bot protection), is rate-limited, or the link points to a private network address.
 - **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken.
 

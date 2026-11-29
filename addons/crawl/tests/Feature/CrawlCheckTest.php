@@ -2699,9 +2699,74 @@ it('waits for a link\'s own Retry-After of at most 60 seconds and never holds ba
     'a 503 that asks for longer is not retried' => [['503-ra-120'], ['503-ra-120' => 1], 0.0, 0, 1],
     'a 503 without Retry-After is not retried' => [['down-1'], ['down-1' => 1], 0.0, 0, 1],
     'a malformed Retry-After is no hint' => [['ra-soon'], ['ra-soon' => 1], 0.0, 1, 0],
+    'an HTTP-date Retry-After is waited for' => [['ra-date'], ['ra-date' => 2], 5.0, 0, 0],
     // Every link gets its first request in the main pass, whatever another link of the host asked for.
     'a Retry-After never holds back another link' => [['ra-120', 'gone'], ['ra-120' => 1, 'gone' => 1], 0.0, 1, 1],
 ]);
+
+it('treats a Retry-After that is neither seconds nor an HTTP date as no hint', function (): void {
+    // PHP's date parser reads "now" against wall time; freeze the app clock there, so "now" would mean no wait at all.
+    $this->travelBack();
+    $this->freezeTime();
+    config(['heptapod.crawl.request_timeout_seconds' => 1]);
+    $token = (string) Str::uuid();
+    $check = crawlRetryCheck($token, ['ra-now']);
+    recordCrawl(crawlContext($check));
+    expect(crawlRetryCount($token, 'ra-now'))->toBe(1)
+        ->and(DB::table('crawl_findings')->where('error_message', 'rate_limited')->where('status_code', 429)->count())->toBe(1);
+});
+
+it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, FetchResult $retry, int $retries, ?int $status, ?string $label): void {
+    $root = 'https://fixtures.test/conclusive';
+    $link = 'https://elsewhere.example/page';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    $sent = 0;
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($root, $first, $retry, &$sent): FetchResult {
+        if ($request->url === $root) {
+            return new FetchResult(200, '<a href="https://elsewhere.example/page">Link</a>', ['Content-Type' => ['text/html']]);
+        }
+        if ($request->timeoutSeconds > config('heptapod.crawl.request_timeout_seconds')) {
+            $sent++;
+
+            return $retry;
+        }
+
+        return $first;
+    }));
+    recordCrawl(crawlContext($check));
+    expect($sent)->toBe($retries)
+        ->and(DB::table('crawl_findings')->where('crawled_url', $link)->first(['status_code', 'error_message']))
+        ->toEqual((object) ['status_code' => $status, 'error_message' => $label]);
+})->with([
+    // A refusal, a rate limit or an unfollowed redirect cannot verify the link: the earlier observation stays.
+    '502 then 403' => [new FetchResult(502), new FetchResult(403), 1, 502, 'request_failed'],
+    '429 then 403' => [new FetchResult(429, headers: ['Retry-After' => ['1']]), new FetchResult(403), 1, 429, 'rate_limited'],
+    '502 then too large with 302' => [new FetchResult(502), new FetchResult(failure: new FetchFailure(FetchFailureKind::TooLarge, 302)), 1, 502, 'request_failed'],
+    // A working answer or a missing page is conclusive.
+    '502 then 200' => [new FetchResult(502), new FetchResult(200), 1, 200, null],
+    '502 then 404' => [new FetchResult(502), new FetchResult(404), 1, 404, 'request_failed'],
+    'timeout then timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), 2, null, 'unchecked (timeout)'],
+]);
+
+it('never retries the start URL', function (): void {
+    $root = 'https://fixtures.test/oversized-root';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    $retried = 0;
+    // An oversized start page answering 502 whose HEAD names a non-HTML type is recorded as a 502 row of the start URL.
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use (&$retried): FetchResult {
+        if ($request->method === 'HEAD') {
+            return new FetchResult(200, headers: ['Content-Type' => ['application/pdf']]);
+        }
+        if ($request->timeoutSeconds > config('heptapod.crawl.request_timeout_seconds')) {
+            $retried++;
+        }
+
+        return new FetchResult(failure: new FetchFailure(FetchFailureKind::TooLarge, 502));
+    }));
+    recordCrawl(crawlContext($check));
+    expect(DB::table('crawl_findings')->where('crawled_url', $root)->value('status_code'))->toBe(502)
+        ->and($retried)->toBe(0);
+});
 
 it('checks the deadline when a retry is sent, not when it is scheduled', function (): void {
     // The deadline is wall time; freeze the app clock at that instant. A slow retry answer moves it on.
