@@ -784,6 +784,7 @@ readonly client_name: string | null,
 export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'history-range' | 'history';
+export type InstanceFeature = 'servers';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -1725,6 +1726,12 @@ keep_monthly_backups_for_months: number,
 keep_yearly_backups_for_years: number,
 delete_oldest_backups_when_using_more_megabytes_than: number | null,
 },
+readonly feature_toggles: {
+feature: Heptapod.Contracts.InstanceFeature,
+enabled: boolean,
+label_key: string,
+description_key: string,
+}[],
 readonly servers_enabled: boolean,
 readonly servers_enabled_by_server: boolean,
 };

@@ -25,9 +25,9 @@ final class OpenApiDocumentController extends Controller
     public function __invoke(Request $request, Router $router): Response
     {
         $document = File::get(base_path('docs/openapi.json'));
-        $hidden = array_values(array_filter(ApiContract::parts(), static fn (ApiDocumentPart $part): bool => ! $part->served()));
+        $hidden = array_values(array_filter(ApiContract::parts(), static fn (ApiDocumentPart $part): bool => $part->feature()?->enabled() === false));
         $served = $this->served($document, $hidden, $this->routed($router));
-        // The document changes with an addon switch: caches may keep it but must revalidate (ETag, 304) every time.
+        // The document changes with an instance feature switch: caches may keep it but must revalidate (ETag, 304) every time.
         $response = response($served, 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-cache'])->setEtag(hash('xxh128', $served));
         $response->isNotModified($request);
 

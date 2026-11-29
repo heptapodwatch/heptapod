@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Servers;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\Cell;
 use Heptapod\Contracts\Mail\FactsBlock;
 use Heptapod\Contracts\Mail\MailModel;
@@ -16,7 +17,6 @@ use Heptapod\Contracts\Notifications\SystemIssueNotification;
 use Heptapod\Contracts\ServerIssueAlerts;
 use Heptapod\Contracts\ServerIssueMessage;
 use Heptapod\Contracts\ServerIssues;
-use Heptapod\Contracts\ServersAccess;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Enums\RecipientKind;
@@ -49,7 +49,7 @@ final readonly class ServerIssueMailer implements AlertRule, ServerIssueAlerts
     /** An opening held until its server's snooze ends, as a snoozed check's openings are. */
     public const string SnoozeReason = 'deferred_by_snooze';
 
-    public function __construct(private NotificationTiming $timing, private ServersAccess $access, private ServerIssues $issues, private InstanceSettings $settings) {}
+    public function __construct(private NotificationTiming $timing, private ServerIssues $issues, private InstanceSettings $settings) {}
 
     /**
      * Why a channel may never receive server alerts; null when it may. Claim checks it again, so a channel limited to one
@@ -81,7 +81,7 @@ final readonly class ServerIssueMailer implements AlertRule, ServerIssueAlerts
     public function refusal(Event $event, NotificationDestination $channel, CarbonImmutable $at): ?DeliveryDecision
     {
         // Servers switched off is temporary: the alert waits (also a digest line) and goes once they are on, if still open.
-        if (! $this->access->enabled()) {
+        if (! InstanceFeature::Servers->enabled()) {
             return DeliveryDecision::hold($at->addHour(), 'servers_disabled', setReason: true);
         }
         $reason = self::ineligibility($channel) ?? ($channel->enabled ? null : 'destination_disabled');

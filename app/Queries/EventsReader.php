@@ -6,6 +6,7 @@ namespace Heptapod\Queries;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\PaginationData;
@@ -295,7 +296,7 @@ final readonly class EventsReader
         }
         $clients = $this->policy->visibleClients($user)->getQuery()->select('clients.id');
         // Server issues have no site or client (withServerIssues()).
-        $servers = $this->serverIssues && $siteId === null && $this->servers->enabled() && $this->servers->allows($user);
+        $servers = $this->serverIssues && $siteId === null && InstanceFeature::Servers->enabled() && $this->servers->allows($user);
         $query->where(function (Builder $scope) use ($sites, $clients, $siteId, $servers): void {
             $scope->getQuery()->whereIn('site_id', $sites);
             if ($siteId === null) {

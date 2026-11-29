@@ -10,7 +10,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * The server a site runs on, from the servers addon: shown on the site's Overview and set in its Settings. Fails closed:
- * while servers are off (ServersAccess::enabled) the reads return null and the writes refuse with 404. Callers still
+ * while servers are off (InstanceFeature::Servers) the reads return null and the writes refuse with 404. Callers still
  * decide who may see servers (ServersAccess::allows).
  */
 interface SiteServers

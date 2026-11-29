@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Heptapod\Http\Controllers\CronPingController;
 use Heptapod\Http\Controllers\HealthController;
 use Heptapod\Http\ErrorResponses;
+use Heptapod\Http\Middleware\EnsureInstanceFeature;
 use Heptapod\Http\Middleware\HandleAppearance;
 use Heptapod\Http\Middleware\HandleInertiaRequests;
 use Heptapod\Http\Middleware\RejectDisabledAccount;
@@ -15,6 +16,7 @@ use Heptapod\Http\Middleware\ThrottlePasskeyEntry;
 use Heptapod\Http\Middleware\ThrottleRequestsExactly;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -63,7 +65,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global entry throttles run before route authentication and session startup, so invalid tokens and passkey floods are bounded before DB or Redis session writes.
         $middleware->append(ThrottleApiEntry::class);
         $middleware->append(ThrottlePasskeyEntry::class);
-        $middleware->alias(['throttle' => ThrottleRequestsExactly::class, 'auth.session' => RequireBoundSession::class]);
+        // Last, right before routing: a switched-off feature's API paths answer like unknown paths for every method.
+        $middleware->append(EnsureInstanceFeature::class);
+        $middleware->alias(['throttle' => ThrottleRequestsExactly::class, 'auth.session' => RequireBoundSession::class, 'feature' => EnsureInstanceFeature::class]);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale', 'list_page_sizes']);
         // Settings → Email refuses a sender name or footer with any line break, also at the edge, so those keep their raw value.
         $middleware->trimStrings(except: [fn (Request $request): bool => $request->is('api/*'), 'sender_name', 'footer']);
@@ -71,6 +75,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Resolve locale after cookie/session setup, before CSRF and route throttles can reject the request.
         $middleware->appendToPriorityList(ShareErrorsFromSession::class, SetLocale::class);
+        // Switched off, a guest gets the same 404 as an Owner: the feature gate runs before authentication's login redirect.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, EnsureInstanceFeature::class);
         // Sessions live in Redis, so a password change ends the other sessions through the password hash stored at sign-in.
         $middleware->authenticateSessions();
         $middleware->web(append: [

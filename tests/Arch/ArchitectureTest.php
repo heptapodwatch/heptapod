@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Spatie\LaravelSettings\Settings;
 use Symfony\Component\Process\Process;
 
 arch()->preset()->php();
@@ -241,7 +242,7 @@ test('core names no operation, schema or tag of an addon-routed API, nor an addo
         }
     }
     expect($hits)->toBe([]);
-    // An addon's on/off switch lives in the addon's own settings group.
+    // An addon's on/off switch is an InstanceFeature case, never an instance setting.
     $switches = array_filter(array_map(fn (ReflectionProperty $property): string => $property->getName(), new ReflectionClass(InstanceSettings::class)->getProperties()),
         fn (string $name): bool => array_any($addonPrefixes, fn (string $prefix): bool => str_starts_with($name, Str::snake(class_basename(rtrim($prefix, '\\'))).'_')));
     expect($switches)->toBe([]);
@@ -268,6 +269,11 @@ arch('new readers must materialize visibility before leaf lookups', function ():
             ->and(preg_match_all('/->visibleClients\s*\(/', $source))->toBe($directClientReaders[$reader] ?? 0, $reader);
     }
 });
+
+// A feature's switch is its InstanceFeature case: no switch contract and no settings group of its own.
+arch('instance features switch only through InstanceFeature')
+    ->expect(['Heptapod', ...$addonPrefixes])->not->toHaveSuffix('Switch')
+    ->and(['Heptapod', ...$addonPrefixes])->not->toExtend(Settings::class)->ignoring(InstanceSettings::class);
 
 arch('core never depends on addons')
     ->expect($addonPrefixes)->toOnlyBeUsedIn($addonPrefixes)

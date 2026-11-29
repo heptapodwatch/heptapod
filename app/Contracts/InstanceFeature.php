@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Heptapod\Contracts;
+
+use Illuminate\Support\Facades\Cache;
+use LogicException;
+use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
+
+/**
+ * An experimental, instance-wide feature. A new one is a case here plus its line in config/heptapod.php `features`
+ * (HEPTAPOD_<FEATURE>_ENABLED); with an Owner toggle also its label and description keys (Settings → General). The
+ * environment is a hard off; on top of it an Owner may switch a toggled feature, stored in the `features` settings group
+ * that no Settings class saves back. Routes gate with the `feature:<value>` middleware, the frontend reads the shared
+ * `features` prop.
+ */
+enum InstanceFeature: string
+{
+    case Servers = 'servers';
+
+    private const string Group = 'features';
+
+    private const string CacheKey = 'instance-features';
+
+    public function enabled(): bool
+    {
+        return $this->enabledByServer() && (! $this->hasOwnerToggle() || $this->isToggledOn());
+    }
+
+    public function enabledByServer(): bool
+    {
+        return config()->boolean('heptapod.features.'.$this->value);
+    }
+
+    public function hasOwnerToggle(): bool
+    {
+        return match ($this) {
+            self::Servers => true,
+        };
+    }
+
+    public function isToggledOn(): bool
+    {
+        return (self::storedToggles()[$this->value] ?? false) === true;
+    }
+
+    /** @return array{label_key: string, description_key: string} the Owner toggle's translation keys */
+    public function toggleKeys(): array
+    {
+        return match ($this) {
+            self::Servers => ['label_key' => 'instance.servers.label', 'description_key' => 'instance.servers.description'],
+        };
+    }
+
+    /** @return list<string> paths gated before routing, so every method on them answers like an unknown path while off */
+    public function apiPaths(): array
+    {
+        return match ($this) {
+            self::Servers => ['api/servers', 'api/servers/*'],
+        };
+    }
+
+    public function turn(bool $on): void
+    {
+        if (! $this->hasOwnerToggle()) {
+            throw new LogicException("Instance feature {$this->value} has no Owner toggle.");
+        }
+        app(SettingsRepository::class)->updatePropertiesPayload(self::Group, [$this->value => $on]);
+        Cache::forget(self::CacheKey);
+    }
+
+    /** @return list<self> */
+    public static function enabledCases(): array
+    {
+        $enabled = [];
+        foreach (self::cases() as $feature) {
+            if ($feature->enabled()) {
+                $enabled[] = $feature;
+            }
+        }
+
+        return $enabled;
+    }
+
+    /**
+     * Every page reads them (the shared `features` prop), so they are cached; turn() clears the cache, and a read racing a
+     * turn in another process keeps the old value for at most a minute.
+     *
+     * @return array<string, mixed>
+     */
+    private static function storedToggles(): array
+    {
+        /** @var array<string, mixed> */
+        return Cache::remember(self::CacheKey, 60, static fn (): array => app(SettingsRepository::class)->getPropertiesInGroup(self::Group));
+    }
+}

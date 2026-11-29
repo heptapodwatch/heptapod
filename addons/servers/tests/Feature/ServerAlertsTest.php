@@ -13,9 +13,9 @@ use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Http\AgentResponses;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
-use Heptapod\Addons\Servers\ServersSettings;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationMode;
@@ -58,8 +58,8 @@ beforeEach(function (): void {
 
 function alertsSwitch(bool $on): void
 {
-    config(['heptapod.servers.enabled_by_server' => $on]);
-    app(ServersSettings::class)->turn($on);
+    config(['heptapod.features.servers' => $on]);
+    InstanceFeature::Servers->turn($on);
 }
 
 /**

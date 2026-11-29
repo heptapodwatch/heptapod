@@ -17,6 +17,7 @@ import {
 } from '@/components/server-values';
 import { SnoozeActions } from '@/components/check-snooze-actions';
 import { AbsoluteTime } from '@/components/absolute-time';
+import { ExperimentalBadge } from '@/components/experimental-badge';
 import { ShownOnceSecret } from '@/components/shown-once-secret';
 import { TextLink, TextLinkButton } from '@/components/text-link';
 import {
@@ -25,7 +26,6 @@ import {
     ServerSettingsSheet,
 } from '@/components/server-manage';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -342,9 +342,7 @@ export default function ServerShow({
                                     })}
                                 </span>
                             )}
-                            <Badge variant="outline">
-                                {t('servers.experimental')}
-                            </Badge>
+                            <ExperimentalBadge feature="servers" />
                         </div>
                     }
                     meta={

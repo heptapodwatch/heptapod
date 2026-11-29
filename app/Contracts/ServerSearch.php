@@ -6,7 +6,7 @@ namespace Heptapod\Contracts;
 
 /**
  * The part of the command palette from the servers addon. Fails closed: empty while servers are off
- * (ServersAccess::enabled); callers still decide who may see servers (ServersAccess::allows).
+ * (InstanceFeature::Servers); callers still decide who may see servers (ServersAccess::allows).
  */
 interface ServerSearch
 {

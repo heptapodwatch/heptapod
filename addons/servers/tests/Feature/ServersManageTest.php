@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
-use Heptapod\Addons\Servers\ServersSettings;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\SiteServers;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
@@ -21,13 +21,13 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
     manageSwitch(true);
 });
 
 function manageSwitch(bool $on): void
 {
-    app(ServersSettings::class)->turn($on);
+    InstanceFeature::Servers->turn($on);
 }
 
 function manageUser(string $role): User
@@ -543,9 +543,9 @@ it('reads no server table while servers are off, none for Members and one for Ow
 
         return [count($queries), array_values(array_filter($queries, fn (string $query): bool => preg_match('/\b(servers|server_sites|server_samples)\b/', $query) === 1))];
     };
-    config(['heptapod.servers.enabled_by_server' => false]);
+    config(['heptapod.features.servers' => false]);
     [$off, $serverQueriesOff] = $count();
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
     [$on, $serverQueriesOn] = $count();
 
     // Off, no query touches a server table; on, Members still read none and Owners one.

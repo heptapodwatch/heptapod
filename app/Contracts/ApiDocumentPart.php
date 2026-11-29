@@ -12,10 +12,11 @@ namespace Heptapod\Contracts;
 interface ApiDocumentPart
 {
     /**
-     * Whether GET /api/openapi.json lists this part. Off, the served document drops its tags with their operations, its
-     * components and component properties, its token note, and the ability lines that name only its operations.
+     * The experimental feature this part belongs to, null when it is always served. While that feature is off, GET
+     * /api/openapi.json drops the part's tags with their operations, its components and component properties, its token
+     * note, and the ability lines that name only its operations.
      */
-    public function served(): bool;
+    public function feature(): ?InstanceFeature;
 
     /** @return array<string, string> tag name => description; the addon's API controllers join one with #[Group] */
     public function tags(): array;

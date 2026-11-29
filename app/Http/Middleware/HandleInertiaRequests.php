@@ -3,6 +3,7 @@
 namespace Heptapod\Http\Middleware;
 
 use Heptapod\Contracts\Export\Table;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Data\Ui\RunningNowData;
@@ -83,6 +84,8 @@ class HandleInertiaRequests extends Middleware
             'mailLogOnly' => MailDeliveryMode::logOnly(),
             'mailConfigurationAction' => SystemIssueKind::MailLogOnly->navigationAction($user instanceof User ? $user : null),
             'mailMayOnlyBeLogged' => MailDeliveryMode::includesLocalTransport(),
+            // The experimental features switched on here (InstanceFeature); the Experimental badge names only those.
+            'features' => InstanceFeature::enabledCases(...),
             'auth' => [
                 // Like ClientData: `timezone` is the zone in use, `timezone_override` the user's own choice (null follows the instance).
                 'user' => $user instanceof User ? [...$user->toArray(), 'timezone' => $user->resolvedTimezone(), 'timezone_override' => $user->timezone] : $user,
@@ -93,7 +96,7 @@ class HandleInertiaRequests extends Middleware
                 'canManageChannels' => $user instanceof User && Capability::Manage->allows($user),
                 // Lazy, and the role before the switch: only Owners and Admins of an instance that allows servers read the setting.
                 'canViewServers' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user)
-                    && app(ServersAccess::class)->enabled(),
+                    && InstanceFeature::Servers->enabled(),
             ],
             // The installed version for the help dialog; release checks stay with Owners and Admins, who may open Updates & backups.
             'heptapodVersion' => $user instanceof User ? config()->string('heptapod.version') : null,

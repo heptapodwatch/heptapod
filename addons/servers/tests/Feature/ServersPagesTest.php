@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
-use Heptapod\Addons\Servers\ServersSettings;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Console\Scheduling\Event;
@@ -18,13 +18,13 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
     serversSwitch(true);
 });
 
 function serversSwitch(bool $on): void
 {
-    app(ServersSettings::class)->turn($on);
+    InstanceFeature::Servers->turn($on);
 }
 
 function serversUser(string $role): User
@@ -57,7 +57,7 @@ it('hides navigation and answers 404 while switched off, by the environment or b
     $server = Server::named('web-1');
     $server->issueToken();
     $this->get('/servers')->assertRedirect('/login');
-    $switch === 'environment' ? config(['heptapod.servers.enabled_by_server' => false]) : serversSwitch(false);
+    $switch === 'environment' ? config(['heptapod.features.servers' => false]) : serversSwitch(false);
 
     $this->get('/servers')->assertNotFound();
     $this->actingAs(serversUser('Owner'));
@@ -82,13 +82,32 @@ it('lets the Owner switch servers in Settings → General only where the environ
     $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => true]);
     $this->get('/servers')->assertInertia(fn (Assert $page): Assert => $page->component('servers/index')->where('servers.0.name', 'web-1'));
 
-    config(['heptapod.servers.enabled_by_server' => false]);
+    config(['heptapod.features.servers' => false]);
     $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.servers_enabled_by_server', false));
     $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
         ->assertJsonPath('code', 'servers_disabled_by_server');
-    expect(app(ServersSettings::class)->enabled)->toBeTrue();
+    expect(InstanceFeature::Servers->isToggledOn())->toBeTrue();
     $this->patch('/settings/instance', ['name' => 'Renamed'])->assertRedirect('/settings/instance');
     expect(app(InstanceSettings::class)->name)->toBe('Renamed');
+});
+
+it('moves the stored servers switch into the instance features and back, keeping its value on every rerun', function (): void {
+    $stored = static fn (): array => DB::table('settings')->where(static fn ($query) => $query->where(['group' => 'servers', 'name' => 'enabled'])
+        ->orWhere(['group' => 'features', 'name' => 'servers']))->orderBy('group')->get(['group', 'name', 'payload'])
+        ->map(static fn (object $row): string => "{$row->group}.{$row->name}={$row->payload}")->all();
+    // The switch as v0.22.0 stored it, on like reef's.
+    DB::table('settings')->where(['group' => 'features', 'name' => 'servers'])->delete();
+    DB::table('settings')->insert(['group' => 'servers', 'name' => 'enabled', 'payload' => 'true', 'locked' => false]);
+    $migration = require dirname(__DIR__, 2).'/database/migrations/2026_11_29_500000_move_servers_switch_to_instance_features.php';
+
+    $migration->up();
+    $migration->up();
+    expect($stored())->toBe(['features.servers=true']);
+    $this->actingAs(serversUser('Owner'))->get('/servers')->assertOk();
+
+    $migration->down();
+    $migration->down();
+    expect($stored())->toBe(['servers.enabled=true']);
 });
 
 it('opens a new server awaiting its first report with the install command parts and a token shown once', function (): void {
@@ -193,9 +212,9 @@ it('adds no layout query while servers are off and at most one while on', functi
 
         return $queries;
     };
-    config(['heptapod.servers.enabled_by_server' => false]);
+    config(['heptapod.features.servers' => false]);
     $off = $count();
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
 
     expect($count() - $off)->toBeLessThanOrEqual($role === 'Member' ? 0 : 1);
 })->with(['Owner', 'Member']);

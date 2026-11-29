@@ -51,10 +51,17 @@ export default function Instance({
 }) {
     const { t } = useTranslation();
     const { number } = useFormat();
+    const featureToggles = (page: Heptapod.Data.Ui.InstanceSettingsData) =>
+        Object.fromEntries(
+            page.feature_toggles.map(({ feature, enabled }) => [
+                feature,
+                enabled,
+            ]),
+        ) as Partial<Record<Heptapod.Contracts.InstanceFeature, boolean>>;
     const form = useForm({
         name: instancePage.name,
         timezone: instancePage.timezone,
-        servers_enabled: instancePage.servers_enabled,
+        features: featureToggles(instancePage),
     });
 
     const pendingErrorFocus = useRef(false);
@@ -83,10 +90,10 @@ export default function Instance({
                 className="space-y-4"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    // The environment's hard off: the switch is hidden and never sent.
-                    form.transform(({ servers_enabled, ...data }) =>
-                        instancePage.servers_enabled_by_server
-                            ? { ...data, servers_enabled }
+                    // The environment's hard off: its toggle is hidden and never sent.
+                    form.transform(({ features, ...data }) =>
+                        instancePage.feature_toggles.length > 0
+                            ? { ...data, features }
                             : data,
                     );
                     form.patch(update.url(), {
@@ -97,7 +104,7 @@ export default function Instance({
                             const saved = {
                                 name: page.name,
                                 timezone: page.timezone,
-                                servers_enabled: page.servers_enabled,
+                                features: featureToggles(page),
                             };
                             form.setDefaults(saved);
                             form.setData(saved);
@@ -192,24 +199,29 @@ export default function Instance({
                         </div>
                     </div>
                 </FormSection>
-                {instancePage.servers_enabled_by_server && (
+                {instancePage.feature_toggles.length > 0 && (
                     <FormSection
                         title={t('instance.experimental.title')}
                         description={t('instance.experimental.description')}
                     >
-                        <CheckboxField
-                            checked={form.data.servers_enabled}
-                            disabled={form.processing}
-                            onCheckedChange={(checked) =>
-                                form.setData(
-                                    'servers_enabled',
-                                    checked === true,
-                                )
-                            }
-                            description={t('instance.servers.description')}
-                        >
-                            {t('instance.servers.label')}
-                        </CheckboxField>
+                        {instancePage.feature_toggles.map((toggle) => (
+                            <CheckboxField
+                                key={toggle.feature}
+                                checked={
+                                    form.data.features[toggle.feature] === true
+                                }
+                                disabled={form.processing}
+                                onCheckedChange={(checked) =>
+                                    form.setData('features', {
+                                        ...form.data.features,
+                                        [toggle.feature]: checked === true,
+                                    })
+                                }
+                                description={t(toggle.description_key)}
+                            >
+                                {t(toggle.label_key)}
+                            </CheckboxField>
+                        ))}
                     </FormSection>
                 )}
                 <FormSection

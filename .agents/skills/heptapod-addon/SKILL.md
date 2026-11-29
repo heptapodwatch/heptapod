@@ -32,6 +32,10 @@ The addon implements; core supplies the rest:
 
 Core edits left: a `CheckKey` case, `NotificationCategory::ChangeKeys` for change events, root `composer.json`, the `phpunit.xml` source list, the check-type maps in `resources/js`, and for Oh Dear import: its `*_check_settings` source in `ImportOhDearMonitor` (the `SettingsTypes` allow-list and the `$settings` map in `siteSettings()`, same order) and its notification types in `OhDearDestinationMapper`.
 
+## Experimental features
+
+An experimental, instance-wide feature is one `Heptapod\Contracts\InstanceFeature` case plus its line in `config/heptapod.php` `features` (`HEPTAPOD_<FEATURE>_ENABLED`, the environment's hard off); never a switch contract or settings group of its own (architecture test). The case says whether an Owner may toggle it (`hasOwnerToggle()`, its `toggleKeys()` in EN and DE; Settings → General lists it) and which `apiPaths()` answer like unknown paths while off. Ask `InstanceFeature::X->enabled()`; gate pages with the `feature:<value>` route middleware; mark pages with `<ExperimentalBadge feature="…" />`, which reads the shared `features` prop. `tests/Feature/InstanceFeaturesTest.php` runs every case through that path.
+
 ## Evidence
 
 Prove behavior through the real engine and recorder against Postgres and Redis, with only the external boundary faked (`test-audit`). A fake transport proves verdict and display mapping, **not** native security behavior: trust, expiry and hostname checks need real fixtures. Large datasets are staged through the addon's persistence; only the recorder finalizes an accepted run.
