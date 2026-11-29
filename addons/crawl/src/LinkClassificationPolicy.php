@@ -138,11 +138,11 @@ final class LinkClassificationPolicy
         return new QueryExpression('NOT COALESCE('.self::notVerifiableCondition('', $legacy).', FALSE)');
     }
 
-    /** A later attempt may get another answer: the link was not checked, the site named a time to come back (Retry-After),
-     * or the server failed (5xx). A rate limit without Retry-After is not asked again. */
-    public static function transient(?int $status, ?string $label, bool $retryAfter): bool
+    /** A later attempt may get another answer: the link was not checked, the server failed (5xx), or it is rate limited and
+     * $rateLimitMayEnd (the site named an accepted Retry-After, or the link was held back without being asked). */
+    public static function transient(?int $status, ?string $label, bool $rateLimitMayEnd): bool
     {
-        return self::unchecked($label) || ($label === 'rate_limited' && $retryAfter) || ($status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true));
+        return self::unchecked($label) || ($label === 'rate_limited' && $rateLimitMayEnd) || ($status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true));
     }
 
     public static function unchecked(?string $label): bool
