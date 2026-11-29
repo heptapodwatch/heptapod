@@ -37,8 +37,8 @@ final readonly class SiteAlertRule implements AlertRule
 
     /**
      * Whether the alert is only about checks whose installed type cannot run now (CheckRegistry::unavailableKeys): their
-     * queued alerts stop like those of a turned-off check. A catch-up stops only when none of its open incidents is still
-     * monitored; the others stay in its message (CatchUpMail, NotificationMessage).
+     * queued alerts stop like those of a turned-off check. A catch-up stops only when nothing monitored is left to report
+     * (CatchUpIncidents); otherwise its message leaves only the others out.
      */
     public static function stopsMonitoring(Event $event, CheckRegistry $registry): bool
     {
@@ -46,15 +46,9 @@ final readonly class SiteAlertRule implements AlertRule
         if ($unavailable === []) {
             return false;
         }
-        if ($event->type !== 'maintenance.catch_up') {
-            return in_array($event->check_type?->value, $unavailable, true);
-        }
-        $open = DB::table('maintenance_catch_up_incidents')->join('incidents', 'incidents.id', '=', 'maintenance_catch_up_incidents.incident_id')
-            ->join('checks', 'checks.id', '=', 'incidents.check_id')
-            ->where('maintenance_catch_up_incidents.event_id', $event->id)->whereNull('incidents.resolved_at');
 
-        // Without open incidents the catch-up stops as incident_resolved.
-        return $open->clone()->exists() && ! $open->whereNotIn('checks.type', $unavailable)->exists();
+        return $event->type === 'maintenance.catch_up' ? CatchUpIncidents::of($event, $registry)->stopsMonitoring()
+            : in_array($event->check_type?->value, $unavailable, true);
     }
 
     public function decide(Delivery $delivery, NotificationDestination $channel, Event $event, CarbonImmutable $at, bool $claimed): DeliveryDecision

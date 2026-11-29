@@ -24,7 +24,6 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\SiteRepository;
 use Heptapod\Support\RedactionContext;
-use Illuminate\Support\Facades\DB;
 
 final readonly class NotificationMessage
 {
@@ -94,31 +93,17 @@ final readonly class NotificationMessage
             return $this->build($opening, $destination, $category, $foldedRecovery);
         }
         if ($event->type === 'maintenance.catch_up') {
-            $count = $event->payload['count'] ?? null;
-            $checks = $event->payload['check_keys'] ?? null;
-            $since = $event->payload['since'] ?? null;
-            if (! is_int($count) || ! is_array($checks) || array_any($checks, static fn (mixed $check): bool => ! is_string($check))
-                || ! is_string($since)) {
-                throw new \LogicException('Invalid maintenance catch-up payload.');
-            }
-            /** @var list<string> $checks */
-            // Incidents of checks whose type cannot run now left the catch-up after it was planned (SiteAlertRule::stopsMonitoring).
-            $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $this->registry->unavailableKeys());
-            if (array_intersect($checks, $unavailable) !== []) {
-                $count -= DB::table('maintenance_catch_up_incidents')->join('incidents', 'incidents.id', '=', 'maintenance_catch_up_incidents.incident_id')
-                    ->join('checks', 'checks.id', '=', 'incidents.check_id')
-                    ->where('maintenance_catch_up_incidents.event_id', $event->id)->whereIn('checks.type', $unavailable)->count();
-                $checks = array_values(array_diff($checks, $unavailable));
-            }
+            $incidents = CatchUpIncidents::of($event, $this->registry);
             $client = $site->client ?? throw new \LogicException('Alert site must have a client.');
             $context = RedactionContext::forSite($site, null);
 
             return new AlertMessage($event->id, AlertSeverity::Down, 'notifications.maintenance_catch_up_title',
                 ['site' => $site->displayName()], 'notifications.maintenance_catch_up_summary',
-                ['count' => $count, 'checks' => ''], $site->id, $site->displayName(),
+                ['count' => count($incidents->incidents), 'checks' => ''], $site->id, $site->displayName(),
                 SecretRedactor::redact($site->url, $context->secrets, $context->urls), null,
-                CarbonImmutable::parse($since)->utc(), null, 'failed', route('sites.show', ['site' => $site->id]), clientName: $destination?->channel === 'mail' ? $client->displayName($destination->effectiveLocale()) : $client->name, checkTypes: $checks,
-                mail: $destination?->channel === 'mail' ? $this->catchUps->build($event, $destination) : null,
+                $incidents->since()->utc(), null, 'failed', route('sites.show', ['site' => $site->id]), clientName: $destination?->channel === 'mail' ? $client->displayName($destination->effectiveLocale()) : $client->name,
+                checkTypes: array_map(static fn (CheckKey $key): string => $key->value, $incidents->checkKeys()),
+                mail: $destination?->channel === 'mail' ? $this->catchUps->build($event, $destination, $incidents) : null,
                 repositories: $this->repositories($site, $destination));
         }
         $lateFold = $foldedRecovery && $event->incident?->resolved_at !== null;

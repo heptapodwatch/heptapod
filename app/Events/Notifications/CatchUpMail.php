@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Events\Notifications;
 
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Mail\ListBlock;
 use Heptapod\Contracts\Mail\MailModel;
 use Heptapod\Contracts\Mail\MailTone;
@@ -16,22 +15,21 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Settings\InstanceSettings;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /** The site-level catch-up after maintenance: one row per incident that is still open, never a single check or incident. */
 final readonly class CatchUpMail
 {
     private const int ShownItems = 20;
 
-    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private MailAvatar $avatars, private CheckRegistry $registry) {}
+    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private MailAvatar $avatars) {}
 
-    public function build(Event $event, NotificationDestination $destination): MailModel
+    public function build(Event $event, NotificationDestination $destination, CatchUpIncidents $incidents): MailModel
     {
         $locale = $destination->effectiveLocale();
         // DeliveryPlan sends no alert whose site was deleted.
         $site = $event->site ?? throw new \LogicException('A catch-up mail is built for an existing site.');
         $name = $site->displayName();
-        $rows = $this->openRows($event, $locale, $destination->resolvedTimezone());
+        $rows = $this->openRows($incidents, $locale, $destination->resolvedTimezone());
         // Failures before check errors, then by check name.
         usort($rows, static fn (array $a, array $b): int => [$a['state'] === 'check_error', $a['check']] <=> [$b['state'] === 'check_error', $b['check']]);
         // The rows share one byte budget, as in the digest; check names are unique per site, so each is its own fallback.
@@ -60,16 +58,11 @@ final readonly class CatchUpMail
     }
 
     /** @return list<array{check: string, state: string, meta: string}> */
-    private function openRows(Event $event, string $locale, string $timezone): array
+    private function openRows(CatchUpIncidents $incidents, string $locale, string $timezone): array
     {
-        // A site's catch-up links at most one open incident per check; checks whose type cannot run now are not monitored.
-        $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $this->registry->unavailableKeys());
-        $incidents = Incident::query()->with('check');
-        $incidents->getQuery()->whereNull('resolved_at')
-            ->whereIn('id', static fn (QueryBuilder $links): QueryBuilder => $links->from('maintenance_catch_up_incidents')->select('incident_id')->where('event_id', $event->id))
-            ->whereNotIn('check_id', static fn (QueryBuilder $checks): QueryBuilder => $checks->from('checks')->select('id')->whereIn('type', $unavailable));
+        // A site's catch-up links at most one open incident per check.
         $rows = [];
-        foreach ($incidents->get() as $incident) {
+        foreach ($incidents->open() as $incident) {
             $check = ($incident->check ?? throw new \LogicException('A catch-up incident needs its check.'))->type;
             $state = match (true) {
                 $incident->cause === IncidentCause::Errored => 'check_error',
