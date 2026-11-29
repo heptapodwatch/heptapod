@@ -76,17 +76,30 @@ type updates struct {
 	Security *int `json:"security"`
 }
 
-// pressure holds the cumulative PSI totals of /proc/pressure; a resource the kernel does not expose is left out.
+// pressure is the percent of time some or all non-idle tasks waited for each resource since the agent's previous PSI
+// read. A resource without two comparable reads (first read after start, a missing file, a counter that went down) is left out.
 type pressure struct {
-	CPU    *pressureTotals `json:"cpu,omitempty"`
-	Memory *pressureTotals `json:"memory,omitempty"`
-	IO     *pressureTotals `json:"io,omitempty"`
+	CPU    *pressureShare `json:"cpu,omitempty"`
+	Memory *pressureShare `json:"memory,omitempty"`
+	IO     *pressureShare `json:"io,omitempty"`
 }
 
-// pressureTotals are microseconds since boot in which some or all non-idle tasks waited. Kernels before 5.13 have no cpu "full" line.
+// pressureShare: kernels before 5.13 have no cpu "full" line.
+type pressureShare struct {
+	Some float64  `json:"some"`
+	Full *float64 `json:"full,omitempty"`
+}
+
+// pressureTotals are the cumulative microseconds of one /proc/pressure file.
 type pressureTotals struct {
-	Some uint64  `json:"some"`
-	Full *uint64 `json:"full,omitempty"`
+	some uint64
+	full *uint64
+}
+
+// pressureRead is one read of every /proc/pressure file; at carries the monotonic clock of that read.
+type pressureRead struct {
+	at     time.Time
+	totals map[string]pressureTotals
 }
 
 const maxListEntries = 16
@@ -101,6 +114,10 @@ type system struct {
 
 	// A statfs that outlived statfsBudget may never return (a hung mount); that mount is skipped until it does.
 	stuckMounts sync.Map
+
+	// clock is read at each PSI read; time.Now carries the monotonic reading, so wall clock steps do not skew the shares.
+	clock        func() time.Time
+	lastPressure pressureRead
 
 	// apt-check costs about a second of CPU, so a count is kept until dpkg or the apt lists change.
 	// A failed run is retried after aptCheckRetry.
@@ -118,8 +135,9 @@ const aptCheckRetry = 15 * time.Minute
 
 func hostSystem() *system {
 	return &system{
-		root:          "/",
-		statfsBudget:  3 * time.Second,
+		root:         "/",
+		statfsBudget: 3 * time.Second,
+		clock:        time.Now,
 		uname: func() (string, string, error) {
 			var u syscall.Utsname
 			if err := syscall.Uname(&u); err != nil {
@@ -366,10 +384,11 @@ func (s *system) uptime() (uint64, error) {
 	return uint64(seconds), nil
 }
 
-// pressure reads PSI. Kernels without it (psi=0, RHEL 8's default, some containers) have no or unreadable files: nil, never an error.
+// pressure reads PSI and returns the shares since the previous read. Kernels without it (psi=0, RHEL 8's default,
+// some containers) have no or unreadable files: that resource is left out, never an error.
 func (s *system) pressure() *pressure {
-	var out pressure
-	for name, field := range map[string]**pressureTotals{"cpu": &out.CPU, "memory": &out.Memory, "io": &out.IO} {
+	current := pressureRead{at: s.clock(), totals: map[string]pressureTotals{}}
+	for _, name := range []string{"cpu", "memory", "io"} {
 		data, err := s.read("proc/pressure/" + name)
 		if err != nil {
 			continue
@@ -379,46 +398,80 @@ func (s *system) pressure() *pressure {
 			log.Printf("proc/pressure/%s: %v", name, err)
 			continue
 		}
-		*field = &totals
+		current.totals[name] = totals
 	}
+	previous := s.lastPressure
+	s.lastPressure = current
+	elapsed := current.at.Sub(previous.at).Microseconds()
+	if previous.totals == nil || elapsed <= 0 {
+		return nil
+	}
+	share := func(name string) *pressureShare {
+		before, okBefore := previous.totals[name]
+		after, okAfter := current.totals[name]
+		if !okBefore || !okAfter || after.some < before.some {
+			return nil
+		}
+		out := pressureShare{Some: percentOf(after.some-before.some, elapsed)}
+		if before.full != nil && after.full != nil {
+			if *after.full < *before.full {
+				return nil
+			}
+			out.Full = new(percentOf(*after.full-*before.full, elapsed))
+		}
+		return &out
+	}
+	out := pressure{CPU: share("cpu"), Memory: share("memory"), IO: share("io")}
 	if out == (pressure{}) {
 		return nil
 	}
 	return &out
 }
 
-// parsePressure reads the total= field of the "some" and "full" lines.
+// percentOf rounds to 0.01 %; the files are read a moment apart from the clock, so a fully stalled interval is capped at 100.
+func percentOf(waited uint64, elapsed int64) float64 {
+	return math.Round(min(float64(waited)/float64(elapsed)*100, 100)*100) / 100
+}
+
+// parsePressure reads the total= field of the "some" and "full" lines. A repeated line or total= field is malformed.
 func parsePressure(data []byte) (pressureTotals, error) {
-	var totals pressureTotals
-	hasSome := false
+	totals := map[string]uint64{}
 	for line := range strings.Lines(string(data)) {
 		fields := strings.Fields(line)
 		if len(fields) == 0 || (fields[0] != "some" && fields[0] != "full") {
 			continue
 		}
-		var total *uint64
-		for _, field := range fields[1:] {
-			if text, ok := strings.CutPrefix(field, "total="); ok {
-				value, err := strconv.ParseUint(text, 10, 64)
-				if err != nil {
-					return pressureTotals{}, err
-				}
-				total = &value
-			}
+		if _, seen := totals[fields[0]]; seen {
+			return pressureTotals{}, fmt.Errorf("repeated %s line", fields[0])
 		}
-		if total == nil {
+		found := false
+		for _, field := range fields[1:] {
+			text, ok := strings.CutPrefix(field, "total=")
+			if !ok {
+				continue
+			}
+			if found {
+				return pressureTotals{}, fmt.Errorf("%s line with two totals", fields[0])
+			}
+			value, err := strconv.ParseUint(text, 10, 64)
+			if err != nil {
+				return pressureTotals{}, err
+			}
+			totals[fields[0]], found = value, true
+		}
+		if !found {
 			return pressureTotals{}, fmt.Errorf("%s line without total", fields[0])
 		}
-		if fields[0] == "some" {
-			totals.Some, hasSome = *total, true
-		} else {
-			totals.Full = total
-		}
 	}
-	if !hasSome {
+	some, ok := totals["some"]
+	if !ok {
 		return pressureTotals{}, errors.New("no some line")
 	}
-	return totals, nil
+	out := pressureTotals{some: some}
+	if full, ok := totals["full"]; ok {
+		out.full = &full
+	}
+	return out, nil
 }
 
 var pseudoFilesystems = []string{"tmpfs", "devtmpfs", "overlay", "squashfs", "proc", "sysfs", "cgroup", "cgroup2", "nsfs"}

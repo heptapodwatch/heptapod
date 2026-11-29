@@ -37,13 +37,13 @@ function serversUser(string $role): User
 
 /** A stored sample as ingest writes it (ingest only takes the last 10 minutes, so history is staged here). */
 function storeServerSample(Server $server, CarbonImmutable $observedAt, float $cpu = 20.0, int $rootFreeBytes = 50, int $availableBytes = 50,
-    int $uptimeSeconds = 3600, ?array $pressure = null): void
+    ?array $pressure = null): void
 {
     DB::table('server_samples')->insert(['server_id' => $server->id, 'sample_id' => (string) Str::uuid(),
         'observed_at' => $observedAt->format('Y-m-d H:i:s.uP'), 'received_at' => $observedAt->format('Y-m-d H:i:s.uP'),
         'metrics' => json_encode(['cpu' => ['cores' => 2, 'used_percent' => $cpu], 'load' => ['1' => 0.5, '5' => 1.0, '15' => 1.5],
             'memory' => ['total_bytes' => 100, 'available_bytes' => $availableBytes], 'filesystems' => [['mount' => '/', 'total_bytes' => 100, 'free_bytes' => $rootFreeBytes]],
-            'host' => ['uptime_seconds' => $uptimeSeconds, 'reboot_required' => null], 'updates' => ['pending' => null, 'security' => null]]
+            'host' => ['uptime_seconds' => 3600, 'reboot_required' => null], 'updates' => ['pending' => null, 'security' => null]]
             + ($pressure === null ? [] : ['pressure' => $pressure]), JSON_THROW_ON_ERROR)]);
 }
 
@@ -162,36 +162,23 @@ it('charts the peaks of the last 14 days only', function (): void {
         ->and(array_column($history['points'], 'cpu'))->toEqual([30, 60, 10]);
 });
 
-it('charts the share of each interval spent waiting, unavailable where a sample lacks PSI or the counters restarted', function (): void {
+it('charts the peak pressure per step of the samples that have it, null where none does', function (): void {
     $this->actingAs(serversUser('Owner'));
     $this->post('/servers', ['name' => 'web-1']);
     $server = Server::query()->sole();
-    $start = now()->subMinutes(10);
-    $sample = static fn (int $minute, int $uptime, ?array $pressure) => storeServerSample($server, $start->addMinutes($minute), uptimeSeconds: $uptime, pressure: $pressure);
-    $sample(0, 3600, ['cpu' => ['some' => 1_000_000, 'full' => 0], 'memory' => ['some' => 500_000, 'full' => 100_000], 'io' => ['some' => 0, 'full' => 0]]);
-    // 6 s of 60 waiting on CPU, 3 s on memory (1.5 s fully), a whole minute on IO; a kernel before 5.13 has no CPU "full".
-    $sample(1, 3660, ['cpu' => ['some' => 7_000_000], 'memory' => ['some' => 3_500_000, 'full' => 1_600_000], 'io' => ['some' => 60_000_000, 'full' => 30_000_000]]);
-    // The memory file was unreadable this time.
-    $sample(2, 3720, ['cpu' => ['some' => 7_600_000, 'full' => 0], 'io' => ['some' => 60_000_000, 'full' => 30_000_000]]);
-    // Rebooted: uptime and totals restarted.
-    $sample(3, 40, ['cpu' => ['some' => 100_000, 'full' => 0], 'memory' => ['some' => 0, 'full' => 0], 'io' => ['some' => 50_000, 'full' => 0]]);
-    // Rebooted again, with less waiting before than after: only uptime shows the restart.
-    $sample(4, 30, ['cpu' => ['some' => 200_000, 'full' => 0], 'memory' => ['some' => 10_000, 'full' => 0], 'io' => ['some' => 60_000, 'full' => 0]]);
-    $sample(5, 90, ['cpu' => ['some' => 800_000, 'full' => 0], 'memory' => ['some' => 10_000, 'full' => 0], 'io' => ['some' => 660_000, 'full' => 0]]);
-    // Booted into a kernel without PSI.
-    $sample(6, 150, null);
+    $minute = now()->subMinutes(5)->startOfMinute();
+    // An older agent, or the first read after the agent started.
+    storeServerSample($server, $minute);
+    // Two samples in one minute, each without some value: a kernel before 5.13 has no CPU "full", a resource can be unreadable.
+    storeServerSample($server, $minute->addMinute(), pressure: ['cpu' => ['some' => 10], 'io' => ['some' => 2.5, 'full' => 1]]);
+    storeServerSample($server, $minute->addMinute()->addSeconds(30), pressure: ['cpu' => ['some' => 4, 'full' => 0], 'memory' => ['some' => 1, 'full' => 0.5]]);
 
     $pressure = array_column($this->get("/servers/{$server->id}")->inertiaProps('history')['points'], 'pressure');
 
     $none = ['some' => null, 'full' => null];
     expect($pressure)->toEqual([
         ['cpu' => $none, 'memory' => $none, 'io' => $none],
-        ['cpu' => ['some' => 10, 'full' => null], 'memory' => ['some' => 5, 'full' => 2.5], 'io' => ['some' => 100, 'full' => 50]],
-        ['cpu' => ['some' => 1, 'full' => null], 'memory' => $none, 'io' => ['some' => 0, 'full' => 0]],
-        ['cpu' => $none, 'memory' => $none, 'io' => $none],
-        ['cpu' => $none, 'memory' => $none, 'io' => $none],
-        ['cpu' => ['some' => 1, 'full' => 0], 'memory' => ['some' => 0, 'full' => 0], 'io' => ['some' => 1, 'full' => 0]],
-        ['cpu' => $none, 'memory' => $none, 'io' => $none],
+        ['cpu' => ['some' => 10, 'full' => 0], 'memory' => ['some' => 1, 'full' => 0.5], 'io' => ['some' => 2.5, 'full' => 1]],
     ]);
 });
 
