@@ -74,6 +74,7 @@ function server(id: number): Heptapod.Addons.Servers.Data.ServerRowData {
         issues: [],
         snoozed_until: null,
         held: { memory: 50, disks: { '/': 50 } },
+        disks: [{ mount: '/', used: 50 }],
     };
 }
 

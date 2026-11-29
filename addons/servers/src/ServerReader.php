@@ -30,7 +30,8 @@ final readonly class ServerReader
     public const array SortKeys = [
         'name' => ['lower(name)'],
         'status' => ["CASE WHEN needs_attention THEN 0 WHEN state = 'no_report' THEN 1 WHEN state = 'awaiting' THEN 2 ELSE 3 END"],
-        'disk' => ['-disk_used'],
+        // The used share of the first of `disks`: the very mount and number the Disk column shows.
+        'disk' => ["-((disks->0->>'used')::float8)"],
         'memory' => ['-memory_peak'],
         'waiting' => ['-waiting_share', '-load_busy_share'],
         'sites' => ['-site_count'],
@@ -260,11 +261,9 @@ final readonly class ServerReader
                 ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]') FROM server_issues i WHERE i.server_id = servers.id AND i.resolved_at IS NULL) AS issues",
                 [$this->kindOrder()])
             ->selectRaw(self::StateSql.' AS state', $this->stateBindings($now))
-            ->selectRaw("(SELECT max(d.value::float8) FROM jsonb_each_text(latest.disk_used) d
-                WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)) AS disk_used")
-            // The mount the list's Disk column shows: the fullest shown one, the first by name on a tie (as the agent orders them).
-            ->selectRaw("(SELECT d.key FROM jsonb_each_text(latest.disk_used) d WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)
-                ORDER BY d.value::float8 DESC, d.key LIMIT 1) AS fullest_mount");
+            // The newest sample's shown disks (its disk_used map without the ignored mounts), fullest first, ties by name.
+            ->selectRaw("(SELECT coalesce(jsonb_agg(jsonb_build_object('mount', d.key, 'used', d.value::float8) ORDER BY d.value::float8 DESC, d.key), '[]')
+                FROM jsonb_each_text(latest.disk_used) d WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)) AS disks");
     }
 
     /**
@@ -305,7 +304,7 @@ final readonly class ServerReader
 
     private function row(object $row): ServerRowData
     {
-        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
+        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, disks: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
         /** @var list<array{id: int, kind: string, scope: string, opened_at: string, values: array<string, string|int|float>}> $open */
         $open = json_decode($row->issues, true, flags: JSON_THROW_ON_ERROR);
         $issues = array_map(static fn (array $issue): ServerIssueData => new ServerIssueData($issue['id'], ServerIssueKind::from($issue['kind']), $issue['scope'],
@@ -321,6 +320,17 @@ final readonly class ServerReader
             $row->observed_at === null || $row->metrics === null ? null : ServerValuesData::fromSample($row->observed_at, $row->metrics, $ignored),
             ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
             $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
-            $this->held($row->held_samples, ServerThresholdsData::of($settings)));
+            $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks));
+    }
+
+    /**
+     * @return list<array{mount: string, used: float}>
+     */
+    private function disks(string $json): array
+    {
+        /** @var list<array{mount: string, used: float|int}> $disks */
+        $disks = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+
+        return array_map(static fn (array $disk): array => ['mount' => $disk['mount'], 'used' => (float) $disk['used']], $disks);
     }
 }

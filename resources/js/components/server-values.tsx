@@ -125,13 +125,6 @@ export function usePercent() {
         number(value / 100, { style: 'percent', maximumFractionDigits: 0 });
 }
 
-export const diskUsedPercent = (
-    filesystem: ServerValues['filesystems'][number],
-) =>
-    filesystem.total_bytes === 0
-        ? 0
-        : 100 - (100 * filesystem.free_bytes) / filesystem.total_bytes;
-
 export const memoryUsedPercent = (values: ServerValues) =>
     values.memory_total_bytes === 0
         ? 0

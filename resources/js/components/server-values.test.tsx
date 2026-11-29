@@ -39,6 +39,7 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         issues: [],
         snoozed_until: null,
         held: { memory: null, disks: {} },
+        disks: [],
     };
 }
 

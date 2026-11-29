@@ -13,7 +13,7 @@ import { InfoTooltip } from '@/components/info-tooltip';
 import { SectionHeading } from '@/components/section-heading';
 import { SegmentedControl } from '@/components/segmented-control';
 import { usePercentText } from '@/components/server-metrics';
-import { diskThreshold, diskUsedPercent } from '@/components/server-values';
+import { diskThreshold } from '@/components/server-values';
 import {
     Card,
     CardContent,
@@ -82,11 +82,14 @@ function diskAxis(values: number[], threshold: number) {
  */
 export function ServerMetricCharts({
     history,
+    disks,
     values,
     thresholds,
     metrics,
 }: {
     history: History;
+    /** The disks to chart, fullest first (ServerRowData.disks). */
+    disks: Heptapod.Addons.Servers.Data.ServerRowData['disks'];
     values: ServerValues;
     thresholds: Thresholds;
     metrics: Metrics;
@@ -95,9 +98,7 @@ export function ServerMetricCharts({
     const format = useFormat();
     const percent = usePercentText();
     const [range, setRange] = useState(history.range as Range);
-    const mounts = [...values.filesystems]
-        .sort((a, b) => diskUsedPercent(b) - diskUsedPercent(a))
-        .map((filesystem) => filesystem.mount);
+    const mounts = disks.map((disk) => disk.mount);
     const data: Point[] = history.points.map((point) => ({
         at: Date.parse(point.at),
         cpu: point.cpu,

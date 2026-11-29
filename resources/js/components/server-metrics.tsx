@@ -2,11 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTooltip } from '@/components/info-tooltip';
 import { diskTone, memoryTone, ServerMeter } from '@/components/server-meter';
-import {
-    diskThreshold,
-    diskUsedPercent,
-    memoryUsedPercent,
-} from '@/components/server-values';
+import { diskThreshold, memoryUsedPercent } from '@/components/server-values';
 import {
     Tooltip,
     TooltipContent,
@@ -20,7 +16,6 @@ type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
 type ReportingServer = ServerRow & { values: ServerValues };
 type Verdict = Heptapod.Addons.Servers.Data.ServerVerdictData;
 type ServerValues = Heptapod.Addons.Servers.Data.ServerValuesData;
-type Filesystem = ServerValues['filesystems'][number];
 type Thresholds = Heptapod.Addons.Servers.Data.ServerThresholdsData;
 type Size = 'list' | 'strip';
 
@@ -256,36 +251,30 @@ export function MemoryCell({
     );
 }
 
-/** The fullest shown mount now. */
-export function worstDisk(values: ServerValues): Filesystem | undefined {
-    return values.filesystems.reduce<Filesystem | undefined>(
-        (top, filesystem) =>
-            top === undefined ||
-            diskUsedPercent(filesystem) > diskUsedPercent(top)
-                ? filesystem
-                : top,
-        undefined,
-    );
-}
-
-/** A disk: used now as the line and the number, the 24-hour peak as the marker; in the list its forecast below. */
+/**
+ * A disk the reader chose (ServerRowData.disks, fullest first: the list shows the first and sorts by it): used now as the
+ * line and the number, the 24-hour peak as the marker; in the list its forecast below. A dash when there is none (no
+ * disk with a size reported), which sorts last.
+ */
 export function DiskCell({
     server,
-    filesystem,
+    mount,
     metrics,
     size = 'list',
 }: {
     server: ServerRow;
-    filesystem: Filesystem;
+    mount: string | undefined;
     metrics: Metrics;
     size?: Size;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
-    const now = diskUsedPercent(filesystem);
-    const disk = metrics.disks.find((item) => item.mount === filesystem.mount);
+    const shown = server.disks.find((disk) => disk.mount === mount);
+    if (shown === undefined) return <NoValue size={size} />;
+    const now = shown.used;
+    const disk = metrics.disks.find((item) => item.mount === shown.mount);
     const peak = disk?.peak ?? null;
-    const threshold = diskThreshold(server.thresholds, filesystem.mount);
+    const threshold = diskThreshold(server.thresholds, shown.mount);
     return (
         <span className="inline-flex flex-col items-start gap-0.5">
             <ServerMeter
@@ -293,18 +282,18 @@ export function DiskCell({
                 value={now}
                 marker={peak}
                 threshold={threshold}
-                tone={diskTone(server, filesystem.mount)}
+                tone={diskTone(server, shown.mount)}
                 text={format.number(Math.round(now))}
                 failedWord={t('servers.gauge.almost_full')}
                 label={
                     peak === null
                         ? t('servers.metrics.disk_label_no_peak', {
-                              mount: filesystem.mount,
+                              mount: shown.mount,
                               now: Math.round(now),
                               threshold,
                           })
                         : t('servers.metrics.disk_label', {
-                              mount: filesystem.mount,
+                              mount: shown.mount,
                               now: Math.round(now),
                               peak: Math.round(peak),
                               threshold,
@@ -419,8 +408,8 @@ export function ServerSummaryStrip({
             {t('servers.gauge.alert_at', { percent: percent(value) })}
         </span>
     );
-    const mounts = [...values.filesystems].sort(
-        (a, b) => diskUsedPercent(b) - diskUsedPercent(a),
+    const bytes = new Map(
+        values.filesystems.map((filesystem) => [filesystem.mount, filesystem]),
     );
     const psi = metrics.psi;
     return (
@@ -471,26 +460,29 @@ export function ServerSummaryStrip({
             >
                 <MemoryCell server={server} metrics={metrics} size="strip" />
             </SummaryCell>
-            {mounts.map((filesystem) => (
+            {server.disks.map(({ mount }) => (
                 <SummaryCell
-                    key={filesystem.mount}
-                    title={t('servers.gauge.disk', { mount: filesystem.mount })}
+                    key={mount}
+                    title={t('servers.gauge.disk', { mount })}
                     meta={
                         <>
-                            {t('servers.gauge.disk_meta', {
-                                free: format.bytes(filesystem.free_bytes),
-                                total: format.bytes(filesystem.total_bytes),
-                            })}
-                            {alertAt(
-                                diskThreshold(thresholds, filesystem.mount),
-                            )}
+                            {bytes.has(mount) &&
+                                t('servers.gauge.disk_meta', {
+                                    free: format.bytes(
+                                        bytes.get(mount)!.free_bytes,
+                                    ),
+                                    total: format.bytes(
+                                        bytes.get(mount)!.total_bytes,
+                                    ),
+                                })}
+                            {alertAt(diskThreshold(thresholds, mount))}
                         </>
                     }
-                    verdicts={of('disk', filesystem.mount)}
+                    verdicts={of('disk', mount)}
                 >
                     <DiskCell
                         server={server}
-                        filesystem={filesystem}
+                        mount={mount}
                         metrics={metrics}
                         size="strip"
                     />

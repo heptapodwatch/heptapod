@@ -17,6 +17,7 @@ final class ServerRowData extends Data
      * @param  list<string>  $ignored_mounts  hidden from the values and the chart; their samples are kept
      * @param  list<ServerIssueData>  $issues  the open issues, in ServerIssueKind order: the first names the server's state
      * @param  string|null  $snoozed_until  alerts wait until then while it is in the future
+     * @param  list<array{mount: string, used: float}>  $disks  the newest sample's shown disks with a size, fullest first, ties by name: the list's Disk column shows and sorts by the first
      * @param  array{memory: float|null, disks: array<string, float>}  $held  the level each alert compares (EvaluateServerIssues::heldLevel), unrounded: null or left out while the streak is broken
      */
     public function __construct(
@@ -38,5 +39,6 @@ final class ServerRowData extends Data
         public readonly array $issues,
         public readonly ?string $snoozed_until,
         public readonly array $held,
+        public readonly array $disks,
     ) {}
 }

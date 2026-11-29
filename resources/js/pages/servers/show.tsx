@@ -432,6 +432,7 @@ export default function ServerShow({
                         {server.values && metrics && (
                             <ServerMetricCharts
                                 history={history}
+                                disks={server.disks}
                                 values={server.values}
                                 thresholds={server.thresholds}
                                 metrics={metrics}

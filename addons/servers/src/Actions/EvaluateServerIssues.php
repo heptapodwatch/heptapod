@@ -208,9 +208,11 @@ final readonly class EvaluateServerIssues
     {
         $since = $observedAt->subMinutes($minutes)->subSeconds(self::GapSeconds);
         $value = match ($kind) {
-            ServerIssueKind::DiskFull => "(SELECT 100 - 100 * (f->>'free_bytes')::float8 / nullif((f->>'total_bytes')::float8, 0) FROM jsonb_array_elements(metrics->'filesystems') f WHERE f->>'mount' = ?)",
-            ServerIssueKind::MemoryLow => "100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0)",
-            ServerIssueKind::LoadHigh => "(metrics->'load'->>'5')::float8",
+            // The sample's generated columns, the same values the meters show (ServerReader::held).
+            ServerIssueKind::DiskFull => '(disk_used->>?)::float8',
+            ServerIssueKind::MemoryLow => 'memory_used_percent',
+            // The raw 5-minute load: its threshold is scaled by the cores of the newest sample (measures()).
+            ServerIssueKind::LoadHigh => "server_sample_number(metrics->'load'->'5')",
             ServerIssueKind::NoReport => throw new \LogicException('No report has no streak.'),
         };
         /** @var list<object{observed_at: string, value: float|null}> $samples */

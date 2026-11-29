@@ -259,3 +259,54 @@ it('charts 24 hours from the samples and 7 or 14 days from the rolled-up days wi
     expect($history('14d')['points'])->toHaveCount(3);
     $this->get("/servers/{$server->id}?range=30d")->assertSessionHasErrors('range');
 });
+
+it('reads any stored shape of a sample: other JSON types are no value, an incomplete disk is left out, the roll-up counts only what is there', function (): void {
+    $server = metricsServer('legacy', addedDaysAgo: 2);
+    $base = ['cpu' => ['cores' => 2, 'used_percent' => 20], 'load' => ['1' => 0, '5' => 1, '15' => 0], 'memory' => ['total_bytes' => 100, 'available_bytes' => 50],
+        'host' => ['uptime_seconds' => 1, 'reboot_required' => null], 'updates' => ['pending' => null, 'security' => null]];
+    $at = CarbonImmutable::parse('2026-11-26T10:00:00Z');
+    $shapes = [
+        [...$base, 'filesystems' => ['mount' => '/', 'total_bytes' => 100, 'free_bytes' => 50]],
+        [...$base, 'cpu' => ['cores' => 'two', 'used_percent' => '20'], 'memory' => ['total_bytes' => '100', 'available_bytes' => 50], 'filesystems' => 'none'],
+        [...$base, 'filesystems' => [['mount' => '/', 'total_bytes' => 100], ['total_bytes' => 100, 'free_bytes' => 50], ['mount' => '/data', 'total_bytes' => 100, 'free_bytes' => '50'],
+            ['mount' => '/srv', 'total_bytes' => 100, 'free_bytes' => 25], ['mount' => 7, 'total_bytes' => 100, 'free_bytes' => 25], 'disk']],
+        [...$base, 'pressure' => ['cpu' => ['some' => '5'], 'io' => ['some' => 2]], 'filesystems' => [['mount' => '/srv', 'total_bytes' => 100, 'free_bytes' => 50],
+            ['mount' => '/srv', 'total_bytes' => 100, 'free_bytes' => 10]]],
+    ];
+    DB::table('server_samples')->insert(array_map(fn (array $metrics, int $minute): array => ['server_id' => $server->id, 'sample_id' => (string) Str::uuid(),
+        'observed_at' => $at->addMinutes($minute)->format('Y-m-d H:i:s.uP'), 'received_at' => $at->addMinutes($minute)->format('Y-m-d H:i:s.uP'),
+        'metrics' => json_encode($metrics, JSON_THROW_ON_ERROR)], $shapes, array_keys($shapes)));
+
+    $columns = DB::table('server_samples')->orderBy('observed_at')->get(['cpu_percent', 'load_per_vcpu', 'memory_used_percent', 'pressure_cpu', 'pressure_io', 'waiting_percent', 'disk_used'])
+        ->map(fn (object $row): array => [...(array) $row, 'disk_used' => json_decode($row->disk_used, true)])->all();
+    expect($columns)->toEqual([
+        ['cpu_percent' => 20, 'load_per_vcpu' => 0.5, 'memory_used_percent' => 50, 'pressure_cpu' => null, 'pressure_io' => null, 'waiting_percent' => null, 'disk_used' => []],
+        ['cpu_percent' => null, 'load_per_vcpu' => null, 'memory_used_percent' => null, 'pressure_cpu' => null, 'pressure_io' => null, 'waiting_percent' => null, 'disk_used' => []],
+        ['cpu_percent' => 20, 'load_per_vcpu' => 0.5, 'memory_used_percent' => 50, 'pressure_cpu' => null, 'pressure_io' => null, 'waiting_percent' => null, 'disk_used' => ['/srv' => 75]],
+        // A mount named twice keeps one value.
+        ['cpu_percent' => 20, 'load_per_vcpu' => 0.5, 'memory_used_percent' => 50, 'pressure_cpu' => null, 'pressure_io' => 2, 'waiting_percent' => 2, 'disk_used' => ['/srv' => 90]],
+    ]);
+
+    rollUpEvent()->run(app());
+    $day = DB::table('server_daily_stats')->where('day', '2026-11-26')->sole();
+    expect($day->samples)->toBe(4)
+        ->and($day->pressure_samples)->toBe(1)
+        ->and(json_decode($day->disk_samples, true))->toBe(['/srv' => 2])
+        ->and(json_decode($day->disk_lows, true))->toEqual(['/srv' => 75]);
+});
+
+it('shows and sorts a server whose disks all report no size as having no disk figure, last either way', function (): void {
+    metricsSamples(metricsServer('full'), [[now()->subMinute()->toImmutable(), ['disks' => ['/' => 95.0]]]]);
+    metricsSamples(metricsServer('half'), [[now()->subMinute()->toImmutable(), ['disks' => ['/' => 50.0]]]]);
+    $empty = metricsServer('sizeless');
+    DB::table('server_samples')->insert(['server_id' => $empty->id, 'sample_id' => (string) Str::uuid(), 'observed_at' => now()->subMinute()->format('Y-m-d H:i:s.uP'),
+        'received_at' => now()->subMinute()->format('Y-m-d H:i:s.uP'), 'metrics' => json_encode(['cpu' => ['cores' => 2, 'used_percent' => 20],
+            'load' => ['1' => 0, '5' => 1, '15' => 0], 'memory' => ['total_bytes' => 100, 'available_bytes' => 50],
+            'filesystems' => [['mount' => '/', 'total_bytes' => 0, 'free_bytes' => 0]],
+            'host' => ['uptime_seconds' => 1, 'reboot_required' => null], 'updates' => ['pending' => null, 'security' => null]], JSON_THROW_ON_ERROR)]);
+
+    $shown = fn (string $sort): array => collect($this->get('/servers?sort='.$sort)->inertiaProps('servers'))
+        ->map(fn (array $server): array => [$server['name'], $server['disks'][0] ?? null])->all();
+    expect($shown('disk'))->toEqual([['full', ['mount' => '/', 'used' => 95]], ['half', ['mount' => '/', 'used' => 50]], ['sizeless', null]])
+        ->and($shown('-disk'))->toEqual([['half', ['mount' => '/', 'used' => 50]], ['full', ['mount' => '/', 'used' => 95]], ['sizeless', null]]);
+});

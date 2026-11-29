@@ -18,7 +18,6 @@ import { SectionHeading } from '@/components/section-heading';
 import { diskTone, memoryTone, ServerMeter } from '@/components/server-meter';
 import {
     diskThreshold,
-    diskUsedPercent,
     memoryUsedPercent,
     ServerStateBadge,
     usePercent,
@@ -60,8 +59,6 @@ type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
 type Thresholds = Heptapod.Addons.Servers.Data.ServerThresholdsData;
 type DirectorySite = Heptapod.Contracts.DirectorySiteData;
 type Link = Heptapod.Addons.Servers.Data.ServerLinkData;
-type Filesystem =
-    Heptapod.Addons.Servers.Data.ServerValuesData['filesystems'][number];
 
 type MountLimit = {
     mount: string;
@@ -1016,14 +1013,8 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
     const { t } = useTranslation();
     const percent = usePercent();
     const values = server.values;
-    const fullest = values?.filesystems.reduce<Filesystem | undefined>(
-        (top, filesystem) =>
-            top === undefined ||
-            diskUsedPercent(filesystem) > diskUsedPercent(top)
-                ? filesystem
-                : top,
-        undefined,
-    );
+    // The disk the reader put first: the fullest shown one, the one the Servers list shows.
+    const fullest = server.disks[0];
     const meters = values
         ? [
               ...(fullest
@@ -1032,7 +1023,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                             label: t('servers.gauge.disk', {
                                 mount: fullest.mount,
                             }),
-                            value: diskUsedPercent(fullest),
+                            value: fullest.used,
                             threshold: diskThreshold(
                                 server.thresholds,
                                 fullest.mount,

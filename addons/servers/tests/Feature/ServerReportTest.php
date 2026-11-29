@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServersSettings;
 use Heptapod\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -316,4 +317,20 @@ it('answers 404 while servers are switched off, by the environment or by the Own
     app(ServersSettings::class)->turn(true);
     reportSample($this, $token, serverSample())->assertStatus(202);
     expect(DB::table('server_samples')->where('server_id', $server->id)->count())->toBe(2);
+});
+
+it('evaluates a disk streak over a stored sample that named its mount twice without failing the report', function (): void {
+    [$server, $token] = addReportingServer($this);
+    // Stored before ingest refused duplicate mounts; the per-mount map keeps one value per mount.
+    $before = serverSample(['observed_at' => now()->subMinute()->utc()->format('Y-m-d\TH:i:s\Z')]);
+    DB::table('server_samples')->insert(['server_id' => $server->id, 'sample_id' => (string) Str::uuid(),
+        'observed_at' => now()->subMinute()->format('Y-m-d H:i:s.uP'), 'received_at' => now()->subMinute()->format('Y-m-d H:i:s.uP'),
+        'metrics' => json_encode([...Arr::only($before, ['cpu', 'load', 'memory', 'updates']), 'host' => ['uptime_seconds' => 1, 'reboot_required' => null],
+            'filesystems' => [['mount' => '/', 'total_bytes' => 100, 'free_bytes' => 5], ['mount' => '/', 'total_bytes' => 100, 'free_bytes' => 4]]], JSON_THROW_ON_ERROR)]);
+
+    // "/" at 92 %, over its 90 %: the report looks back for the streak through the stored sample.
+    reportSample($this, $token, serverSample())->assertStatus(202);
+
+    expect(DB::table('server_samples')->where('server_id', $server->id)->count())->toBe(2)
+        ->and(DB::table('server_samples')->orderBy('observed_at')->value('disk_used'))->toBe('{"/": 96}');
 });

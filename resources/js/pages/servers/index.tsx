@@ -21,12 +21,7 @@ import { AbsoluteTime } from '@/components/absolute-time';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PendingChanges } from '@/components/pending-changes';
-import {
-    DiskCell,
-    MemoryCell,
-    WaitingCell,
-    worstDisk,
-} from '@/components/server-metrics';
+import { DiskCell, MemoryCell, WaitingCell } from '@/components/server-metrics';
 import {
     ServerListLegend,
     ServerStateBadge,
@@ -209,19 +204,14 @@ export default function ServersIndex({
             )
         );
     };
-    const disk = (server: ListedServer) => {
-        const filesystem = server.values && worstDisk(server.values);
-        return (
-            server.metrics &&
-            filesystem && (
-                <DiskCell
-                    server={server}
-                    filesystem={filesystem}
-                    metrics={server.metrics}
-                />
-            )
+    const disk = (server: ListedServer) =>
+        server.metrics && (
+            <DiskCell
+                server={server}
+                mount={server.disks[0]?.mount}
+                metrics={server.metrics}
+            />
         );
-    };
     const columns: ListColumn<ListedServer>[] = [
         {
             id: 'name',

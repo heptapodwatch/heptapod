@@ -498,6 +498,10 @@ readonly held: {
 memory: number | null,
 disks: Record<string, number>,
 },
+readonly disks: {
+mount: string,
+used: number,
+}[],
 };
 export type ServerThresholdsData = {
 readonly disk_percent: number,
