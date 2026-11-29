@@ -268,7 +268,7 @@ awk '
     / \| image inspect / { if (down) exit 1; inspected=1 }
     /heptapod:worker-memory/ { if (down || !pulled) exit 1; budget=1 }
     /php artisan down/ { if (!pulled || !inspected || !budget) exit 1; down=1 }
-    /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/) exit 1; backup=1 }
+    /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/ || $0 !~ / -e BACKUP_COMPRESSION_LEVEL=1 /) exit 1; backup=1 }
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
     /up -d --wait --wait-timeout 300 horizon scheduler dispatcher/ { if (!up) exit 1; writers=1 }

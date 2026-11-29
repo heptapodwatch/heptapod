@@ -450,7 +450,8 @@ if [ "$resume" = false ]; then
         echo 'WARNING: lifecycle recovery backup is written locally to /backups/upgrade-lifecycle, not the configured backup disk/path. Scheduled/manual backup policy is unchanged.' >&2
     fi
     # Override only this backup's namespace; boot still validates the ordinary daily disk root.
-    dc exec -T -e BACKUP_DISK=backups -e BACKUP_PATH=/backups app sh -ec 'exec php artisan backup:run --no-interaction --disable-notifications --only-to-disk=backups --destination-path="upgrade-lifecycle/${APP_NAME:-Heptapod}" --filename="$1"' sh "$backup_name"
+    # Checks are frozen until this archive exists: the fastest deflate level keeps the stall short.
+    dc exec -T -e BACKUP_DISK=backups -e BACKUP_PATH=/backups -e BACKUP_COMPRESSION_LEVEL=1 app sh -ec 'exec php artisan backup:run --no-interaction --disable-notifications --only-to-disk=backups --destination-path="upgrade-lifecycle/${APP_NAME:-Heptapod}" --filename="$1"' sh "$backup_name"
     backup_path=$(dc exec -T app find /backups/upgrade-lifecycle -type f -name "$backup_name")
     [ -n "$backup_path" ] && [ "$(printf '%s\n' "$backup_path" | wc -l | tr -d ' ')" = 1 ] || { echo 'Expected one local backup archive in /backups; cannot record recovery backup.' >&2; exit 1; }
     dc exec -T app sync "$backup_path" "$(dirname -- "$backup_path")" /backups
