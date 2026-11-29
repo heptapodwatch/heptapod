@@ -30,12 +30,13 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 
 A failure that may be temporary is checked again before it is reported. Only the last answer counts.
 
-- Retried on pages, resources and external links: a timeout, a failed or reset connection, a 5xx, and a 429 whose `Retry-After` is at most 60 seconds.
-- Each link gets at most three requests, after all other links: a retry 2 seconds after the first failure and another 10 seconds after the second.
-- For a 429 or 503, the `Retry-After` of the latest answer counts. The host that was asked and, after a redirect, the host that answered get no new request until the wait ends, at most 60 seconds. A link whose latest answer asks for longer is not asked again.
-- Retries go to one host one at a time, with three times the normal request timeout, and at most 10 retries per host in one crawl.
-- A request is sent only if it can finish within the crawl's run time.
-- A link held back while its host waits and never asked in time has no result, and the crawl is incomplete.
+- Retried: a timeout, a failed or reset connection, and a server error other than 503.
+- A 429 or 503 is retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Without one, or with a longer one, the link is not asked again.
+- The start page is never retried.
+- Retries start after all other links. A link gets at most two retries.
+- The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
+- Retries go out one at a time, host by host, with three times the normal request timeout. A host gets at most 10 retries in one crawl.
+- A retry is sent only if it can finish within the crawl's run time.
 - A page that answers only on a retry is not read for links, so the crawl is incomplete.
 
 ## Links that are not broken
@@ -92,7 +93,7 @@ Only people who can change the check's settings can ignore or restore links. The
 
 To raise an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. Larger budgets cost crawl time and memory; size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
 
-A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident. It clears only findings it checked again and keeps the rest.
+A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident about findings. It can resolve an incident that only ever had check errors, if it checked at least one link and its result is OK or Warning. It clears only findings it checked again and keeps the rest.
 
 - A page or resource limit still opens or escalates an incident for confirmed failures and reports new findings.
 - A time limit or the comparison limit opens nothing, escalates nothing and sends no change events. It keeps every earlier finding, even links it saw fixed, and records `time_limit_reached` or the comparison flag in the run evidence.

@@ -2665,15 +2665,15 @@ function crawlRetryElapsed(CarbonImmutable $started): float
 it('retries transient link failures one request per host at a time and reports only what keeps failing', function (): void {
     config(['heptapod.crawl.request_timeout_seconds' => 1]);
     $token = (string) Str::uuid();
-    $links = ['timeout-once', 'reset-once', '503-once', 'head-405', 'gone', 'cap-1', 'cap-2', 'cap-3'];
-    $cases = [...$links, 'page-timeout-once', 'asset-503-once'];
-    $check = crawlRetryCheck($token, $links, pages: ['page-timeout-once'], images: ['asset-503-once']);
+    $links = ['timeout-once', 'reset-once', '502-once', 'head-405', 'gone', 'cap-1', 'cap-2', 'cap-3'];
+    $cases = [...$links, 'page-timeout-once', 'asset-502-once'];
+    $check = crawlRetryCheck($token, $links, pages: ['page-timeout-once'], images: ['asset-502-once']);
     $started = CarbonImmutable::now();
     recordCrawl(crawlContext($check));
     $findings = DB::table('crawl_findings')->where(static fn ($query) => $query->where('status_code', '>=', 400)->orWhereNull('status_code'))->pluck('crawled_url');
     expect($findings->all())->toBe(['http://fixtures.test:81/crawl-retry/gone?run=[redacted]'])
         ->and(array_combine($cases, array_map(static fn (string $case): int => crawlRetryCount($token, $case), $cases)))
-        ->toBe(['timeout-once' => 2, 'reset-once' => 2, '503-once' => 2, 'head-405' => 1, 'gone' => 1, 'cap-1' => 2, 'cap-2' => 2, 'cap-3' => 2, 'page-timeout-once' => 2, 'asset-503-once' => 2])
+        ->toBe(['timeout-once' => 2, 'reset-once' => 2, '502-once' => 2, 'head-405' => 1, 'gone' => 1, 'cap-1' => 2, 'cap-2' => 2, 'cap-3' => 2, 'page-timeout-once' => 2, 'asset-502-once' => 2])
         // All retried links share one host, so their retries never overlap.
         ->and((int) trim((string) (new Client)->get('http://fixtures.test/crawl-retry/peak?run='.$token)->getBody()))->toBe(1)
         // The page that answered only on retry was never read, so the crawl is incomplete.
@@ -2683,10 +2683,10 @@ it('retries transient link failures one request per host at a time and reports o
         ->and(crawlRetryElapsed($started))->toBe(2.0);
 });
 
-it('cools the whole host down for the latest Retry-After, up to 60 seconds', function (array $links, array $pages, array $requests, float $elapsed, int $rateLimited, int $broken, array $images = []): void {
+it('waits for a link\'s own Retry-After of at most 60 seconds and never holds back another link', function (array $links, array $requests, float $elapsed, int $rateLimited, int $broken): void {
     config(['heptapod.crawl.request_timeout_seconds' => 1, 'heptapod.crawl.concurrency' => 1]);
     $token = (string) Str::uuid();
-    $check = crawlRetryCheck($token, $links, pages: $pages, images: $images);
+    $check = crawlRetryCheck($token, $links);
     $started = CarbonImmutable::now();
     recordCrawl(crawlContext($check));
     expect(array_combine(array_keys($requests), array_map(static fn (string $case): int => crawlRetryCount($token, $case), array_keys($requests))))->toBe($requests)
@@ -2695,17 +2695,12 @@ it('cools the whole host down for the latest Retry-After, up to 60 seconds', fun
         ->and(crawlRetryElapsed($started))->toBe($elapsed);
 })->with([
     // 7 seconds, then the second answer's 120 seconds: more than we wait, so the link is not asked a third time.
-    'the latest Retry-After decides' => [['ra-7-then-120'], [], ['ra-7-then-120' => 2], 7.0, 1, 0],
-    // At 7 s the second 429 extends the cool-down to 67 s, so the held-back link is first asked then, and fails; its
-    // retries follow after 2 and 10 seconds, at 69 s and 79 s.
-    'a later, longer Retry-After extends the cool-down' => [['ra-7-then-120', 'down-1'], [], ['ra-7-then-120' => 2, 'down-1' => 3], 79.0, 1, 1],
-    // The next link to the host waits for the cool-down, capped at 60 seconds; the link that asked for 120 is not retried.
-    'the next link waits for its host' => [['ra-120', 'after-ra'], [], ['ra-120' => 1, 'after-ra' => 1], 60.0, 1, 0],
-    'the next page waits for its host' => [[], ['page-ra-120', 'page-after-ra'], ['page-ra-120' => 1, 'page-after-ra' => 1], 60.0, 1, 0],
-    // The same rule for a 503: a wait longer than 60 seconds means no retry.
-    'a 503 that asks for longer is not retried' => [['503-ra-120'], [], ['503-ra-120' => 1], 0.0, 0, 1],
-    // The image redirects to the external host, which answers 429: that host waits too, so the link to it comes after 60 s.
-    'the host that answered waits' => [['after-ra'], [], ['redirect-ra' => 1, 'ra-120' => 1, 'after-ra' => 1], 60.0, 1, 0, ['redirect-ra']],
+    'the latest Retry-After decides' => [['ra-7-then-120'], ['ra-7-then-120' => 2], 7.0, 1, 0],
+    'a 503 that asks for longer is not retried' => [['503-ra-120'], ['503-ra-120' => 1], 0.0, 0, 1],
+    'a 503 without Retry-After is not retried' => [['down-1'], ['down-1' => 1], 0.0, 0, 1],
+    'a malformed Retry-After is no hint' => [['ra-soon'], ['ra-soon' => 1], 0.0, 1, 0],
+    // Every link gets its first request in the main pass, whatever another link of the host asked for.
+    'a Retry-After never holds back another link' => [['ra-120', 'gone'], ['ra-120' => 1, 'gone' => 1], 0.0, 1, 1],
 ]);
 
 it('checks the deadline when a retry is sent, not when it is scheduled', function (): void {
@@ -2735,40 +2730,24 @@ it('checks the deadline when a retry is sent, not when it is scheduled', functio
         ->and(DB::table('crawl_findings')->where('crawled_url', 'https://late.example/')->value('error_message'))->toBe('unchecked (timeout)');
 });
 
-it('records no result for a held-back link that is never asked', function (): void {
-    $this->travelBack();
-    $this->freezeTime();
-    config(['heptapod.crawl.request_timeout_seconds' => 1, 'heptapod.crawl.concurrency' => 1]);
-    $token = (string) Str::uuid();
-    $check = crawlRetryCheck($token, ['503-ra-50', 'after-ra']);
-    // The host asks for 50 seconds; the crawl has 30.
-    recordCrawl(crawlContext($check, deadlineSeconds: 30));
-    $snapshot = DB::table('crawl_snapshots')->sole();
-    expect(crawlRetryCount($token, 'after-ra'))->toBe(0)
-        ->and(DB::table('crawl_findings')->where('crawled_url', 'like', '%/after-ra?%')->exists())->toBeFalse()
-        ->and(json_decode($snapshot->observed_urls, true))->not->toContain('http://fixtures.test:81/crawl-retry/after-ra?run=[redacted]')
-        ->and($snapshot->truncated)->toBeTrue()
-        ->and(array_column(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['notes'], 'key'))->toContain('crawl.discovery.rate_limited');
-});
-
 it('keeps the crawl incomplete when a failed page answers only on retry', function (): void {
     config(['heptapod.crawl.request_timeout_seconds' => 1]);
     $token = (string) Str::uuid();
-    $check = crawlRetryCheck($token, [], pages: ['page-503-once']);
+    $check = crawlRetryCheck($token, [], pages: ['page-502-once']);
     recordCrawl(crawlContext($check));
     // The retry sees the page, but its links were never read.
-    expect(crawlRetryCount($token, 'page-503-once'))->toBe(2)
+    expect(crawlRetryCount($token, 'page-502-once'))->toBe(2)
         ->and(DB::table('crawl_snapshots')->sole()->truncated)->toBeTrue()
         ->and(CheckRun::query()->where('check_id', $check->id)->sole()->summary)->toBe('broken_links.incomplete_other');
 });
 
 it('spends at most ten retries on one host per crawl', function (): void {
     $token = (string) Str::uuid();
-    $links = array_map(static fn (int $number): string => 'down-'.$number, range(1, 12));
+    $links = array_map(static fn (int $number): string => 'fail-'.$number, range(1, 12));
     $check = crawlRetryCheck($token, $links);
     recordCrawl(crawlContext($check));
     expect(array_sum(array_map(static fn (string $case): int => crawlRetryCount($token, $case), $links)))->toBe(12 + 10)
-        ->and(DB::table('crawl_findings')->where('status_code', 503)->count())->toBe(12);
+        ->and(DB::table('crawl_findings')->where('status_code', 502)->count())->toBe(12);
 });
 
 it('keeps a link unchecked only after every retry that fits before the crawl deadline', function (int $deadlineSeconds, int $requests, float $elapsed): void {
@@ -2791,7 +2770,7 @@ it('keeps a link unchecked only after every retry that fits before the crawl dea
     'no retry that would end after the deadline' => [4, 1, 0.0],
 ]);
 
-it('stops waiting for a cooling host as soon as the run is cancelled', function (): void {
+it('stops waiting for a Retry-After as soon as the run is cancelled', function (): void {
     $token = (string) Str::uuid();
     $check = crawlRetryCheck($token, ['ra-50']);
     $started = CarbonImmutable::now();

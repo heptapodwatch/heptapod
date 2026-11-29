@@ -29,13 +29,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use League\Uri\Uri;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Spatie\Crawler\Crawler;
 use Spatie\Crawler\Enums\FinishReason;
 use Spatie\Crawler\Enums\ResourceType;
-use Spatie\Crawler\ExtractedUrl;
 use Spatie\Crawler\UrlParsers\LinkUrlParser;
 use Uri\WhatWg\Url;
 
@@ -45,8 +45,11 @@ final readonly class CrawlCollector
     // 13: match normalized URL patterns using only * as a wildcard.
     private const int HTML_SCAN_VERSION = 13;
 
-    /** Pause after a URL's first and second failed attempt; its host's Retry-After cool-down can make it longer. */
+    /** Least pause before a link's first and second retry; the link's own Retry-After can make it longer. */
     private const array RETRY_DELAYS_SECONDS = [2, 10];
+
+    /** Retries per host and crawl, so a slow host with many links cannot use up the crawl's run time. */
+    private const int RETRIES_PER_HOST = 10;
 
     /** A retry may wait this many times the normal request timeout: slow pages are not broken. */
     private const int RETRY_TIMEOUT_FACTOR = 3;
@@ -120,9 +123,8 @@ final readonly class CrawlCollector
                     /** @var callable(RequestInterface, array<array-key, mixed>): PromiseInterface $next */
                     return $next($message, $options);
                 }, 'crawl_start_redirect_policy');
-                $pacing = new CrawlHostPacing($targetUrl, $context);
                 $crawler = QueueCrawler::create($targetUrl, $clientConfig)
-                    ->scopePatterns([...$config['exclude_patterns'], ...$config['do_not_crawl_urls']], $config['force_crawl_urls'])->throttle($pacing)
+                    ->scopePatterns([...$config['exclude_patterns'], ...$config['do_not_crawl_urls']], $config['force_crawl_urls'])
                     ->depth($config['max_depth'])->limit($config['max_pages'])
                     ->concurrency(Config::integer('heptapod.crawl.concurrency'))
                     ->timeLimit(max(1, (int) floor($context->deadline->getTimestampMs() / 1000 - microtime(true))))
@@ -149,8 +151,8 @@ final readonly class CrawlCollector
                 $pending = [];
                 $results = [];
                 $responseLabels = [];
-                $heldBack = [];
-                $requests = function () use ($candidates, $crawler, $targetUrl, $headers, $context, $parser, $observer, $pacing, &$checkedUrls, &$pending, &$heldBack): \Generator {
+                $retryAfter = [];
+                $requests = function () use ($candidates, $crawler, $targetUrl, $headers, $context, $parser, $observer, &$checkedUrls, &$pending): \Generator {
                     foreach ($candidates as $index => $candidate) {
                         $url = $candidate['url'];
                         if (isset($checkedUrls[$url->url])) {
@@ -174,14 +176,8 @@ final readonly class CrawlCollector
 
                             continue;
                         }
-                        $checkedUrls[$url->url] = true;
-                        // A host that asked us to wait gets nothing before its cool-down ends; the retries ask it then.
-                        if ($pacing->cooling($url->url)) {
-                            $heldBack[] = $candidate;
-
-                            continue;
-                        }
                         $pending[$index] = $candidate;
+                        $checkedUrls[$url->url] = true;
                         // Sharing crawl coverage never grants configured headers to a different origin.
                         yield $index => new Request('GET', $url->url, Uri::new($targetUrl)->isSameOrigin($url->url) ? $headers : []);
                     }
@@ -190,11 +186,9 @@ final readonly class CrawlCollector
                 $client = new Client($this->http->clientConfig($request, $context));
                 new Pool($client, $requests(), [
                     'concurrency' => Config::integer('heptapod.crawl.concurrency'),
-                    // The redirect history names the host that answered; a Retry-After paces that host too.
-                    'options' => ['allow_redirects' => ['track_redirects' => true]],
-                    'fulfilled' => static function (ResponseInterface $response, int $index) use (&$results, &$responseLabels, &$pending, $pacing, $targetUrl): void {
+                    'fulfilled' => static function (ResponseInterface $response, int $index) use (&$results, &$responseLabels, &$pending, &$retryAfter, $targetUrl): void {
                         $responseLabels[$index] = LinkClassificationPolicy::responseLabel(BrowserUrl::isSameSite($pending[$index]['url']->url, $targetUrl), $response->getStatusCode(), $response->getHeaders(), $response->getBody()->read(AutomatedCheckBlock::BODY_PREFIX_BYTES));
-                        $pacing->observe($pending[$index]['url']->url, $response);
+                        $retryAfter[$pending[$index]['url']->url] = $response->getHeaderLine('Retry-After');
                         $results[$index] = new FetchResult($response->getStatusCode());
                         $response->getBody()->close();
                     },
@@ -230,7 +224,7 @@ final readonly class CrawlCollector
                 }
                 $retryTimeout = self::RETRY_TIMEOUT_FACTOR * Config::integer('heptapod.crawl.request_timeout_seconds');
                 // The client sends the configured headers like the crawler; the outbound policy strips them from other origins.
-                $this->retryTransient($observer, $parser, $pacing, new Client($this->http->clientConfig($statusRequest($retryTimeout), $context)), $retryTimeout, $heldBack);
+                $this->retryTransient($observer, $parser, new Client($this->http->clientConfig($statusRequest($retryTimeout), $context)), $retryTimeout, $context, $retryAfter);
                 $context->runProgress?->report(min(count($observer->observedPages), $config['max_pages']), $config['max_pages'], 'crawl');
                 $pageCapReached = $reason === FinishReason::CrawlLimitReached && $crawler->getCrawlProgress()->urlsPending > 0;
                 $timeLimitReached = $timeLimitReached || microtime(true) >= $context->deadline->getTimestampMs() / 1000;
@@ -285,150 +279,118 @@ final readonly class CrawlCollector
     }
 
     /**
-     * Retries transient results (unchecked, 5xx, a rate limit with an accepted Retry-After) and asks the URLs held back for
-     * a cooling host. Each URL gets at most three attempts in all, after a pause of 2 and then 10 seconds, never before its
-     * host's cool-down ends; a URL whose latest answer asks for a longer wait than we accept is not asked again. Each pass
-     * sends at most one request per host, and only if the host's retry budget allows it and the request can end before the
-     * crawl deadline at the moment it is sent. A finding keeps its failure only when every attempt failed.
-     * A held-back URL that is never asked gets no result, and a page that answers only on retry was never read: both
-     * leave the crawl incomplete.
+     * Retries the transient failures of the main pass (LinkClassificationPolicy::transient()). Each host is one sequential
+     * loop: a link is asked again at most twice, at the earliest 2 and then 10 seconds after its last answer, or after its
+     * own latest Retry-After when that is longer; a host gets at most RETRIES_PER_HOST retries. Before every retry the run
+     * must still be active and the request must be able to end before the crawl deadline. A finding keeps its failure only
+     * when every attempt failed. A page that answers only on a retry was never read for links: the crawl is incomplete.
      *
-     * @param  list<array{url: ExtractedUrl, found_on_url: string}>  $heldBack
+     * @param  array<string, string>  $retryAfter  The Retry-After header of each status check in the main pass.
      */
-    private function retryTransient(CrawlObserver $observer, CrawlUrlParser $parser, CrawlHostPacing $pacing, Client $client, int $timeoutSeconds, array $heldBack): void
+    private function retryTransient(CrawlObserver $observer, CrawlUrlParser $parser, Client $client, int $timeoutSeconds, CheckContext $context, array $retryAfter): void
     {
         // A site that is not crawlable reports no link findings.
         if ($observer->notCrawlableReason instanceof NotCrawlableReason) {
             return;
         }
-        $mainPassEnd = $pacing->now();
-        /** @var array<string, array{findings: list<CrawlFinding>, heldBack: array{url: ExtractedUrl, found_on_url: string}|null, attempts: int, notBefore: float}> $queue */
-        $queue = [];
+        $deadline = $context->deadline->getTimestampMs() / 1000;
+        $mainPassEnd = self::now();
+        /** @var array<string, array<string, array{findings: list<CrawlFinding>, attempts: int, answeredAt: float, retryAfter: int|null}>> $byHost */
+        $byHost = [];
         foreach ($observer->urls as $finding) {
             $url = $finding->crawled_url;
+            $wait = self::retryAfterSeconds($retryAfter[$url] ?? '');
             // A bounded evidence URL ends in a hash fragment and is no longer the requested URL.
-            if (str_contains($url, '#') || ! $pacing->mayRetry($url) || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $pacing->waitNamed($url))) {
+            if (str_contains($url, '#') || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $wait)) {
                 continue;
             }
-            $queue[$url] ??= ['findings' => [], 'heldBack' => null, 'attempts' => 1, 'notBefore' => $mainPassEnd + self::RETRY_DELAYS_SECONDS[0]];
-            $queue[$url]['findings'][] = $finding;
+            $byHost[(string) Uri::new($url)->getAuthority()][$url] ??= ['findings' => [], 'attempts' => 1, 'answeredAt' => $mainPassEnd, 'retryAfter' => $wait];
+            $byHost[(string) Uri::new($url)->getAuthority()][$url]['findings'][] = $finding;
         }
-        foreach ($heldBack as $candidate) {
-            $queue[$candidate['url']->url] = ['findings' => [], 'heldBack' => $candidate, 'attempts' => 0, 'notBefore' => $mainPassEnd];
-        }
-        $neverAsked = false;
         $recoveredPage = false;
-        $giveUp = static function (string $url) use (&$queue, &$neverAsked): void {
-            $neverAsked = $neverAsked || $queue[$url]['heldBack'] !== null;
-            unset($queue[$url]);
-        };
-        while ($queue !== []) {
-            $now = $pacing->now();
-            $ready = [];
-            $next = INF;
-            foreach ($queue as $url => $entry) {
-                $at = max($entry['notBefore'], $pacing->coolUntil($url));
-                // Nothing to wait for when the attempt could not be sent anyway; dispatch checks again.
-                if ($at + $timeoutSeconds > $pacing->deadline() || ! $pacing->retryLeft($url)) {
-                    $giveUp($url);
+        foreach ($byHost as $links) {
+            for ($retries = 0; $links !== [] && $retries < self::RETRIES_PER_HOST; $retries++) {
+                $due = array_map(static fn (array $link): float => $link['answeredAt'] + max(self::RETRY_DELAYS_SECONDS[$link['attempts'] - 1], $link['retryAfter'] ?? 0), $links);
+                asort($due);
+                $url = array_key_first($due);
+                // The earliest link cannot end in time, so no other link of this host can.
+                if ($deadline < $due[$url] + $timeoutSeconds) {
+                    break;
+                }
+                self::waitFor($due[$url] - self::now(), $context);
+                $context->runControl?->assertActive();
+                if (self::now() + $timeoutSeconds > $deadline) {
+                    break;
+                }
+                $link = $links[$url];
+                $internal = $link['findings'][0]->internal;
+                $header = '';
+                $final = false;
+                try {
+                    $response = $client->send(new Request('GET', $url));
+                    $status = $response->getStatusCode();
+                    $label = LinkClassificationPolicy::responseLabel($internal, $status, $response->getHeaders(), $response->getBody()->read(AutomatedCheckBlock::BODY_PREFIX_BYTES));
+                    $header = $response->getHeaderLine('Retry-After');
+                    $response->getBody()->close();
+                } catch (FetchException $exception) {
+                    $failure = $exception->failure;
+                    $status = $failure->status;
+                    // An oversized body is classified like in the main pass and not asked again; without a status the
+                    // earlier observation stays.
+                    $final = $failure->kind === FetchFailureKind::TooLarge;
+                    if ($final && $status === null) {
+                        unset($links[$url]);
 
-                    continue;
-                }
-                $host = (string) Uri::new($url)->getAuthority();
-                if ($at <= $now && ! isset($ready[$host])) {
-                    $ready[$host] = $url;
-                } else {
-                    $next = min($next, max($at, $now));
-                }
-            }
-            if ($ready === []) {
-                if ($next !== INF) {
-                    $pacing->waitUntil($next);
-                }
-
-                continue;
-            }
-            $sent = [];
-            $requests = static function () use ($ready, $pacing, $timeoutSeconds, &$sent): \Generator {
-                foreach ($ready as $url) {
-                    // Earlier answers may have used up the time or the host's budget while this one waited for a slot.
-                    if ($pacing->now() + $timeoutSeconds > $pacing->deadline() || ! $pacing->retryLeft($url)) {
                         continue;
                     }
-                    $pacing->spendRetry($url);
-                    $sent[$url] = true;
-                    yield $url => new Request('GET', $url);
-                }
-            };
-            /** @var array<string, array{FetchResult, string|null}> $results */
-            $results = [];
-            new Pool($client, $requests(), [
-                'concurrency' => Config::integer('heptapod.crawl.concurrency'),
-                'options' => ['allow_redirects' => ['track_redirects' => true]],
-                'fulfilled' => static function (ResponseInterface $response, string $url) use ($queue, $pacing, $observer, &$results): void {
-                    $pacing->observe($url, $response);
-                    $internal = $queue[$url]['findings'][0]->internal ?? BrowserUrl::isSameSite($url, $observer->siteUrl);
-                    $results[$url] = [new FetchResult($response->getStatusCode()), LinkClassificationPolicy::responseLabel($internal, $response->getStatusCode(), $response->getHeaders(), $response->getBody()->read(AutomatedCheckBlock::BODY_PREFIX_BYTES))];
-                    $response->getBody()->close();
-                },
-                'rejected' => static function (mixed $reason, string $url) use (&$results): void {
-                    if (! $reason instanceof FetchException) {
-                        throw $reason instanceof \Throwable ? $reason : new \LogicException('Retry rejected without an exception.');
-                    }
-                    $results[$url] = [new FetchResult(status: $reason->failure->status, failure: $reason->failure), null];
-                },
-            ])->promise()->wait();
-            $done = $pacing->now();
-            foreach ($ready as $url) {
-                if (! isset($sent[$url])) {
-                    $giveUp($url);
-
-                    continue;
-                }
-                [$result, $label] = $results[$url];
-                $failure = $result->failure;
-                // A body over the limit without a status says nothing about the link: an earlier observation stays, and a
-                // held-back URL keeps no result.
-                if ($failure?->kind === FetchFailureKind::TooLarge && $result->status === null) {
-                    $giveUp($url);
-
-                    continue;
-                }
-                if ($failure instanceof FetchFailure) {
                     $label = in_array($failure->kind, [FetchFailureKind::HttpStatus, FetchFailureKind::TooLarge], true)
-                        ? LinkClassificationPolicy::responseLabel($queue[$url]['findings'][0]->internal ?? BrowserUrl::isSameSite($url, $observer->siteUrl), $result->status ?? throw new \LogicException('Status failure without a status.'), [], '')
+                        ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.'), [], '')
                         : LinkClassificationPolicy::failureLabel($failure);
                 }
-                $entry = $queue[$url];
-                if ($entry['heldBack'] !== null) {
-                    $observer->external($url, new FetchResult($result->status), $entry['heldBack']['found_on_url'], $entry['heldBack']['url']->linkText, $entry['heldBack']['url']->resourceType, $label);
-                    $entry = [...$entry, 'findings' => [array_last($observer->urls) ?? throw new \LogicException('Missing recorded finding.')], 'heldBack' => null];
-                } else {
-                    foreach ($entry['findings'] as $finding) {
-                        $finding->status_code = $result->status;
-                        $finding->error_message = $label;
-                    }
+                foreach ($link['findings'] as $finding) {
+                    $finding->status_code = $status;
+                    $finding->error_message = $label;
                 }
-                $finding = $entry['findings'][0];
                 // A page that answers only now was never read: the links on it were not checked.
-                $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $result->status !== null && $result->status < 400);
-                $attempts = $entry['attempts'] + 1;
-                if ($attempts >= 3 || ! $pacing->mayRetry($url) || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $pacing->waitNamed($url))) {
-                    unset($queue[$url]);
-
-                    continue;
+                $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $status !== null && $status < 400);
+                $link = [...$link, 'attempts' => $link['attempts'] + 1, 'answeredAt' => self::now(), 'retryAfter' => self::retryAfterSeconds($header)];
+                if ($final || $link['attempts'] > count(self::RETRY_DELAYS_SECONDS) || ! LinkClassificationPolicy::transient($status, $label, $link['retryAfter'])) {
+                    unset($links[$url]);
+                } else {
+                    $links[$url] = $link;
                 }
-                $queue[$url] = [...$entry, 'attempts' => $attempts, 'notBefore' => $done + self::RETRY_DELAYS_SECONDS[min($attempts, 2) - 1]];
             }
-        }
-        if ($neverAsked) {
-            $parser->truncated = true;
-            $parser->incomplete(CrawlDiscoveryReason::RateLimited);
         }
         if ($recoveredPage) {
             $parser->truncated = true;
             $parser->incomplete(CrawlDiscoveryReason::RequestFailed);
         }
+    }
+
+    private static function now(): float
+    {
+        return CarbonImmutable::now()->getTimestampMs() / 1000;
+    }
+
+    /** Waits in 1-second slices that check whether the run is still active. */
+    private static function waitFor(float $seconds, CheckContext $context): void
+    {
+        for ($remaining = $seconds; $remaining > 0; $remaining--) {
+            $context->runControl?->assertActive();
+            Sleep::for((int) ceil(min($remaining, 1) * 1000))->milliseconds();
+        }
+    }
+
+    /** Retry-After is delay seconds or an HTTP date (RFC 9110); anything else is no hint. */
+    private static function retryAfterSeconds(string $value): ?int
+    {
+        $value = trim($value);
+        if ($value !== '' && ctype_digit($value)) {
+            return (int) $value;
+        }
+        $at = $value === '' ? false : strtotime($value);
+
+        return $at === false ? null : max(0, (int) ceil($at - self::now()));
     }
 
     /**

@@ -20,11 +20,6 @@ final class CrawlResponseHandler extends CrawlRequestFulfilled
     protected function handle(ResponseInterface $response, mixed $index): void
     {
         $crawlUrl = $this->crawler->getCrawlQueue()->getUrlById($index);
-        // The pacing is also the crawler's throttle: a page's Retry-After holds back the next page of its host.
-        $pacing = $this->crawler->getThrottle();
-        if ($pacing instanceof CrawlHostPacing) {
-            $pacing->observe($crawlUrl->url, $response);
-        }
         $body = $this->getBody($response);
         $parser = $this->crawler->getUrlParser();
         if (! $parser instanceof CrawlUrlParser) {

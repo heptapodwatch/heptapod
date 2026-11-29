@@ -138,11 +138,21 @@ final class LinkClassificationPolicy
         return new QueryExpression('NOT COALESCE('.self::notVerifiableCondition('', $legacy).', FALSE)');
     }
 
-    /** A later attempt may get another answer: the link was not checked, the server failed (5xx), or it is rate limited and
-     * $rateLimitMayEnd (the site named an accepted Retry-After, or the link was held back without being asked). */
-    public static function transient(?int $status, ?string $label, bool $rateLimitMayEnd): bool
+    /** A longer Retry-After is not waited for: the link is not asked again. */
+    public const int MAX_RETRY_AFTER_SECONDS = 60;
+
+    /** A later attempt may get another answer: the link was not checked, the server failed (5xx), or a 429 or 503 named
+     * a Retry-After of at most MAX_RETRY_AFTER_SECONDS. A 429 or 503 without one, or with a longer one, is not asked again. */
+    public static function transient(?int $status, ?string $label, ?int $retryAfterSeconds): bool
     {
-        return self::unchecked($label) || ($label === 'rate_limited' && $rateLimitMayEnd) || ($status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true));
+        if (self::unchecked($label)) {
+            return true;
+        }
+        if ($status === 429 || $status === 503) {
+            return in_array($label, [null, 'request_failed', 'rate_limited'], true) && $retryAfterSeconds !== null && $retryAfterSeconds <= self::MAX_RETRY_AFTER_SECONDS;
+        }
+
+        return $status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true);
     }
 
     public static function unchecked(?string $label): bool

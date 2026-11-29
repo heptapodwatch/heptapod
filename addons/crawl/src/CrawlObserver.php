@@ -63,7 +63,7 @@ final class CrawlObserver extends SpatieObserver
     /** @var list<string> Pages inspected for mixed content without permission to follow their links. */
     public array $nofollowPages = [];
 
-    public function __construct(public readonly string $siteUrl, private readonly OutboundHttp $http, private readonly CheckContext $context, private readonly int $pageCap) {}
+    public function __construct(private readonly string $siteUrl, private readonly OutboundHttp $http, private readonly CheckContext $context, private readonly int $pageCap) {}
 
     /** @param ?string $responseLabel LinkClassificationPolicy::responseLabel() of a received response */
     public function external(string $url, FetchResult $result, string $foundOn, ?string $text, ResourceType $type, ?string $responseLabel = null): void
