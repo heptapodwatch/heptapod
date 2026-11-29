@@ -140,7 +140,7 @@ final class LinkClassificationPolicy
 
     /** A later attempt may get another answer: the link was not checked, the site named a time to come back (Retry-After),
      * or the server failed (5xx). A rate limit without Retry-After is not asked again. */
-    public static function retryable(?int $status, ?string $label, bool $retryAfter): bool
+    public static function transient(?int $status, ?string $label, bool $retryAfter): bool
     {
         return self::unchecked($label) || ($label === 'rate_limited' && $retryAfter) || ($status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true));
     }
