@@ -72,6 +72,18 @@ function canaryReport(Check $check, array $overrides = []): array
         'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass', ...$overrides];
 }
 
+/**
+ * The domain keys the relay reports since its second version.
+ *
+ * @param  list<array{0: string|null, 1: string}>  $dkim  [signing domain, verdict] per signature.
+ * @return array<string, mixed>
+ */
+function reportedDomains(?string $spf, array $dkim, ?string $from, ?string $policy): array
+{
+    return ['spf_domain' => $spf, 'from_domain' => $from, 'dmarc_policy' => $policy,
+        'dkim_domains' => array_map(static fn (array $signature): array => ['domain' => $signature[0], 'verdict' => $signature[1]], $dkim)];
+}
+
 /** @param array<string, string> $headers */
 function postCanary(string $body, array $headers = []): TestResponse
 {
@@ -125,7 +137,9 @@ it('records a reported canary and keeps only its facts', function (): void {
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
         ->and($inbox->lastMail)->toEqual(['received_at' => '2026-11-29T10:00:00.000000+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
             'from' => 'bounce@client.example', 'message_id' => '<canary-20261129@client.example>', 'delay_seconds' => 42,
-            'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass']);
+            'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass',
+            // A relay of the first version reports no domains.
+            'spf_domain' => null, 'dkim_domains' => null, 'from_domain' => null, 'dmarc_policy' => null]);
     $outcome = mailDeliveryRun($check);
     expect($outcome)->toBeInstanceOf(CheckOutcome::class)
         ->and($outcome->result)->toBe(RunResult::Succeeded)
@@ -214,6 +228,15 @@ it('warns and names the check when the receiving side reports a DKIM fail', func
         ->and($outcome->summaryParams)->toBe(['checks' => 'DKIM, DMARC']);
 });
 
+it('records the domains a newer relay reports', function (): void {
+    $check = mailDeliveryCheck();
+    $domains = reportedDomains('bounce.provider.example', [['provider.example', 'pass'], ['client.example', 'fail'], [null, 'pass']], 'client.example', 'reject');
+
+    postReport(canaryReport($check, $domains))->assertNoContent();
+
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray($domains);
+});
+
 it('treats unreported and non-fail verdicts as no failure', function (array $verdicts): void {
     $check = mailDeliveryCheck();
 
@@ -252,6 +275,19 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
         'blank received_at' => postReport(canaryReport($check, ['received_at' => ''])),
         'blank recipient' => postReport(canaryReport($check, ['recipient' => ''])),
         'malformed json' => postCanary('{"recipient":'),
+        'address as domain' => postReport(canaryReport($check, reportedDomains('bounce@provider.example', [], null, null))),
+        'single-label domain' => postReport(canaryReport($check, reportedDomains(null, [], 'localhost', null))),
+        'uppercase domain' => postReport(canaryReport($check, reportedDomains(null, [['Client.Example', 'pass']], null, null))),
+        'overlong domain' => postReport(canaryReport($check, reportedDomains(str_repeat('a.', 127).'example', [], null, null))),
+        'too many signatures' => postReport(canaryReport($check, reportedDomains(null, array_fill(0, 11, ['client.example', 'pass']), null, null))),
+        'signature with an address' => postReport(canaryReport($check, ['dkim_domains' => [['domain' => 'client.example', 'verdict' => 'pass', 'from' => 'a@client.example']],
+            ...array_diff_key(reportedDomains(null, [], null, null), ['dkim_domains' => true])])),
+        'unknown policy' => postReport(canaryReport($check, reportedDomains(null, [], 'client.example', 'monitor'))),
+        'some domain keys' => postReport(canaryReport($check, ['from_domain' => 'client.example'])),
+        // Associative decoding would turn a JSON object into a PHP list.
+        'signatures as an object' => postCanary(str_replace('"dkim_domains":[]', '"dkim_domains":{}', json_encode(canaryReport($check, reportedDomains(null, [], null, null)), JSON_THROW_ON_ERROR))),
+        'signatures as a numbered object' => postCanary(str_replace('"dkim_domains":[{', '"dkim_domains":{"0":{', str_replace('"pass"}]', '"pass"}}',
+            json_encode(canaryReport($check, reportedDomains(null, [['client.example', 'pass']], null, null)), JSON_THROW_ON_ERROR)))),
     };
 
     $response->assertStatus($status);
@@ -261,6 +297,9 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
     ['bad secret', 401], ['oversized', 413], ['not json', 415], ['unknown key', 422], ['missing key', 422],
     ['unknown verdict', 422], ['relative date', 422], ['future arrival', 422], ['malformed json', 422],
     ['blank verdict', 422], ['blank date', 422], ['blank received_at', 422], ['blank recipient', 422],
+    ['address as domain', 422], ['single-label domain', 422], ['uppercase domain', 422], ['overlong domain', 422],
+    ['too many signatures', 422], ['signature with an address', 422], ['unknown policy', 422], ['some domain keys', 422],
+    ['signatures as an object', 422], ['signatures as a numbered object', 422],
 ]);
 
 it('answers an instance without a canary address exactly like an unknown check', function (): void {

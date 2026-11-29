@@ -19,7 +19,7 @@
     "mail_delivery.delay": "nach {{duration}}",
     "mail_delivery.expected_by": "Nächste Mail fällig",
     "mail_delivery.authentication": "Mail-Authentifizierung",
-    "mail_delivery.authentication_hint": "Wie vom empfangenden Mailserver gemeldet. Ein Fehlschlag ist eine Warnung; ein nicht gemeldetes Ergebnis nie ein Fehlschlag.",
+    "mail_delivery.authentication_hint": "Wie vom empfangenden Mailserver gemeldet, mit der Domain, für die jedes Ergebnis gilt. Ein Fehlschlag ist eine Warnung; ein nicht gemeldetes Ergebnis ist nie ein Fehlschlag. DMARC besteht nur, wenn SPF oder DKIM für eine Domain besteht, die zur Absenderdomain passt.",
     "mail_delivery.not_reported": "Nicht gemeldet",
     "mail_delivery.pass": "bestanden",
     "mail_delivery.fail": "fehlgeschlagen",
@@ -37,5 +37,6 @@
     "mail_delivery.schedule.daily": "Erwartet täglich eine Mail · Toleranz {{grace}} Min.",
     "mail_delivery.schedule.weekly": "Erwartet wöchentlich eine Mail · Toleranz {{grace}} Min.",
     "mail_delivery.relay_not_configured": "Mail-Canary nicht eingerichtet",
-    "mail_delivery.off": "Mailzustellung ist ausgeschaltet"
+    "mail_delivery.off": "Mailzustellung ist ausgeschaltet",
+    "mail_delivery.policy": "Richtlinie :policy"
 }

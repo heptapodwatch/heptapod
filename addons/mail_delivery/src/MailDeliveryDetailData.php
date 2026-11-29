@@ -13,7 +13,7 @@ final class MailDeliveryDetailData extends CheckHistoryData
 {
     /**
      * @param  string|null  $address  The check's canary address; `********` without the right to see capabilities, null while the instance has no canary mail address.
-     * @param  array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null}|null  $last_mail
+     * @param  array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string|null, verdict: string}>|null, from_domain?: string|null, dmarc_policy?: string|null}|null  $last_mail
      * @param  string|null  $expected_by  When the next mail is due, grace included; after it the check fails. Null before the check first ran.
      */
     public function __construct(

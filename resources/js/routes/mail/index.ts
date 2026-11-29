@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\MailCanaryController::__invoke
-* @see app/Http/Controllers/MailCanaryController.php:39
+* @see app/Http/Controllers/MailCanaryController.php:45
 * @route '/mail/canary'
 */
 export const canary = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ canary.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\MailCanaryController::__invoke
-* @see app/Http/Controllers/MailCanaryController.php:39
+* @see app/Http/Controllers/MailCanaryController.php:45
 * @route '/mail/canary'
 */
 canary.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ canary.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\MailCanaryController::__invoke
-* @see app/Http/Controllers/MailCanaryController.php:39
+* @see app/Http/Controllers/MailCanaryController.php:45
 * @route '/mail/canary'
 */
 canary.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ canary.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\MailCanaryController::__invoke
-* @see app/Http/Controllers/MailCanaryController.php:39
+* @see app/Http/Controllers/MailCanaryController.php:45
 * @route '/mail/canary'
 */
 const canaryForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -45,7 +45,7 @@ const canaryForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 
 /**
 * @see \Heptapod\Http\Controllers\MailCanaryController::__invoke
-* @see app/Http/Controllers/MailCanaryController.php:39
+* @see app/Http/Controllers/MailCanaryController.php:45
 * @route '/mail/canary'
 */
 canaryForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

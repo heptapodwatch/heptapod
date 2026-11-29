@@ -19,7 +19,7 @@
     "mail_delivery.delay": "after {{duration}}",
     "mail_delivery.expected_by": "Next mail due",
     "mail_delivery.authentication": "Mail authentication",
-    "mail_delivery.authentication_hint": "As reported by the receiving mail server. A fail is a Warning; an unreported result is never a failure.",
+    "mail_delivery.authentication_hint": "As reported by the receiving mail server, with the domain each result is for. A fail is a Warning; an unreported result is never a failure. DMARC passes only when SPF or DKIM passes for a domain that matches the sender domain.",
     "mail_delivery.not_reported": "Not reported",
     "mail_delivery.pass": "pass",
     "mail_delivery.fail": "fail",
@@ -37,5 +37,6 @@
     "mail_delivery.schedule.daily": "Expects a mail every day · grace {{grace}} min",
     "mail_delivery.schedule.weekly": "Expects a mail every week · grace {{grace}} min",
     "mail_delivery.relay_not_configured": "Mail canary not set up",
-    "mail_delivery.off": "Mail delivery is switched off"
+    "mail_delivery.off": "Mail delivery is switched off",
+    "mail_delivery.policy": "policy :policy"
 }

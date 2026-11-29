@@ -22,9 +22,17 @@ The mail delivery check answers one question: can this site send mail? The site 
 
 Before the first mail arrives, the check waits one expected interval plus grace before it fails. Failures open incidents and send alerts like every other check.
 
-The check page and the site overview show the last mail: when it arrived and its delay after its `Date` header. They also show the SPF, DKIM and DMARC results of the receiving server. A result the server did not report is never a failure.
+The check page and the site overview show the last mail: when it arrived and its delay after its `Date` header. They also show the SPF, DKIM and DMARC results of the receiving server. A result the server did not report is never a failure. Each result shows the domain it was checked for: SPF the envelope sender's domain, each DKIM signature its signing domain, and DMARC the sender domain with its policy.
 
-Heptapod never receives the mail. The relay reports its arrival time, envelope sender, `Date`, `Message-ID` and the three results, and Heptapod keeps only the latest of these per check.
+Heptapod never receives the mail. The relay reports its arrival time, envelope sender, `Date`, `Message-ID`, the three results and the domains they were checked for, and Heptapod keeps only the latest of these per check.
+
+## Why DMARC can fail when SPF and DKIM pass
+
+DMARC passes only when SPF or DKIM passes for a domain that matches the sender domain in the mail's `From`. Under relaxed alignment, the default, a subdomain matches: DKIM for `mail.example.com` counts for `example.com`. A domain with strict alignment needs the exact domain.
+
+For example, a shop sends as `shop@example.com` through a mail provider. SPF passes for `bounces.mailprovider.example`, which authorizes the provider's server, and DKIM for `mailprovider.example`. DMARC fails because neither is `example.com`. Set up the provider's domain authentication, usually a DKIM key for `example.com`.
+
+The DMARC policy is what the domain owner requests for failing mail. `none` requests no action, `quarantine` asks receivers to treat it as spam, and `reject` asks them to refuse it. Each receiver decides itself.
 
 ## Add the check
 
@@ -54,22 +62,28 @@ A mail relay receives the canaries and reports each one to Heptapod. These steps
 
 Each mail delivery check receives mail at its own address, `canary+<token>@example.com`.
 
-The worker reads the mail's raw header block and takes SPF, DKIM and DMARC only from the first `Authentication-Results` field, and only if its identifier is exactly `mx.cloudflare.net`. Cloudflare adds that field above the sender's; anything else is shown as Not reported. When Heptapod refuses a report, the worker rejects the mail, and the sending server returns it as undeliverable.
+The worker reads the mail's raw header block. It takes SPF, DKIM, DMARC and their domains only from the first `Authentication-Results` field, and only if its identifier is exactly `mx.cloudflare.net`. SPF is the result for the envelope sender (`smtp.mailfrom`), the one DMARC uses. Cloudflare adds that field above the sender's; anything else is shown as Not reported. When Heptapod refuses a report, the worker rejects the mail, and the sending server returns it as undeliverable.
 
 Leave the address empty to turn the canary off: mail delivery checks then show **Mail canary not set up** and stop running.
 
 ## Relay contract
 
-The relay posts one JSON object per received mail to the **Relay endpoint**, with `Authorization: Bearer <relay secret>` and `Content-Type: application/json`. The body is at most 8 KB, and every key is required:
+The relay posts one JSON object per received mail to the **Relay endpoint**, with `Authorization: Bearer <relay secret>` and `Content-Type: application/json`. The body is at most 8 KB. The domain keys are optional and come together: send all four or none. Every other key is required:
 
-| Key                    | Value                                                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `recipient`            | The SMTP envelope recipient, such as `canary+<token>@example.com`                                                |
-| `received_at`          | When the relay received the mail, ISO 8601, such as `2026-11-29T10:00:00.000Z`                                   |
-| `from`                 | The envelope sender, or `null`                                                                                   |
-| `date`                 | The mail's `Date` header as ISO 8601, or `null`                                                                  |
-| `message_id`           | The mail's `Message-ID` header, or `null`                                                                        |
-| `spf`, `dkim`, `dmarc` | The receiving server's result: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror` or `null` |
+| Key                    | Value                                                                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `recipient`            | The SMTP envelope recipient, such as `canary+<token>@example.com`                                                           |
+| `received_at`          | When the relay received the mail, ISO 8601, such as `2026-11-29T10:00:00.000Z`                                              |
+| `from`                 | The envelope sender, or `null`                                                                                              |
+| `date`                 | The mail's `Date` header as ISO 8601, or `null`                                                                             |
+| `message_id`           | The mail's `Message-ID` header, or `null`                                                                                   |
+| `spf`, `dkim`, `dmarc` | The receiving server's result: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror` or `null`            |
+| `spf_domain`           | The domain of the envelope sender SPF was checked for (`smtp.mailfrom`), or `null`                                          |
+| `dkim_domains`         | Each DKIM signature as `{"domain": …, "verdict": …}`: its signing domain (`header.d`) or `null`, and its result; at most 10 |
+| `from_domain`          | The sender domain DMARC checked (`header.from`), or `null`                                                                  |
+| `dmarc_policy`         | The domain's DMARC policy (`policy.dmarc`): `none`, `quarantine`, `reject` or `null`                                        |
+
+A domain is lowercase, has at least two labels, at most 253 characters, and is never an address. A relay without the domain keys still works; the check page then shows its results without domains.
 
 Report only results the relay's own receiving server wrote; never copy headers the sender could set. Other keys, and empty strings instead of `null`, are refused.
 

@@ -30,6 +30,7 @@ const BoundedDetailLists = [
     'Heptapod\Addons\Dns\DnsComparisonData::$changes.removed' => 'record changes of the seven record types (capped at 200 records in the snapshot)',
     'Heptapod\Addons\Crawl\CrawlSnapshot::$notes' => 'coverage notes of one run (at most 32, CrawlPersistence)',
     'Heptapod\Addons\Lighthouse\LighthouseHistoryData::$scores' => 'a chart of at most 156 weekly averages (LighthousePersistence)',
+    'Heptapod\Addons\MailDelivery\MailDeliveryDetailData::$last_mail.dkim_domains' => 'the DKIM signatures of one mail (at most 10, MailCanaryController)',
 ];
 
 const SelectChoices = 'the choices of a select or filter, which offers every option';
