@@ -52,11 +52,10 @@ final readonly class ServerMetrics
      * `servers`, in one pass over the samples: the average waited share (the largest of the three per sample, over the
      * samples with PSI) and per resource, the share of those samples over the waiting line, the share of the samples
      * whose load per vCPU is at or above the server's threshold, the RAM peak, and the 48 half-hour peaks of waiting and
-     * load (`series`, [bucket, waiting, load]). The list sorts by exactly what summaries() shows.
+     * load (`series`, [bucket, waiting, load]).
      */
-    public static function lastDay(CarbonImmutable $now): Builder
+    private static function lastDay(string $since): Builder
     {
-        $since = self::ts($now->subDay());
         $buckets = "(SELECT least(floor(extract(epoch FROM observed_at - ?::timestamptz) / ?)::int, ?) AS bucket, max(waiting) AS waiting, max(load) AS load,
                 max(memory) AS memory, sum(waiting) AS waiting_sum, count(waiting) AS waiting_count, sum(cpu_some) AS cpu_sum, sum(memory_some) AS memory_sum,
                 sum(io_some) AS io_sum, count(*) FILTER (WHERE waiting >= ?) AS waiting_over, count(load) AS load_count,
@@ -74,77 +73,67 @@ final readonly class ServerMetrics
     }
 
     /**
-     * The 24 hours of the shown servers that have reported: lastDay()'s numbers and series, per shown mount the 24-hour
-     * peak and the forecast. Three queries for the whole page; the held levels come with the rows (ServerReader).
-     *
-     * @param  list<ServerRowData>  $rows
-     * @return list<ServerMetricsData> in the order of $rows
+     * Joins every figure the list and the server page show beyond the newest sample to a query whose servers are
+     * `servers`, in the same statement and with one cutoff: lastDay()'s numbers and series (`day`), the 24-hour peak per
+     * mount (`disk_peaks`) and the daily low points of the rolled-up days (`daily_lows`, for the forecast). The list
+     * sorts by these very columns (ServerReader::SortKeys) and fromRow() shows them, so order and figures never part.
      */
-    public function summaries(array $rows, CarbonImmutable $now): array
+    public static function join(Builder $query, CarbonImmutable $now): Builder
     {
-        $rows = array_values(array_filter($rows, static fn (ServerRowData $row): bool => $row->values instanceof ServerValuesData));
-        if ($rows === []) {
-            return [];
-        }
-        $ids = '{'.implode(',', array_map(static fn (ServerRowData $row): int => $row->id, $rows)).'}';
-        $lastDay = DB::table('servers')->whereRaw('servers.id = ANY(?::bigint[])', [$ids])->leftJoinLateral(self::lastDay($now), 'day')->select(['servers.id', 'day.*']);
-        /** @var list<object{id: int, waiting_share: float|null, cpu_waiting: float|null, memory_waiting: float|null, io_waiting: float|null, waiting_over_share: float|null, load_busy_share: float|null, memory_peak: float|null, series: string|null}> $lastDays */
-        $lastDays = DB::select($lastDay->toSql(), $lastDay->getBindings());
-        $days = array_column($lastDays, null, 'id');
-        $peaks = [];
-        /** @var list<object{server_id: int, mount: string, peak: float|null}> $mounts */
-        $mounts = DB::select("SELECT sv.id AS server_id, d.mount, d.peak FROM servers sv CROSS JOIN LATERAL (SELECT f->>'mount' AS mount, max(".self::DiskUsed.") AS peak
-                FROM server_samples s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f WHERE s.server_id = sv.id AND s.observed_at > ? GROUP BY 1) d
-            WHERE sv.id = ANY(?::bigint[])", [self::ts($now->subDay()), $ids]);
-        foreach ($mounts as $mount) {
-            $peaks[$mount->server_id][$mount->mount] = self::round($mount->peak, 1);
-        }
-        $lows = $this->dailyLows(array_map(static fn (ServerRowData $row): int => $row->id, $rows), $now);
-        $short = config()->float('servers.verdicts.short_share_percent');
-        $out = [];
-        foreach ($rows as $row) {
-            $day = $days[$row->id];
-            $psi = $day->waiting_share !== null;
-            $causes = array_filter(['cpu' => $day->cpu_waiting, 'memory' => $day->memory_waiting, 'io' => $day->io_waiting], static fn (?float $share): bool => $share !== null);
-            arsort($causes);
-            $cause = array_key_first($causes);
-            $series = array_fill(0, self::SeriesBuckets, ['waiting' => null, 'load' => null]);
-            /** @var list<array{int, float|null, float|null}> $buckets */
-            $buckets = $day->series === null ? [] : json_decode($day->series, true, flags: JSON_THROW_ON_ERROR);
-            foreach ($buckets as [$bucket, $waiting, $load]) {
-                $series[$bucket] = ['waiting' => $waiting, 'load' => $load];
-            }
-            $disks = [];
-            foreach ($row->values->filesystems ?? [] as $filesystem) {
-                $mount = $filesystem['mount'];
-                $disks[] = ['mount' => $mount, 'peak' => $peaks[$row->id][$mount] ?? null, 'full_in_days' => $this->fullInDays($lows[$row->id][$mount] ?? [])];
-            }
-            $out[] = new ServerMetricsData($row->id, $psi, self::round($day->waiting_share), $cause === null ? null : ServerResource::from($cause), self::waitingLine(),
-                self::round($day->load_busy_share, 1), (($psi ? $day->waiting_over_share : $day->load_busy_share) ?? 0.0) >= $short, array_values($series),
-                self::round($day->memory_peak, 1), $disks);
-        }
+        $since = self::ts($now->subDay());
+        $today = $now->utc()->startOfDay();
+        $peaks = DB::query()->fromRaw("(SELECT f->>'mount' AS mount, max(".self::DiskUsed.") AS peak
+                FROM server_samples s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f
+                WHERE s.server_id = servers.id AND s.observed_at > ? GROUP BY 1) d", [$since])
+            ->selectRaw('jsonb_object_agg(mount, peak) FILTER (WHERE peak IS NOT NULL) AS disk_peaks');
+        $lows = DB::table('server_daily_stats')->whereColumn('server_id', 'servers.id')->where('samples', '>', 0)
+            ->where('day', '>=', $today->subDays(config()->integer('servers.retention_days'))->toDateString())->where('day', '<', $today->toDateString())
+            ->selectRaw('jsonb_agg(jsonb_build_array(day, disk_lows) ORDER BY day) AS daily_lows');
 
-        return $out;
+        return $query->leftJoinLateral(self::lastDay($since), 'day')->leftJoinLateral($peaks, 'peaks')->leftJoinLateral($lows, 'lows')
+            ->addSelect(['day.*', 'peaks.disk_peaks', 'lows.daily_lows']);
     }
 
     /**
-     * The lowest disk use per rolled-up day, per server and mount, oldest first.
-     *
-     * @param  list<int>  $ids
-     * @return array<int, array<string, list<array{at: string, used: float}>>>
+     * The figures join() added to a row, for the server it describes; null before its first report. Shows exactly the
+     * values the list sorts by: a number without samples in the 24 hours stays null.
      */
-    private function dailyLows(array $ids, CarbonImmutable $now): array
+    public function fromRow(object $row, ServerRowData $server): ?ServerMetricsData
     {
+        if (! $server->values instanceof ServerValuesData) {
+            return null;
+        }
+        /** @var object{waiting_share: float|null, cpu_waiting: float|null, memory_waiting: float|null, io_waiting: float|null, waiting_over_share: float|null, load_busy_share: float|null, memory_peak: float|null, series: string|null, disk_peaks: string|null, daily_lows: string|null} $row */
+        $psi = $row->waiting_share !== null;
+        $causes = array_filter(['cpu' => $row->cpu_waiting, 'memory' => $row->memory_waiting, 'io' => $row->io_waiting], static fn (?float $share): bool => $share !== null);
+        arsort($causes);
+        $cause = array_key_first($causes);
+        $series = array_fill(0, self::SeriesBuckets, ['waiting' => null, 'load' => null]);
+        /** @var list<array{int, float|null, float|null}> $buckets */
+        $buckets = $row->series === null ? [] : json_decode($row->series, true, flags: JSON_THROW_ON_ERROR);
+        foreach ($buckets as [$bucket, $waiting, $load]) {
+            $series[$bucket] = ['waiting' => $waiting, 'load' => $load];
+        }
+        /** @var array<string, float> $peaks */
+        $peaks = $row->disk_peaks === null ? [] : json_decode($row->disk_peaks, true, flags: JSON_THROW_ON_ERROR);
+        /** @var list<array{string, array<string, float>}> $days */
+        $days = $row->daily_lows === null ? [] : json_decode($row->daily_lows, true, flags: JSON_THROW_ON_ERROR);
         $lows = [];
-        foreach ($this->days($ids, $now) as $day) {
-            /** @var array<string, float> $mounts */
-            $mounts = json_decode($day->disk_lows, true, flags: JSON_THROW_ON_ERROR);
+        foreach ($days as [$day, $mounts]) {
             foreach ($mounts as $mount => $used) {
-                $lows[$day->server_id][$mount][] = ['at' => CarbonImmutable::parse($day->day, 'UTC')->toIso8601String(), 'used' => $used];
+                $lows[$mount][] = ['at' => $day, 'used' => $used];
             }
         }
+        $disks = [];
+        foreach ($server->values->filesystems as $filesystem) {
+            $mount = $filesystem['mount'];
+            $disks[] = ['mount' => $mount, 'peak' => isset($peaks[$mount]) ? self::round($peaks[$mount], 1) : null,
+                'full_in_days' => $this->fullInDays($lows[$mount] ?? [])];
+        }
 
-        return $lows;
+        return new ServerMetricsData($server->id, $psi, self::round($row->waiting_share), $cause === null ? null : ServerResource::from($cause), self::waitingLine(),
+            self::round($row->load_busy_share, 1), (($psi ? $row->waiting_over_share : $row->load_busy_share) ?? 0.0) >= config()->float('servers.verdicts.short_share_percent'),
+            array_values($series), self::round($row->memory_peak, 1), $disks);
     }
 
     /**

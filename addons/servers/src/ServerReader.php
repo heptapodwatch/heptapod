@@ -7,6 +7,7 @@ namespace Heptapod\Addons\Servers;
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Data\ServerIssueData;
+use Heptapod\Addons\Servers\Data\ServerMetricsData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
 use Heptapod\Addons\Servers\Data\ServerValuesData;
@@ -36,9 +37,6 @@ final readonly class ServerReader
         'last_report' => ['last_report_at'],
     ];
 
-    /** The sort keys that read the last 24 hours of samples (ServerMetrics::lastDay) for every server, not only the shown page. */
-    private const array LastDaySorts = ['memory', 'waiting'];
-
     /** The server's state from its own row: "No report" once the newest report is older than its "No report after" (stateBindings). */
     private const string StateSql = "CASE WHEN servers.last_report_at IS NULL THEN 'awaiting'
         WHEN servers.last_report_at < ?::timestamptz - make_interval(mins => coalesce((servers.settings->>'no_report_minutes')::int, ?)) THEN 'no_report'
@@ -53,19 +51,18 @@ final readonly class ServerReader
     public function __construct(private ListPaging $paging, private ServerMetrics $metrics) {}
 
     /**
-     * One page of the list, filtered and sorted in SQL over every server with its newest sample (one index probe each).
+     * One page of the list, filtered and sorted in SQL over every server with its newest sample (one index probe each)
+     * and its 24-hour figures (ServerMetrics::join): rows, their order and the figures they show come from one statement
+     * with one cutoff.
      *
-     * @return array{servers: list<ServerRowData>, pagination: PaginationData}
+     * @return array{servers: list<ServerRowData>, metrics: list<ServerMetricsData>, pagination: PaginationData}
      */
     public function page(CarbonImmutable $now, ListFilters $filters, string $sort): array
     {
         $servers = Server::query();
         $servers->getQuery()->fromSub($this->query($now), 'servers');
-        $query = $filters->query($servers)->getEloquentBuilder()->toBase();
+        $query = ServerMetrics::join($filters->query($servers)->getEloquentBuilder()->toBase()->select('servers.*'), $now);
         $key = ltrim($sort, '-');
-        if (in_array($key, self::LastDaySorts, true)) {
-            $query->leftJoinLateral(ServerMetrics::lastDay($now), 'day');
-        }
         $descending = str_starts_with($sort, '-');
         // A leading minus on a numeric expression puts the highest first in the ascending order.
         foreach (self::SortKeys[$key] as $expression) {
@@ -73,8 +70,12 @@ final readonly class ServerReader
         }
         $query->orderByRaw('lower(name)')->orderBy('id');
         $page = $this->paging->paginate($query, 'servers');
+        /** @var list<object{id: int}> $items */
+        $items = array_values($page->items());
+        $rows = array_map($this->row(...), $items);
+        $metrics = array_values(array_filter(array_map(fn (object $item, ServerRowData $row): ?ServerMetricsData => $this->metrics->fromRow($item, $row), $items, $rows)));
 
-        return ['servers' => $this->rows($page->items()), 'pagination' => PaginationData::fromPaginator($page)];
+        return ['servers' => $rows, 'metrics' => $metrics, 'pagination' => PaginationData::fromPaginator($page)];
     }
 
     /**
@@ -187,6 +188,20 @@ final readonly class ServerReader
     public function server(CarbonImmutable $now, int $serverId): ServerRowData
     {
         return $this->row($this->query($now)->where('servers.id', $serverId)->sole());
+    }
+
+    /**
+     * The one server with its 24-hour figures from the same statement (the server page), the figures null before its
+     * first report.
+     *
+     * @return array{ServerRowData, ServerMetricsData|null}
+     */
+    public function serverWithMetrics(CarbonImmutable $now, int $serverId): array
+    {
+        $item = ServerMetrics::join($this->query($now)->where('servers.id', $serverId), $now)->sole();
+        $row = $this->row($item);
+
+        return [$row, $this->metrics->fromRow($item, $row)];
     }
 
     /** The server the site runs on; null while it is not linked. */

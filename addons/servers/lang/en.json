@@ -232,5 +232,7 @@
     "servers.verdict.over_other": "{{resource}}: over the threshold all day on {{formattedCount}} of {{of}} days",
     "servers.verdict.full_in_one": "{{resource}}: full in about {{formattedCount}} day at the current rate",
     "servers.verdict.full_in_other": "{{resource}}: full in about {{formattedCount}} days at the current rate",
-    "servers.metrics.strip_legend_detail": "Grey: fine · orange: the level held for the alert's duration is near the alert threshold or over it, before the alert opens · red: the alert is open. A short peak never colours the line."
+    "servers.metrics.strip_legend_detail": "Grey: fine · orange: the level held for the alert's duration is near the alert threshold or over it, before the alert opens · red: the alert is open. A short peak never colours the line.",
+    "servers.metrics.no_samples": "No samples in the last 24 hours",
+    "servers.metrics.disk_label_no_peak": "Disk {{mount}}: {{now}} % used, no samples in the last 24 hours, alert at {{threshold}} %"
 }

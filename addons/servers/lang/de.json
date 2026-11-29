@@ -232,5 +232,7 @@
     "servers.verdict.over_other": "{{resource}}: an {{formattedCount}} von {{of}} Tagen den ganzen Tag über der Schwelle",
     "servers.verdict.full_in_one": "{{resource}}: bei der aktuellen Rate in etwa {{formattedCount}} Tag voll",
     "servers.verdict.full_in_other": "{{resource}}: bei der aktuellen Rate in etwa {{formattedCount}} Tagen voll",
-    "servers.metrics.strip_legend_detail": "Grau: in Ordnung · Orange: der über die Alarmdauer gehaltene Wert ist nahe an der Alarmschwelle oder darüber, bevor der Alarm öffnet · Rot: der Alarm ist offen. Eine kurze Spitze färbt die Linie nie."
+    "servers.metrics.strip_legend_detail": "Grau: in Ordnung · Orange: der über die Alarmdauer gehaltene Wert ist nahe an der Alarmschwelle oder darüber, bevor der Alarm öffnet · Rot: der Alarm ist offen. Eine kurze Spitze färbt die Linie nie.",
+    "servers.metrics.no_samples": "Keine Messwerte in den letzten 24 Stunden",
+    "servers.metrics.disk_label_no_peak": "Festplatte {{mount}}: {{now}} % belegt, keine Messwerte in den letzten 24 Stunden, Alarm ab {{threshold}} %"
 }

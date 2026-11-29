@@ -138,7 +138,8 @@ final class ServerReportController
             'memory.available_bytes' => $nonNegativeInteger,
             'filesystems' => ['present', 'array', 'list', 'max:16'],
             'filesystems.*' => ['required', 'array'],
-            'filesystems.*.mount' => [...$text(256), 'starts_with:/'],
+            // One entry per mount (the agent reports the visible mount per mount point), so a day counts each report once.
+            'filesystems.*.mount' => [...$text(256), 'starts_with:/', 'distinct:strict'],
             'filesystems.*.total_bytes' => $nonNegativeInteger,
             'filesystems.*.free_bytes' => $nonNegativeInteger,
             'updates' => ['required', 'array'],

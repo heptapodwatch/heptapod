@@ -179,7 +179,7 @@ it('words what 14 days of each resource say, and filters the list by it on the s
     $this->get('/servers?filter[verdict]=busy')->assertSessionHasErrors('filter.verdict');
 });
 
-it('summarises the last 24 hours per row and sorts Waiting by the shown share, servers without PSI after those with it', function (): void {
+it('summarises the last 24 hours per row and sorts by exactly the numbers it shows, PSI before load, rows without a number last either way', function (): void {
     $minutes = fn (int $count, array $values, int $from = 60): array => array_map(fn (int $minute): array => [now()->subMinutes($from - $minute)->toImmutable(), $values],
         range(0, $count - 1));
     $waits = fn (float $cpu, float $io): array => ['cpu' => ['some' => $cpu], 'memory' => ['some' => 0.0], 'io' => ['some' => $io]];
@@ -192,16 +192,29 @@ it('summarises the last 24 hours per row and sorts Waiting by the shown share, s
     // No PSI, and RAM at 95 % until 6 minutes ago, then 50 %: the peak is 95, the level held for the 10-minute alert 50.
     metricsSamples(metricsServer('nopsi-idle'), [...$minutes(25, ['memory' => 95.0], 30), ...$minutes(5, ['memory' => 50.0], 5)]);
     Server::named('awaiting')->issueToken();
+    // Last reported 30 hours ago at 70 % RAM: no 24-hour figures, so a dash, never its newest sample.
+    metricsSamples(metricsServer('silent'), [[now()->subHours(30)->toImmutable(), ['memory' => 70.0]]]);
 
-    $names = fn (string $sort): array => collect($this->get('/servers?sort='.$sort)->inertiaProps('servers'))->pluck('name')->all();
-    expect($names('waiting'))->toBe(['psi-high', 'psi-low', 'nopsi-busy', 'nopsi-idle', 'awaiting'])
-        ->and($names('-waiting'))->toBe(['psi-low', 'psi-high', 'nopsi-idle', 'nopsi-busy', 'awaiting'])
+    // The name and the number each row shows (a server without metrics shows none), in the order of the page.
+    $shown = function (string $sort): array {
+        $page = $this->get('/servers?sort='.$sort);
+        $metrics = collect($page->inertiaProps('metrics'))->keyBy('server_id');
+
+        return collect($page->inertiaProps('servers'))->map(fn (array $server): array => [$server['name'], ltrim($sort, '-') === 'memory'
+            ? $metrics[$server['id']]['memory_peak'] ?? null
+            : $metrics[$server['id']]['waiting_share'] ?? $metrics[$server['id']]['load_busy_share'] ?? null])->all();
+    };
+    expect($shown('waiting'))->toEqual([['psi-high', 20], ['psi-low', 2], ['nopsi-busy', 50], ['nopsi-idle', 0], ['awaiting', null], ['silent', null]])
+        ->and($shown('-waiting'))->toEqual([['psi-low', 2], ['psi-high', 20], ['nopsi-idle', 0], ['nopsi-busy', 50], ['awaiting', null], ['silent', null]])
         // RAM by the 24-hour peak, not the newest sample.
-        ->and($names('memory'))->toBe(['nopsi-idle', 'nopsi-busy', 'psi-high', 'psi-low', 'awaiting']);
+        ->and($shown('memory'))->toEqual([['nopsi-idle', 95], ['nopsi-busy', 50], ['psi-high', 50], ['psi-low', 50], ['awaiting', null], ['silent', null]])
+        ->and($shown('-memory'))->toEqual([['nopsi-busy', 50], ['psi-high', 50], ['psi-low', 50], ['nopsi-idle', 95], ['awaiting', null], ['silent', null]]);
 
     $metrics = collect($this->get('/servers?sort=name')->inertiaProps('metrics'))->keyBy('server_id');
     $of = fn (string $name): array => $metrics[Server::query()->where('name', $name)->sole()->id];
-    expect($metrics)->toHaveCount(4)
+    expect($metrics)->toHaveCount(5)
+        ->and(Arr::only($of('silent'), ['waiting_share', 'load_busy_share', 'memory_peak', 'disks']))
+        ->toEqual(['waiting_share' => null, 'load_busy_share' => null, 'memory_peak' => null, 'disks' => [['mount' => '/', 'peak' => null, 'full_in_days' => null]]])
         ->and(Arr::except($of('psi-high'), ['server_id', 'series']))->toEqual(['psi' => true, 'waiting_share' => 20, 'waiting_cause' => 'io', 'waiting_line' => 10,
             'load_busy_share' => 0, 'short' => true, 'memory_peak' => 50, 'disks' => [['mount' => '/', 'peak' => 50, 'full_in_days' => null]]])
         ->and($of('psi-low')['waiting_cause'])->toBe('cpu')

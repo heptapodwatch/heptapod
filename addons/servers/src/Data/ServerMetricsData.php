@@ -9,7 +9,7 @@ use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
- * A server's last 24 hours as the list row and the server page's summary show them (ServerMetrics::summaries).
+ * A server's last 24 hours as the list row and the server page's summary show them (ServerMetrics::join and fromRow).
  * Waiting is the share of time processes waited for CPU, memory or disk I/O (Linux PSI), the largest of the three per
  * sample; without PSI the list falls back to the share of samples whose load per vCPU is at or above its threshold.
  */

@@ -134,9 +134,8 @@ export function WaitingCell({
     const percent = usePercentText();
     const strip = size === 'strip';
     const psi = metrics.psi && metrics.waiting_share !== null;
-    const share = psi
-        ? (metrics.waiting_share ?? 0)
-        : (metrics.load_busy_share ?? 0);
+    // The number the list sorts by; none without samples in the 24 hours.
+    const share = psi ? metrics.waiting_share : metrics.load_busy_share;
     const cause = metrics.waiting_cause
         ? t(`servers.metrics.cause_${metrics.waiting_cause}`)
         : '';
@@ -158,27 +157,33 @@ export function WaitingCell({
                 }
                 warn={metrics.short}
                 label={
-                    psi
-                        ? t('servers.metrics.waiting_spark', {
-                              share: percent(share),
-                              cause,
-                              threshold: percent(metrics.waiting_line),
-                          })
-                        : t('servers.metrics.load_spark', {
-                              busy: percent(share),
-                              threshold: thresholds.load_per_core,
-                          })
+                    share === null
+                        ? t('servers.metrics.no_samples')
+                        : psi
+                          ? t('servers.metrics.waiting_spark', {
+                                share: percent(share),
+                                cause,
+                                threshold: percent(metrics.waiting_line),
+                            })
+                          : t('servers.metrics.load_spark', {
+                                busy: percent(share),
+                                threshold: thresholds.load_per_core,
+                            })
                 }
             />
             <span className="flex flex-col">
-                <span
-                    className={cn(
-                        'font-mono tabular-nums',
-                        strip ? 'text-stat' : 'text-xs',
-                    )}
-                >
-                    {percent(share)}
-                </span>
+                {share === null ? (
+                    <NoValue size={size} />
+                ) : (
+                    <span
+                        className={cn(
+                            'font-mono tabular-nums',
+                            strip ? 'text-stat' : 'text-xs',
+                        )}
+                    >
+                        {percent(share)}
+                    </span>
+                )}
                 {psi ? (
                     <span className="text-xs whitespace-nowrap text-muted-foreground">
                         {cause}
@@ -198,7 +203,26 @@ export function WaitingCell({
     );
 }
 
-/** RAM: the 24-hour peak as the line and the number, now as the marker; the colour from memoryTone. */
+/** A figure without samples in the 24 hours: a dash, named for screen readers; it sorts last. */
+function NoValue({ size }: { size: Size }) {
+    const { t } = useTranslation();
+    return (
+        <span
+            className={cn(
+                'font-mono text-muted-foreground tabular-nums',
+                size === 'strip' ? 'text-stat' : 'text-xs',
+            )}
+        >
+            <span aria-hidden>—</span>
+            <span className="sr-only">{t('servers.metrics.no_samples')}</span>
+        </span>
+    );
+}
+
+/**
+ * RAM: the 24-hour peak (the number the list sorts by) as the line and the number, now as the marker; the colour from
+ * memoryTone. Without samples in the 24 hours a dash.
+ */
 export function MemoryCell({
     server,
     metrics,
@@ -212,7 +236,8 @@ export function MemoryCell({
     const format = useFormat();
     const thresholds = server.thresholds;
     const now = memoryUsedPercent(server.values);
-    const peak = Math.max(metrics.memory_peak ?? now, now);
+    const peak = metrics.memory_peak;
+    if (peak === null) return <NoValue size={size} />;
     return (
         <ServerMeter
             size={size}
@@ -259,7 +284,7 @@ export function DiskCell({
     const format = useFormat();
     const now = diskUsedPercent(filesystem);
     const disk = metrics.disks.find((item) => item.mount === filesystem.mount);
-    const peak = Math.max(disk?.peak ?? now, now);
+    const peak = disk?.peak ?? null;
     const threshold = diskThreshold(server.thresholds, filesystem.mount);
     return (
         <span className="inline-flex flex-col items-start gap-0.5">
@@ -271,12 +296,20 @@ export function DiskCell({
                 tone={diskTone(server, filesystem.mount)}
                 text={format.number(Math.round(now))}
                 failedWord={t('servers.gauge.almost_full')}
-                label={t('servers.metrics.disk_label', {
-                    mount: filesystem.mount,
-                    now: Math.round(now),
-                    peak: Math.round(peak),
-                    threshold,
-                })}
+                label={
+                    peak === null
+                        ? t('servers.metrics.disk_label_no_peak', {
+                              mount: filesystem.mount,
+                              now: Math.round(now),
+                              threshold,
+                          })
+                        : t('servers.metrics.disk_label', {
+                              mount: filesystem.mount,
+                              now: Math.round(now),
+                              peak: Math.round(peak),
+                              threshold,
+                          })
+                }
             />
             {size === 'list' && disk?.full_in_days != null && (
                 <span className="text-xs whitespace-nowrap text-status-warn">

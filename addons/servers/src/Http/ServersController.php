@@ -36,7 +36,7 @@ use Spatie\LaravelData\Lazy;
 
 final class ServersController
 {
-    public function index(Request $request, ServerReader $reader, ServerMetrics $metrics): Response
+    public function index(Request $request, ServerReader $reader): Response
     {
         Gate::authorize('viewAny', Server::class);
         $sorts = array_keys(ServerReader::SortKeys);
@@ -58,7 +58,7 @@ final class ServersController
             Lazy::closure(static fn (): array => $read()['servers']), Lazy::closure(static fn (): PaginationData => $read()['pagination']),
             ServerThresholdsData::defaults(),
             $filters->data(), $sort,
-            Lazy::closure(static fn (): array => $metrics->summaries($read()['servers'], CarbonImmutable::now())),
+            Lazy::closure(static fn (): array => $read()['metrics']),
             config()->float('servers.verdicts.waiting_percent'),
         ));
     }
@@ -82,10 +82,12 @@ final class ServersController
         $range = $query['range'] ?? '24h';
         $now = CarbonImmutable::now();
         $tag = $access->agentReleaseTag();
-        $row = null;
-        $getRow = static function () use ($reader, $server, $now, &$row): ServerRowData {
-            return $row ??= $reader->server($now, $server->id);
+        // The server and its 24-hour figures from one statement.
+        $read = null;
+        $withMetrics = static function () use ($reader, $server, $now, &$read): array {
+            return $read ??= $reader->serverWithMetrics($now, $server->id);
         };
+        $getRow = static fn (): ServerRowData => $withMetrics()[0];
         $linked = null;
         $getLinked = static function () use ($reader, $server, $user, $directory, &$linked): array {
             return $linked ??= $directory->page($user, $reader->linkedSiteIds($server->id), 'linked_sites');
@@ -99,7 +101,7 @@ final class ServersController
                 'version' => $tag, 'release_url' => $tag === null ? null : config()->string('servers.agent_release_url').'/'.$tag],
             Lazy::closure(static fn (): array => $getLinked()['sites']),
             Lazy::closure(static fn (): PaginationData => $getLinked()['pagination']),
-            Lazy::closure(static fn (): ?ServerMetricsData => $metrics->summaries([$getRow()], $now)[0] ?? null),
+            Lazy::closure(static fn (): ?ServerMetricsData => $withMetrics()[1]),
             Lazy::closure(static fn (): array => $metrics->verdicts([$server->id => ['thresholds' => $getRow()->thresholds, 'ignored' => $getRow()->ignored_mounts]], $now)[$server->id]),
         ));
     }

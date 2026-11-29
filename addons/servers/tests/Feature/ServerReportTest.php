@@ -198,6 +198,7 @@ it('rejects invalid fields with a generic 422 and stores nothing', function (arr
     'bytes as a string' => [['memory' => ['total_bytes' => '8589934592']]],
     'fractional bytes' => [['memory' => ['available_bytes' => 1.5]]],
     'relative mount' => [['filesystems' => [['mount' => 'var/lib/docker']]]],
+    'the same mount twice' => [['filesystems' => [['mount' => '/', 'total_bytes' => 10, 'free_bytes' => 5], ['mount' => '/', 'total_bytes' => 10, 'free_bytes' => 1]]]],
     'too many filesystems' => [['filesystems' => array_fill(0, 17, ['mount' => '/', 'total_bytes' => 1, 'free_bytes' => 1])]],
     'not an IP' => [['host' => ['ips' => ['example.com']]]],
     'kernel too long' => [['agent' => ['kernel' => str_repeat('k', 129)]]],

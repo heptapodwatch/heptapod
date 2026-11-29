@@ -190,3 +190,33 @@ it('holds the shown rows and their values while a poll reorders them, and update
         ['web-1', '5%'],
     ]);
 });
+
+it('shows a dash, not the newest sample, for a server without samples in the 24 hours', () => {
+    inertia.url = '/servers?sort=memory';
+    render(
+        <ServersIndex
+            {...page([1], null, {}, 'memory').props}
+            metrics={[
+                {
+                    ...metrics(1),
+                    waiting_share: null,
+                    psi: false,
+                    load_busy_share: null,
+                    memory_peak: null,
+                    disks: [{ mount: '/', peak: null, full_in_days: null }],
+                },
+            ]}
+        />,
+    );
+    const row = document.querySelector('tbody tr') as HTMLElement;
+    // Waiting and RAM peak: no number; disk used is the newest sample, without a 24-hour peak marker.
+    expect(
+        within(row).getAllByText('No samples in the last 24 hours'),
+    ).toHaveLength(2);
+    expect(within(row).queryByRole('img', { name: /^RAM:/ })).toBeNull();
+    expect(
+        within(row).getByRole('img', {
+            name: 'Disk /: 50 % used, no samples in the last 24 hours, alert at 90 %',
+        }),
+    ).toBeTruthy();
+});
