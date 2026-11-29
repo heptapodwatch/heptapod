@@ -865,6 +865,36 @@ it('restores an exact finding through a regular evaluation and confirms it with 
     expect(app(OutboundHttp::class)->requests)->toHaveCount(6);
 });
 
+it('ignores unchecked and not-verifiable links like broken ones', function (): void {
+    $root = 'https://fixtures.test/ignored-classes';
+    $unchecked = $root.'/slow';
+    $refused = 'https://refusing.example/profile';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    app()->instance(OutboundHttp::class, crawlEveryAttempt((new FakeOutboundHttp)
+        ->respondWith(crawlHttpRequest($root), new FetchResult(200, '<a href="'.$unchecked.'">Slow</a><a href="'.$refused.'">Profile</a>', ['Content-Type' => ['text/html']]))
+        ->respondWith(crawlHttpRequest($refused), new FetchResult(403)), $unchecked, new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))));
+    recordCrawl(crawlContext($check));
+    $page = route('sites.checks.show', ['site' => $check->site_id, 'check' => $check->id]);
+    $this->actingAs(User::factory()->owner()->create())->get($page)->assertInertia(fn (Assert $props): AssertableInertia => $props
+        ->where('history.findings.0.url', $unchecked)->has('history.findings', 1)
+        ->where('history.not_verifiable.0.url', $refused)->has('history.not_verifiable', 1));
+    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Warning);
+
+    $this->travel(2)->seconds();
+    foreach ([$unchecked, $refused] as $url) {
+        $this->from($page)->patch($page, ['ignore_finding' => ['url' => $url, 'ignore' => true]])->assertRedirect($page)->assertSessionHasNoErrors();
+    }
+    $this->get($page)->assertInertia(fn (Assert $props): AssertableInertia => $props
+        ->has('history.findings', 0)->has('history.not_verifiable', 0)->where('history.ignored_count', 2));
+    $this->get($page.'?findings_view=ignored')->assertInertia(fn (Assert $props): AssertableInertia => $props
+        ->where('history.findings.0.url', $unchecked)->where('history.findings.0.ignored_by', 'exact')
+        ->where('history.findings.1.url', $refused)->where('history.findings.1.ignored_by', 'exact'));
+
+    evaluateDueCrawl($check);
+    expect($check->latest_run_result)->toBe(CheckResult::Succeeded)
+        ->and($check->runs()->latest('id')->first()->evidence)->toMatchArray(['unchecked_count' => 0, 'not_verifiable_count' => 0]);
+});
+
 it('reschedules a running manual crawl after ignoring a link', function (): void {
     $this->travelBack();
     $this->freezeTime();

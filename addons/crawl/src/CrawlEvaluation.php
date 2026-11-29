@@ -159,6 +159,8 @@ final readonly class CrawlEvaluation
         $whitelistedUrls = $config['whitelisted_urls'];
         $whitelist = new CrawlWhitelist($whitelistedUrls);
         $broken = $this->broken($artifact, $config, $whitelist);
+        // Ignored URLs leave every count of this check, not only the broken ones; mixed content does not use them.
+        $reported = static fn (CrawlFinding $finding): bool => $mixed || ! self::ignored($finding, $whitelist, $artifact->site_url);
         $brokenInternal = count(array_filter($broken, static fn (CrawlFinding $url): bool => $url->internal));
         $metrics = new CrawlMetrics(count($artifact->urls), $internal, count($artifact->urls) - $internal, $brokenInternal, count($broken) - $brokenInternal, count($artifact->mixed_content));
         $identities = $this->identities($artifact, $mixed, $broken);
@@ -170,20 +172,21 @@ final readonly class CrawlEvaluation
                 $events[] = new AddonEvent($event, $event.':'.$context->checkId.':'.$previous['run_id'].':'.hash('sha256', implode('|', $identities)), 1, ['count' => count($new), 'finding_ids' => array_slice($new, 0, 10), 'truncated' => count($new) > 10], presentationParams: $mixed ? null : ['count' => count($new)]);
             }
         }
-        $notVerifiableCount = count(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => (! $mixed || ($finding->internal && $finding->type === 'link')) && LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
+        $notVerifiableCount = count(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => (! $mixed || ($finding->internal && $finding->type === 'link')) && LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal) && $reported($finding)));
         $notVerifiableReasons = [];
         foreach ($mixed ? [] : $artifact->urls as $finding) {
-            if ($finding->error_message !== null && LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)) {
-                $notVerifiableReasons[$finding->error_message] = ($notVerifiableReasons[$finding->error_message] ?? 0) + 1;
+            $label = $finding->error_message;
+            if ($label !== null && LinkClassificationPolicy::notVerifiable($label, $finding->internal) && $reported($finding)) {
+                $notVerifiableReasons[$label] = ($notVerifiableReasons[$label] ?? 0) + 1;
             }
         }
-        $externalNotVerifiable = $mixed ? [] : array_values(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => ! $finding->internal && LinkClassificationPolicy::notVerifiable($finding->error_message, false)));
+        $externalNotVerifiable = $mixed ? [] : array_values(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => ! $finding->internal && LinkClassificationPolicy::notVerifiable($finding->error_message, false) && $reported($finding)));
         $externalRefused = array_values(array_filter($externalNotVerifiable, static fn (CrawlFinding $finding): bool => in_array($finding->error_message, LinkClassificationPolicy::REFUSALS, true)));
         $externalUnverified = array_values(array_filter($externalNotVerifiable, static fn (CrawlFinding $finding): bool => ! in_array($finding->error_message, LinkClassificationPolicy::REFUSALS, true)));
-        $uncheckedCount = count(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => LinkClassificationPolicy::unchecked($finding->error_message)));
+        $uncheckedCount = count(array_filter($artifact->urls, static fn (CrawlFinding $finding): bool => LinkClassificationPolicy::unchecked($finding->error_message) && $reported($finding)));
         // Findings include resources and external URLs, not just pages; do not invent a page denominator.
         $rateLimitedCount = count(array_unique(array_map(static fn (CrawlFinding $finding): string => $finding->crawled_url,
-            array_filter($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value))));
+            array_filter($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding)))));
         $rateLimited = $rateLimitedCount > 0;
         $result = $mixed ? ($metrics->mixed_content > 0 ? RunResult::Failed : RunResult::Succeeded) : ($brokenInternal > 0 ? RunResult::Failed : (count($broken) > 0 || $uncheckedCount > 0 || $rateLimited ? RunResult::Warning : RunResult::Succeeded));
 
@@ -274,17 +277,19 @@ final readonly class CrawlEvaluation
     private function broken(CrawlArtifact $artifact, array $config, CrawlWhitelist $whitelist): array
     {
         return array_values(array_filter($artifact->urls, static function (CrawlFinding $url) use ($artifact, $config, $whitelist): bool {
-            if (! $url->broken()) {
+            if (! $url->broken() || self::ignored($url, $whitelist, $artifact->site_url)) {
                 return false;
-            }
-            if ($url->error_message !== 'invalid URL') {
-                if ($whitelist->matches(BrowserUrl::comparableRedacted($url->crawled_url)) || BrowserUrl::isEmailProtection($url->crawled_url, $artifact->site_url)) {
-                    return false;
-                }
             }
 
             return $url->internal || $config['check_include_external_links'] === true || $url->error_message === 'invalid URL';
         }));
+    }
+
+    /** Ignored URLs match valid URLs only; a malformed URL is always reported. */
+    private static function ignored(CrawlFinding $finding, CrawlWhitelist $whitelist, string $siteUrl): bool
+    {
+        return $finding->error_message !== 'invalid URL'
+            && ($whitelist->matches(BrowserUrl::comparableRedacted($finding->crawled_url)) || BrowserUrl::isEmailProtection($finding->crawled_url, $siteUrl));
     }
 
     /**

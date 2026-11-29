@@ -20,40 +20,49 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 ## What counts as broken
 
 - An HTTP error status, an unreachable link or a malformed HTTP(S) URL. A malformed URL shows the page it was found on.
-- An external link is broken only on hard evidence: a 404, 410, other client error or server error, an expired or not-yet-valid certificate, or a certificate for another host.
+- An external link is broken only on hard evidence: a 404, 410 or other client error, or a server error on every retry. An expired or not-yet-valid certificate, or a certificate for another host, also counts.
 - Links with `javascript:`, `mailto:`, `tel:` or `data:` are ignored.
 - Spaces in a link path are encoded like a browser does before the check. A malformed host stays invalid.
 - Cloudflare's email-protection path `/cdn-cgi/l/email-protection` on the site's host or its `www`/apex alias is ignored by default. Other 404s still count.
 - A page or resource is never broken only because of its size. Above 2 MiB, Heptapod retries the URL with HEAD to get its status. Links inside an oversized page are not read.
 
+## Retries
+
+A failure that may be temporary is checked again before it is reported. Only the last answer counts.
+
+- Retried: a timeout, a failed or reset connection, a rate limit (429) and a server error (5xx), on pages, resources and external links.
+- Up to two retries, after all other links: the first after 2 seconds, the second after 10 seconds. A longer wait that the site asks for in `Retry-After` replaces the pause, up to 60 seconds; a link that asks for longer is not retried.
+- One request at a time per host, with three times the normal request timeout.
+- A retry starts only if it can finish within the crawl's run time, so retries never make a crawl hit its time limit.
+
 ## Links that are not broken
 
 These links appear in their own group and do not count as broken:
 
-- **Could not be checked**: the request timed out, could not connect or was reset (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
+- **Could not be checked**: the request timed out, could not connect or was reset on every retry (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
 - **Not verifiable**: the site blocks automated checks (bot protection), is rate-limited, or the link points to a private network address.
 - **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken.
 
-Identifying the client does not get past a challenge or WAF rule. Use **Ignored URLs** for links you know are fine.
+Identifying the client does not get past a challenge or WAF rule. Ignore links you know are fine.
 
 ## Settings
 
-| Setting                  | Default | Range                                                                 | Effect                                                                              |
-| ------------------------ | ------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Maximum pages**        | 2,000   | 1–10,000                                                              | Same-origin pages crawled. Mixed content shares this crawl.                         |
-| **Maximum depth**        | 5       | 0–20                                                                  | Link steps from the start page.                                                     |
-| **Check external links** | On      | —                                                                     | Checks the status of external links. External pages are never crawled.              |
-| **Resource types**       | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | What the broken-links check status-checks. Mixed content always inspects resources. |
-| **Respect robots.txt**   | On      | —                                                                     | Applies robots.txt to same-origin pages and resources.                              |
-| **Only new links**       | Off     | —                                                                     | Has no effect on crawls or results.                                                 |
-| **Exclude patterns**     | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                        |
-| **Do not crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                        |
-| **Always crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns crawled even when robots.txt or another rule skips them.       |
-| **Ignored URLs**         | Empty   | Up to 1,000                                                           | Full HTTP(S) URLs or wildcard patterns that never count as broken.                  |
+| Setting                  | Default | Range                                                                 | Effect                                                                                 |
+| ------------------------ | ------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Maximum pages**        | 2,000   | 1–10,000                                                              | Same-origin pages crawled. Mixed content shares this crawl.                            |
+| **Maximum depth**        | 5       | 0–20                                                                  | Link steps from the start page.                                                        |
+| **Check external links** | On      | —                                                                     | Checks the status of external links. External pages are never crawled.                 |
+| **Resource types**       | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | What the broken-links check status-checks. Mixed content always inspects resources.    |
+| **Respect robots.txt**   | On      | —                                                                     | Applies robots.txt to same-origin pages and resources.                                 |
+| **Only new links**       | Off     | —                                                                     | Has no effect on crawls or results.                                                    |
+| **Exclude patterns**     | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
+| **Do not crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
+| **Always crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns crawled even when robots.txt or another rule skips them.          |
+| **Ignored URLs**         | Empty   | Up to 1,000                                                           | Full HTTP(S) URLs or wildcard patterns that are left out of the report and its result. |
 
-### Ignore a broken link
+### Ignore a link
 
-1. On the **Broken links** check, select **Ignore** next to the link. It leaves the current report immediately.
+1. On the **Broken links** check, select **Ignore** next to the link. This works for broken links, links that could not be checked and links that are not verifiable. The link leaves the current report immediately.
 2. To bring a link back into the report, switch to **Ignored** and select **Stop ignoring**. For links ignored by a pattern, change the pattern in **Check settings** instead.
 
 Only people who can change the check's settings can ignore or restore links. The check result updates on the next evaluation, usually within a minute. If that result resolves an incident, the normal recovery alert rules apply. **Send to client** does not include ignored links.

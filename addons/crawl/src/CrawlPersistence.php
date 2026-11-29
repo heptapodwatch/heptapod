@@ -266,17 +266,24 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             $findingQuery->select(['id', 'crawled_url', 'found_on_url', 'link_text', 'status_code', 'type', 'internal', 'current_error_message'])->addSelect(LinkClassificationPolicy::labelSql($legacy))
                 ->where(static function (Builder $query): void {
                     $query->where('status_code', '>=', 400)->orWhereNull('status_code');
-                })->whereRaw(LinkClassificationPolicy::verifiableSql($legacy));
+                });
         }
         $ignoredView = ! $mixed && $view === FindingsView::Ignored;
         $whitelist = $mixed ? null : $this->whitelist($latest->site_id);
         $ignored = $mixed ? [] : $this->filterFindings($findingQuery, $whitelist, $legacy, $view);
+        if (! $mixed && ! $ignoredView) {
+            // Not-verifiable rows that are not ignored have their own group.
+            $findingQuery->whereRaw(LinkClassificationPolicy::verifiableSql($legacy));
+        }
         $findingsPage = $this->paging->paginate($findingQuery->orderBy('id'), 'findings');
         $rows = collect($findingsPage->items());
         $notVerifiableQuery = DB::table('crawl_findings')->where('snapshot_id', $latest->id)
             ->whereRaw(LinkClassificationPolicy::notVerifiableSql('', $legacy));
         if ($mixed) {
             $notVerifiableQuery->where('internal', true)->where('type', 'link');
+        }
+        if ($ignored !== []) {
+            $notVerifiableQuery->whereIntegerInRaw('id', array_keys($ignored), not: true);
         }
         $notVerifiablePage = $this->paging->paginate($notVerifiableQuery->orderBy('id')->select(['crawled_url', 'status_code', 'found_on_url'])->addSelect(LinkClassificationPolicy::labelSql($legacy)), 'not_verifiable');
         $notVerifiable = [];
@@ -371,8 +378,8 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
     {
         $ignored = [];
         if ($whitelist instanceof CrawlWhitelist && $view !== FindingsView::Raw) {
-            $candidates = (clone $query)->whereRaw(LinkClassificationPolicy::brokenSql('', $legacy));
-            foreach ($candidates->select(['id', 'crawled_url'])->addSelect(LinkClassificationPolicy::labelSql($legacy))->cursor() as $row) {
+            // Ignored URLs cover every reported class: broken, unchecked and not verifiable.
+            foreach ((clone $query)->select(['id', 'crawled_url'])->addSelect(LinkClassificationPolicy::labelSql($legacy))->cursor() as $row) {
                 /** @var \stdClass&object{id: int, crawled_url: string, error_message: string|null} $row */
                 if ($row->error_message !== 'invalid URL' && ($kind = $whitelist->match($row->crawled_url)) !== null) {
                     $ignored[$row->id] = $kind;
