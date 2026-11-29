@@ -383,7 +383,7 @@ final readonly class CrawlCollector
         }
     }
 
-    /** Retry-After is delay-seconds or an IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`); anything else is no hint. */
+    /** Retry-After is delay seconds or an HTTP date in the IMF format (`Sun, 06 Nov 1994 08:49:37 GMT`); anything else is no hint. */
     private function retryAfterSeconds(string $value): ?int
     {
         $value = trim($value);
