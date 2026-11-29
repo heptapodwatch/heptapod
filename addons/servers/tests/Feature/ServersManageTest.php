@@ -451,7 +451,7 @@ it('pages the linked sites, the last page beyond the end, and counts the links o
 
 it('sorts the list by each key, problems first, and refuses an unknown key', function (string $sort, array $order): void {
     $this->actingAs(manageUser('Owner'));
-    // busy: fullest disk, most RAM, highest load; quiet: no report; idle: reporting, calm; new: awaiting its first report.
+    // busy: fullest disk, most RAM, load over its threshold; quiet: no report; idle: reporting, calm; new: awaiting its first report.
     reportingServer('busy', filesystems: ['/' => [100, 5]], load: 6.0, available: 5);
     $idle = reportingServer('idle', filesystems: ['/' => [100, 80]], load: 0.2, available: 80);
     $quiet = reportingServer('quiet', filesystems: ['/' => [100, 50]], at: now()->subMinutes(10)->toImmutable(), load: 1.0, available: 50);
@@ -470,7 +470,8 @@ it('sorts the list by each key, problems first, and refuses an unknown key', fun
     'disk' => ['disk', ['busy', 'quiet', 'idle', 'new']],
     'disk reversed, no values still last' => ['-disk', ['idle', 'quiet', 'busy', 'new']],
     'RAM' => ['memory', ['busy', 'quiet', 'idle', 'new']],
-    'load per vCPU' => ['load', ['busy', 'quiet', 'idle', 'new']],
+    // Without PSI by the share of samples at or over the load threshold: busy all, quiet and idle none.
+    'waiting' => ['waiting', ['busy', 'idle', 'quiet', 'new']],
     'linked sites, most first' => ['sites', ['quiet', 'idle', 'busy', 'new']],
     'last report, oldest first' => ['last_report', ['quiet', 'busy', 'idle', 'new']],
 ]);

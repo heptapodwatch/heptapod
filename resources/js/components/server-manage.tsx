@@ -15,10 +15,9 @@ import { ListFooter } from '@/components/list-footer';
 import { StatusDot, statusColor } from '@/components/monitoring';
 import { RowActions } from '@/components/row-actions';
 import { SectionHeading } from '@/components/section-heading';
-import { ScoreRing } from '@/components/score-ring';
+import { diskTone, memoryTone, ServerMeter } from '@/components/server-meter';
 import {
     diskThreshold,
-    diskUsedPercent,
     memoryUsedPercent,
     ServerStateBadge,
     usePercent,
@@ -48,7 +47,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ListRow } from '@/components/ui/table';
 import { useFormat } from '@/hooks/use-format';
 import { statusLabels } from '@/lib/status';
-import { cn } from '@/lib/utils';
 import { show as serverShow, update } from '@/routes/servers';
 import {
     destroy as unlinkSite,
@@ -61,8 +59,6 @@ type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
 type Thresholds = Heptapod.Addons.Servers.Data.ServerThresholdsData;
 type DirectorySite = Heptapod.Contracts.DirectorySiteData;
 type Link = Heptapod.Addons.Servers.Data.ServerLinkData;
-type Filesystem =
-    Heptapod.Addons.Servers.Data.ServerValuesData['filesystems'][number];
 
 type MountLimit = {
     mount: string;
@@ -1012,20 +1008,14 @@ export function LinkedSitesCard({
     );
 }
 
-/** The site Overview's Server card: the server the site runs on, its state and its fullest disk and RAM rings. */
+/** The site Overview's Server card: the server the site runs on, its state and its fullest disk and RAM now as meters. */
 export function SiteServerCard({ server }: { server: ServerRow }) {
     const { t } = useTranslation();
     const percent = usePercent();
     const values = server.values;
-    const fullest = values?.filesystems.reduce<Filesystem | undefined>(
-        (top, filesystem) =>
-            top === undefined ||
-            diskUsedPercent(filesystem) > diskUsedPercent(top)
-                ? filesystem
-                : top,
-        undefined,
-    );
-    const rings = values
+    // The disk the reader put first: the fullest shown one, the one the Servers list shows.
+    const fullest = server.disks[0];
+    const meters = values
         ? [
               ...(fullest
                   ? [
@@ -1033,12 +1023,13 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                             label: t('servers.gauge.disk', {
                                 mount: fullest.mount,
                             }),
-                            value: diskUsedPercent(fullest),
+                            value: fullest.used,
                             threshold: diskThreshold(
                                 server.thresholds,
                                 fullest.mount,
                             ),
                             failedWord: t('servers.gauge.almost_full'),
+                            tone: diskTone(server, fullest.mount),
                         },
                     ]
                   : []),
@@ -1047,6 +1038,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                   value: memoryUsedPercent(values),
                   threshold: server.thresholds.memory_percent,
                   failedWord: t('servers.gauge.low_memory'),
+                  tone: memoryTone(server),
               },
           ]
         : [];
@@ -1068,49 +1060,28 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                     <span className="font-medium">{server.name}</span>
                     <ServerStateBadge server={server} />
                 </p>
-                {rings.length > 0 && (
+                {meters.length > 0 && (
                     <div className="grid grid-cols-2 gap-4">
-                        {rings.map((ring) => {
-                            const tone =
-                                ring.value >= ring.threshold
-                                    ? 'failed'
-                                    : ring.value >= ring.threshold - 10
-                                      ? 'warning'
-                                      : 'neutral';
-                            return (
-                                <div
-                                    key={ring.label}
-                                    className="grid justify-items-center gap-1.5 text-center"
-                                >
-                                    <ScoreRing
-                                        score={ring.value}
-                                        label={ring.label}
-                                        text={percent(ring.value)}
-                                        tone={tone}
-                                        threshold={ring.threshold}
-                                    />
-                                    <span className="text-xs text-muted-foreground">
-                                        {ring.label}
-                                    </span>
-                                    {tone !== 'neutral' && (
-                                        <span
-                                            className={cn(
-                                                'text-xs font-medium',
-                                                tone === 'failed'
-                                                    ? 'text-status-down'
-                                                    : 'text-status-warn',
-                                            )}
-                                        >
-                                            {tone === 'failed'
-                                                ? ring.failedWord
-                                                : t(
-                                                      'servers.gauge.near_threshold',
-                                                  )}
-                                        </span>
-                                    )}
-                                </div>
-                            );
-                        })}
+                        {meters.map((meter) => (
+                            <div
+                                key={meter.label}
+                                className="grid min-w-0 content-start gap-1.5"
+                            >
+                                <span className="text-xs text-muted-foreground">
+                                    {meter.label}
+                                </span>
+                                <ServerMeter
+                                    size="strip"
+                                    value={meter.value}
+                                    marker={null}
+                                    threshold={meter.threshold}
+                                    tone={meter.tone}
+                                    label={`${meter.label}: ${percent(meter.value)}`}
+                                    text={percent(meter.value)}
+                                    failedWord={meter.failedWord}
+                                />
+                            </div>
+                        ))}
                     </div>
                 )}
                 <p className="text-xs text-muted-foreground">

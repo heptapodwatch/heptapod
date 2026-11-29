@@ -208,28 +208,46 @@ final readonly class EvaluateServerIssues
     {
         $since = $observedAt->subMinutes($minutes)->subSeconds(self::GapSeconds);
         $value = match ($kind) {
-            ServerIssueKind::DiskFull => "(SELECT 100 - 100 * (f->>'free_bytes')::float8 / nullif((f->>'total_bytes')::float8, 0) FROM jsonb_array_elements(metrics->'filesystems') f WHERE f->>'mount' = ?)",
-            ServerIssueKind::MemoryLow => "100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0)",
-            ServerIssueKind::LoadHigh => "(metrics->'load'->>'5')::float8",
+            // The sample's generated columns, the same values the meters show (ServerReader::held).
+            ServerIssueKind::DiskFull => '(disk_used->>?)::float8',
+            ServerIssueKind::MemoryLow => 'memory_used_percent',
+            // The raw 5-minute load: its threshold is scaled by the cores of the newest sample (measures()).
+            ServerIssueKind::LoadHigh => "server_sample_number(metrics->'load'->'5')",
             ServerIssueKind::NoReport => throw new \LogicException('No report has no streak.'),
         };
         /** @var list<object{observed_at: string, value: float|null}> $samples */
         $samples = DB::select("SELECT observed_at, {$value} AS value FROM server_samples WHERE server_id = ? AND observed_at >= ? AND observed_at <= ?
             ORDER BY observed_at DESC", [...($kind === ServerIssueKind::DiskFull ? [$scope] : []), $server->id,
             $since->utc()->format('Y-m-d H:i:s.uP'), $observedAt->utc()->format('Y-m-d H:i:s.uP')]);
-        $newer = $observedAt;
+        $level = self::heldLevel(array_map(static fn (object $sample): array => ['at' => CarbonImmutable::parse($sample->observed_at), 'value' => $sample->value],
+            $samples), $observedAt, $minutes);
+
+        return $level !== null && $level >= $threshold;
+    }
+
+    /**
+     * The level a value held over the last $minutes up to $newest: the lowest of the samples back to the first one at
+     * least $minutes old, or null when a missed report (a gap over GapSeconds), a sample without the value or too short
+     * a history breaks the streak. An issue opens once this level is at or above its threshold; the meters show it.
+     *
+     * @param  list<array{at: CarbonImmutable, value: float|null}>  $samples  newest first, starting at $newest
+     */
+    public static function heldLevel(array $samples, CarbonImmutable $newest, int $minutes): ?float
+    {
+        $newer = $newest;
+        $level = null;
         foreach ($samples as $sample) {
-            $at = CarbonImmutable::parse($sample->observed_at);
-            if ($newer->diffInSeconds($at, true) > self::GapSeconds || $sample->value === null || $sample->value < $threshold) {
-                return false;
+            if ($newer->diffInSeconds($sample['at'], true) > self::GapSeconds || $sample['value'] === null) {
+                return null;
             }
-            if ($observedAt->diffInSeconds($at, true) >= $minutes * 60) {
-                return true;
+            $level = min($level ?? $sample['value'], $sample['value']);
+            if ($newest->diffInSeconds($sample['at'], true) >= $minutes * 60) {
+                return $level;
             }
-            $newer = $at;
+            $newer = $sample['at'];
         }
 
-        return false;
+        return null;
     }
 
     /** @param array<string, string|int|float> $values */

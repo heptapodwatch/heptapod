@@ -52,9 +52,17 @@ it('only enables Save for a changed server settings draft and lets the server va
                 ips: [],
                 issues: [],
                 snoozed_until: null,
+                held: { memory: null, disks: {} },
+                disks: [],
             }}
             defaults={defaults}
-            history={{ step_seconds: 300, points: [] }}
+            history={{
+                range: '24h',
+                step_seconds: 300,
+                psi: false,
+                points: [],
+                lows: {},
+            }}
             install={{
                 endpoint: '/agent/v1/report',
                 installed_version: '',
@@ -71,6 +79,8 @@ it('only enables Save for a changed server settings draft and lets the server va
                 previous_page_url: null,
                 page_name: 'page',
             }}
+            metrics={null}
+            verdicts={[]}
         />,
     );
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), {

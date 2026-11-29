@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Data\ServerIssueData;
+use Heptapod\Addons\Servers\Data\ServerMetricsData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
 use Heptapod\Addons\Servers\Data\ServerValuesData;
@@ -18,22 +20,22 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class ServerReader
 {
-    /** Up to this span the chart shows one point per minute, beyond it one per hour (at most 336 over 14 days). */
-    private const int MinuteBucketsUpToSeconds = 6 * 3600;
-
     /**
      * The list's sort keys and their SQL order; `-key` reverses one. The first click puts what needs attention on top:
-     * status an open issue, No report, Awaiting, Reporting; disk (the fullest shown mount), RAM and load per vCPU highest first; last
-     * report oldest first. Servers without the value come last either way; ties go by name.
+     * status an open issue, No report, Awaiting, Reporting; disk (the fullest shown mount now), RAM (the 24-hour peak) and
+     * Waiting highest first; last report oldest first. Waiting sorts by the number the column shows: the waited share,
+     * and after every server with PSI the others by their share of samples over the load threshold. Servers without the
+     * value come last either way; ties go by name.
      */
     public const array SortKeys = [
-        'name' => 'lower(name)',
-        'status' => "CASE WHEN needs_attention THEN 0 WHEN state = 'no_report' THEN 1 WHEN state = 'awaiting' THEN 2 ELSE 3 END",
-        'disk' => '-disk_used',
-        'memory' => '-memory_used',
-        'load' => '-load_per_core',
-        'sites' => '-site_count',
-        'last_report' => 'last_report_at',
+        'name' => ['lower(name)'],
+        'status' => ["CASE WHEN needs_attention THEN 0 WHEN state = 'no_report' THEN 1 WHEN state = 'awaiting' THEN 2 ELSE 3 END"],
+        // The used share of the first of `disks`: the very mount and number the Disk column shows.
+        'disk' => ["-((disks->0->>'used')::float8)"],
+        'memory' => ['-memory_peak'],
+        'waiting' => ['-waiting_share', '-load_busy_share'],
+        'sites' => ['-site_count'],
+        'last_report' => ['last_report_at'],
     ];
 
     /** The server's state from its own row: "No report" once the newest report is older than its "No report after" (stateBindings). */
@@ -44,24 +46,37 @@ final readonly class ServerReader
     /** The list filter for servers with an open issue ("Needs attention"). */
     public const string NeedsAttention = 'attention';
 
-    public function __construct(private ListPaging $paging) {}
+    /** The verdict filter's options: `tight` any verdict but Mostly unused (tight, short, over, a forecast), `unused` Mostly unused. */
+    public const array VerdictFilters = ['tight' => 'servers.list.verdict_tight', 'unused' => 'servers.list.verdict_unused'];
+
+    public function __construct(private ListPaging $paging, private ServerMetrics $metrics) {}
 
     /**
-     * One page of the list, filtered and sorted in SQL over every server with its newest sample (one index probe each).
+     * One page of the list, filtered and sorted in SQL over every server with its newest sample (one index probe each)
+     * and its 24-hour figures (ServerMetrics::join): rows, their order and the figures they show come from one statement
+     * with one cutoff.
      *
-     * @return array{servers: list<ServerRowData>, pagination: PaginationData}
+     * @return array{servers: list<ServerRowData>, metrics: list<ServerMetricsData>, pagination: PaginationData}
      */
     public function page(CarbonImmutable $now, ListFilters $filters, string $sort): array
     {
         $servers = Server::query();
         $servers->getQuery()->fromSub($this->query($now), 'servers');
-        $query = $filters->query($servers)->getEloquentBuilder()->toBase();
+        $query = ServerMetrics::join($filters->query($servers)->getEloquentBuilder()->toBase()->select('servers.*'), $now, everyMount: false);
+        $key = ltrim($sort, '-');
         $descending = str_starts_with($sort, '-');
         // A leading minus on a numeric expression puts the highest first in the ascending order.
-        $query->orderByRaw(self::SortKeys[ltrim($sort, '-')].($descending ? ' DESC' : ' ASC').' NULLS LAST')->orderByRaw('lower(name)')->orderBy('id');
+        foreach (self::SortKeys[$key] as $expression) {
+            $query->orderByRaw($expression.($descending ? ' DESC' : ' ASC').' NULLS LAST');
+        }
+        $query->orderByRaw('lower(name)')->orderBy('id');
         $page = $this->paging->paginate($query, 'servers');
+        /** @var list<object{id: int}> $items */
+        $items = array_values($page->items());
+        $rows = array_map($this->row(...), $items);
+        $metrics = array_values(array_filter(array_map($this->metrics->fromRow(...), $items, $rows)));
 
-        return ['servers' => $this->rows($page->items()), 'pagination' => PaginationData::fromPaginator($page)];
+        return ['servers' => $rows, 'metrics' => $metrics, 'pagination' => PaginationData::fromPaginator($page)];
     }
 
     /**
@@ -93,6 +108,12 @@ final readonly class ServerReader
         }
     }
 
+    /** Only the servers with a verdict of the filter (VerdictFilters), over the rolled-up days of every server. */
+    public function filterVerdict(Builder $query, string $filter): void
+    {
+        $query->whereIn('servers.id', $this->metrics->withVerdict($filter, CarbonImmutable::now()));
+    }
+
     /**
      * The servers the command palette shows for a search, what needs attention first: one query over the servers table
      * and the open issues (server_issues_one_open), limited before the open issues of each shown server are read; no
@@ -107,7 +128,7 @@ final readonly class ServerReader
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
             ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
         $this->search($matches, $search);
-        $order = static fn (Builder $query): Builder => $query->orderByRaw(self::SortKeys['status'])->orderByRaw('lower(name)')->orderBy('id');
+        $order = static fn (Builder $query): Builder => $query->orderByRaw(self::SortKeys['status'][0])->orderByRaw('lower(name)')->orderBy('id');
         $shown = $order(DB::query()->fromSub($matches, 'matches'))->limit($limit);
         $rows = $order(DB::query()->fromSub($shown, 'shown')->select('shown.*')
             ->selectRaw("(SELECT coalesce(jsonb_agg(jsonb_build_object('kind', i.kind) ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]')
@@ -170,6 +191,20 @@ final readonly class ServerReader
         return $this->row($this->query($now)->where('servers.id', $serverId)->sole());
     }
 
+    /**
+     * The one server with its 24-hour figures from the same statement (the server page), the figures null before its
+     * first report.
+     *
+     * @return array{ServerRowData, ServerMetricsData|null}
+     */
+    public function serverWithMetrics(CarbonImmutable $now, int $serverId): array
+    {
+        $item = ServerMetrics::join(DB::query()->fromSub($this->query($now)->where('servers.id', $serverId), 'servers')->select('servers.*'), $now, everyMount: true)->sole();
+        $row = $this->row($item);
+
+        return [$row, $this->metrics->fromRow($item, $row)];
+    }
+
     /** The server the site runs on; null while it is not linked. */
     public function ofSite(CarbonImmutable $now, int $siteId): ?ServerRowData
     {
@@ -202,12 +237,22 @@ final readonly class ServerReader
      */
     private function query(CarbonImmutable $now): Builder
     {
-        $latest = DB::table('server_samples')->select(['observed_at', 'metrics'])->whereColumn('server_id', 'servers.id')
+        $latest = DB::table('server_samples')->select(['observed_at', 'metrics', 'disk_used'])->whereColumn('server_id', 'servers.id')
             ->orderByDesc('observed_at')->limit(1);
 
-        return DB::table('servers')->leftJoinLateral($latest, 'latest')
+        // The samples of the server's longest alert duration (plus one missed report) up to the newest, newest first, for
+        // the held levels; aggregated, so it stays one index range per server.
+        $held = DB::query()->fromRaw("(SELECT observed_at, memory_used_percent, disk_used FROM server_samples WHERE server_id = servers.id
+                AND observed_at >= latest.observed_at - make_interval(secs => ? + 60 * greatest(coalesce((servers.settings->>'memory_minutes')::int, ?), ?,
+                    coalesce((SELECT max((m->>'minutes')::int) FROM jsonb_array_elements(coalesce(servers.settings->'mounts', '[]'::jsonb)) m), 0)))) s",
+            [EvaluateServerIssues::GapSeconds, config()->integer('servers.thresholds.memory.minutes'), config()->integer('servers.thresholds.disk.minutes')])
+            ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at, 'memory', memory_used_percent, 'disks', disk_used)
+                ORDER BY observed_at DESC), '[]') AS held_samples");
+
+        return DB::table('servers')->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
             ->select(['servers.id', 'servers.name', 'servers.last_report_at', 'servers.agent_version', 'servers.settings', 'servers.hostname',
-                'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics'])
+                'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics',
+                'held.held_samples'])
             ->selectRaw('(SELECT count(*) FROM server_sites WHERE server_id = servers.id) AS site_count')
             ->addSelect('servers.snoozed_until')
             // The open issues in ServerIssueKind order, through the server_issues_one_open index.
@@ -216,16 +261,50 @@ final readonly class ServerReader
                 ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]') FROM server_issues i WHERE i.server_id = servers.id AND i.resolved_at IS NULL) AS issues",
                 [$this->kindOrder()])
             ->selectRaw(self::StateSql.' AS state', $this->stateBindings($now))
-            ->selectRaw("(SELECT max(100 - 100 * (f->>'free_bytes')::float8 / nullif((f->>'total_bytes')::float8, 0))
-                FROM jsonb_array_elements(latest.metrics->'filesystems') f
-                WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), f->>'mount')) AS disk_used")
-            ->selectRaw("100 - 100 * (latest.metrics->'memory'->>'available_bytes')::float8 / nullif((latest.metrics->'memory'->>'total_bytes')::float8, 0) AS memory_used")
-            ->selectRaw("(latest.metrics->'load'->>'5')::float8 / nullif((latest.metrics->'cpu'->>'cores')::float8, 0) AS load_per_core");
+            // The newest sample's shown disks (its disk_used map without the ignored mounts), fullest first, ties by name.
+            ->selectRaw("(SELECT coalesce(jsonb_agg(jsonb_build_object('mount', d.key, 'used', d.value::float8) ORDER BY d.value::float8 DESC, d.key), '[]')
+                FROM jsonb_each_text(latest.disk_used) d WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)) AS disks");
+    }
+
+    /**
+     * The level each alert compares, from the samples of the longest alert duration up to the newest one (query()'s
+     * held_samples, newest first): RAM, and disk per mount of the newest sample with its own duration, through
+     * EvaluateServerIssues::heldLevel. Null or left out while a missed report or too short a history breaks the streak.
+     *
+     * @return array{memory: float|null, disks: array<string, float>}
+     */
+    private function held(string $samplesJson, ServerThresholdsData $t): array
+    {
+        /** @var list<array{at: string, memory: float|int|null, disks: array<string, float|int>}> $samples */
+        $samples = json_decode($samplesJson, true, flags: JSON_THROW_ON_ERROR);
+        if ($samples === []) {
+            return ['memory' => null, 'disks' => []];
+        }
+        $newest = CarbonImmutable::parse($samples[0]['at']);
+        $memory = [];
+        $mounts = array_fill_keys(array_map(strval(...), array_keys($samples[0]['disks'])), []);
+        foreach ($samples as $sample) {
+            $at = CarbonImmutable::parse($sample['at']);
+            $memory[] = ['at' => $at, 'value' => $sample['memory'] === null ? null : (float) $sample['memory']];
+            foreach (array_keys($mounts) as $mount) {
+                $mounts[$mount][] = ['at' => $at, 'value' => isset($sample['disks'][$mount]) ? (float) $sample['disks'][$mount] : null];
+            }
+        }
+        $disks = [];
+        foreach ($mounts as $mount => $series) {
+            $level = EvaluateServerIssues::heldLevel($series, $newest,
+                array_find($t->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['minutes'] ?? $t->disk_minutes);
+            if ($level !== null) {
+                $disks[$mount] = $level;
+            }
+        }
+
+        return ['memory' => EvaluateServerIssues::heldLevel($memory, $newest, $t->memory_minutes), 'disks' => $disks];
     }
 
     private function row(object $row): ServerRowData
     {
-        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
+        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, disks: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
         /** @var list<array{id: int, kind: string, scope: string, opened_at: string, values: array<string, string|int|float>}> $open */
         $open = json_decode($row->issues, true, flags: JSON_THROW_ON_ERROR);
         $issues = array_map(static fn (array $issue): ServerIssueData => new ServerIssueData($issue['id'], ServerIssueKind::from($issue['kind']), $issue['scope'],
@@ -240,59 +319,18 @@ final readonly class ServerReader
             $row->last_report_at === null ? null : CarbonImmutable::parse($row->last_report_at)->toIso8601String(), $row->agent_version,
             $row->observed_at === null || $row->metrics === null ? null : ServerValuesData::fromSample($row->observed_at, $row->metrics, $ignored),
             ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
-            $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String());
+            $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
+            $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks));
     }
 
     /**
-     * The peak per minute or hour of the server's raw samples inside the retention window, read through its
-     * (server_id, observed_at) index. The ignored mounts are left out.
-     *
-     * Pressure is the percent of time some or all tasks waited for the resource (Linux PSI) since the agent's previous
-     * read, as the agent computed it; the peak of the step's samples that have it. Null when no sample in the step has
-     * it (no PSI, an older agent, the first read after an agent start or a counter reset).
-     *
-     * @param  list<string>  $ignoredMounts
-     * @return array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>, pressure: array{cpu: array{some: float|null, full: float|null}, memory: array{some: float|null, full: float|null}, io: array{some: float|null, full: float|null}}}>}
+     * @return list<array{mount: string, used: float}>
      */
-    public function history(int $serverId, array $ignoredMounts, CarbonImmutable $now): array
+    private function disks(string $json): array
     {
-        $since = $now->subDays(config()->integer('servers.retention_days'))->utc()->format('Y-m-d H:i:s.uP');
-        $first = DB::table('server_samples')->where('server_id', $serverId)->where('observed_at', '>=', $since)->min('observed_at');
-        if (! is_string($first)) {
-            return ['step_seconds' => 60, 'points' => []];
-        }
-        $minutes = CarbonImmutable::parse($first)->diffInSeconds($now) <= self::MinuteBucketsUpToSeconds;
-        $unit = $minutes ? 'minute' : 'hour';
-        $bucket = "date_trunc('{$unit}', observed_at, 'UTC')";
-        $pressure = '';
-        foreach (['cpu', 'memory', 'io'] as $resource) {
-            foreach (['some', 'full'] as $kind) {
-                $pressure .= ", max((metrics->'pressure'->'{$resource}'->>'{$kind}')::float8) AS {$resource}_{$kind}";
-            }
-        }
-        /** @var list<object{bucket: string, cpu: float, load: float, memory: float|null, cpu_some: float|null, cpu_full: float|null, memory_some: float|null, memory_full: float|null, io_some: float|null, io_full: float|null}> $values */
-        $values = DB::select("SELECT {$bucket} AS bucket, max((metrics->'cpu'->>'used_percent')::float8) AS cpu,
-                max((metrics->'load'->>'5')::float8) AS load,
-                max(100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0)) AS memory
-                {$pressure}
-            FROM server_samples WHERE server_id = ? AND observed_at >= ? GROUP BY 1 ORDER BY 1", [$serverId, $since]);
-        /** @var list<object{bucket: string, mount: string, used: float|null}> $disks */
-        $disks = DB::select("SELECT {$bucket} AS bucket, filesystem->>'mount' AS mount,
-                max(100 - 100 * (filesystem->>'free_bytes')::float8 / nullif((filesystem->>'total_bytes')::float8, 0)) AS used
-            FROM server_samples CROSS JOIN LATERAL jsonb_array_elements(metrics->'filesystems') AS filesystem
-            WHERE server_id = ? AND observed_at >= ? GROUP BY 1, 2", [$serverId, $since]);
-        $used = [];
-        foreach ($disks as $disk) {
-            if ($disk->used !== null && ! in_array($disk->mount, $ignoredMounts, true)) {
-                $used[$disk->bucket][$disk->mount] = $disk->used;
-            }
-        }
+        /** @var list<array{mount: string, used: float|int}> $disks */
+        $disks = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
 
-        return ['step_seconds' => $minutes ? 60 : 3600, 'points' => array_map(static fn (object $value): array => [
-            'at' => CarbonImmutable::parse($value->bucket)->toIso8601String(), 'cpu' => $value->cpu, 'load' => $value->load,
-            'memory' => $value->memory, 'disks' => $used[$value->bucket] ?? [],
-            'pressure' => ['cpu' => ['some' => $value->cpu_some, 'full' => $value->cpu_full], 'memory' => ['some' => $value->memory_some, 'full' => $value->memory_full],
-                'io' => ['some' => $value->io_some, 'full' => $value->io_full]],
-        ], $values)];
+        return array_map(static fn (array $disk): array => ['mount' => $disk['mount'], 'used' => (float) $disk['used']], $disks);
     }
 }

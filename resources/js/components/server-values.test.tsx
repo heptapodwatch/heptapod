@@ -1,10 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-    ServerFacts,
-    ServerLoadValue,
-    ServerStateBadge,
-} from '@/components/server-values';
+import { ServerFacts, ServerStateBadge } from '@/components/server-values';
 
 vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { timezone: 'UTC' } }),
@@ -42,10 +38,12 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         ips: [],
         issues: [],
         snoozed_until: null,
+        held: { memory: null, disks: {} },
+        disks: [],
     };
 }
 
-/** One sample of a 4-vCPU server: its load alert sits at 8.0, its near band starts at 6.0 (75 %). */
+/** One sample of a 4-vCPU server. */
 function values(load5: number): Heptapod.Addons.Servers.Data.ServerValuesData {
     return {
         observed_at: '2026-10-21T12:00:00Z',
@@ -61,35 +59,6 @@ function values(load5: number): Heptapod.Addons.Servers.Data.ServerValuesData {
         updates_security: null,
     };
 }
-
-function loadCell(load5: number) {
-    const { container } = render(<ServerLoadValue server={server(load5)} />);
-    return {
-        text: container.textContent,
-        coloured: container.querySelector(
-            '.text-status-warn, .text-status-down',
-        )?.className,
-    };
-}
-
-it('shows the 5-minute load against the cores, uncoloured below 75 % of its threshold', () => {
-    expect(loadCell(5.9)).toEqual({
-        text: '5.9 / 4 vCPU',
-        coloured: undefined,
-    });
-});
-
-it('turns the load orange from 75 % of its threshold, with the near-threshold word', () => {
-    const cell = loadCell(6);
-    expect(cell.text).toBe('6.0 / 4 vCPUNear threshold');
-    expect(cell.coloured).toContain('text-status-warn');
-});
-
-it('turns the load red with "High load" at its threshold of 2x vCPU', () => {
-    const cell = loadCell(8);
-    expect(cell.text).toBe('8.0 / 4 vCPUHigh load');
-    expect(cell.coloured).toContain('text-status-down');
-});
 
 it('says a known 0 security updates and leaves an unknown count out', () => {
     const facts = (security: number | null) => {

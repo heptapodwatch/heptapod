@@ -7,12 +7,12 @@ import { MonitoringTime } from '@/components/monitoring';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PageHeaderAction } from '@/components/page-header-actions';
-import { ServerHistoryCard } from '@/components/server-history-card';
+import { ServerMetricCharts } from '@/components/server-metric-charts';
+import { ServerSummaryStrip } from '@/components/server-metrics';
 import {
     isServerSnoozed,
     ServerAddress,
     ServerFacts,
-    ServerGaugeRow,
     ServerStateBadge,
 } from '@/components/server-values';
 import { SnoozeActions } from '@/components/check-snooze-actions';
@@ -247,6 +247,8 @@ export default function ServerShow({
     install,
     linked_sites,
     linked_sites_pagination,
+    metrics,
+    verdicts,
 }: Heptapod.Addons.Servers.Data.ServerPageData) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -271,16 +273,17 @@ export default function ServerShow({
         null,
     );
     const [sheet, setSheet] = useState<'settings' | 'link' | null>(null);
-    // The values refresh in place. The 14-day chart is the expensive read (a scan of every disk sample): it loads with
-    // the page, after the first report, and then at most every 5 minutes.
+    // The values refresh in place, the 24-hour summary once a minute (as samples arrive). The charts and the verdicts
+    // change slowly: they load with the page, after the first report, and then at most every 5 minutes.
     usePoll(15_000, {
         only: ['server', 'linked_sites', 'linked_sites_pagination'],
     });
-    usePoll(300_000, { only: ['history'] });
+    usePoll(60_000, { only: ['metrics'] });
+    usePoll(300_000, { only: ['history', 'verdicts'] });
     const wasAwaiting = useRef(awaiting);
     useEffect(() => {
         if (wasAwaiting.current && !awaiting)
-            router.reload({ only: ['history'] });
+            router.reload({ only: ['metrics', 'history', 'verdicts'] });
         wasAwaiting.current = awaiting;
     }, [awaiting]);
     return (
@@ -407,10 +410,11 @@ export default function ServerShow({
                     />
                 ) : (
                     <>
-                        {server.values && (
-                            <ServerGaugeRow
-                                values={server.values}
-                                thresholds={server.thresholds}
+                        {server.values && metrics && (
+                            <ServerSummaryStrip
+                                server={{ ...server, values: server.values }}
+                                metrics={metrics}
+                                verdicts={verdicts}
                             />
                         )}
                         {server.ignored_mounts.length > 0 && (
@@ -425,11 +429,15 @@ export default function ServerShow({
                                 </TextLinkButton>
                             </p>
                         )}
-                        <ServerHistoryCard
-                            history={history}
-                            values={server.values}
-                            thresholds={server.thresholds}
-                        />
+                        {server.values && metrics && (
+                            <ServerMetricCharts
+                                history={history}
+                                disks={server.disks}
+                                values={server.values}
+                                thresholds={server.thresholds}
+                                metrics={metrics}
+                            />
+                        )}
                     </>
                 )}
                 <LinkedSitesCard

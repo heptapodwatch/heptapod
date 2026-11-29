@@ -8,11 +8,13 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Actions\RemoveServer;
 use Heptapod\Addons\Servers\Actions\SnoozeServer;
 use Heptapod\Addons\Servers\Actions\UpdateServerSettings;
+use Heptapod\Addons\Servers\Data\ServerMetricsData;
 use Heptapod\Addons\Servers\Data\ServerPageData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\ServersPageData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
 use Heptapod\Addons\Servers\Server;
+use Heptapod\Addons\Servers\ServerMetrics;
 use Heptapod\Addons\Servers\ServerReader;
 use Heptapod\Addons\Servers\ServerState;
 use Heptapod\Contracts\FilterKind;
@@ -42,6 +44,8 @@ final class ServersController
             'search' => ['kind' => FilterKind::Search, 'label' => 'servers.list.search', 'rules' => ['nullable', 'string', 'max:255'], 'predicate' => ListFilters::literalPredicate($reader->search(...))],
             'state' => ['kind' => FilterKind::Select, 'label' => 'Status', 'empty_label' => 'servers.list.all_states', 'rules' => ['nullable'],
                 'options' => [ServerReader::NeedsAttention => 'Needs attention', ServerState::NoReport->value => 'servers.state.no_report', ServerState::Awaiting->value => 'servers.state.awaiting', ServerState::Reporting->value => 'servers.state.reporting'], 'predicate' => ListFilters::literalPredicate($reader->filterState(...))],
+            'verdict' => ['kind' => FilterKind::Select, 'label' => 'servers.list.verdict', 'empty_label' => 'servers.list.all_verdicts', 'rules' => ['nullable'],
+                'options' => ServerReader::VerdictFilters, 'predicate' => ListFilters::literalPredicate($reader->filterVerdict(...))],
         ], ['sort' => ['sometimes', 'string', Rule::in([...$sorts, ...array_map(static fn (string $key): string => '-'.$key, $sorts)])]], nested: 'filter', queryOnly: true);
         $requestedSort = $filters->parameter('sort');
         $sort = is_string($requestedSort) ? $requestedSort : 'status';
@@ -54,6 +58,8 @@ final class ServersController
             Lazy::closure(static fn (): array => $read()['servers']), Lazy::closure(static fn (): PaginationData => $read()['pagination']),
             ServerThresholdsData::defaults(),
             $filters->data(), $sort,
+            Lazy::closure(static fn (): array => $read()['metrics']),
+            config()->float('servers.verdicts.waiting_percent'),
         ));
     }
 
@@ -68,15 +74,20 @@ final class ServersController
         return to_route('servers.show', $server);
     }
 
-    public function show(#[CurrentUser] Authenticatable $user, Server $server, ServerReader $reader, ServersAccess $access, SiteDirectory $directory): Response
+    public function show(#[CurrentUser] Authenticatable $user, Request $request, Server $server, ServerReader $reader, ServerMetrics $metrics, ServersAccess $access, SiteDirectory $directory): Response
     {
         Gate::authorize('view', $server);
+        /** @var array{range?: string} $query */
+        $query = Validator::make($request->query(), ['range' => ['sometimes', Rule::in(array_keys(ServerMetrics::Ranges))]])->validate();
+        $range = $query['range'] ?? '24h';
         $now = CarbonImmutable::now();
         $tag = $access->agentReleaseTag();
-        $row = null;
-        $getRow = static function () use ($reader, $server, $now, &$row): ServerRowData {
-            return $row ??= $reader->server($now, $server->id);
+        // The server and its 24-hour figures from one statement.
+        $read = null;
+        $withMetrics = static function () use ($reader, $server, $now, &$read): array {
+            return $read ??= $reader->serverWithMetrics($now, $server->id);
         };
+        $getRow = static fn (): ServerRowData => $withMetrics()[0];
         $linked = null;
         $getLinked = static function () use ($reader, $server, $user, $directory, &$linked): array {
             return $linked ??= $directory->page($user, $reader->linkedSiteIds($server->id), 'linked_sites');
@@ -84,12 +95,14 @@ final class ServersController
 
         return Inertia::render('servers/show', new ServerPageData(
             Lazy::closure($getRow), ServerThresholdsData::defaults(),
-            Lazy::closure(static fn (): array => $reader->history($server->id, $getRow()->ignored_mounts, $now)),
+            Lazy::closure(static fn (): array => $metrics->history($getRow(), $range, $now)),
             // The agent's endpoint file holds the full report URL on APP_URL, which the servers must reach.
             ['endpoint' => rtrim(config()->string('app.url'), '/').'/agent/v1/report', 'installed_version' => config()->string('heptapod.version'),
                 'version' => $tag, 'release_url' => $tag === null ? null : config()->string('servers.agent_release_url').'/'.$tag],
             Lazy::closure(static fn (): array => $getLinked()['sites']),
             Lazy::closure(static fn (): PaginationData => $getLinked()['pagination']),
+            Lazy::closure(static fn (): ?ServerMetricsData => $withMetrics()[1]),
+            Lazy::closure(static fn (): array => $metrics->verdicts([$server->id => ['thresholds' => $getRow()->thresholds, 'ignored' => $getRow()->ignored_mounts]], $now)[$server->id]),
         ));
     }
 
