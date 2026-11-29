@@ -247,8 +247,12 @@ final readonly class ServerReader
      * The peak per minute or hour of the server's raw samples inside the retention window, read through its
      * (server_id, observed_at) index. The ignored mounts are left out.
      *
+     * Pressure is the percent of time some or all tasks waited for the resource (Linux PSI) since the agent's previous
+     * read, as the agent computed it; the peak of the step's samples that have it. Null when no sample in the step has
+     * it (no PSI, an older agent, the first read after an agent start or a counter reset).
+     *
      * @param  list<string>  $ignoredMounts
-     * @return array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>}>}
+     * @return array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>, pressure: array{cpu: array{some: float|null, full: float|null}, memory: array{some: float|null, full: float|null}, io: array{some: float|null, full: float|null}}}>}
      */
     public function history(int $serverId, array $ignoredMounts, CarbonImmutable $now): array
     {
@@ -260,10 +264,17 @@ final readonly class ServerReader
         $minutes = CarbonImmutable::parse($first)->diffInSeconds($now) <= self::MinuteBucketsUpToSeconds;
         $unit = $minutes ? 'minute' : 'hour';
         $bucket = "date_trunc('{$unit}', observed_at, 'UTC')";
-        /** @var list<object{bucket: string, cpu: float, load: float, memory: float|null}> $values */
+        $pressure = '';
+        foreach (['cpu', 'memory', 'io'] as $resource) {
+            foreach (['some', 'full'] as $kind) {
+                $pressure .= ", max((metrics->'pressure'->'{$resource}'->>'{$kind}')::float8) AS {$resource}_{$kind}";
+            }
+        }
+        /** @var list<object{bucket: string, cpu: float, load: float, memory: float|null, cpu_some: float|null, cpu_full: float|null, memory_some: float|null, memory_full: float|null, io_some: float|null, io_full: float|null}> $values */
         $values = DB::select("SELECT {$bucket} AS bucket, max((metrics->'cpu'->>'used_percent')::float8) AS cpu,
                 max((metrics->'load'->>'5')::float8) AS load,
                 max(100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0)) AS memory
+                {$pressure}
             FROM server_samples WHERE server_id = ? AND observed_at >= ? GROUP BY 1 ORDER BY 1", [$serverId, $since]);
         /** @var list<object{bucket: string, mount: string, used: float|null}> $disks */
         $disks = DB::select("SELECT {$bucket} AS bucket, filesystem->>'mount' AS mount,
@@ -280,6 +291,8 @@ final readonly class ServerReader
         return ['step_seconds' => $minutes ? 60 : 3600, 'points' => array_map(static fn (object $value): array => [
             'at' => CarbonImmutable::parse($value->bucket)->toIso8601String(), 'cpu' => $value->cpu, 'load' => $value->load,
             'memory' => $value->memory, 'disks' => $used[$value->bucket] ?? [],
+            'pressure' => ['cpu' => ['some' => $value->cpu_some, 'full' => $value->cpu_full], 'memory' => ['some' => $value->memory_some, 'full' => $value->memory_full],
+                'io' => ['some' => $value->io_some, 'full' => $value->io_full]],
         ], $values)];
     }
 }

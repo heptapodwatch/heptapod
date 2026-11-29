@@ -21,7 +21,7 @@ final class ServerPageData extends Data
      * History: the peak per step over the retention window. Install: the agent comes from a GitHub release, never from
      * the instance; version is that release's tag, or null when no release is known.
      *
-     * @param  ClosureLazy|array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>}>}  $history
+     * @param  ClosureLazy|array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>, pressure: array{cpu: array{some: float|null, full: float|null}, memory: array{some: float|null, full: float|null}, io: array{some: float|null, full: float|null}}}>}  $history
      * @param  array{endpoint: string, installed_version: string, version: string|null, release_url: string|null}  $install
      * @param  ClosureLazy|list<DirectorySiteData>  $linked_sites  one page of the visible ones, problem sites first
      */

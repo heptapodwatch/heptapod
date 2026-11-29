@@ -25,9 +25,10 @@ func fixtureSystem(t *testing.T, fixture, kernel string, disks map[string][2]uin
 		t.Fatal(err)
 	}
 	return &system{
-		root:          root,
-		statfsBudget:  3 * time.Second,
-		uname:         func() (string, string, error) { return "web-1", kernel, nil },
+		root:         root,
+		statfsBudget: 3 * time.Second,
+		clock:        func() time.Time { return observedAt },
+		uname:        func() (string, string, error) { return "web-1", kernel, nil },
 		statfs: func(path string) (uint64, uint64, error) {
 			disk, ok := disks["/"+strings.TrimPrefix(strings.TrimPrefix(path, root), "/")]
 			if !ok {
@@ -93,6 +94,121 @@ func TestDebianSample(t *testing.T) {
 			{"mount":"/var/lib/docker","total_bytes":163857235968,"free_bytes":47552321536}],
 		"updates":{"pending":null,"security":null}}`
 	assertJSON(t, got, want)
+}
+
+// writePressure replaces a /proc/pressure file; full < 0 leaves the "full" line out, as kernels before 5.13 do for cpu.
+func writePressure(t *testing.T, sys *system, name string, some, full int64) {
+	t.Helper()
+	content := fmt.Sprintf("some avg10=0.00 avg60=0.00 avg300=0.00 total=%d\n", some)
+	if full >= 0 {
+		content += fmt.Sprintf("full avg10=0.00 avg60=0.00 avg300=0.00 total=%d\n", full)
+	}
+	if err := os.WriteFile(filepath.Join(sys.root, "proc/pressure", name), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pressureAfter collects at observedAt + offset and returns the pressure as JSON ("null" when left out).
+func pressureAfter(t *testing.T, sys *system, offset time.Duration) string {
+	t.Helper()
+	sys.clock = func() time.Time { return observedAt.Add(offset) }
+	got, _, err := sys.collect(context.Background(), statBefore(t), observedAt.Add(offset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(got)
+	if got.Pressure == nil && bytes.Contains(body, []byte(`"pressure"`)) {
+		t.Fatalf("pressure key sent without a value: %s", body)
+	}
+	pressure, _ := json.Marshal(got.Pressure)
+	return string(pressure)
+}
+
+func TestPressureSharesSincePreviousRead(t *testing.T) {
+	sys := fixtureSystem(t, "debian13", "6.12.48+deb13-amd64", nil)
+	steps := []struct {
+		name   string
+		change func()
+		want   string
+	}{
+		{"first read after start", func() {}, "null"},
+		// 6 s of 60 waiting on CPU, 3 s on memory (1.5 s fully), the whole minute on IO (half of it fully).
+		{"one minute later", func() {
+			writePressure(t, sys, "cpu", 87234567, 0)
+			writePressure(t, sys, "memory", 5345678, 2734567)
+			writePressure(t, sys, "io", 472345678, 228765432)
+		}, `{"cpu":{"some":10,"full":0},"memory":{"some":5,"full":2.5},"io":{"some":100,"full":50}}`},
+		{"memory unreadable, cpu some counter went down", func() {
+			writePressure(t, sys, "cpu", 1000, 0)
+			os.Remove(filepath.Join(sys.root, "proc/pressure/memory"))
+			writePressure(t, sys, "io", 472945678, 228765432)
+		}, `{"io":{"some":1,"full":0}}`},
+		{"memory back but missing in the previous read, io full counter went down", func() {
+			writePressure(t, sys, "cpu", 1600, 0)
+			writePressure(t, sys, "memory", 5345678, 2734567)
+			writePressure(t, sys, "io", 472945678, 1000)
+		}, `{"cpu":{"some":0,"full":0}}`},
+	}
+	for i, step := range steps {
+		step.change()
+		if got := pressureAfter(t, sys, time.Duration(i)*time.Minute); got != step.want {
+			t.Fatalf("%s: got %s, want %s", step.name, got, step.want)
+		}
+	}
+}
+
+func TestPressureAfterAgentRestartStartsOver(t *testing.T) {
+	sys := fixtureSystem(t, "debian13", "6.12.48+deb13-amd64", nil)
+	pressureAfter(t, sys, 0)
+	writePressure(t, sys, "cpu", 87234567, 0)
+	if got := pressureAfter(t, sys, time.Minute); !strings.Contains(got, `"cpu":{"some":10,`) {
+		t.Fatalf("got %s before the restart", got)
+	}
+	restarted := fixtureSystem(t, "debian13", "6.12.48+deb13-amd64", nil)
+	restarted.root = sys.root
+	if got := pressureAfter(t, restarted, 2*time.Minute); got != "null" {
+		t.Fatalf("first read after a restart sent %s", got)
+	}
+}
+
+func TestPressurePartialAndAbsent(t *testing.T) {
+	// Ubuntu's fixture is a kernel before 5.13 (no cpu "full" line) without an io file.
+	partial := fixtureSystem(t, "ubuntu2404", "6.1.0", nil)
+	pressureAfter(t, partial, 0)
+	writePressure(t, partial, "cpu", 6150000, -1)
+	if got, want := pressureAfter(t, partial, time.Minute), `{"cpu":{"some":1},"memory":{"some":0,"full":0}}`; got != want {
+		t.Fatalf("partial: got %s, want %s", got, want)
+	}
+
+	absent := fixtureSystem(t, "debian13", "6.1.0", nil)
+	os.RemoveAll(filepath.Join(absent.root, "proc/pressure"))
+	pressureAfter(t, absent, 0)
+	if got := pressureAfter(t, absent, time.Minute); got != "null" {
+		t.Fatalf("absent: got %s", got)
+	}
+}
+
+func TestParsePressure(t *testing.T) {
+	some := "some avg10=0.00 avg60=0.00 avg300=0.00 total=10\n"
+	full := "full avg10=0.00 avg60=0.00 avg300=0.00 total=4\n"
+	if got, err := parsePressure([]byte(some + full)); err != nil || got.some != 10 || got.full == nil || *got.full != 4 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if got, err := parsePressure([]byte(some)); err != nil || got.full != nil {
+		t.Fatalf("without full: got %+v, %v", got, err)
+	}
+	for name, data := range map[string]string{
+		"repeated some line": some + full + some,
+		"repeated full line": some + full + full,
+		"two totals":         "some avg10=0.00 total=10 total=11\n",
+		"line without total": "some avg10=0.00 avg60=0.00\n",
+		"no some line":       full,
+		"total not a number": "some total=-1\n",
+	} {
+		if _, err := parsePressure([]byte(data)); err == nil {
+			t.Errorf("%s: accepted %q", name, data)
+		}
+	}
 }
 
 func TestDebianRebootRequired(t *testing.T) {
@@ -309,6 +425,7 @@ func TestContractProblemsRejectsInvalidSamples(t *testing.T) {
 		strings.Replace(valid, `"203.0.113.10"`, `"not-an-ip"`, 1),
 		strings.Replace(valid, `"total_bytes":8589934592`, `"total_bytes":-1`, 1),
 		strings.Replace(valid, `"pending":null`, `"pending":"7"`, 1),
+		strings.Replace(valid, `"updates"`, `"pressure":{"io":{"some":100.5}},"updates"`, 1),
 	} {
 		if len(contractProblems([]byte(broken))) == 0 {
 			t.Errorf("accepted an invalid sample: %s", broken)
@@ -411,6 +528,18 @@ func contractProblems(body []byte) []string {
 	updates := object(s, "updates")
 	nullableCount(updates, "pending")
 	nullableCount(updates, "security")
+	if _, present := s["pressure"]; present {
+		pressure := object(s, "pressure")
+		for _, resource := range []string{"cpu", "memory", "io"} {
+			if _, present := pressure[resource]; present {
+				share := object(pressure, resource)
+				number(share, "some", 0, 100)
+				if _, present := share["full"]; present {
+					number(share, "full", 0, 100)
+				}
+			}
+		}
+	}
 	return problems
 }
 

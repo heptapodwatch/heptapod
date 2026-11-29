@@ -80,6 +80,16 @@ it('stores a valid sample, refreshes liveness and tells the agent its interval',
         ->toBe(['0.1.0', 'Debian 13', 'solitary-darkness', ['49.12.88.204', '2a01:4f8::1']]);
 });
 
+it('stores the pressure the agent computed, per resource, without empty resources or unknown keys', function (): void {
+    [$server, $token] = addReportingServer($this);
+
+    reportSample($this, $token, serverSample(['pressure' => ['cpu' => ['some' => 12.5, 'extra' => 1], 'io' => ['some' => 100, 'full' => 0],
+        'memory' => [], 'irq' => ['some' => 5]]]))->assertStatus(202);
+
+    expect(json_decode(DB::table('server_samples')->where('server_id', $server->id)->sole()->metrics, true)['pressure'])
+        ->toEqual(['cpu' => ['some' => 12.5], 'io' => ['some' => 100, 'full' => 0]]);
+});
+
 it('answers a duplicate sample with 200 and does not count it as a new report', function (): void {
     [$server, $token] = addReportingServer($this);
     $sample = serverSample();
@@ -193,6 +203,15 @@ it('rejects invalid fields with a generic 422 and stores nothing', function (arr
     'kernel too long' => [['agent' => ['kernel' => str_repeat('k', 129)]]],
     'missing updates' => [['updates' => null]],
     'reboot flag as a string' => [['host' => ['reboot_required' => 'yes']]],
+    'pressure as null' => [['pressure' => null]],
+    'pressure resource without some' => [['pressure' => ['memory' => ['full' => 1]]]],
+    'pressure as a list' => [['pressure' => [['some' => 1]]]],
+    'pressure resource as a list' => [['pressure' => ['cpu' => [1, 2]]]],
+    'negative pressure' => [['pressure' => ['io' => ['some' => -0.1]]]],
+    'pressure over 100 %' => [['pressure' => ['cpu' => ['some' => 100.1]]]],
+    'pressure as a string' => [['pressure' => ['cpu' => ['some' => '1']]]],
+    'blank full pressure' => [['pressure' => ['cpu' => ['some' => 1, 'full' => '']]]],
+    'null full pressure' => [['pressure' => ['memory' => ['some' => 1, 'full' => null]]]],
 ]);
 
 it('accepts unknown reboot and update counts as null', function (): void {

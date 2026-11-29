@@ -77,6 +77,7 @@ func printSample(out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	sys.pressure()
 	time.Sleep(time.Second)
 	value, _, err := sys.collect(context.Background(), before, time.Now())
 	if err != nil {

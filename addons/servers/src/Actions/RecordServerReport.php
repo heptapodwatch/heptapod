@@ -18,7 +18,7 @@ final readonly class RecordServerReport
      * rotation or removal that commits first wins: the report is refused instead of landing late or failing on the
      * foreign key. A new sample opens and resolves the server's issues in the same transaction (EvaluateServerIssues).
      *
-     * @param  array{sample_id: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}}  $report
+     * @param  array{sample_id: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int|float, full?: int|float}, memory?: array{some: int|float, full?: int|float}, io?: array{some: int|float, full?: int|float}}}  $report
      */
     public function __invoke(ServerToken $token, int $serverId, array $report, CarbonImmutable $observedAt, CarbonImmutable $receivedAt): ServerReportOutcome
     {
@@ -33,6 +33,10 @@ final readonly class RecordServerReport
             'host' => ['uptime_seconds' => $report['host']['uptime_seconds'], 'reboot_required' => $report['host']['reboot_required']],
             'updates' => ['pending' => $report['updates']['pending'], 'security' => $report['updates']['security']],
         ];
+        // Validated: only the shares the agent computed, never an empty resource; absent from agents and kernels without PSI.
+        if (isset($report['pressure'])) {
+            $metrics['pressure'] = $report['pressure'];
+        }
 
         return DB::transaction(function () use ($token, $serverId, $report, $metrics, $observedAt, $receivedAt): ServerReportOutcome {
             $query = Server::query()->whereKey($serverId);
