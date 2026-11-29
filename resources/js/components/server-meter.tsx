@@ -75,21 +75,30 @@ export function ServerMeter({
             {text}
         </span>
     );
+    // The strip's line shrinks with a narrow column (a two-column card on a phone); the list's keeps its size.
     return (
-        <span className="inline-flex flex-col items-start gap-0.5">
+        <span
+            className={cn(
+                'flex-col items-start gap-0.5',
+                strip ? 'flex w-full max-w-40' : 'inline-flex',
+            )}
+        >
             <span
                 role="img"
                 aria-label={label}
                 className={cn(
-                    'inline-flex gap-2',
-                    strip ? 'flex-col items-start' : 'items-center',
+                    'gap-2',
+                    strip
+                        ? 'flex w-full flex-col items-start'
+                        : 'inline-flex items-center',
                 )}
             >
                 {strip && number}
                 <svg
-                    width={width}
-                    height={height}
-                    className="block shrink-0"
+                    width={strip ? undefined : width}
+                    height={strip ? undefined : height}
+                    viewBox={`0 0 ${width} ${height}`}
+                    className={cn('block shrink-0', strip && 'h-auto w-full')}
                     aria-hidden
                 >
                     <line

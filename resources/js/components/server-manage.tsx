@@ -1069,23 +1069,26 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                 </p>
                 {meters.length > 0 && (
                     <div className="grid grid-cols-2 gap-4">
-                        {meters.map((ring) => (
+                        {meters.map((meter) => (
                             <div
-                                key={ring.label}
-                                className="grid min-w-0 gap-1.5"
+                                key={meter.label}
+                                className="grid min-w-0 content-start gap-1.5"
                             >
                                 <span className="text-xs text-muted-foreground">
-                                    {ring.label}
+                                    {meter.label}
                                 </span>
                                 <ServerMeter
                                     size="strip"
-                                    value={ring.value}
+                                    value={meter.value}
                                     marker={null}
-                                    threshold={ring.threshold}
-                                    tone={meterTone(ring.value, ring.threshold)}
-                                    label={`${ring.label}: ${percent(ring.value)}`}
-                                    text={percent(ring.value)}
-                                    failedWord={ring.failedWord}
+                                    threshold={meter.threshold}
+                                    tone={meterTone(
+                                        meter.value,
+                                        meter.threshold,
+                                    )}
+                                    label={`${meter.label}: ${percent(meter.value)}`}
+                                    text={percent(meter.value)}
+                                    failedWord={meter.failedWord}
                                 />
                             </div>
                         ))}
