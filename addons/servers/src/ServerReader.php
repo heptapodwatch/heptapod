@@ -73,7 +73,7 @@ final readonly class ServerReader
         /** @var list<object{id: int}> $items */
         $items = array_values($page->items());
         $rows = array_map($this->row(...), $items);
-        $metrics = array_values(array_filter(array_map(fn (object $item, ServerRowData $row): ?ServerMetricsData => $this->metrics->fromRow($item, $row), $items, $rows)));
+        $metrics = array_values(array_filter(array_map($this->metrics->fromRow(...), $items, $rows)));
 
         return ['servers' => $rows, 'metrics' => $metrics, 'pagination' => PaginationData::fromPaginator($page)];
     }
