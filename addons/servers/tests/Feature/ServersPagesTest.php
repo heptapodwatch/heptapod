@@ -77,9 +77,18 @@ it('turns servers off without the addon, even where the environment and the Owne
     $this->get('/servers')->assertNotFound();
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false)->where('features', []));
     $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('instancePage.feature_toggles', [])->where('instancePage.servers_enabled_by_server', false));
+        ->where('instancePage.feature_toggles', [])->where('instancePage.servers_enabled', false)->where('instancePage.servers_enabled_by_server', false));
     $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
         ->assertJsonPath('code', 'servers_disabled_by_server');
+});
+
+it('answers 404 from the next request on after another process switched servers off', function (): void {
+    $this->actingAs(serversUser('Owner'))->get('/servers')->assertOk();
+    DB::table('settings')->where(['group' => 'features', 'name' => 'servers'])->update(['payload' => 'false']);
+    // The next request, as Octane and the queue worker start each one.
+    app()->forgetScopedInstances();
+
+    $this->get('/servers')->assertNotFound();
 });
 
 it('lets the Owner switch servers in Settings → General only where the environment allows it, keeping the data', function (): void {
@@ -121,6 +130,14 @@ it('moves the stored servers switch into the instance features and back, keeping
     $migration->down();
     $migration->down();
     expect($stored())->toBe(['servers.enabled=true']);
+
+    // Neither key (a settings table that lost it): servers start off, and the way back still works.
+    DB::table('settings')->where(['group' => 'servers', 'name' => 'enabled'])->delete();
+    $migration->up();
+    $migration->up();
+    expect($stored())->toBe(['features.servers=false']);
+    $migration->down();
+    expect($stored())->toBe(['servers.enabled=false']);
 });
 
 it('opens a new server awaiting its first report with the install command parts and a token shown once', function (): void {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
-use Illuminate\Support\Facades\Cache;
 use LogicException;
 use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
@@ -21,7 +20,7 @@ enum InstanceFeature: string
 
     private const string Group = 'features';
 
-    private const string CacheKey = 'instance-features';
+    private const string StoredToggles = 'heptapod.instance-feature-toggles';
 
     public function enabled(): bool
     {
@@ -31,9 +30,14 @@ enum InstanceFeature: string
     /** Its addon is installed and the environment allows it: only then may an Owner switch it. */
     public function available(): bool
     {
+        return $this->addonInstalled() && config()->boolean('heptapod.features.'.$this->value);
+    }
+
+    public function addonInstalled(): bool
+    {
         $addon = $this->addonContract();
 
-        return ($addon === null || app()->bound($addon)) && config()->boolean('heptapod.features.'.$this->value);
+        return $addon === null || app()->bound($addon);
     }
 
     /** @return ?class-string the contract its addon binds, so the feature is off without that addon; null for a core feature */
@@ -78,7 +82,7 @@ enum InstanceFeature: string
             throw new LogicException("Instance feature {$this->value} has no Owner toggle.");
         }
         app(SettingsRepository::class)->updatePropertiesPayload(self::Group, [$this->value => $on]);
-        Cache::forget(self::CacheKey);
+        app()->forgetInstance(self::StoredToggles);
     }
 
     /** @return list<self> */
@@ -95,14 +99,18 @@ enum InstanceFeature: string
     }
 
     /**
-     * Every page reads them (the shared `features` prop), so they are cached; turn() clears the cache, and a read racing a
-     * turn in another process keeps the old value for at most a minute.
+     * Read once per request or queued job (a scoped instance: Octane and the queue worker drop it after each), so every
+     * gate in it agrees and a switch-off is seen by the next one; turn() drops it at once.
      *
      * @return array<string, mixed>
      */
     private static function storedToggles(): array
     {
+        if (! app()->bound(self::StoredToggles)) {
+            app()->scoped(self::StoredToggles, static fn (): array => app(SettingsRepository::class)->getPropertiesInGroup(self::Group));
+        }
+
         /** @var array<string, mixed> */
-        return Cache::remember(self::CacheKey, 60, static fn (): array => app(SettingsRepository::class)->getPropertiesInGroup(self::Group));
+        return app(self::StoredToggles);
     }
 }

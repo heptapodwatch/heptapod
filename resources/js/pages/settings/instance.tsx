@@ -90,12 +90,22 @@ export default function Instance({
                 className="space-y-4"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    // The environment's hard off: its toggle is hidden and never sent.
-                    form.transform(({ features, ...data }) =>
-                        instancePage.feature_toggles.length > 0
-                            ? { ...data, features }
-                            : data,
-                    );
+                    // Only the toggles changed here are sent: another Owner may have switched the others since this page loaded,
+                    // and a hidden toggle (the environment's hard off) is never changed.
+                    const loaded = featureToggles(instancePage);
+                    form.transform(({ features, ...data }) => {
+                        const changed = Object.fromEntries(
+                            Object.entries(features).filter(
+                                ([feature, enabled]) =>
+                                    loaded[
+                                        feature as Heptapod.Contracts.InstanceFeature
+                                    ] !== enabled,
+                            ),
+                        );
+                        return Object.keys(changed).length > 0
+                            ? { ...data, features: changed }
+                            : data;
+                    });
                     form.patch(update.url(), {
                         preserveScroll: true,
                         onSuccess: ({ props }) => {

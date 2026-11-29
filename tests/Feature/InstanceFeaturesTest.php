@@ -13,6 +13,10 @@ it('switches every instance feature by its environment line and, where it has on
     $config = require base_path('config/heptapod.php');
     expect($config['features'])->toHaveKey($feature->value)->and($config['features'][$feature->value])->toBeBool();
     Route::middleware(['web', 'feature:'.$feature->value])->get('instance-feature-probe', static fn (): string => 'on');
+    // The other cases stay off, so the exact lists below hold whatever their defaults.
+    foreach (InstanceFeature::cases() as $other) {
+        config(['heptapod.features.'.$other->value => false]);
+    }
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $this->actingAs($owner);

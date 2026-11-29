@@ -66,6 +66,6 @@ final class InstanceSettingsData extends Data
             config()->string('mail.default'), ! SystemIssueMailer::canDeliver(), config()->string('mail.from.name'), config()->string('mail.from.address'),
             filled(config('instance.heartbeat_url')), ReadSystemHealth::lastExternalPing(), url('/up'),
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
-            $toggles, InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available());
+            $toggles, InstanceFeature::Servers->addonInstalled() && InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available());
     }
 }
