@@ -15,7 +15,7 @@ use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\User;
-use Heptapod\Settings\CanaryMailRelaySettings;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
 const CanarySecret = 'hpm_test-relay-secret';
 
@@ -34,9 +35,7 @@ beforeEach(function (): void {
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = 'canary@example.com';
     $settings->save();
-    $relay = app(CanaryMailRelaySettings::class);
-    $relay->secret = CanarySecret;
-    $relay->save();
+    app(CanaryMailRelaySecret::class)->replace(CanarySecret);
 });
 
 /** @param array<string, mixed> $config */
@@ -179,18 +178,17 @@ it('is unavailable while the relay is not set up and never counts that time as m
     $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
         ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse();
-    $relay = app(CanaryMailRelaySettings::class);
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = 'canary@example.com';
     $settings->save();
-    $relay->secret = null;
-    $relay->save();
+    // No secret yet, as on an instance that never generated one.
+    app(SettingsRepository::class)->updatePropertiesPayload('canary_mail_relay', ['secret' => null]);
+    app()->forgetInstance(CanaryMailRelaySecret::class);
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured');
 
     // A day without evaluations, then the relay is set up again: the check waits a full window instead of failing.
     $this->travel(1)->day();
-    $relay->secret = CanarySecret;
-    $relay->save();
+    app(CanaryMailRelaySecret::class)->replace(CanarySecret);
     expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
         ->and(mailDeliveryRunsFor($check, 75))->result->toBe(RunResult::Failed);
 });

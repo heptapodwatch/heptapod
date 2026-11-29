@@ -84,6 +84,7 @@ use Heptapod\Observers\SiteLiveObserver;
 use Heptapod\Queries\GenericSiteIcons;
 use Heptapod\Queries\SiteDirectoryReader;
 use Heptapod\Servers\ServerIssueMailer;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceMailBranding;
 use Heptapod\Settings\InstanceServersAccess;
 use Heptapod\Support\AreaTranslationLoader;
@@ -172,6 +173,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DailyRollupReader::class, RollupReader::class);
         $this->app->bind(CronPingUrl::class, RouteCronPingUrl::class);
         $this->app->bind(MailCanaryAddress::class, InstanceMailCanaryAddress::class);
+        $this->app->scoped(CanaryMailRelaySecret::class);
         $this->app->bind(ResultRecorder::class, TransactionalResultRecorder::class);
         $this->app->bind(OhDearClientFactory::class, SdkOhDearClientFactory::class);
     }

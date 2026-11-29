@@ -6,7 +6,7 @@ namespace Heptapod\Data\Ui;
 
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDesign;
-use Heptapod\Settings\CanaryMailRelaySettings;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\SystemHealth\ReadSystemHealth;
 use Heptapod\SystemHealth\SystemIssueMailer;
@@ -73,6 +73,6 @@ final class InstanceSettingsData extends Data
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
             $toggles, InstanceFeature::Servers->addonInstalled() && InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available(),
             InstanceFeature::MailDelivery->enabled() ? route('mail.canary') : null,
-            $settings->canary_mail_address, app(CanaryMailRelaySettings::class)->secret !== null);
+            $settings->canary_mail_address, app(CanaryMailRelaySecret::class)->current() !== null);
     }
 }

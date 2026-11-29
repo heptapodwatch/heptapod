@@ -10,7 +10,7 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
-use Heptapod\Settings\CanaryMailRelaySettings;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Process\Process;
@@ -25,7 +25,7 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
     config(['heptapod.features.mail_delivery' => true]);
     InstanceFeature::MailDelivery->turn(true);
     app(InstanceSettings::class)->fill(['canary_mail_address' => 'canary@example.com'])->save();
-    app(CanaryMailRelaySettings::class)->fill(['secret' => 'hpm_runtime'])->save();
+    app(CanaryMailRelaySecret::class)->replace('hpm_runtime');
     Queue::fake();
     expect(config('queue.connections.redis.retry_after'))->toBe(1260);
     foreach (['compose.yaml', 'compose.prod.yaml'] as $file) {

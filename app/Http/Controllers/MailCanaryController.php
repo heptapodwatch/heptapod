@@ -7,7 +7,7 @@ namespace Heptapod\Http\Controllers;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Exceptions\ExpectedRefusal;
-use Heptapod\Settings\CanaryMailRelaySettings;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
@@ -36,10 +36,10 @@ final class MailCanaryController
     /** ISO 8601 as JavaScript's toISOString() writes it, or with an offset; never a relative phrase such as "tomorrow". */
     private const string Instant = 'date_format:Y-m-d\\TH:i:s.vp,Y-m-d\\TH:i:sP';
 
-    public function __invoke(Request $request, InstanceSettings $settings, CanaryMailRelaySettings $relay): Response
+    public function __invoke(Request $request, InstanceSettings $settings, CanaryMailRelaySecret $relay): Response
     {
         $address = $settings->canary_mail_address;
-        $secret = $relay->secret;
+        $secret = $relay->current();
         // The route's feature:mail_delivery gate answers while the feature or its addon is off; this is the same answer.
         if ($address === null || $secret === null) {
             throw $this->notFound($request);
