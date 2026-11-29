@@ -83,7 +83,7 @@ The relay posts one JSON object per received mail to the **Relay endpoint**, wit
 | `from_domain`          | The sender domain DMARC checked (`header.from`), or `null`                                                                  |
 | `dmarc_policy`         | The domain's DMARC policy (`policy.dmarc`): `none`, `quarantine`, `reject` or `null`                                        |
 
-A domain is lowercase, has at least two labels, at most 253 characters, and is never an address. Without the domain keys, the check page shows the results and asks to update the relay.
+A domain is lowercase, has at least two labels, at most 253 characters, and is never an address. A relay without the domain keys still works; the check page then shows its results without domains.
 
 Report only results the relay's own receiving server wrote; never copy headers the sender could set. Other keys, and empty strings instead of `null`, are refused.
 

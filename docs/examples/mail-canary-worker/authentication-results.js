@@ -63,7 +63,7 @@ export function firstField(block, name) {
 // At most this many DKIM signatures are reported; Heptapod refuses more.
 export const MAX_DKIM_DOMAINS = 10;
 
-export const DMARC_POLICIES = new Set(['none', 'quarantine', 'reject']);
+const DMARC_POLICIES = new Set(['none', 'quarantine', 'reject']);
 
 /**
  * SPF, DKIM and DMARC from the first Authentication-Results field, only when its authserv-id is exactly the trusted one,
@@ -178,7 +178,8 @@ export function parseAuthenticationResults(value) {
 
 /**
  * method [ "/" version ] "=" result, then the ptype.property = value pairs (the first of each name); a reason is ignored.
- * A value runs on over every token glued to it, so a mailbox such as dept.team=tag@bounce.example stays whole.
+ * A value is any token, run on over every token glued to it, so a mailbox such as dept.team=tag@bounce.example or
+ * /tag@bounce.example stays whole.
  */
 function methodSpec(tokens) {
     const [method, ...rest] = tokens;
@@ -200,8 +201,7 @@ function methodSpec(tokens) {
         if (
             name.type === 'word' &&
             name.text.includes('.') &&
-            equals.text === '=' &&
-            (value.type === 'word' || value.type === 'quoted')
+            equals.text === '='
         ) {
             let text = value.text;
             for (position += 3; rest[position]?.glued; position++) {

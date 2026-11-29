@@ -253,6 +253,21 @@ describe('domains', () => {
                 ),
             ).spf_domain,
         ).toBe('bounce.example');
+        // A local part may start with a separator; the entry still counts.
+        expect(
+            authentication(
+                mail(
+                    'Authentication-Results: mx.cloudflare.net; spf=pass smtp.helo=mx.example; spf=fail smtp.mailfrom=/tag@bounce.example',
+                ),
+            ),
+        ).toMatchObject({ spf: 'fail', spf_domain: 'bounce.example' });
+        expect(
+            authentication(
+                mail(
+                    'Authentication-Results: mx.cloudflare.net; spf=fail smtp.mailfrom==tag@bounce.example',
+                ),
+            ).spf_domain,
+        ).toBe('bounce.example');
     });
 
     test('lists every DKIM signature with its verdict, and none without one', () => {

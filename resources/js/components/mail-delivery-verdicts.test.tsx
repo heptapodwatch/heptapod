@@ -96,3 +96,35 @@ it('shows each result with the domain the receiving server checked, and no domai
         'DMARC pass · client.example',
     ]);
 });
+
+it('shows the single aggregate DKIM chip when the signature list is cut or does not account for it', async () => {
+    await i18n.changeLanguage('en');
+
+    render(
+        <I18nextProvider i18n={i18n}>
+            <MailVerdicts
+                mail={{
+                    ...mail(null, 'pass', null),
+                    dkim_domains: Array.from({ length: 10 }, (_, index) => ({
+                        domain: `s${index}.client.example`,
+                        verdict: 'fail',
+                    })),
+                }}
+            />
+            <MailVerdicts
+                mail={{
+                    ...mail(null, 'pass', null),
+                    dkim_domains: [
+                        { domain: 'client.example', verdict: 'fail' },
+                    ],
+                }}
+            />
+        </I18nextProvider>,
+    );
+
+    expect(
+        [...document.querySelectorAll('[data-verdict]')]
+            .map((element) => element.textContent)
+            .filter((text) => text?.startsWith('DKIM')),
+    ).toEqual(['DKIM pass', 'DKIM pass']);
+});

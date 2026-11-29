@@ -14,6 +14,9 @@ type LastMail = NonNullable<
 /** The relay's protocol words for SPF, DKIM and DMARC results other than pass and fail, shown as recorded. */
 const otherVerdicts = ['softfail', 'neutral', 'temperror', 'permerror'];
 
+/** The relay reports at most this many DKIM signatures (docs/checks/mail-delivery.md); a list this long may be cut. */
+const maxDkimSignatures = 10;
+
 /** When the last mail arrived and how long it took after its Date header. */
 export function LastMailTime({ mail }: { mail: LastMail }) {
     const { t } = useTranslation();
@@ -36,7 +39,12 @@ export function LastMailTime({ mail }: { mail: LastMail }) {
  */
 export function MailVerdicts({ mail }: { mail: LastMail }) {
     const { t } = useTranslation();
+    // One chip per signature only for a list that is complete and accounts for the overall DKIM verdict; never a partial one.
     const signatures = mail.dkim_domains ?? [];
+    const perSignature =
+        signatures.length > 0 &&
+        signatures.length < maxDkimSignatures &&
+        signatures.some((signature) => signature.verdict === mail.dkim);
     return (
         <span className="flex flex-wrap gap-1.5">
             <VerdictChip
@@ -44,7 +52,7 @@ export function MailVerdicts({ mail }: { mail: LastMail }) {
                 verdict={mail.spf}
                 domain={mail.spf_domain}
             />
-            {signatures.length === 0 ? (
+            {!perSignature ? (
                 <VerdictChip method="DKIM" verdict={mail.dkim} />
             ) : (
                 signatures.map((signature, index) => (
