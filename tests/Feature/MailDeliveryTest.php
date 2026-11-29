@@ -72,6 +72,18 @@ function canaryReport(Check $check, array $overrides = []): array
         'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass', ...$overrides];
 }
 
+/**
+ * The domain keys the relay reports since its second version.
+ *
+ * @param  array<string, string>  $dkim  Signing domain => verdict.
+ * @return array<string, mixed>
+ */
+function reportedDomains(?string $spf, array $dkim, ?string $from, ?string $policy): array
+{
+    return ['spf_domain' => $spf, 'from_domain' => $from, 'dmarc_policy' => $policy,
+        'dkim_domains' => array_map(static fn (string $domain, string $verdict): array => ['domain' => $domain, 'verdict' => $verdict], array_keys($dkim), $dkim)];
+}
+
 /** @param array<string, string> $headers */
 function postCanary(string $body, array $headers = []): TestResponse
 {
@@ -125,7 +137,9 @@ it('records a reported canary and keeps only its facts', function (): void {
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
         ->and($inbox->lastMail)->toEqual(['received_at' => '2026-11-29T10:00:00.000000+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
             'from' => 'bounce@client.example', 'message_id' => '<canary-20261129@client.example>', 'delay_seconds' => 42,
-            'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass']);
+            'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass',
+            // A relay of the first version reports no domains.
+            'spf_domain' => null, 'dkim_domains' => null, 'from_domain' => null, 'dmarc_policy' => null]);
     $outcome = mailDeliveryRun($check);
     expect($outcome)->toBeInstanceOf(CheckOutcome::class)
         ->and($outcome->result)->toBe(RunResult::Succeeded)
@@ -214,6 +228,70 @@ it('warns and names the check when the receiving side reports a DKIM fail', func
         ->and($outcome->summaryParams)->toBe(['checks' => 'DKIM, DMARC']);
 });
 
+it('records the domains a newer relay reports', function (): void {
+    $check = mailDeliveryCheck();
+    $domains = reportedDomains('bounce.provider.example', ['provider.example' => 'pass', 'client.example' => 'fail'], 'client.example', 'reject');
+
+    postReport(canaryReport($check, $domains))->assertNoContent();
+
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray($domains);
+});
+
+it('explains why the last mail failed authentication without changing its result', function (array $report, string $summary, array $explanation): void {
+    $member = User::factory()->create();
+    $member->assignRole('Member');
+    $check = mailDeliveryCheck();
+
+    postReport(canaryReport($check, $report))->assertNoContent();
+
+    expect(mailDeliveryRun($check))->result->toBe(RunResult::Warning)->summary->toBe($summary)
+        ->and($this->actingAs($member)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->inertiaProps()['history']['explanation'])
+        ->toBe(array_map(static fn (array $sentence): array => ['key' => 'mail_delivery.explain.'.$sentence[0], 'params' => $sentence[1] ?? []], $explanation));
+})->with([
+    // The canary of a shop sending through Brevo: SPF and DKIM pass, but for Brevo's domains.
+    'neither aligned' => [['spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'fail',
+        ...reportedDomains('shared-p200-i2.d.sp2-brevo.net', ['1234567.k1.brevosend.com' => 'pass'], 'marktladen.example', 'none')],
+        'mail_delivery.dmarc_not_aligned', [
+            ['not_aligned', ['spf_domain' => 'shared-p200-i2.d.sp2-brevo.net', 'dkim_domain' => '1234567.k1.brevosend.com', 'from_domain' => 'marktladen.example']],
+            ['action_domain_authentication', ['from_domain' => 'marktladen.example']],
+            ['policy_none'],
+        ]],
+    'no DKIM' => [['spf' => 'pass', 'dkim' => null, 'dmarc' => 'fail', ...reportedDomains('bounce.provider.example', [], 'client.example', 'quarantine')],
+        'mail_delivery.dmarc_not_aligned', [
+            ['not_aligned_spf', ['spf_domain' => 'bounce.provider.example', 'from_domain' => 'client.example']],
+            ['action_domain_authentication', ['from_domain' => 'client.example']],
+            ['policy_quarantine'],
+        ]],
+    // co.uk is a public suffix: shop.co.uk and other.co.uk are different organizations.
+    'policy reject' => [['spf' => 'fail', 'dkim' => 'pass', 'dmarc' => 'fail', ...reportedDomains('other.co.uk', ['mail.shop.co.uk' => 'pass'], 'news.other.co.uk', 'reject')],
+        'mail_delivery.dmarc_not_aligned', [
+            ['not_aligned_dkim', ['dkim_domain' => 'mail.shop.co.uk', 'from_domain' => 'news.other.co.uk']],
+            ['action_domain_authentication', ['from_domain' => 'news.other.co.uk']],
+            ['policy_reject'],
+        ]],
+    'nothing passes' => [['spf' => 'softfail', 'dkim' => 'fail', 'dmarc' => 'fail', ...reportedDomains('client.example', ['client.example' => 'fail'], 'client.example', null)],
+        'mail_delivery.dmarc_unauthenticated', [
+            ['unauthenticated', ['from_domain' => 'client.example']],
+            ['action_domain_authentication', ['from_domain' => 'client.example']],
+        ]],
+    // Relaxed alignment: DKIM for a subdomain of the From domain lets DMARC pass.
+    'SPF fail, DKIM aligned on a subdomain' => [['spf' => 'fail', 'dkim' => 'pass', 'dmarc' => 'pass',
+        ...reportedDomains('bounce.provider.example', ['mail.client.example' => 'pass'], 'client.example', 'reject')],
+        'mail_delivery.spf_failed', [
+            ['spf_failed', ['spf_domain' => 'bounce.provider.example']],
+            ['action_spf_record', ['spf_domain' => 'bounce.provider.example']],
+            ['dmarc_passes_dkim', ['dkim_domain' => 'mail.client.example', 'from_domain' => 'client.example']],
+        ]],
+    'DKIM fail, SPF aligned' => [['spf' => 'pass', 'dkim' => 'fail', 'dmarc' => 'pass',
+        ...reportedDomains('bounce.client.example', ['client.example' => 'fail'], 'client.example', 'none')],
+        'mail_delivery.dkim_failed', [
+            ['dkim_failed', ['dkim_domain' => 'client.example']],
+            ['action_dkim_check', ['dkim_domain' => 'client.example']],
+            ['dmarc_passes_spf', ['spf_domain' => 'bounce.client.example', 'from_domain' => 'client.example']],
+        ]],
+    'a relay without domains' => [['dkim' => 'fail', 'dmarc' => 'fail'], 'mail_delivery.authentication_failed', [['relay_without_domains']]],
+]);
+
 it('treats unreported and non-fail verdicts as no failure', function (array $verdicts): void {
     $check = mailDeliveryCheck();
 
@@ -252,6 +330,16 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
         'blank received_at' => postReport(canaryReport($check, ['received_at' => ''])),
         'blank recipient' => postReport(canaryReport($check, ['recipient' => ''])),
         'malformed json' => postCanary('{"recipient":'),
+        'address as domain' => postReport(canaryReport($check, reportedDomains('bounce@provider.example', [], null, null))),
+        'single-label domain' => postReport(canaryReport($check, reportedDomains(null, [], 'localhost', null))),
+        'uppercase domain' => postReport(canaryReport($check, reportedDomains(null, ['Client.Example' => 'pass'], null, null))),
+        'overlong domain' => postReport(canaryReport($check, reportedDomains(str_repeat('a.', 127).'example', [], null, null))),
+        'too many signatures' => postReport(canaryReport($check, reportedDomains(null,
+            array_fill_keys(array_map(static fn (int $index): string => 's'.$index.'.client.example', range(1, 11)), 'pass'), null, null))),
+        'signature with an address' => postReport(canaryReport($check, ['dkim_domains' => [['domain' => 'client.example', 'verdict' => 'pass', 'from' => 'a@client.example']],
+            ...array_diff_key(reportedDomains(null, [], null, null), ['dkim_domains' => true])])),
+        'unknown policy' => postReport(canaryReport($check, reportedDomains(null, [], 'client.example', 'monitor'))),
+        'some domain keys' => postReport(canaryReport($check, ['from_domain' => 'client.example'])),
     };
 
     $response->assertStatus($status);
@@ -261,6 +349,8 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
     ['bad secret', 401], ['oversized', 413], ['not json', 415], ['unknown key', 422], ['missing key', 422],
     ['unknown verdict', 422], ['relative date', 422], ['future arrival', 422], ['malformed json', 422],
     ['blank verdict', 422], ['blank date', 422], ['blank received_at', 422], ['blank recipient', 422],
+    ['address as domain', 422], ['single-label domain', 422], ['uppercase domain', 422], ['overlong domain', 422],
+    ['too many signatures', 422], ['signature with an address', 422], ['unknown policy', 422], ['some domain keys', 422],
 ]);
 
 it('answers an instance without a canary address exactly like an unknown check', function (): void {

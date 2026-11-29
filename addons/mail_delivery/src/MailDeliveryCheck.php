@@ -19,6 +19,7 @@ use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryAddress;
 use Heptapod\Contracts\NoResultReason;
+use Heptapod\Contracts\PublicSuffixList;
 use Heptapod\Contracts\ReportsAvailability;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunResult;
@@ -38,7 +39,7 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
     /** Expected interval option => minutes. */
     public const array Intervals = ['hourly' => 60, 'six_hours' => 360, 'daily' => 1440, 'weekly' => 10080];
 
-    public function __construct(private DatabaseMailCanaryInbox $inboxes, private MailCanaryAddress $address) {}
+    public function __construct(private DatabaseMailCanaryInbox $inboxes, private MailCanaryAddress $address, private PublicSuffixList $suffixes) {}
 
     public function definition(): CheckDefinition
     {
@@ -84,7 +85,11 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
         }
         $failed = $inbox->failedChecks();
         if ($failed !== []) {
-            return new CheckOutcome(RunResult::Warning, 'mail_delivery.authentication_failed', ['checks' => implode(', ', $failed)], $metrics);
+            $summary = MailAuthenticationExplanation::of($inbox->lastMail, $this->suffixes->rules())?->summary;
+
+            return $summary === null
+                ? new CheckOutcome(RunResult::Warning, 'mail_delivery.authentication_failed', ['checks' => implode(', ', $failed)], $metrics)
+                : new CheckOutcome(RunResult::Warning, $summary, [], $metrics);
         }
         // A mail without a Date header has no delay to report.
         $delay = $inbox->lastMail['delay_seconds'] ?? null;
@@ -136,6 +141,7 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
             $canViewCapabilities || $address === null ? $address : '********',
             $settings['interval'], $settings['grace_minutes'], $inbox->lastMail, $inbox->lastMailAt?->toIso8601String(),
             $this->missingSince($inbox->lastMailAt, $inbox->watchingSince)?->addMinutes($settings['interval_minutes'] + $settings['grace_minutes'])->toIso8601String(),
+            MailAuthenticationExplanation::of($inbox->lastMail, $this->suffixes->rules())->sentences ?? [],
         );
     }
 

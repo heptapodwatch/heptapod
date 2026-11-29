@@ -33,6 +33,12 @@ final class MailCanaryController
 
     private const string Verdict = 'in:pass,fail,softfail,neutral,none,temperror,permerror';
 
+    /** A lowercase domain name of at least two DNS labels (A-labels: letters, digits, hyphens), at most 253 characters; never an address. */
+    private const string Domain = 'regex:/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D';
+
+    /** The domain keys came after the first relay version: a relay sends all of them or none. */
+    private const string DomainKeys = 'present_with:canary.spf_domain,canary.dkim_domains,canary.from_domain,canary.dmarc_policy';
+
     /** ISO 8601 as JavaScript's toISOString() writes it (milliseconds), with microseconds or an offset; never a phrase such as "tomorrow". */
     private const string Instant = 'date_format:Y-m-d\\TH:i:s.vp,Y-m-d\\TH:i:s.up,Y-m-d\\TH:i:sP';
 
@@ -68,7 +74,7 @@ final class MailCanaryController
         }
         // Wrapped, so an unknown top-level key fails the array rule.
         $validator = Validator::make(['canary' => $decoded], [
-            'canary' => ['required', 'array:recipient,received_at,from,date,message_id,spf,dkim,dmarc'],
+            'canary' => ['required', 'array:recipient,received_at,from,date,message_id,spf,dkim,dmarc,spf_domain,dkim_domains,from_domain,dmarc_policy'],
             'canary.recipient' => ['required', 'string', 'max:320'],
             'canary.received_at' => ['required', 'string', self::Instant],
             'canary.from' => ['present', 'nullable', 'string', 'max:320'],
@@ -77,11 +83,18 @@ final class MailCanaryController
             'canary.spf' => ['present', 'nullable', self::Verdict],
             'canary.dkim' => ['present', 'nullable', self::Verdict],
             'canary.dmarc' => ['present', 'nullable', self::Verdict],
+            'canary.spf_domain' => [self::DomainKeys, 'nullable', 'string', self::Domain],
+            'canary.dkim_domains' => [self::DomainKeys, 'list', 'max:10'],
+            'canary.dkim_domains.*' => ['array:domain,verdict'],
+            'canary.dkim_domains.*.domain' => ['required', 'string', self::Domain],
+            'canary.dkim_domains.*.verdict' => ['required', self::Verdict],
+            'canary.from_domain' => [self::DomainKeys, 'nullable', 'string', self::Domain],
+            'canary.dmarc_policy' => [self::DomainKeys, 'nullable', 'in:none,quarantine,reject'],
         ]);
         if ($validator->fails()) {
             throw new ExpectedRefusal(422, 'errors.mail_canary.invalid', errorCode: 'mail_canary_invalid');
         }
-        /** @var array{recipient: string, received_at: string, from: string|null, date: string|null, message_id: string|null, spf: string|null, dkim: string|null, dmarc: string|null} $canary */
+        /** @var array{recipient: string, received_at: string, from: string|null, date: string|null, message_id: string|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string, verdict: string}>, from_domain?: string|null, dmarc_policy?: string|null} $canary */
         $canary = $validator->validated()['canary'];
         [$local, $domain] = explode('@', $address, 2);
         if (preg_match('/^'.preg_quote($local, '/').'\+([0-9a-f]{32})@'.preg_quote($domain, '/').'$/Di', $canary['recipient'], $token) !== 1) {
@@ -100,6 +113,9 @@ final class MailCanaryController
                 // A sender clock ahead of the relay's would otherwise read as a negative delay.
                 'delay_seconds' => $sentAt instanceof CarbonImmutable ? max(0, (int) $sentAt->diffInSeconds($receivedAt, false)) : null,
                 'spf' => $canary['spf'], 'dkim' => $canary['dkim'], 'dmarc' => $canary['dmarc'],
+                // A relay without the domain keys (the first relay version) leaves dkim_domains null.
+                'spf_domain' => $canary['spf_domain'] ?? null, 'dkim_domains' => $canary['dkim_domains'] ?? null,
+                'from_domain' => $canary['from_domain'] ?? null, 'dmarc_policy' => $canary['dmarc_policy'] ?? null,
             ]);
         } catch (ModelNotFoundException) {
             throw $this->notFound($request);

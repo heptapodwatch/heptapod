@@ -1,9 +1,9 @@
 // Cloudflare Email Worker: reports each mail sent to the canary address to Heptapod as one small JSON object.
 // The worker reads the mail; Heptapod never receives the mail itself.
 import {
+    authentication,
     firstField,
     readHeaderBlock,
-    verdicts,
 } from './authentication-results.js';
 
 export default {
@@ -22,7 +22,7 @@ export default {
             date: isoDate(firstField(block, 'date')),
             message_id:
                 firstField(block, 'message-id')?.trim().slice(0, 998) || null,
-            ...verdicts(block),
+            ...authentication(block),
         };
         const response = await fetch(endpoint, {
             method: 'POST',

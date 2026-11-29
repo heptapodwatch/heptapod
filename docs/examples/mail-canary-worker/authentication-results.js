@@ -60,23 +60,85 @@ export function firstField(block, name) {
     return null;
 }
 
-/** SPF, DKIM and DMARC from the first Authentication-Results field, only when its authserv-id is exactly the trusted one. */
-export function verdicts(block) {
-    const result = { spf: null, dkim: null, dmarc: null };
+// At most this many DKIM signatures are reported; Heptapod refuses more.
+export const MAX_DKIM_DOMAINS = 10;
+
+export const DMARC_POLICIES = new Set(['none', 'quarantine', 'reject']);
+
+/**
+ * SPF, DKIM and DMARC from the first Authentication-Results field, only when its authserv-id is exactly the trusted one,
+ * with the domains they were checked for. Domains only: a local part or address never leaves the worker.
+ */
+export function authentication(block) {
+    const result = {
+        spf: null,
+        dkim: null,
+        dmarc: null,
+        spf_domain: null,
+        dkim_domains: [],
+        from_domain: null,
+        dmarc_policy: null,
+    };
     const field = firstField(block, 'authentication-results');
     if (field === null) return result;
     const parsed = parseAuthenticationResults(field);
     if (parsed === null || parsed.authservId !== TRUSTED_AUTHSERV_ID) {
         return result;
     }
-    for (const { method, verdict } of parsed.results) {
+    let spfFromMailfrom = false;
+    for (const { method, verdict, properties } of parsed.results) {
         if (!(method in result) || !VERDICTS.has(verdict)) continue;
+        if (method === 'spf') {
+            // DMARC checks SPF for the envelope sender (smtp.mailfrom), not for the HELO name: that entry decides.
+            const mailfrom = properties['smtp.mailfrom'];
+            if (mailfrom !== undefined && !spfFromMailfrom) {
+                spfFromMailfrom = true;
+                result.spf = verdict;
+                result.spf_domain = domain(
+                    mailfrom.slice(mailfrom.lastIndexOf('@') + 1),
+                );
+            } else if (
+                !spfFromMailfrom &&
+                (result.spf === null || verdict === 'pass')
+            ) {
+                result.spf = verdict;
+            }
+            continue;
+        }
+        if (method === 'dkim') {
+            const signer = domain(properties['header.d']);
+            if (
+                signer !== null &&
+                result.dkim_domains.length < MAX_DKIM_DOMAINS
+            ) {
+                result.dkim_domains.push({ domain: signer, verdict });
+            }
+        }
         // Several DKIM signatures: one passing signature authenticates the mail.
         if (result[method] === null || verdict === 'pass') {
             result[method] = verdict;
+            if (method === 'dmarc') {
+                result.from_domain = domain(properties['header.from']);
+                const policy = properties['policy.dmarc']?.toLowerCase();
+                result.dmarc_policy = DMARC_POLICIES.has(policy)
+                    ? policy
+                    : null;
+            }
         }
     }
     return result;
+}
+
+/** A lowercase domain name of at least two labels (letters, digits, hyphens, as in DNS A-labels), or null. */
+function domain(value) {
+    const name = value?.toLowerCase().replace(/\.$/, '');
+    return name &&
+        name.length <= 253 &&
+        /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(
+            name,
+        )
+        ? name
+        : null;
 }
 
 /**
@@ -113,7 +175,7 @@ export function parseAuthenticationResults(value) {
     return { authservId: authservId.text, results };
 }
 
-/** method [ "/" version ] "=" result, from the first tokens of one resinfo; the rest (reason, properties) is ignored. */
+/** method [ "/" version ] "=" result, then the ptype.property = value pairs (the first of each name); a reason is ignored. */
 function methodSpec(tokens) {
     const [method, ...rest] = tokens;
     if (method?.type !== 'word') return null;
@@ -127,10 +189,21 @@ function methodSpec(tokens) {
     if (rest[position]?.text !== '=' || rest[position + 1]?.type !== 'word') {
         return null;
     }
-    return {
-        method: method.text.toLowerCase(),
-        verdict: rest[position + 1].text.toLowerCase(),
-    };
+    const verdict = rest[position + 1].text.toLowerCase();
+    const properties = {};
+    for (position += 2; position + 2 < rest.length; position++) {
+        const [name, equals, value] = rest.slice(position, position + 3);
+        if (
+            name.type === 'word' &&
+            name.text.includes('.') &&
+            equals.text === '=' &&
+            (value.type === 'word' || value.type === 'quoted')
+        ) {
+            properties[name.text.toLowerCase()] ??= value.text;
+            position += 2;
+        }
+    }
+    return { method: method.text.toLowerCase(), verdict, properties };
 }
 
 /** Words, quoted strings and the specials ";", "=", "/"; comments and whitespace dropped. Null on an unbalanced field. */

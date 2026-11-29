@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 interface MailCanaryInbox
 {
     /**
-     * @param  array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null}  $mail
+     * @param  array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain: string|null, dkim_domains: list<array{domain: string, verdict: string}>|null, from_domain: string|null, dmarc_policy: string|null}  $mail
      *
      * @throws ModelNotFoundException for an unknown token or a site marked for deletion
      */

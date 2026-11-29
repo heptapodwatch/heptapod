@@ -2045,11 +2045,12 @@
             "dist": {
                 "type": "path",
                 "url": "addons/mail_delivery",
-                "reference": "98a4defb69ef815bcee98428d351a52fea968f5a"
+                "reference": "0d1fcaaf609904e9f7ac94cfa4a7ffe14763e443"
             },
             "require": {
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
+                "jeremykendall/php-domain-parser": "^6.4",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.22",
