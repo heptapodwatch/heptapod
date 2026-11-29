@@ -294,12 +294,12 @@ final readonly class CrawlCollector
             return;
         }
         $deadline = $context->deadline->getTimestampMs() / 1000;
-        $mainPassEnd = self::now();
+        $mainPassEnd = $this->now();
         /** @var array<string, array<string, array{findings: list<CrawlFinding>, attempts: int, answeredAt: float, retryAfter: int|null}>> $byHost */
         $byHost = [];
         foreach ($observer->urls as $finding) {
             $url = $finding->crawled_url;
-            $wait = self::retryAfterSeconds($retryAfter[$url] ?? '');
+            $wait = $this->retryAfterSeconds($retryAfter[$url] ?? '');
             // A bounded evidence URL ends in a hash fragment and is no longer the requested URL.
             if (str_contains($url, '#') || ! LinkClassificationPolicy::transient($finding->status_code, $finding->error_message, $wait)) {
                 continue;
@@ -317,9 +317,9 @@ final readonly class CrawlCollector
                 if ($deadline < $due[$url] + $timeoutSeconds) {
                     break;
                 }
-                self::waitFor($due[$url] - self::now(), $context);
+                $this->waitFor($due[$url] - $this->now(), $context);
                 $context->runControl?->assertActive();
-                if (self::now() + $timeoutSeconds > $deadline) {
+                if ($this->now() + $timeoutSeconds > $deadline) {
                     break;
                 }
                 $link = $links[$url];
@@ -344,7 +344,7 @@ final readonly class CrawlCollector
                         continue;
                     }
                     $label = in_array($failure->kind, [FetchFailureKind::HttpStatus, FetchFailureKind::TooLarge], true)
-                        ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.'), [], '')
+                        ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.', $exception->getCode(), $exception), [], '')
                         : LinkClassificationPolicy::failureLabel($failure);
                 }
                 foreach ($link['findings'] as $finding) {
@@ -353,7 +353,7 @@ final readonly class CrawlCollector
                 }
                 // A page that answers only now was never read: the links on it were not checked.
                 $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $status !== null && $status < 400);
-                $link = [...$link, 'attempts' => $link['attempts'] + 1, 'answeredAt' => self::now(), 'retryAfter' => self::retryAfterSeconds($header)];
+                $link = [...$link, 'attempts' => $link['attempts'] + 1, 'answeredAt' => $this->now(), 'retryAfter' => $this->retryAfterSeconds($header)];
                 if ($final || $link['attempts'] > count(self::RETRY_DELAYS_SECONDS) || ! LinkClassificationPolicy::transient($status, $label, $link['retryAfter'])) {
                     unset($links[$url]);
                 } else {
@@ -367,13 +367,13 @@ final readonly class CrawlCollector
         }
     }
 
-    private static function now(): float
+    private function now(): float
     {
         return CarbonImmutable::now()->getTimestampMs() / 1000;
     }
 
     /** Waits in 1-second slices that check whether the run is still active. */
-    private static function waitFor(float $seconds, CheckContext $context): void
+    private function waitFor(float $seconds, CheckContext $context): void
     {
         for ($remaining = $seconds; $remaining > 0; $remaining--) {
             $context->runControl?->assertActive();
@@ -382,7 +382,7 @@ final readonly class CrawlCollector
     }
 
     /** Retry-After is delay seconds or an HTTP date (RFC 9110); anything else is no hint. */
-    private static function retryAfterSeconds(string $value): ?int
+    private function retryAfterSeconds(string $value): ?int
     {
         $value = trim($value);
         if ($value !== '' && ctype_digit($value)) {
@@ -390,7 +390,7 @@ final readonly class CrawlCollector
         }
         $at = $value === '' ? false : strtotime($value);
 
-        return $at === false ? null : max(0, (int) ceil($at - self::now()));
+        return $at === false ? null : max(0, (int) ceil($at - $this->now()));
     }
 
     /**
