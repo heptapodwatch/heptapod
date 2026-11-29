@@ -36,6 +36,7 @@ type sample struct {
 	Memory      memoryInfo   `json:"memory"`
 	Filesystems []filesystem `json:"filesystems"`
 	Updates     updates      `json:"updates"`
+	Pressure    *pressure    `json:"pressure,omitempty"`
 }
 type agentInfo struct {
 	Version string `json:"version"`
@@ -73,6 +74,19 @@ type filesystem struct {
 type updates struct {
 	Pending  *int `json:"pending"`
 	Security *int `json:"security"`
+}
+
+// pressure holds the cumulative PSI totals of /proc/pressure; a resource the kernel does not expose is left out.
+type pressure struct {
+	CPU    *pressureTotals `json:"cpu,omitempty"`
+	Memory *pressureTotals `json:"memory,omitempty"`
+	IO     *pressureTotals `json:"io,omitempty"`
+}
+
+// pressureTotals are microseconds since boot in which some or all non-idle tasks waited. Kernels before 5.13 have no cpu "full" line.
+type pressureTotals struct {
+	Some uint64  `json:"some"`
+	Full *uint64 `json:"full,omitempty"`
 }
 
 const maxListEntries = 16
@@ -251,6 +265,7 @@ func (s *system) collect(ctx context.Context, before cpuTimes, now time.Time) (s
 	out.Host.IPs = reportableIPs(addrs)
 	out.Host.RebootRequired = s.rebootRequired(osRelease["ID"], kernel)
 	out.Updates = s.updates(ctx, osRelease["ID"], now)
+	out.Pressure = s.pressure()
 	return out, after, nil
 }
 
@@ -349,6 +364,61 @@ func (s *system) uptime() (uint64, error) {
 		return 0, fmt.Errorf("proc/uptime: invalid value %q", fields[0])
 	}
 	return uint64(seconds), nil
+}
+
+// pressure reads PSI. Kernels without it (psi=0, RHEL 8's default, some containers) have no or unreadable files: nil, never an error.
+func (s *system) pressure() *pressure {
+	var out pressure
+	for name, field := range map[string]**pressureTotals{"cpu": &out.CPU, "memory": &out.Memory, "io": &out.IO} {
+		data, err := s.read("proc/pressure/" + name)
+		if err != nil {
+			continue
+		}
+		totals, err := parsePressure(data)
+		if err != nil {
+			log.Printf("proc/pressure/%s: %v", name, err)
+			continue
+		}
+		*field = &totals
+	}
+	if out == (pressure{}) {
+		return nil
+	}
+	return &out
+}
+
+// parsePressure reads the total= field of the "some" and "full" lines.
+func parsePressure(data []byte) (pressureTotals, error) {
+	var totals pressureTotals
+	hasSome := false
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || (fields[0] != "some" && fields[0] != "full") {
+			continue
+		}
+		var total *uint64
+		for _, field := range fields[1:] {
+			if text, ok := strings.CutPrefix(field, "total="); ok {
+				value, err := strconv.ParseUint(text, 10, 64)
+				if err != nil {
+					return pressureTotals{}, err
+				}
+				total = &value
+			}
+		}
+		if total == nil {
+			return pressureTotals{}, fmt.Errorf("%s line without total", fields[0])
+		}
+		if fields[0] == "some" {
+			totals.Some, hasSome = *total, true
+		} else {
+			totals.Full = total
+		}
+	}
+	if !hasSome {
+		return pressureTotals{}, errors.New("no some line")
+	}
+	return totals, nil
 }
 
 var pseudoFilesystems = []string{"tmpfs", "devtmpfs", "overlay", "squashfs", "proc", "sysfs", "cgroup", "cgroup2", "nsfs"}

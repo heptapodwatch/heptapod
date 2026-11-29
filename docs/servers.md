@@ -11,6 +11,7 @@ Servers are experimental. The feature, its agent, its data and its API may chang
 
 Servers are an optional host layer next to your sites. You install a small agent on each Linux server. It reports one sample per minute: disk, memory, CPU and load, plus a few system facts.
 
+- Where the kernel offers it, the agent also reports pressure (PSI): how much of the time tasks waited for CPU, memory or disk. PSI needs Linux 4.20 or later with PSI enabled; on RHEL or AlmaLinux 8, add the kernel parameter `psi=1`. Without it, Heptapod shows load instead.
 - Heptapod shows the current values and the last 14 days, and alerts when a value stays too high or reports stop.
 - The agent only sends. It opens no port, runs no remote commands and does not update itself.
 - Servers are not application performance monitoring. Heptapod collects no logs, traces, process lists or file contents.

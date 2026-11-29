@@ -29,6 +29,9 @@ final class ServerReportController
     /** Contract v1: JSON nested deeper than this is rejected with 422 (a report needs four levels). */
     private const int MaxJsonDepth = 16;
 
+    /** PSI totals are microseconds since boot; 2^53 keeps them exact in JSON and float8 (285 years of waiting). */
+    private const int MaxPressureMicroseconds = 2 ** 53;
+
     /** Strings the agent sends are single-line text; NUL and other control characters never reach PostgreSQL. */
     private const string Text = 'not_regex:/[\x00-\x1F\x7F]/';
 
@@ -71,7 +74,7 @@ final class ServerReportController
         if ($validator->fails()) {
             return AgentResponses::error(422);
         }
-        /** @var array{sample_id: string, observed_at: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}} $report */
+        /** @var array{sample_id: string, observed_at: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int, full?: int}, memory?: array{some: int, full?: int}, io?: array{some: int, full?: int}}} $report */
         $report = $validator->validated();
         $now = CarbonImmutable::now();
         $observedAt = CarbonImmutable::parse($report['observed_at']);
@@ -95,6 +98,13 @@ final class ServerReportController
         $load = ['required', 'numeric:strict', 'min:0'];
         $count = ['present', 'nullable', 'integer:strict', 'min:0'];
         $text = static fn (int $max): array => ['required', 'string', 'max:'.$max, self::Text];
+        // Optional: agents before PSI support, and kernels without it, send no pressure; a kernel before 5.13 has no cpu "full".
+        $microseconds = ['integer:strict', 'min:0', 'max:'.self::MaxPressureMicroseconds];
+        $pressure = ['pressure' => ['sometimes', 'array']];
+        foreach (['cpu', 'memory', 'io'] as $resource) {
+            $pressure += ["pressure.{$resource}" => ['sometimes', 'array'], "pressure.{$resource}.some" => ["required_with:pressure.{$resource}", ...$microseconds],
+                "pressure.{$resource}.full" => ['sometimes', ...$microseconds]];
+        }
 
         return [
             'sample_id' => ['required', 'string', 'uuid'],
@@ -130,6 +140,7 @@ final class ServerReportController
             'updates' => ['required', 'array'],
             'updates.pending' => $count,
             'updates.security' => $count,
+            ...$pressure,
         ];
     }
 }

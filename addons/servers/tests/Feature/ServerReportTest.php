@@ -80,6 +80,16 @@ it('stores a valid sample, refreshes liveness and tells the agent its interval',
         ->toBe(['0.1.0', 'Debian 13', 'solitary-darkness', ['49.12.88.204', '2a01:4f8::1']]);
 });
 
+it('stores the pressure totals the agent read, per resource, without empty resources or unknown keys', function (): void {
+    [$server, $token] = addReportingServer($this);
+
+    reportSample($this, $token, serverSample(['pressure' => ['cpu' => ['some' => 81234567, 'extra' => 1], 'io' => ['some' => 412345678, 'full' => 198765432],
+        'memory' => [], 'irq' => ['some' => 5]]]))->assertStatus(202);
+
+    expect(json_decode(DB::table('server_samples')->where('server_id', $server->id)->sole()->metrics, true)['pressure'])
+        ->toEqual(['cpu' => ['some' => 81234567], 'io' => ['some' => 412345678, 'full' => 198765432]]);
+});
+
 it('answers a duplicate sample with 200 and does not count it as a new report', function (): void {
     [$server, $token] = addReportingServer($this);
     $sample = serverSample();
@@ -193,6 +203,12 @@ it('rejects invalid fields with a generic 422 and stores nothing', function (arr
     'kernel too long' => [['agent' => ['kernel' => str_repeat('k', 129)]]],
     'missing updates' => [['updates' => null]],
     'reboot flag as a string' => [['host' => ['reboot_required' => 'yes']]],
+    'pressure as null' => [['pressure' => null]],
+    'pressure resource without some' => [['pressure' => ['memory' => ['full' => 1]]]],
+    'negative pressure total' => [['pressure' => ['io' => ['some' => -1]]]],
+    'pressure total as a string' => [['pressure' => ['cpu' => ['some' => '1']]]],
+    'fractional pressure total' => [['pressure' => ['cpu' => ['some' => 1.5]]]],
+    'pressure total above 2^53' => [['pressure' => ['cpu' => ['some' => 2 ** 53 + 1]]]],
 ]);
 
 it('accepts unknown reboot and update counts as null', function (): void {

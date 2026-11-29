@@ -433,6 +433,20 @@ cpu: number,
 load: number,
 memory: number | null,
 disks: Record<string, number>,
+pressure: {
+cpu: {
+some: number | null,
+full: number | null,
+},
+memory: {
+some: number | null,
+full: number | null,
+},
+io: {
+some: number | null,
+full: number | null,
+},
+},
 }[],
 },
 readonly install: {

@@ -91,8 +91,32 @@ func TestDebianSample(t *testing.T) {
 			{"mount":"/","total_bytes":81923145728,"free_bytes":6549790720},
 			{"mount":"/srv/client data","total_bytes":52710469632,"free_bytes":52710469632},
 			{"mount":"/var/lib/docker","total_bytes":163857235968,"free_bytes":47552321536}],
-		"updates":{"pending":null,"security":null}}`
+		"updates":{"pending":null,"security":null},
+		"pressure":{"cpu":{"some":81234567,"full":0},"memory":{"some":2345678,"full":1234567},"io":{"some":412345678,"full":198765432}}}`
 	assertJSON(t, got, want)
+}
+
+func TestPressure(t *testing.T) {
+	for _, tc := range []struct{ name, fixture, want string }{
+		// Ubuntu's fixture is a kernel before 5.13 (no cpu "full" line) without an io file.
+		{"partial", "ubuntu2404", `{"cpu":{"some":5550000},"memory":{"some":1000,"full":400}}`},
+		{"absent", "debian13", "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sys := fixtureSystem(t, tc.fixture, "6.1.0", nil)
+			if tc.name == "absent" {
+				os.RemoveAll(filepath.Join(sys.root, "proc/pressure"))
+			}
+			got, _, err := sys.collect(context.Background(), statBefore(t), observedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertJSON(t, got.Pressure, tc.want)
+			if body, _ := json.Marshal(got); tc.name == "absent" && bytes.Contains(body, []byte(`"pressure"`)) {
+				t.Fatalf("pressure key sent without PSI: %s", body)
+			}
+		})
+	}
 }
 
 func TestDebianRebootRequired(t *testing.T) {
@@ -309,6 +333,7 @@ func TestContractProblemsRejectsInvalidSamples(t *testing.T) {
 		strings.Replace(valid, `"203.0.113.10"`, `"not-an-ip"`, 1),
 		strings.Replace(valid, `"total_bytes":8589934592`, `"total_bytes":-1`, 1),
 		strings.Replace(valid, `"pending":null`, `"pending":"7"`, 1),
+		strings.Replace(valid, `"updates"`, `"pressure":{"io":{"some":-1}},"updates"`, 1),
 	} {
 		if len(contractProblems([]byte(broken))) == 0 {
 			t.Errorf("accepted an invalid sample: %s", broken)
@@ -411,6 +436,18 @@ func contractProblems(body []byte) []string {
 	updates := object(s, "updates")
 	nullableCount(updates, "pending")
 	nullableCount(updates, "security")
+	if _, present := s["pressure"]; present {
+		pressure := object(s, "pressure")
+		for _, resource := range []string{"cpu", "memory", "io"} {
+			if _, present := pressure[resource]; present {
+				totals := object(pressure, resource)
+				number(totals, "some", 0, 1<<53)
+				if _, present := totals["full"]; present {
+					number(totals, "full", 0, 1<<53)
+				}
+			}
+		}
+	}
 	return problems
 }
 
