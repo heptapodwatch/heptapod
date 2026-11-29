@@ -11,7 +11,10 @@ import ServerShow from '@/pages/servers/show';
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     Head: () => null,
-    usePage: () => ({ flash: {}, props: { timezone: 'UTC' } }),
+    usePage: () => ({
+        flash: {},
+        props: { timezone: 'UTC', features: ['servers'] },
+    }),
     usePoll: vi.fn(),
 }));
 vi.mock('react-i18next', () => {

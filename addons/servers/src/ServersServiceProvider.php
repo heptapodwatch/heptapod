@@ -8,16 +8,13 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Http\AgentResponses;
 use Heptapod\Addons\Servers\Http\Api\ServersApiDocument;
-use Heptapod\Addons\Servers\Http\EnsureServersEnabled;
 use Heptapod\Contracts\ApiDocumentPart;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ServerIssues;
-use Heptapod\Contracts\ServersAccess;
 use Heptapod\Contracts\ServerSearch;
-use Heptapod\Contracts\ServersSwitch;
 use Heptapod\Contracts\SiteServers;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -32,9 +29,6 @@ final class ServersServiceProvider extends ServiceProvider
         $this->app->bind(SiteServers::class, DatabaseSiteServers::class);
         $this->app->bind(ServerSearch::class, DatabaseServerSearch::class);
         $this->app->scoped(ServerIssues::class, DatabaseServerIssues::class);
-        // Scoped like the settings spatie/laravel-settings discovers in app/Settings: one loaded copy per request.
-        $this->app->scoped(ServersSettings::class);
-        $this->app->bind(ServersSwitch::class, ServersSettings::class);
         $this->app->tag([ServersApiDocument::class], ApiDocumentPart::class);
     }
 
@@ -47,24 +41,18 @@ final class ServersServiceProvider extends ServiceProvider
         // Per IP, before any token check, to bound guessing; the per-server limit follows authentication (ServerReportController).
         RateLimiter::for('server-reports', static fn (Request $request): Limit => Limit::perMinute(300)->by('servers:ip:'.($request->ip() ?? 'unknown')));
         $this->loadRoutesFrom(__DIR__.'/../routes/servers.php');
-        $kernel = $this->app->make(HttpKernel::class);
-        // Switched off, a guest gets the same 404 as an Owner: the switch runs before authentication's login redirect.
-        $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, EnsureServersEnabled::class);
-        $kernel->prependMiddleware(AgentResponses::class);
-        // Switched off, api/servers answers every method like an unknown API path: gated before routing, after the other
-        // global middleware (CORS, the API entry throttle), exactly where the router raises its own 404.
-        $kernel->pushMiddleware(EnsureServersEnabled::class);
+        $this->app->make(HttpKernel::class)->prependMiddleware(AgentResponses::class);
 
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->call(new PruneServerSamples)->name('servers:prune-samples')->hourly()->withoutOverlapping(120)
-                ->when(static fn (): bool => app(ServersAccess::class)->enabled());
+                ->when(static fn (): bool => InstanceFeature::Servers->enabled());
             // Hourly: today and yesterday are recomputed (a late report lands within the hour); after a deploy the older
             // days of the retention window are filled in once.
             $schedule->call(static fn (): int => app(ServerDailyStats::class)(CarbonImmutable::now('UTC')))->name('servers:roll-up-days')
-                ->hourlyAt(5)->withoutOverlapping(120)->when(static fn (): bool => app(ServersAccess::class)->enabled());
+                ->hourlyAt(5)->withoutOverlapping(120)->when(static fn (): bool => InstanceFeature::Servers->enabled());
             // "No report" on the system issue evaluator's cadence; disk, RAM and load are evaluated as samples arrive.
             $schedule->call(static fn () => app(EvaluateServerIssues::class)->noReports(CarbonImmutable::now('UTC')))->name('servers:evaluate-no-report')
-                ->everyFiveMinutes()->withoutOverlapping(15)->when(static fn (): bool => app(ServersAccess::class)->enabled());
+                ->everyFiveMinutes()->withoutOverlapping(15)->when(static fn (): bool => InstanceFeature::Servers->enabled());
         });
     }
 }

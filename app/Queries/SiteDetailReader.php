@@ -26,6 +26,7 @@ use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\DailyMetricHistoryProvider;
 use Heptapod\Contracts\Findings\FindingsView;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\RunReference;
@@ -148,7 +149,7 @@ final readonly class SiteDetailReader
     {
         $access = app(ServersAccess::class);
 
-        return app()->bound(SiteServers::class) && $access->allows($user) && $access->enabled() ? app(SiteServers::class) : null;
+        return app()->bound(SiteServers::class) && $access->allows($user) && InstanceFeature::Servers->enabled() ? app(SiteServers::class) : null;
     }
 
     /**

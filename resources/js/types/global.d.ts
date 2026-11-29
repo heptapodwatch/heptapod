@@ -13,6 +13,8 @@ declare module '@inertiajs/core' {
             mailLogOnly: boolean;
             mailConfigurationAction: { action_key: string; href: string };
             mailMayOnlyBeLogged: boolean;
+            /** The experimental features switched on here (InstanceFeature). */
+            features: Heptapod.Contracts.InstanceFeature[];
             locale: string;
             supportedLocales: { code: string; name: string }[];
             timezone: string;

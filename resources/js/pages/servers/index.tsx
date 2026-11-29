@@ -11,6 +11,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/empty-state';
 import { EntityLink } from '@/components/entity-link';
+import { ExperimentalBadge } from '@/components/experimental-badge';
 import InputError from '@/components/input-error';
 import {
     ListSortSelect,
@@ -28,7 +29,6 @@ import {
     useServerSize,
 } from '@/components/server-values';
 import { SheetForm } from '@/components/sheet-form';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -289,11 +289,7 @@ export default function ServersIndex({
                     title={t('servers.title')}
                     description={t('servers.list.description')}
                     count={format.number(servers_pagination.total)}
-                    badge={
-                        <Badge variant="outline">
-                            {t('servers.experimental')}
-                        </Badge>
-                    }
+                    badge={<ExperimentalBadge feature="servers" />}
                     actions={addButton}
                 />
                 {(servers_pagination.total > 0 || hasFilters) && (

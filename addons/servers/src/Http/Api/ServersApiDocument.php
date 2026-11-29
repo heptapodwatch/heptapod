@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers\Http\Api;
 
 use Heptapod\Contracts\ApiDocumentPart;
-use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\InstanceFeature;
 
 /**
  * The servers API in docs/openapi.json: the bodies of ServerApi, the text of the routes/api.php operations and their
@@ -15,9 +15,9 @@ final class ServersApiDocument implements ApiDocumentPart
 {
     private const string Ref = '#/components/schemas/';
 
-    public function served(): bool
+    public function feature(): InstanceFeature
     {
-        return app(ServersAccess::class)->enabled();
+        return InstanceFeature::Servers;
     }
 
     public function tags(): array

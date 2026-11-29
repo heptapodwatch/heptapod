@@ -1,6 +1,5 @@
 {
     "servers.title": "Servers",
-    "servers.experimental": "Experimental",
     "servers.list.description": "Your servers, as their agents report them.",
     "servers.list.empty_title": "No servers yet",
     "servers.list.empty_description": "Add a server and install its agent to see its disk, memory and CPU here.",

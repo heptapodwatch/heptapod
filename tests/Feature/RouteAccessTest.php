@@ -8,9 +8,9 @@ use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
-use Heptapod\Contracts\ServersSwitch;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -263,8 +263,8 @@ dataset('route access', function (): iterable {
  */
 function routeAccessFixture(string $key): array
 {
-    config(['heptapod.servers.enabled_by_server' => true]);
-    app(ServersSwitch::class)->turn(true);
+    config(['heptapod.features.servers' => true]);
+    InstanceFeature::Servers->turn(true);
 
     Storage::fake();
     $client = Client::factory()->create(['name' => 'isolation-main client']);

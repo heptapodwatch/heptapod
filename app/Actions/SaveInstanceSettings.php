@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace Heptapod\Actions;
 
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDesign;
-use Heptapod\Contracts\ServersSwitch;
 use Heptapod\Exceptions\ExpectedRefusal;
 use Heptapod\Settings\InstanceSettings;
 
 final readonly class SaveInstanceSettings
 {
-    /** @param  ?ServersSwitch  $serversSwitch  null without the servers addon */
-    public function __construct(private InstanceSettings $settings, private ?ServersSwitch $serversSwitch = null) {}
+    public function __construct(private InstanceSettings $settings) {}
 
-    /** A null design, zone or servers switch keeps the saved one: a PATCH that names only the instance changes only the name. */
-    public function __invoke(string $name, ?MailDesign $mailDesign, ?string $timezone = null, ?bool $serversEnabled = null): void
+    /**
+     * A null design or zone keeps the saved one, and only the named feature toggles change: a PATCH that names only the
+     * instance changes only the name. The toggles live in their own settings group, so this save never writes them back.
+     *
+     * @param  array<value-of<InstanceFeature>, bool>  $featureToggles
+     */
+    public function __invoke(string $name, ?MailDesign $mailDesign, ?string $timezone = null, array $featureToggles = []): void
     {
-        if ($serversEnabled !== null && (! config()->boolean('heptapod.servers.enabled_by_server') || ! $this->serversSwitch instanceof ServersSwitch)) {
-            throw new ExpectedRefusal(status: 422, messageKey: 'errors.servers.disabled_by_server', errorCode: 'servers_disabled_by_server');
+        foreach (array_keys($featureToggles) as $value) {
+            $feature = InstanceFeature::from($value);
+            if (! $feature->available() || ! $feature->hasOwnerToggle()) {
+                throw new ExpectedRefusal(status: 422, messageKey: 'errors.features.disabled_by_server', errorCode: $feature->value.'_disabled_by_server');
+            }
         }
         $this->settings->name = $name;
         if ($mailDesign instanceof MailDesign) {
@@ -28,8 +35,8 @@ final readonly class SaveInstanceSettings
             $this->settings->timezone = $timezone;
         }
         $this->settings->save();
-        if ($serversEnabled !== null) {
-            $this->serversSwitch->turn($serversEnabled);
+        foreach ($featureToggles as $value => $on) {
+            InstanceFeature::from($value)->turn($on);
         }
     }
 }

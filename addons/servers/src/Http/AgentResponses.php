@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers\Http;
 
 use Closure;
-use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\InstanceFeature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,15 +25,13 @@ final readonly class AgentResponses
     /** The agent's first failure wait (firstFailureWait in agent/send.go): soon back after maintenance ends. */
     public const int MaintenanceRetryAfterSeconds = 30;
 
-    public function __construct(private ServersAccess $access) {}
-
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
         if (! $request->is('agent', 'agent/*')) {
             return $next($request);
         }
-        if (! $this->access->enabled()) {
+        if (! InstanceFeature::Servers->enabled()) {
             return self::error(404);
         }
         $response = $next($request);

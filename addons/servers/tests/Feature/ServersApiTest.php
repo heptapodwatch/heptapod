@@ -8,7 +8,7 @@ use Heptapod\Actions\CreateApiToken;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Addons\Servers\ServerIssueKind;
-use Heptapod\Addons\Servers\ServersSettings;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\Client;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -25,13 +25,13 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
     apiSwitch(true);
 });
 
 function apiSwitch(bool $on): void
 {
-    app(ServersSettings::class)->turn($on);
+    InstanceFeature::Servers->turn($on);
 }
 
 function apiUser(string $role): User
@@ -255,7 +255,7 @@ it('answers every server operation while switched off exactly like an unknown AP
     config(['app.debug' => false]);
     $web = apiServer('web-1');
     $token = apiToken(apiUser('Owner'), ['servers:read', 'servers:snooze']);
-    $switch === 'environment' ? config(['heptapod.servers.enabled_by_server' => false]) : apiSwitch(false);
+    $switch === 'environment' ? config(['heptapod.features.servers' => false]) : apiSwitch(false);
     // Status, body (its path written as {path}) and header names, as a client sees them.
     $seen = static function (string $method, string $uri, ?string $bearer): array {
         $response = serversApi($method, $uri, $bearer, $method === 'POST' ? ['minutes' => 30] : []);
@@ -279,7 +279,7 @@ it('answers every server operation while switched off exactly like an unknown AP
 
     // Switched on, the same requests reach the routes: the router's method handling, then authentication.
     apiSwitch(true);
-    config(['heptapod.servers.enabled_by_server' => true]);
+    config(['heptapod.features.servers' => true]);
     expect(serversApi('PUT', "/api/servers/{$web->id}", null)->status())->toBe(405)
         ->and(serversApi('GET', '/api/servers', null)->status())->toBe(401);
 })->with(['environment', 'Owner toggle']);

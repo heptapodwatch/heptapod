@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
-use Heptapod\Addons\Servers\ServersSettings;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\User;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -17,8 +17,8 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.servers.enabled_by_server' => true]);
-    app(ServersSettings::class)->turn(true);
+    config(['heptapod.features.servers' => true]);
+    InstanceFeature::Servers->turn(true);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $this->actingAs($owner);
@@ -79,9 +79,9 @@ it('rolls days up from the day the server was added, keeps older days as written
         [CarbonImmutable::parse('2026-11-27T06:00:00Z'), ['cpu' => 10.0]],
     ]);
     expect(rollUpEvent()->expression)->toBe('5 * * * *');
-    app(ServersSettings::class)->turn(false);
+    InstanceFeature::Servers->turn(false);
     expect(rollUpEvent()->filtersPass(app()))->toBeFalse();
-    app(ServersSettings::class)->turn(true);
+    InstanceFeature::Servers->turn(true);
 
     rollUpEvent()->run(app());
 

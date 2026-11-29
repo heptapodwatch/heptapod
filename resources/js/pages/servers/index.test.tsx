@@ -23,7 +23,10 @@ vi.mock('@inertiajs/react', () => ({
     Link: ({ href, children }: { href: string; children: unknown }) => (
         <a href={href}>{children as never}</a>
     ),
-    usePage: () => ({ url: inertia.url, props: { timezone: 'UTC' } }),
+    usePage: () => ({
+        url: inertia.url,
+        props: { timezone: 'UTC', features: ['servers'] },
+    }),
     usePoll: inertia.poll,
     useForm: () => ({}),
     router: { on: () => () => {}, get: inertia.get },

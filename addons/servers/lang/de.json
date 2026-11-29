@@ -1,6 +1,5 @@
 {
     "servers.title": "Server",
-    "servers.experimental": "Experimentell",
     "servers.list.description": "Ihre Server, wie ihre Agenten sie melden.",
     "servers.list.empty_title": "Noch keine Server",
     "servers.list.empty_description": "Fügen Sie einen Server hinzu und installieren Sie seinen Agenten, um hier Festplatte, Arbeitsspeicher und CPU zu sehen.",
