@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
 {
-    /** Evaluations every 5 minutes: a longer silence means the check was off, paused or unavailable, and watching restarts. */
+    /** Evaluations every 5 minutes: a longer silence means the check was off or paused (or the scheduler down), and watching restarts. */
     private const int GapMinutes = 15;
 
     public function record(string $token, array $mail): void
@@ -49,6 +49,12 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
         DB::table('mail_delivery_inboxes')->where('check_id', $checkId)->update(['token' => bin2hex(random_bytes(16))]);
     }
 
+    public function restartWatching(CarbonImmutable $at): void
+    {
+        $now = $at->format('Y-m-d H:i:s.uP');
+        DB::table('mail_delivery_inboxes')->update(['watching_since' => $now, 'evaluated_at' => $now]);
+    }
+
     /** The check's inbox, created with a fresh token on first use. */
     public function inbox(int $checkId): MailDeliveryInbox
     {
@@ -64,7 +70,8 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
 
     /**
      * Records an evaluation at $at and returns since when the check has been watching: the first evaluation, or the first
-     * one after a silence longer than GapMinutes (turned off, paused, unavailable), so that time never counts as missing mail.
+     * one after a silence longer than GapMinutes (check or site paused, check turned off, scheduler stopped), so that time
+     * never counts as missing mail. A relay or feature coming back restarts watching explicitly (restartWatching), however short.
      */
     public function watch(int $checkId, CarbonImmutable $at): CarbonImmutable
     {

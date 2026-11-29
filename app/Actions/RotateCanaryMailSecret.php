@@ -10,12 +10,12 @@ use Illuminate\Support\Str;
 /** A new bearer secret for the mail relay; the old one stops working at once. Returns the only plain-text copy. */
 final readonly class RotateCanaryMailSecret
 {
-    public function __construct(private CanaryMailRelaySecret $relay) {}
+    public function __construct(private CanaryMailRelaySecret $relay, private ResumeMailCanaryWatching $resume) {}
 
     public function __invoke(): string
     {
         $secret = 'hpm_'.Str::random(43);
-        $this->relay->replace($secret);
+        ($this->resume)(fn () => $this->relay->replace($secret));
 
         return $secret;
     }

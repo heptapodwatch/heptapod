@@ -76,13 +76,18 @@ final readonly class UpdateSite
                     'friendly_name' => ['sometimes', 'nullable', 'string', 'max:255'], 'group_name' => ['sometimes', 'string', 'max:255'],
                     'description' => ['sometimes', 'nullable', 'string'], 'notes' => ['sometimes', 'nullable', 'string'],
                     'tags' => ['sometimes', 'array'], 'tags.*' => ['string', 'max:255'],
-                    'checks' => ['sometimes', 'array'], 'checks.*' => [Rule::enum(CheckKey::class), Rule::in($this->registry->offeredKeys()), 'distinct',
-                        function (string $attribute, mixed $value, \Closure $fail): void {
+                    'checks' => ['sometimes', 'array'], 'checks.*' => [Rule::enum(CheckKey::class), 'distinct',
+                        // A type that cannot run now (addon missing, feature off, capability lacking) cannot be turned on.
+                        // Listing a check of it that is already on changes nothing, so a stale or full list still saves.
+                        function (string $attribute, mixed $value, \Closure $fail) use ($site): void {
                             $key = is_string($value) ? CheckKey::tryFrom($value) : null;
-                            $reason = $key === null ? null : $this->registry->availability($key)->reason;
-                            if ($reason !== null) {
-                                $fail(__($reason));
+                            if ($key === null || $this->registry->isAvailable($key)
+                                || ($site->exists && DB::table('checks')->where('site_id', $site->id)->where('type', $key->value)->where('enabled', true)->exists())) {
+                                return;
                             }
+                            // Not installed (no reason) or hidden: the type does not exist for this user.
+                            $availability = $this->registry->availability($key);
+                            $fail(__($availability->hidden ? 'validation.in' : ($availability->reason ?? 'validation.in'), ['attribute' => $attribute]));
                         },
                     ],
                     'crawler_settings' => ['sometimes', 'array:headers'], 'crawler_settings.headers' => ['sometimes', 'array'],
@@ -169,12 +174,15 @@ final readonly class UpdateSite
                         }
                     }
                     if (array_key_exists('checks', $data)) {
+                        // A check of a type that cannot run now stays as stored when listed; left out, it turns off.
                         if (in_array($key->value, $checks, true)) {
-                            ($this->enable)($check);
+                            if ($this->registry->isAvailable($key)) {
+                                ($this->enable)($check);
+                            }
                         } else {
                             ($this->disable)($check);
                         }
-                    } elseif ($check->enabled) {
+                    } elseif ($check->enabled && $this->registry->isAvailable($key)) {
                         ($this->enable)($check);
                     }
                 }

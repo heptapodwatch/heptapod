@@ -7,6 +7,8 @@ namespace Heptapod\Events\Notifications;
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\HandleDeferredUptimeOpening;
 use Heptapod\Actions\SendClientMessage;
+use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -31,13 +33,19 @@ use Illuminate\Support\Facades\DB;
 final readonly class SiteAlertRule implements AlertRule
 {
     public function __construct(private NotificationTiming $timing, private NotificationEventTypes $types, private HandleDeferredUptimeOpening $deferredOpenings,
-        private NotificationMessage $messages, private SendClientMessage $clientMessages) {}
+        private NotificationMessage $messages, private SendClientMessage $clientMessages, private CheckRegistry $registry) {}
 
     public function decide(Delivery $delivery, NotificationDestination $channel, Event $event, CarbonImmutable $at, bool $claimed): DeliveryDecision
     {
         if ($event->site_id === null || ($event->check_id === null && $event->check_type !== null)
             || (in_array($event->type, ['incident.still_down', 'incident.resolved'], true) && $event->incident_id === null)) {
             return DeliveryDecision::suppress($event->site_id === null ? 'site_deleted' : 'monitoring_stopped');
+        }
+        // An installed check type that cannot run now (its feature switched off, a capability lacking) is not monitored:
+        // its queued alerts stop like those of a turned-off check. An uninstalled add-on's alerts were planned while it
+        // ran and still go out (the type is unknown here, so it reports no reason).
+        if ($event->check_type instanceof CheckKey && $this->registry->availability($event->check_type)->reason !== null) {
+            return DeliveryDecision::suppress('monitoring_stopped');
         }
         if (UptimeDependencies::isGrouped($event->incident)) {
             return DeliveryDecision::suppress(UptimeDependencies::SuppressionReason);

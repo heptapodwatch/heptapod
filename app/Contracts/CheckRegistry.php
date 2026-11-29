@@ -79,6 +79,12 @@ final class CheckRegistry
         return $this->implementation($key, ReportsAvailability::class)?->availability() ?? new CheckAvailability;
     }
 
+    /** Installed and able to run now: no addon missing, no feature switched off, no deployment capability lacking. */
+    public function isAvailable(CheckKey $key): bool
+    {
+        return in_array($key, $this->keys(), true) && $this->availability($key)->reason === null;
+    }
+
     /** @return list<CheckKey> The installed types a user may add or configure: without an experimental type that is switched off. */
     public function offeredKeys(): array
     {

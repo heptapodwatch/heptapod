@@ -11,7 +11,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import SiteSettings from '@/pages/sites/settings';
-import { checkTabPageFixture, clients, sites } from '@/fixtures/design';
+import {
+    addSitePage,
+    checkTabPageFixture,
+    clients,
+    sites,
+} from '@/fixtures/design';
 import { router } from '@inertiajs/react';
 import i18n from '@/lib/i18n';
 import { stubPickerFetch } from '@/test/picker-fetch';
@@ -364,4 +369,72 @@ it('checks only a changed address on blur and includes the current site in the p
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(field.value).toBe(site.identity.url);
     expect(screen.queryByText('Warning · HTTP 503')).toBeNull();
+});
+
+it('leaves a stored check of a type not offered here out of the saved checks', () => {
+    const fixture = sites[0]!;
+    const others = fixture.checks.filter(
+        (check) => check.key !== 'mail_delivery',
+    );
+    const site = { ...fixture, checks: others };
+    const mail = {
+        ...site.checks[0]!,
+        id: 115,
+        key: 'mail_delivery' as const,
+        label_key: 'mail_delivery.label',
+        enabled: true,
+    };
+    const patch = vi.spyOn(router, 'patch').mockImplementation(() => {});
+    const sensitivity = {
+        alert_after_minutes: 5,
+        alert_recovery_checks: 2,
+        alert_confirms_other_checks: false,
+        alert_reminders: 'standard' as const,
+        inherited: false,
+        preset: null,
+    };
+    render(
+        <SiteSettings
+            site={{ ...site, checks: [...others, mail] }}
+            client={clients[0]!}
+            check_count={others.length + 1}
+            incident_count={0}
+            result_count={0}
+            maintenance={null}
+            icon_fetched_at={null}
+            icon_manual_result={null}
+            start_redirect_target_url={null}
+            start_redirect_summary_key={null}
+            alert_sensitivity={sensitivity}
+            team_alert_sensitivity={sensitivity}
+            alert_sensitivity_presets={[]}
+            timezones={['UTC']}
+            check_settings={[]}
+            // The experimental type is switched off: the server no longer offers it.
+            check_options={addSitePage.checks.filter(
+                (option) => option.key !== 'mail_delivery',
+            )}
+            repositories={[]}
+            server={null}
+            alert_sensitivity_bounds={{
+                minutes_min: 2,
+                minutes_max: 60,
+                stored_minutes_min: 1,
+                stored_minutes_max: 1440,
+                recovery_min: 1,
+                recovery_max: 10,
+            }}
+        />,
+        { wrapper: TestWrapper },
+    );
+    fireEvent.change(screen.getByLabelText('Name'), {
+        target: { value: 'Renamed shop' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(patch).toHaveBeenCalledTimes(1);
+    const saved = patch.mock.calls[0]![1] as { checks: string[] };
+    expect(saved.checks).toEqual(
+        others.filter((check) => check.enabled).map((check) => check.key),
+    );
 });

@@ -20,6 +20,8 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\ChannelRecipient;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
@@ -43,6 +45,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeSmtpTransport;
@@ -806,3 +809,40 @@ it('answers 404 for an alert preview whose site is deleted while the preview loa
     $this->actingAs($owner)->getJson(route('incidents.alert-preview', ['incident' => $incident->id, 'event' => $opened->id]))->assertNotFound();
     expect($deleted)->toBeTrue();
 });
+
+/** Mail delivery as one check type that may or may not run now: on with its relay, switched off, or without its addon bound. */
+function mailDeliveryTypeState(string $state): void
+{
+    config(['heptapod.features.mail_delivery' => $state !== 'feature off']);
+    InstanceFeature::MailDelivery->turn(true);
+    $settings = app(InstanceSettings::class);
+    $settings->canary_mail_address = 'canary@example.com';
+    $settings->save();
+    app(CanaryMailRelaySecret::class)->replace('hpm_alerts');
+    if ($state === 'addon unbound') {
+        app()->offsetUnset(MailCanaryInbox::class);
+    }
+}
+
+it('stops queued alerts of a check whose type cannot run now, as for a turned-off check', function (string $state): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    $channel = channelOutcomeMailChannel('en');
+    $check = Check::factory()->for(channelOutcomeSite('mail'))->create(['type' => CheckKey::MailDelivery]);
+    $incident = Incident::factory()->for($check)->create(['site_id' => $check->site_id, 'opened_at' => now()->subMinutes(4)]);
+    $opened = Event::factory()->create(['site_id' => $check->site_id, 'check_id' => $check->id, 'incident_id' => $incident->id,
+        'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
+        'payload' => ['summary' => 'mail_delivery.no_mail_since', 'summary_params' => ['date' => now()->subDay()->toIso8601String()]]]);
+    $delivery = Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    mailDeliveryTypeState($state);
+
+    app()->call(new SendNotification($delivery->id)->handle(...));
+
+    // Running normally, the type's alert is not stopped here (later rules may still hold it); unavailable, it is.
+    $stopped = $state !== 'on';
+    expect($delivery->refresh()->suppressed)->toBe($stopped)
+        ->and($delivery->suppression_reason)->toBe($stopped ? 'monitoring_stopped' : null);
+    if ($stopped) {
+        expect($transport->messages())->toHaveCount(0);
+    }
+})->with(['on', 'feature off', 'addon unbound']);

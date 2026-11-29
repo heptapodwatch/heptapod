@@ -263,8 +263,12 @@ export default function SiteSettings({
                                         : Number(server_id),
                             }
                           : {}),
+                      // A type not offered here (addon missing, experimental feature off) is left out: its stored check stays.
                       checks: data.checks.filter(
                           (key) =>
+                              check_options.some(
+                                  (option) => option.key === key,
+                              ) &&
                               !checkRows.some(
                                   (row) => row.key === key && blocked(row),
                               ),

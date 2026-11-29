@@ -11,7 +11,7 @@ use Heptapod\Settings\InstanceSettings;
 
 final readonly class SaveInstanceSettings
 {
-    public function __construct(private InstanceSettings $settings) {}
+    public function __construct(private InstanceSettings $settings, private ResumeMailCanaryWatching $resume) {}
 
     /**
      * A null design or zone keeps the saved one, and only the named feature toggles change: a PATCH that names only the
@@ -28,19 +28,21 @@ final readonly class SaveInstanceSettings
                 throw new ExpectedRefusal(status: 422, messageKey: 'errors.features.disabled_by_server', errorCode: $feature->value.'_disabled_by_server');
             }
         }
-        $this->settings->name = $name;
-        if ($mailDesign instanceof MailDesign) {
-            $this->settings->mail_design = $mailDesign;
-        }
-        if ($timezone !== null) {
-            $this->settings->timezone = $timezone;
-        }
-        if ($canaryMailAddress !== false) {
-            $this->settings->canary_mail_address = $canaryMailAddress === null ? null : strtolower($canaryMailAddress);
-        }
-        $this->settings->save();
-        foreach ($featureToggles as $value => $on) {
-            InstanceFeature::from($value)->turn($on);
-        }
+        ($this->resume)(function () use ($name, $mailDesign, $timezone, $featureToggles, $canaryMailAddress): void {
+            $this->settings->name = $name;
+            if ($mailDesign instanceof MailDesign) {
+                $this->settings->mail_design = $mailDesign;
+            }
+            if ($timezone !== null) {
+                $this->settings->timezone = $timezone;
+            }
+            if ($canaryMailAddress !== false) {
+                $this->settings->canary_mail_address = $canaryMailAddress === null ? null : strtolower($canaryMailAddress);
+            }
+            $this->settings->save();
+            foreach ($featureToggles as $value => $on) {
+                InstanceFeature::from($value)->turn($on);
+            }
+        });
     }
 }

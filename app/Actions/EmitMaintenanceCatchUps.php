@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\SuppressionSubject;
 use Heptapod\Events\LiveSignal;
@@ -25,7 +26,8 @@ final readonly class EmitMaintenanceCatchUps
     /** Maximum ended maintenance windows processed per pass. */
     public const int Batch = 20;
 
-    public function __construct(private NotificationRecipients $routing, private NotificationSuppression $suppression, private HandleDeferredUptimeOpening $deferredOpenings) {}
+    public function __construct(private NotificationRecipients $routing, private NotificationSuppression $suppression, private HandleDeferredUptimeOpening $deferredOpenings,
+        private CheckRegistry $registry) {}
 
     /** @return bool whether more ended windows remain after this bounded batch */
     public function __invoke(?int $windowId = null): bool
@@ -107,8 +109,10 @@ final readonly class EmitMaintenanceCatchUps
                     /** @var array<string, array{destination_id: int, incidents: array<int, Incident>, opening: Event, route: array{due: CarbonImmutable, digest: bool}}> $recipients */
                     $recipients = [];
                     foreach ($siteIncidents as $incident) {
-                        // A grouped dependent is covered by its uptime parent's catch-up item.
+                        // A grouped dependent is covered by its uptime parent's catch-up item; a check whose type cannot run now
+                        // (feature switched off, capability lacking) is not monitored and catches up nothing.
                         if (UptimeDependencies::isGrouped($incident)
+                            || ($incident->check !== null && $this->registry->availability($incident->check->type)->reason !== null)
                             || $this->suppression->isSuppressed(new SuppressionSubject($incident->check_id), $at)->suppressed) {
                             continue;
                         }

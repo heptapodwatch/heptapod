@@ -33,8 +33,8 @@ final class MailCanaryController
 
     private const string Verdict = 'in:pass,fail,softfail,neutral,none,temperror,permerror';
 
-    /** ISO 8601 as JavaScript's toISOString() writes it, or with an offset; never a relative phrase such as "tomorrow". */
-    private const string Instant = 'date_format:Y-m-d\\TH:i:s.vp,Y-m-d\\TH:i:sP';
+    /** ISO 8601 as JavaScript's toISOString() writes it (milliseconds), with microseconds or an offset; never a phrase such as "tomorrow". */
+    private const string Instant = 'date_format:Y-m-d\\TH:i:s.vp,Y-m-d\\TH:i:s.up,Y-m-d\\TH:i:sP';
 
     public function __invoke(Request $request, InstanceSettings $settings, CanaryMailRelaySecret $relay): Response
     {
@@ -95,7 +95,7 @@ final class MailCanaryController
         $sentAt = $canary['date'] === null ? null : CarbonImmutable::parse($canary['date'])->utc();
         try {
             app(MailCanaryInbox::class)->record(strtolower($token[1]), [
-                'received_at' => $receivedAt->toIso8601String(), 'sent_at' => $sentAt?->toIso8601String(),
+                'received_at' => $receivedAt->format('Y-m-d\TH:i:s.uP'), 'sent_at' => $sentAt?->toIso8601String(),
                 'from' => $canary['from'], 'message_id' => $canary['message_id'],
                 // A sender clock ahead of the relay's would otherwise read as a negative delay.
                 'delay_seconds' => $sentAt instanceof CarbonImmutable ? max(0, (int) $sentAt->diffInSeconds($receivedAt, false)) : null,

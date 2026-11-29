@@ -3,17 +3,24 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\EmitNotificationDigests;
 use Heptapod\Actions\RotateCanaryMailSecret;
 use Heptapod\Addons\MailDelivery\DatabaseMailCanaryInbox;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\RunResult;
+use Heptapod\Enums\NotificationCategory;
+use Heptapod\Enums\NotificationMode;
 use Heptapod\Models\Check;
+use Heptapod\Models\Delivery;
+use Heptapod\Models\Event;
+use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\User;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
@@ -25,6 +32,8 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
+
+require_once __DIR__.'/../Support/NotificationChannels.php';
 
 const CanarySecret = 'hpm_test-relay-secret';
 
@@ -114,7 +123,7 @@ it('records a reported canary and keeps only its facts', function (): void {
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
     // jsonb keeps no key order.
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
-        ->and($inbox->lastMail)->toEqual(['received_at' => '2026-11-29T10:00:00+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
+        ->and($inbox->lastMail)->toEqual(['received_at' => '2026-11-29T10:00:00.000000+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
             'from' => 'bounce@client.example', 'message_id' => '<canary-20261129@client.example>', 'delay_seconds' => 42,
             'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass']);
     $outcome = mailDeliveryRun($check);
@@ -375,6 +384,10 @@ it('hides the experimental check entirely while it is switched off', function (b
     $this->get(route('settings.instance.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('instancePage.canary_mail_endpoint', null));
     $token = $owner->createToken('api', ['*'])->plainTextToken;
+    // Listing the check that is already on changes nothing; turning the type on is refused.
+    $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['checks' => ['uptime', 'mail_delivery']])->assertOk();
+    expect($check->refresh()->enabled)->toBeTrue();
+    $check->update(['enabled' => false]);
     $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['checks' => ['uptime', 'mail_delivery']])->assertJsonValidationErrors('checks.1');
     $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['mail_delivery_check_settings' => ['grace_minutes' => 30]])
         ->assertJsonValidationErrors('mail_delivery_check_settings');
@@ -394,3 +407,82 @@ it('lets the Owner switch mail delivery only where the environment allows it', f
         ->assertUnprocessable()->assertJsonPath('code', 'mail_delivery_disabled_by_server');
     expect(app(CheckRegistry::class)->offeredKeys())->not->toContain(CheckKey::MailDelivery);
 });
+
+it('saves Site Settings while the check type cannot run, keeping its stored check as it was', function (string $state): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $check = mailDeliveryCheck();
+    Check::factory()->create(['site_id' => $check->site_id, 'type' => CheckKey::Uptime]);
+    $state === 'feature off' ? config(['heptapod.features.mail_delivery' => false]) : app()->offsetUnset(MailCanaryInbox::class);
+    $this->actingAs($owner);
+    $path = '/sites/'.$check->site_id;
+
+    // A form that still lists the check (a tab loaded before the switch-off), and one that leaves it out, as Site Settings does.
+    $this->patch($path, ['friendly_name' => 'Renamed', 'checks' => ['uptime', 'mail_delivery']])->assertSessionHasNoErrors();
+    expect($check->refresh()->enabled)->toBeTrue();
+    $this->patch($path, ['friendly_name' => 'Renamed again', 'checks' => ['uptime']])->assertSessionHasNoErrors();
+    expect($check->refresh()->enabled)->toBeTrue()
+        ->and($check->site?->refresh()->friendly_name)->toBe('Renamed again');
+
+    // Turning the type on stays refused while it cannot run.
+    $check->update(['enabled' => false]);
+    $this->patch($path, ['friendly_name' => 'Renamed again', 'checks' => ['uptime', 'mail_delivery']])->assertSessionHasErrors('checks.1');
+    expect($check->refresh()->enabled)->toBeFalse();
+})->with(['feature off', 'addon unbound']);
+
+it('orders two canaries of the same second by their full arrival time', function (): void {
+    $check = mailDeliveryCheck();
+
+    postReport(canaryReport($check, ['received_at' => '2026-11-29T10:00:00.100Z', 'dkim' => 'fail']))->assertNoContent();
+    postReport(canaryReport($check, ['received_at' => '2026-11-29T10:00:00.200Z']))->assertNoContent();
+    // Older by 50 ms: ignored.
+    postReport(canaryReport($check, ['received_at' => '2026-11-29T10:00:00.150Z', 'dkim' => 'fail']))->assertNoContent();
+
+    $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
+    expect($inbox->lastMail['dkim'] ?? null)->toBe('pass')
+        ->and($inbox->lastMailAt?->format('H:i:s.u'))->toBe('10:00:00.200000')
+        ->and(mailDeliveryRun($check)->result)->toBe(RunResult::Succeeded);
+});
+
+it('starts watching anew when the relay comes back, so its downtime never counts as missing mail', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
+    postReport(canaryReport($check))->assertNoContent();
+    expect(mailDeliveryRunsFor($check, 70)->result)->toBe(RunResult::Succeeded);
+
+    // Five minutes before the mail is due the relay address is cleared, and restored ten minutes later.
+    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
+    $this->travel(10)->minutes();
+    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
+
+    expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
+        ->and(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
+    // Switching the feature off and on again restarts watching too.
+    $this->travel(30)->minutes();
+    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();
+    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:50:00+00:00');
+});
+
+it('leaves warnings of a check type that cannot run out of the digest', function (string $state): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-29T07:00:00Z'));
+    $channel = notificationRoute(NotificationDestination::factory()->create(), [NotificationCategory::Warning], NotificationMode::Digest);
+    $check = mailDeliveryCheck();
+    $check->update(['latest_run_result' => CheckResult::Warning]);
+    $event = Event::factory()->for($check)->create(['site_id' => $check->site_id, 'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);
+    $source = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'digest' => true,
+        'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    if ($state === 'feature off') {
+        config(['heptapod.features.mail_delivery' => false]);
+    } elseif ($state === 'addon unbound') {
+        app()->offsetUnset(MailCanaryInbox::class);
+    }
+    $this->travelTo(CarbonImmutable::parse('2026-11-29T08:00:00Z'));
+
+    app(EmitNotificationDigests::class)();
+
+    $digests = Event::query()->where('type', 'notification.digest')->count();
+    expect($digests)->toBe($state === 'on' ? 1 : 0)
+        ->and($source->refresh()->suppression_reason)->toBe($state === 'on' ? null : 'monitoring_stopped');
+})->with(['on', 'feature off', 'addon unbound']);

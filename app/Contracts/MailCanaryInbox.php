@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /** The mail delivery check's inbox: each check has a mail token, and a canary the relay received for it is recorded here. */
@@ -18,4 +19,7 @@ interface MailCanaryInbox
 
     /** A new mail token: the old canary address stops working. The caller authorizes the check. */
     public function rotate(int $checkId): void;
+
+    /** Mail can arrive again (the feature or the relay is back): every check starts watching at $at, so no mail counts as missing before. */
+    public function restartWatching(CarbonImmutable $at): void;
 }
