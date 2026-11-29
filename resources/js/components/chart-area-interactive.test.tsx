@@ -141,3 +141,41 @@ it('keeps the card and says so in the plot box when the chart code cannot load',
     expect(view('Total').getAttribute('aria-checked')).toBe('true');
     vi.doUnmock('@/components/response-time-plot');
 });
+
+it('shows the total again after the phases chart could not load', async () => {
+    vi.resetModules();
+    vi.doMock('@/components/response-phase-chart', () => {
+        throw new Error('Failed to fetch dynamically imported module');
+    });
+    vi.doMock('@/components/response-time-plot', () => ({
+        ResponseTimePlot: () => <p>Total plot</p>,
+    }));
+    const { ChartAreaInteractive: Card } =
+        await import('./chart-area-interactive');
+    render(
+        <Card
+            series={{
+                ...series('24h'),
+                points: [
+                    {
+                        time: '2026-11-29T12:00:00Z',
+                        average_ms: 240,
+                        p95_ms: 300,
+                        failure_count: 0,
+                        error_count: 0,
+                        warning_count: 0,
+                    },
+                ],
+            }}
+            phases={[]}
+        />,
+    );
+    await screen.findByText('Total plot');
+    fireEvent.click(view('Phases'));
+    await screen.findByRole('alert');
+    fireEvent.click(view('Total'));
+    expect(await screen.findByText('Total plot')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    vi.doUnmock('@/components/response-phase-chart');
+    vi.doUnmock('@/components/response-time-plot');
+});

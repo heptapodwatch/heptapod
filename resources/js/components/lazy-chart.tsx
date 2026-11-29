@@ -31,28 +31,28 @@ export function lazyChart<Props extends object>(
 
 class ChartLoadBoundary extends Component<
     { className: string; children: ReactNode },
-    { error: unknown }
+    { caught: { error: unknown } | null }
 > {
-    override state: { error: unknown } = { error: null };
+    override state: { caught: { error: unknown } | null } = { caught: null };
 
     static getDerivedStateFromError(error: unknown) {
-        return { error };
+        return { caught: { error } };
     }
 
     override render() {
-        // Only a failed chunk load stays in the card; a plot's own error stays loud.
-        if (this.state.error instanceof ChartLoadError)
-            return (
-                <InputError
-                    message="errors.chart_load_failed"
-                    className={cn(
-                        'flex items-center justify-center text-center',
-                        this.props.className,
-                    )}
-                />
-            );
-        if (this.state.error) throw this.state.error;
-        return this.props.children;
+        const { caught } = this.state;
+        if (!caught) return this.props.children;
+        // Only a failed chunk load stays in the card; a plot's own error, whatever was thrown, stays loud.
+        if (!(caught.error instanceof ChartLoadError)) throw caught.error;
+        return (
+            <InputError
+                message="errors.chart_load_failed"
+                className={cn(
+                    'flex items-center justify-center text-center',
+                    this.props.className,
+                )}
+            />
+        );
     }
 }
 

@@ -158,7 +158,8 @@ export function ChartAreaInteractive({
                 {loading ? (
                     <Skeleton aria-busy="true" className="h-64 w-full" />
                 ) : view === 'phases' ? (
-                    <LazyChart className="h-64 w-full">
+                    // Keyed per view: a failed Phases load must not stay in Total's box.
+                    <LazyChart key="phases" className="h-64 w-full">
                         <ResponsePhaseChart series={phases} />
                     </LazyChart>
                 ) : isEmpty ? (
@@ -166,7 +167,7 @@ export function ChartAreaInteractive({
                         {t('No measurements in this range yet')}
                     </p>
                 ) : (
-                    <LazyChart className="h-64 w-full">
+                    <LazyChart key="total" className="h-64 w-full">
                         <ResponseTimePlot
                             points={points}
                             active={active}
