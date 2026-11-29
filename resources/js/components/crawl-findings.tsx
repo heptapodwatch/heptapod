@@ -394,6 +394,7 @@ export function NotVerifiableFindings({
     pagination,
     origin,
     checkType,
+    findingActions,
 }: {
     rows: {
         url: string;
@@ -405,6 +406,8 @@ export function NotVerifiableFindings({
     /** The site origin; same-origin URLs show as path. */
     origin?: string;
     checkType: 'broken_links' | 'mixed_content' | 'sitemap';
+    /** Broken links only: each row can be ignored like a broken one. */
+    findingActions?: BrokenLinkFindingActions;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -433,6 +436,22 @@ export function NotVerifiableFindings({
                 showSource={translationPrefix === 'crawl'}
                 problemLabel="Result"
                 rows={rows.map((finding) => ({
+                    action: findingActions?.edit ? (
+                        <RowActions
+                            label={finding.url}
+                            actions={[
+                                {
+                                    label: t('crawl.ignore.action'),
+                                    onSelect: () =>
+                                        findingActions.edit?.(
+                                            finding.url,
+                                            true,
+                                        ),
+                                    disabled: findingActions.saving,
+                                },
+                            ]}
+                        />
+                    ) : null,
                     url: finding.url,
                     status: finding.status,
                     source: finding.source,
@@ -682,7 +701,7 @@ export function CrawlFindings({
                                             ]}
                                         />
                                     </div>
-                                ) : finding.broken && findingActions?.edit ? (
+                                ) : findingActions?.edit ? (
                                     <RowActions
                                         label={finding.url}
                                         actions={[
@@ -788,6 +807,11 @@ export function CrawlFindings({
                         rows={notVerifiable}
                         pagination={
                             history.not_verifiable_pagination ?? undefined
+                        }
+                        findingActions={
+                            history.check_type === 'broken_links'
+                                ? findingActions
+                                : undefined
                         }
                     />
                 )}

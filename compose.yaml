@@ -77,6 +77,7 @@ services:
             - '127.0.0.1:${FIXTURES_HTTPS_PORT:-8481}:443'
             - '127.0.0.1:${FIXTURES_HTTPS_ALT_PORT:-444}:444'
             - '127.0.0.1:${FIXTURES_TLS_ROTATION_PORT:-0}:447'
+            - '127.0.0.1:${FIXTURES_RETRY_PORT:-0}:81'
         healthcheck:
             test:
                 [

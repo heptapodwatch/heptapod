@@ -20,40 +20,56 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 ## What counts as broken
 
 - An HTTP error status, an unreachable link or a malformed HTTP(S) URL. A malformed URL shows the page it was found on.
-- An external link is broken only on hard evidence: a 404, 410, other client error or server error, an expired or not-yet-valid certificate, or a certificate for another host.
+- An external link is broken only on hard evidence: a 404, 410, other client error or server error. An expired or not-yet-valid certificate, or a certificate for another host, also counts. A server error may first be retried (see below).
 - Links with `javascript:`, `mailto:`, `tel:` or `data:` are ignored.
 - Spaces in a link path are encoded like a browser does before the check. A malformed host stays invalid.
 - Cloudflare's email-protection path `/cdn-cgi/l/email-protection` on the site's host or its `www`/apex alias is ignored by default. Other 404s still count.
 - A page or resource is never broken only because of its size. Above 2 MiB, Heptapod retries the URL with HEAD to get its status. Links inside an oversized page are not read.
 
+## Retries
+
+A failure that looks temporary may be checked again, within the limits below, before it is reported. Only a conclusive answer replaces the first result.
+
+- May be retried: a timeout, a failed or reset connection, and a server error other than 503.
+- A 429 or 503 may be retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Accepted are a whole number of seconds, such as `30`, or an HTTP date in exactly this form: `Sun, 06 Nov 1994 08:49:37 GMT`. Any other value, including older date formats, means the link is not asked again.
+- The start page is never retried.
+- A retry answer is conclusive only if it is a working answer (2xx, after following redirects) or a missing page (404 or 410) that counts as broken. It then replaces the first result.
+- Any other retry answer keeps the first result. That includes a redirect that was not followed, a refusal such as 401 or 403, bot protection and a rate limit. It also includes a server error, a timeout, a failed connection and an oversized body; an oversized retry gets no HEAD request.
+- A page that a retry finds missing (404 or 410) counts like a missing page in the first pass: a finding, not lost coverage.
+- Retries start after all other links. A link gets at most two retries.
+- The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
+- Retries go out one at a time, host by host, with three times the normal request timeout. A host gets at most 10 retries in one crawl.
+- A retry is sent only if it can finish within the crawl's run time.
+- A page that answers only on a retry is not read for links, so the crawl is incomplete.
+
 ## Links that are not broken
 
 These links appear in their own group and do not count as broken:
 
-- **Could not be checked**: the request timed out, could not connect or was reset (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
+- **Could not be checked**: the first request timed out, could not connect or was reset, and no retry was conclusive (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
 - **Not verifiable**: the site blocks automated checks (bot protection), is rate-limited, or the link points to a private network address.
 - **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken.
 
-Identifying the client does not get past a challenge or WAF rule. Use **Ignored URLs** for links you know are fine.
+Identifying the client does not get past a challenge or WAF rule. Ignore links you know are fine.
 
 ## Settings
 
-| Setting                  | Default | Range                                                                 | Effect                                                                              |
-| ------------------------ | ------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| **Maximum pages**        | 2,000   | 1–10,000                                                              | Same-origin pages crawled. Mixed content shares this crawl.                         |
-| **Maximum depth**        | 5       | 0–20                                                                  | Link steps from the start page.                                                     |
-| **Check external links** | On      | —                                                                     | Checks the status of external links. External pages are never crawled.              |
-| **Resource types**       | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | What the broken-links check status-checks. Mixed content always inspects resources. |
-| **Respect robots.txt**   | On      | —                                                                     | Applies robots.txt to same-origin pages and resources.                              |
-| **Only new links**       | Off     | —                                                                     | Has no effect on crawls or results.                                                 |
-| **Exclude patterns**     | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                        |
-| **Do not crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                        |
-| **Always crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns crawled even when robots.txt or another rule skips them.       |
-| **Ignored URLs**         | Empty   | Up to 1,000                                                           | Full HTTP(S) URLs or wildcard patterns that never count as broken.                  |
+| Setting                  | Default | Range                                                                 | Effect                                                                                 |
+| ------------------------ | ------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Maximum pages**        | 2,000   | 1–10,000                                                              | Same-origin pages crawled. Mixed content shares this crawl.                            |
+| **Maximum depth**        | 5       | 0–20                                                                  | Link steps from the start page.                                                        |
+| **Check external links** | On      | —                                                                     | Checks the status of external links. External pages are never crawled.                 |
+| **Resource types**       | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | What the broken-links check status-checks. Mixed content always inspects resources.    |
+| **Respect robots.txt**   | On      | —                                                                     | Applies robots.txt to same-origin pages and resources.                                 |
+| **Only new links**       | Off     | —                                                                     | Has no effect on crawls or results.                                                    |
+| **Exclude patterns**     | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
+| **Do not crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
+| **Always crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns crawled even when robots.txt or another rule skips them.          |
+| **Ignored URLs**         | Empty   | Up to 1,000                                                           | Full HTTP(S) URLs or wildcard patterns that are left out of the report and its result. |
 
-### Ignore a broken link
+### Ignore a link
 
-1. On the **Broken links** check, select **Ignore** next to the link. It leaves the current report immediately.
+1. On the **Broken links** check, select **Ignore** next to the link. This works for broken links, links that could not be checked and links that are not verifiable. The link leaves the current report immediately.
 2. To bring a link back into the report, switch to **Ignored** and select **Stop ignoring**. For links ignored by a pattern, change the pattern in **Check settings** instead.
 
 Only people who can change the check's settings can ignore or restore links. The check result updates on the next evaluation, usually within a minute. If that result resolves an incident, the normal recovery alert rules apply. **Send to client** does not include ignored links.
@@ -80,12 +96,13 @@ Only people who can change the check's settings can ignore or restore links. The
 
 To raise an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. Larger budgets cost crawl time and memory; size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
 
-A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident. It clears only findings it checked again and keeps the rest.
+A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident about findings. It can resolve an incident that only ever had check errors, if it checked at least one link and its result is OK or Warning. It clears only findings it checked again and keeps the rest.
 
 - A page or resource limit still opens or escalates an incident for confirmed failures and reports new findings.
 - A time limit or the comparison limit opens nothing, escalates nothing and sends no change events. It keeps every earlier finding, even links it saw fixed, and records `time_limit_reached` or the comparison flag in the run evidence.
 - A clean run that hit a limit is OK but incomplete.
 - A 404 or 410 link does not make a crawl incomplete. Unavailable pages, timeouts and limits do.
+- A rate-limited link makes a crawl incomplete unless it is ignored.
 
 Progress reads "N pages checked · M URLs discovered · limit reached". M includes resources and external URLs, so it is not a page count.
 

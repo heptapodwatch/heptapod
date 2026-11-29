@@ -43,6 +43,27 @@ final class CrawlUrlParser implements UrlParser
         $this->incomplete(CrawlDiscoveryReason::HttpErrorPages);
     }
 
+    /** @var array<string, true> Pages that got no answer, so their links could not be searched. */
+    public array $requestFailedPages = [];
+
+    public function requestFailed(string $url): void
+    {
+        $this->requestFailedPages[$url] = true;
+        $this->incomplete(CrawlDiscoveryReason::RequestFailed);
+    }
+
+    /** A retry found the page missing: like a 404 in the main pass, that is a finding, not lost coverage. */
+    public function pageMissing(string $url): void
+    {
+        unset($this->httpErrorPages[$url], $this->requestFailedPages[$url]);
+        if ($this->httpErrorPages === []) {
+            unset($this->discoveryReasons[CrawlDiscoveryReason::HttpErrorPages->value]);
+        }
+        if ($this->requestFailedPages === []) {
+            unset($this->discoveryReasons[CrawlDiscoveryReason::RequestFailed->value]);
+        }
+    }
+
     /** @var array<string, true> */
     public array $discovered = [];
 
