@@ -28,6 +28,8 @@ final class DispatchChecksCommand extends Command
         $evaluatedAt = hrtime(true);
         do {
             $tick = hrtime(true);
+            // A tick is this process's unit of work, like a queued job: read state such as the Owner's feature toggles fresh.
+            app()->forgetScopedInstances();
             $maintenance = app()->isDownForMaintenance();
             if (! $maintenance) {
                 $claims->dispatchDue((int) $this->option('batch'));
