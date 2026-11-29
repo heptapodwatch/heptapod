@@ -2708,36 +2708,56 @@ it('waits for a link\'s own Retry-After of at most 60 seconds and never holds ba
     'a Retry-After never holds back another link' => [['ra-120', 'gone'], ['ra-120' => 1, 'gone' => 1], 0.0, 1, 1],
 ]);
 
-it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, FetchResult $retry, int $retries, ?int $status, ?string $label, string $link = 'https://elsewhere.example/page'): void {
+/**
+ * @param  list<FetchResult>  $answers  The retries' answers in order; the last one repeats.
+ */
+function crawlConclusiveRetry(FetchResult $first, array $answers, string $link, string $tag): array
+{
     $root = 'https://fixtures.test/conclusive';
-    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
-    $sent = 0;
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($root, $link, $first, $retry, &$sent): FetchResult {
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link', 'image']]);
+    $retries = 0;
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($root, $link, $tag, $first, &$answers, &$retries): FetchResult {
         if ($request->url === $root) {
-            return new FetchResult(200, '<a href="'.$link.'">Link</a>', ['Content-Type' => ['text/html']]);
+            return new FetchResult(200, $tag === 'img' ? '<img src="'.$link.'" alt="">' : '<a href="'.$link.'">Link</a>', ['Content-Type' => ['text/html']]);
+        }
+        if ($request->url !== $link) {
+            // The destination of a redirect the client followed.
+            return new FetchResult(200);
         }
         if ($request->timeoutSeconds > config('heptapod.crawl.request_timeout_seconds')) {
-            $sent++;
+            $retries++;
 
-            return $retry;
+            return count($answers) > 1 ? array_shift($answers) : $answers[0];
         }
 
         return $first;
     }));
     recordCrawl(crawlContext($check));
+
+    return [$retries, DB::table('crawl_findings')->where('crawled_url', $link)->first(['status_code', 'error_message'])];
+}
+
+it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, array $answers, int $retries, ?int $status, ?string $label, string $link = 'https://elsewhere.example/page', string $tag = 'a'): void {
+    [$sent, $row] = crawlConclusiveRetry($first, $answers, $link, $tag);
     expect($sent)->toBe($retries)
-        ->and(DB::table('crawl_findings')->where('crawled_url', $link)->first(['status_code', 'error_message']))
-        ->toEqual((object) ['status_code' => $status, 'error_message' => $label]);
+        ->and($row)->toEqual((object) ['status_code' => $status, 'error_message' => $label]);
 })->with([
-    // Only an answer the policy classifies as working or broken replaces the earlier observation.
-    '502 then 403' => [new FetchResult(502), new FetchResult(403), 1, 502, 'request_failed'],
-    '429 then 403' => [new FetchResult(429, headers: ['Retry-After' => ['1']]), new FetchResult(403), 1, 429, 'rate_limited'],
-    '502 then too large with 302' => [new FetchResult(502), new FetchResult(failure: new FetchFailure(FetchFailureKind::TooLarge, 302)), 1, 502, 'request_failed'],
-    '502 then 200' => [new FetchResult(502), new FetchResult(200), 1, 200, null],
-    '502 then 404' => [new FetchResult(502), new FetchResult(404), 1, 404, 'request_failed'],
-    'timeout then timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), 2, null, 'unchecked (timeout)'],
+    // Conclusive: a real 2xx after following redirects, or a 404/410 the policy counts as broken.
+    '502 then 200' => [new FetchResult(502), [new FetchResult(200)], 1, 200, null],
+    '502 then a redirect to 200' => [new FetchResult(502), [new FetchResult(302, headers: ['Location' => ['https://elsewhere.example/moved']])], 1, 200, null],
+    '502 then 404 external' => [new FetchResult(502), [new FetchResult(404)], 1, 404, 'request_failed'],
+    'internal timeout then 404 on a child page' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), [new FetchResult(404)], 1, 404, 'request_failed', 'https://fixtures.test/conclusive/page'],
+    // Everything else keeps the first observation.
+    '502 then a redirect without Location' => [new FetchResult(502), [new FetchResult(302)], 1, 502, 'request_failed'],
+    '502 then 403' => [new FetchResult(502), [new FetchResult(403)], 1, 502, 'request_failed'],
+    '429 then 403' => [new FetchResult(429, headers: ['Retry-After' => ['1']]), [new FetchResult(403)], 1, 429, 'rate_limited'],
+    'internal 429 then 403' => [new FetchResult(429, headers: ['Retry-After' => ['1']]), [new FetchResult(403)], 1, 429, 'rate_limited', 'https://fixtures.test/conclusive/image.png', 'img'],
+    '502 then too large with 302' => [new FetchResult(502), [new FetchResult(failure: new FetchFailure(FetchFailureKind::TooLarge, 302))], 1, 502, 'request_failed'],
+    'timeout then timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))], 2, null, 'unchecked (timeout)'],
+    // A 5xx on retry does not promote an internal timeout to a failure.
+    'internal timeout then 503 then timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), [new FetchResult(503, headers: ['Retry-After' => ['1']]), new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))], 2, null, 'unchecked (timeout)', 'https://fixtures.test/conclusive/page'],
     // On an internal page a challenge 404 is bot protection (Not verifiable), not a missing page.
-    'internal timeout then challenge 404' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), new FetchResult(404, headers: ['cf-mitigated' => ['challenge']]), 1, null, 'unchecked (timeout)', 'https://fixtures.test/conclusive/page'],
+    'internal challenge 404' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), [new FetchResult(404, headers: ['cf-mitigated' => ['challenge']])], 1, null, 'unchecked (timeout)', 'https://fixtures.test/conclusive/page'],
 ]);
 
 it('clears a child page\'s coverage failure when a retry finds it missing', function (FetchResult $first): void {

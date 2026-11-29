@@ -340,7 +340,7 @@ final readonly class CrawlCollector
                         ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.', $exception->getCode(), $exception), [], '')
                         : LinkClassificationPolicy::failureLabel($failure);
                 }
-                if (LinkClassificationPolicy::conclusiveRetry($label, $internal, $failure)) {
+                if (LinkClassificationPolicy::conclusiveRetry($status, $label, $internal, $failure)) {
                     foreach ($link['findings'] as $finding) {
                         $finding->status_code = $status;
                         $finding->error_message = $label;

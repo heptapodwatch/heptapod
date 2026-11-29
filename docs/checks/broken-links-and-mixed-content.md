@@ -33,8 +33,8 @@ A failure that looks temporary may be checked again, within the limits below, be
 - May be retried: a timeout, a failed or reset connection, and a server error other than 503.
 - A 429 or 503 may be retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Accepted are a whole number of seconds, such as `30`, or an HTTP date in exactly this form: `Sun, 06 Nov 1994 08:49:37 GMT`. Any other value, including older date formats, means the link is not asked again.
 - The start page is never retried.
-- A retry answer is conclusive when the rules on this page count it as working or broken, after following redirects. It then replaces the first result.
-- A retry that could not be checked or is not verifiable keeps the first result: a timeout, a failed connection, a refusal, a rate limit or bot protection. So does an oversized body; an oversized retry gets no HEAD request.
+- A retry answer is conclusive only if it is a working answer (2xx, after following redirects) or a missing page (404 or 410) that counts as broken. It then replaces the first result.
+- Any other retry answer keeps the first result: a redirect that was not followed, a refusal such as 401 or 403, bot protection, a rate limit, a server error, a timeout, a failed connection or an oversized body. An oversized retry gets no HEAD request.
 - A page that a retry finds missing (404 or 410) counts like a missing page in the first pass: a finding, not lost coverage.
 - Retries start after all other links. A link gets at most two retries.
 - The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
