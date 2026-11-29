@@ -7,8 +7,11 @@ use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
+use Heptapod\Settings\CanaryMailRelaySettings;
+use Heptapod\Settings\InstanceSettings;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
@@ -18,6 +21,11 @@ beforeEach(function (): void {
 });
 
 it('keeps worker deadlines below reservation and grants queued claims a separate stale window', function (): void {
+    // Every bundled type, the experimental mail delivery switched on with its relay, so each one can claim a run.
+    config(['heptapod.features.mail_delivery' => true]);
+    InstanceFeature::MailDelivery->turn(true);
+    app(InstanceSettings::class)->fill(['canary_mail_address' => 'canary@example.com'])->save();
+    app(CanaryMailRelaySettings::class)->fill(['secret' => 'hpm_runtime'])->save();
     Queue::fake();
     expect(config('queue.connections.redis.retry_after'))->toBe(1260);
     foreach (['compose.yaml', 'compose.prod.yaml'] as $file) {

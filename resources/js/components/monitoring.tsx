@@ -420,6 +420,7 @@ const checkStripOrder: CheckKey[] = [
     'lighthouse',
     'cron',
     'application_health',
+    'mail_delivery',
 ];
 const checkSummaryOrder = [
     'No current data',

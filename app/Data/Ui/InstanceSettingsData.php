@@ -6,6 +6,7 @@ namespace Heptapod\Data\Ui;
 
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDesign;
+use Heptapod\Settings\CanaryMailRelaySettings;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\SystemHealth\ReadSystemHealth;
 use Heptapod\SystemHealth\SystemIssueMailer;
@@ -43,6 +44,10 @@ final class InstanceSettingsData extends Data
         // Kept for API clients: the servers toggle and whether the environment allows it.
         public readonly bool $servers_enabled,
         public readonly bool $servers_enabled_by_server,
+        /** Where the mail relay posts canaries; null while mail delivery is off, which hides the canary mail settings. */
+        public readonly ?string $canary_mail_endpoint,
+        public readonly ?string $canary_mail_address,
+        public readonly bool $canary_mail_secret_set,
     ) {}
 
     /** General and Email both show these facts; mail credentials only as configured or not. */
@@ -66,6 +71,8 @@ final class InstanceSettingsData extends Data
             config()->string('mail.default'), ! SystemIssueMailer::canDeliver(), config()->string('mail.from.name'), config()->string('mail.from.address'),
             filled(config('instance.heartbeat_url')), ReadSystemHealth::lastExternalPing(), url('/up'),
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
-            $toggles, InstanceFeature::Servers->addonInstalled() && InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available());
+            $toggles, InstanceFeature::Servers->addonInstalled() && InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available(),
+            InstanceFeature::MailDelivery->enabled() ? route('mail.canary') : null,
+            $settings->canary_mail_address, app(CanaryMailRelaySettings::class)->secret !== null);
     }
 }

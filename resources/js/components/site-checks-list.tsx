@@ -23,6 +23,7 @@ export const siteCheckOrder: CheckKey[] = [
     'lighthouse',
     'application_health',
     'cron',
+    'mail_delivery',
 ];
 
 /** Whether a new check of this type still lacks a required setting in the draft (`<type>.<field>` keys). */

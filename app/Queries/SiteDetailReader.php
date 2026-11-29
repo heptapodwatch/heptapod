@@ -140,7 +140,7 @@ final readonly class SiteDetailReader
             AlertSensitivityData::presets(), AlertSensitivity::bounds(), Lazy::inertia(fn (): int => $this->resultCount($user, $siteId)),
             $this->maintenance($user, $siteId), $stored->icon_fetched_at?->toIso8601String(), $stored->icon_manual_result, $redirectTarget, $redirectSummary, \DateTimeZone::listIdentifiers(),
             $this->checkSettings($site, $checks, static fn (Check $check): bool => Gate::forUser($user)->allows('update', $check)),
-            array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key)), $this->registry->keys()),
+            array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key)), $this->registry->offeredKeys()),
             SiteRepositoryData::forSite($siteId), $this->siteServers($user)?->choices($siteId));
     }
 
@@ -186,7 +186,8 @@ final readonly class SiteDetailReader
             $definition = $type?->definition();
             $settings[] = new CheckSettingsData($site->id, $check->id, $check->type, $strip->label_key, $check->enabled,
                 $check->interval_seconds, $definition->configSchema ?? new Schema([]),
-                (object) CheckSettingsProjection::masked($check), $canUpdate, $attentionReason, $definition->intervalPresetsMinutes ?? []);
+                (object) CheckSettingsProjection::masked($check), $canUpdate, $attentionReason, $definition->intervalPresetsMinutes ?? [],
+                $definition->fixedInterval ?? false);
         }
 
         return $settings;
@@ -223,6 +224,7 @@ final readonly class SiteDetailReader
         };
         $uptime = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::Uptime);
         $lighthouse = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::Lighthouse && $check->enabled);
+        $mailDelivery = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::MailDelivery && $check->enabled);
 
         return new SiteOverviewPageData(
             site: Lazy::closure(static fn (): SiteRowData => $site),
@@ -256,6 +258,8 @@ final readonly class SiteDetailReader
             alert_channels: Lazy::inertiaDeferred(fn (): ?int => $uptime?->enabled === true ? $this->alertChannels($user, $uptime->id, NotificationCategory::Outage) : null, 'overview'),
             lighthouse: Lazy::inertiaDeferred(fn (): ?CheckHistoryData => $lighthouse instanceof CheckStripData
                 ? $this->checkHistory($user, Check::query()->with('site')->findOrFail($lighthouse->id)) : null, 'overview'),
+            mail_delivery: Lazy::inertiaDeferred(fn (): ?CheckHistoryData => $mailDelivery instanceof CheckStripData
+                ? $this->checkHistory($user, Check::query()->with('site')->findOrFail($mailDelivery->id)) : null, 'overview'),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
             resume_at: Lazy::closure(static fn (): ?string => $storedSite->resume_at?->toIso8601String()),
             repositories: Lazy::closure(static fn (): array => SiteRepositoryData::forSite($siteId)),

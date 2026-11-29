@@ -30,6 +30,7 @@ const checkIconIds: Record<CheckKey, string> = {
     lighthouse: 'gauge',
     cron: 'clock',
     application_health: 'heart-pulse',
+    mail_delivery: 'mail',
 };
 const clientBranding = {
     short_name: null,
@@ -493,6 +494,12 @@ function checkSummary(
                 : '{{count}} checks · {{warnings}} warnings',
             { count: 8, warnings: result === 'warning' ? 1 : 0 },
         ],
+        mail_delivery: [
+            result === 'failed'
+                ? 'mail_delivery.no_mail_since'
+                : 'mail_delivery.received',
+            { date: '2026-10-21' },
+        ],
     };
     const [summary, summary_params] = defaults[key];
     if (result === 'pending')
@@ -594,6 +601,12 @@ const checkDetailFixtures: Record<
         unit: 'warnings',
         values: [0, 1, 3],
         interval: 60,
+    },
+    mail_delivery: {
+        metric: 'Minutes since the last mail',
+        unit: 'minutes',
+        values: [60, 1500, 2000],
+        interval: 300,
     },
 };
 
@@ -1202,6 +1215,7 @@ const checkSchemas: Record<CheckKey, Heptapod.Contracts.Schema.Schema> = {
     },
     // Cron tasks have their own definition API, not parent-check config fields.
     cron: { fields: {} },
+    mail_delivery: { fields: {} },
     // TODO: schema after addon merge; current presentation remains a preview only.
     broken_links: { fields: {} },
     mixed_content: { fields: {} },
@@ -1314,6 +1328,7 @@ function checkSettingsFixture(
             secret: null,
         },
         cron: {},
+        mail_delivery: {},
         sitemap: {},
         broken_links: {},
         mixed_content: {},
@@ -1446,6 +1461,7 @@ export function checkTabPageFixture(
             interval_seconds: 60,
             interval_presets_minutes:
                 check.key === 'uptime' ? [1, 5, 15, 60] : [],
+            fixed_interval: check.key === 'mail_delivery',
             config_schema: checkSchemas[check.key],
             settings: checkSettingsFixture(site)[check.key],
             can_update: true,

@@ -16,10 +16,11 @@ final readonly class SaveInstanceSettings
     /**
      * A null design or zone keeps the saved one, and only the named feature toggles change: a PATCH that names only the
      * instance changes only the name. The toggles live in their own settings group, so this save never writes them back.
+     * The canary mail address is kept by false and cleared by null.
      *
      * @param  array<value-of<InstanceFeature>, bool>  $featureToggles
      */
-    public function __invoke(string $name, ?MailDesign $mailDesign, ?string $timezone = null, array $featureToggles = []): void
+    public function __invoke(string $name, ?MailDesign $mailDesign, ?string $timezone = null, array $featureToggles = [], string|false|null $canaryMailAddress = false): void
     {
         foreach (array_keys($featureToggles) as $value) {
             $feature = InstanceFeature::from($value);
@@ -33,6 +34,9 @@ final readonly class SaveInstanceSettings
         }
         if ($timezone !== null) {
             $this->settings->timezone = $timezone;
+        }
+        if ($canaryMailAddress !== false) {
+            $this->settings->canary_mail_address = $canaryMailAddress === null ? null : strtolower($canaryMailAddress);
         }
         $this->settings->save();
         foreach ($featureToggles as $value => $on) {

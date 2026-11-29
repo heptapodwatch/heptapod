@@ -20,6 +20,7 @@ enum CheckKey: string
     case Cron = 'cron';
     case ApplicationHealth = 'application_health';
     case Sitemap = 'sitemap';
+    case MailDelivery = 'mail_delivery';
 
     public function canCancelRun(): bool
     {

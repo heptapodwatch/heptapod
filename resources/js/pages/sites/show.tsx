@@ -137,10 +137,12 @@ export default function SiteShow(page: SitePage) {
     const { active: inCooldown, remainingSeconds: cooldownSeconds } =
         useCooldown(cooldownUntil);
     const runNoteId = useId();
+    // Mail delivery is passive: there is nothing to run, only Turn on while it is off.
     const canShowRunAction =
         isCheck &&
         page.can_run &&
-        (!page.check.enabled || header.state !== 'paused');
+        (!page.check.enabled || header.state !== 'paused') &&
+        !(page.check.enabled && page.check.key === 'mail_delivery');
     const canProduceRunNote =
         isCheck &&
         canShowRunAction &&

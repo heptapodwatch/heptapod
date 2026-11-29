@@ -457,5 +457,6 @@
     "site_sections.settings_description": "Adresse, Prüfungen, Alarme und Repositorys dieser Website verwalten.",
     "site_sections.expires_on": "Läuft am {{date}} ab",
     "site_sections.valid_until": "Gültig bis {{date}}",
-    "site_sections.expired_on": "Abgelaufen am {{date}}"
+    "site_sections.expired_on": "Abgelaufen am {{date}}",
+    "checks.fixed_interval": "Diese Prüfung läuft immer in ihrem festen Intervall."
 }

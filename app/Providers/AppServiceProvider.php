@@ -13,6 +13,7 @@ use Heptapod\Checks\DatabaseSiteCheckSettingsReader;
 use Heptapod\Checks\History\DatabaseHistoryReader;
 use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Checks\History\RollupReader;
+use Heptapod\Checks\InstanceMailCanaryAddress;
 use Heptapod\Checks\PostgresDatabaseClock;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
@@ -36,6 +37,7 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\LiveConnectionTerminator;
 use Heptapod\Contracts\Mail\MailBrandingSource;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
+use Heptapod\Contracts\MailCanaryAddress;
 use Heptapod\Contracts\MonitorOutageGuard;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\OhDear\OhDearClientFactory;
@@ -169,6 +171,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(HistoryReader::class, DatabaseHistoryReader::class);
         $this->app->bind(DailyRollupReader::class, RollupReader::class);
         $this->app->bind(CronPingUrl::class, RouteCronPingUrl::class);
+        $this->app->bind(MailCanaryAddress::class, InstanceMailCanaryAddress::class);
         $this->app->bind(ResultRecorder::class, TransactionalResultRecorder::class);
         $this->app->bind(OhDearClientFactory::class, SdkOhDearClientFactory::class);
     }

@@ -2,6 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 import health from './health'
 import attempts from './attempts'
 import tasks from './tasks'
+import mailAddress from './mail-address'
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
 * @see app/Http/Controllers/CheckTabController.php:20
@@ -818,6 +819,7 @@ const checks = {
     attempts: Object.assign(attempts, attempts),
     acceptDns: Object.assign(acceptDns, acceptDns),
     tasks: Object.assign(tasks, tasks),
+    mailAddress: Object.assign(mailAddress, mailAddress),
     cancel: Object.assign(cancel, cancel),
 }
 

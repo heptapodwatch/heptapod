@@ -29,5 +29,7 @@ final class CheckSettingsData extends Data
         public readonly ?string $attention_reason = null,
         /** @var list<positive-int> */
         public readonly array $interval_presets_minutes = [],
+        /** The check runs only at its default interval, so the sheet offers no schedule. */
+        public readonly bool $fixed_interval = false,
     ) {}
 }

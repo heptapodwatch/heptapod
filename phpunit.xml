@@ -95,6 +95,7 @@
             <directory>addons/crawl/src</directory>
             <directory>addons/lighthouse/src</directory>
             <directory>addons/servers/src</directory>
+            <directory>addons/mail_delivery/src</directory>
         </include>
         <exclude>
             <directory>.worktrees</directory>
@@ -114,6 +115,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="HEPTAPOD_SERVERS_ENABLED" value="false" force="true"/>
+        <env name="HEPTAPOD_MAIL_DELIVERY_ENABLED" value="false" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

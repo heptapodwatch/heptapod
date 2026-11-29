@@ -522,32 +522,34 @@ function SavedCheckSettingsSheet({
                             </AlertDescription>
                         </Alert>
                     )}
-                    <FormSection title={t('Schedule')}>
-                        <CheckIntervalField
-                            presets={check.interval_presets_minutes}
-                            amount={scheduleValue}
-                            unit={scheduleUnit}
-                            errors={errors}
-                            onChange={(amount, unit) => {
-                                const data = { ...form.data };
-                                if (
-                                    Number(amount) === stored.amount &&
-                                    unit === stored.unit
-                                ) {
-                                    delete data.frequency_value;
-                                    delete data.frequency_unit;
-                                } else {
-                                    data.frequency_value = amount;
-                                    data.frequency_unit = unit;
-                                }
-                                form.setData(data);
-                                form.clearErrors(
-                                    'frequency_value',
-                                    'frequency_unit',
-                                );
-                            }}
-                        />
-                    </FormSection>
+                    {!check.fixed_interval && (
+                        <FormSection title={t('Schedule')}>
+                            <CheckIntervalField
+                                presets={check.interval_presets_minutes}
+                                amount={scheduleValue}
+                                unit={scheduleUnit}
+                                errors={errors}
+                                onChange={(amount, unit) => {
+                                    const data = { ...form.data };
+                                    if (
+                                        Number(amount) === stored.amount &&
+                                        unit === stored.unit
+                                    ) {
+                                        delete data.frequency_value;
+                                        delete data.frequency_unit;
+                                    } else {
+                                        data.frequency_value = amount;
+                                        data.frequency_unit = unit;
+                                    }
+                                    form.setData(data);
+                                    form.clearErrors(
+                                        'frequency_value',
+                                        'frequency_unit',
+                                    );
+                                }}
+                            />
+                        </FormSection>
+                    )}
                     <SchemaFields
                         schema={fields}
                         values={{ ...values, ...editedValues }}

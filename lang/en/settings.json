@@ -493,5 +493,21 @@
     "updates.missing_other": "{{formattedCount}} releases after your :version, newest first.",
     "updates.missing_at_least_one": "At least {{formattedCount}} release after your :version, newest first.",
     "updates.missing_at_least_other": "At least {{formattedCount}} releases after your :version, newest first.",
-    "Installed": "Installed"
+    "Installed": "Installed",
+    "instance.canary_mail.title": "Mail canary",
+    "instance.canary_mail.description": "Mail delivery checks receive their canary mail here: the app sends a mail, and its arrival is what the check sees.",
+    "instance.canary_mail.detail": "Each mail delivery check gets its own subaddress such as canary+<token>@example.com. A mail relay reports each received mail to the relay endpoint with the secret. An empty address turns the canary off.",
+    "instance.canary_mail.address": "Canary mail address",
+    "instance.canary_mail.address_hint": "Its domain must deliver subaddresses (+) to the relay.",
+    "instance.canary_mail.endpoint": "Relay endpoint",
+    "instance.canary_mail.secret": "Relay secret",
+    "instance.canary_mail.generate_secret": "Generate secret",
+    "instance.canary_mail.replace_secret": "Replace secret",
+    "instance.canary_mail.replace_title": "Replace relay secret?",
+    "instance.canary_mail.replace_description": "Canary mails are refused until the relay uses the new secret.",
+    "instance.canary_mail.secret_title": "New relay secret",
+    "instance.canary_mail.secret_description": "Store it in the mail relay, for the example Cloudflare relay as HEPTAPOD_SECRET.",
+    "instance.canary_mail.no_plus": "Enter the address without a plus: Heptapod adds +<token> for each check.",
+    "instance.mail_delivery.label": "Mail delivery (experimental)",
+    "instance.mail_delivery.description": "Checks that a site's canary mail arrives, reported by a mail relay. Switching off hides the check and keeps its data."
 }

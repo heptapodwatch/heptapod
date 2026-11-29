@@ -1,0 +1,27 @@
+{
+    "name": "heptapod/addon-mail_delivery",
+    "description": "Mail delivery monitoring for Heptapod: a client app's canary mail must arrive",
+    "version": "0.1.0",
+    "type": "library",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "php": "^8.5",
+        "illuminate/database": "^13.34",
+        "illuminate/support": "^13.34",
+        "nesbot/carbon": "^3.14",
+        "spatie/laravel-data": "^4.22",
+        "spatie/typescript-transformer": "^3.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "Heptapod\\Addons\\MailDelivery\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Heptapod\\Addons\\MailDelivery\\MailDeliveryServiceProvider"
+            ]
+        }
+    }
+}

@@ -42,4 +42,6 @@ return (new Configuration)
     ->ignoreErrorsOnPackage('heptapod/addon-crawl', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     ->ignoreErrorsOnPackage('heptapod/addon-lighthouse', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // Production discovers the servers provider from its Composer manifest; no core or seeder file imports it.
-    ->ignoreErrorsOnPackage('heptapod/addon-servers', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV]);
+    ->ignoreErrorsOnPackage('heptapod/addon-servers', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
+    // Production discovers the mail delivery provider from its Composer manifest; core imports only contracts.
+    ->ignoreErrorsOnPackage('heptapod/addon-mail_delivery', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV]);

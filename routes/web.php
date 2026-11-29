@@ -44,6 +44,7 @@ use Heptapod\Http\Controllers\RequestCheckRunController;
 use Heptapod\Http\Controllers\RequestSiteChecksController;
 use Heptapod\Http\Controllers\RestoreClientController;
 use Heptapod\Http\Controllers\RotateCronPingUrlController;
+use Heptapod\Http\Controllers\RotateMailCanaryAddressController;
 use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\SearchController;
 use Heptapod\Http\Controllers\SiteCheckSnoozeController;
@@ -151,6 +152,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         ->whereNumber(['site', 'check'])->name('sites.checks.accept-dns');
     Route::post('sites/{site}/checks/{check}/tasks/{task}/rotate-url', RotateCronPingUrlController::class)
         ->whereNumber(['site', 'check', 'task'])->name('sites.checks.tasks.rotate-url');
+    Route::post('sites/{site}/checks/{check}/mail-address/rotate', RotateMailCanaryAddressController::class)
+        ->whereNumber(['site', 'check'])->middleware('feature:mail_delivery')->name('sites.checks.mail-address.rotate');
     Route::post('sites/{site}/checks/{check}/cancel', CancelCheckRunController::class)->whereNumber(['site', 'check'])->name('sites.checks.cancel');
     Route::post('sites/{site}/run-all', RequestSiteChecksController::class)->whereNumber('site')->name('sites.run-all');
     Route::post('notification-channels', [NotificationChannelsController::class, 'store'])->name('notification-channels.store');

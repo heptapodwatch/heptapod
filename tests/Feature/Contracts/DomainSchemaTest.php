@@ -172,13 +172,13 @@ it('round trips a retained run reference without losing its physical microsecond
     expect(CheckRun::query()->forRun($reference)->sole()->id)->toBe($run->id);
 });
 
-it('persists exactly the eleven supported check identities', function (): void {
+it('persists exactly the twelve supported check identities', function (): void {
     $site = Site::factory()->create();
     foreach (CheckKey::cases() as $type) {
         $check = Check::factory()->create(['site_id' => $site->id, 'type' => $type])->refresh();
         expect($check->type)->toBe($type);
     }
-    expect($site->checks()->count())->toBe(11);
+    expect($site->checks()->count())->toBe(12);
 });
 
 it('cannot persist a successful run without metric observations', function (): void {

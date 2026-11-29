@@ -5,6 +5,7 @@ import {
     Gauge,
     Globe,
     HeartPulse,
+    Mail,
     Map as MapIcon,
     Network,
     ShieldAlert,
@@ -27,6 +28,7 @@ export const checkTypes: Record<CheckKey, { label: string }> = {
     lighthouse: { label: 'checks.lighthouse.label' },
     cron: { label: 'checks.cron.label' },
     application_health: { label: 'checks.application_health.label' },
+    mail_delivery: { label: 'checks.mail_delivery.label' },
 };
 const icons: Record<string, LucideIcon> = {
     activity: Activity,
@@ -40,6 +42,7 @@ const icons: Record<string, LucideIcon> = {
     gauge: Gauge,
     clock: Clock,
     'heart-pulse': HeartPulse,
+    mail: Mail,
     'circle-help': CircleHelp,
 };
 export function checkIcon(iconId: string): LucideIcon {

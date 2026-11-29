@@ -34,7 +34,7 @@ final readonly class AddSiteReader
 
         $recommended = $this->probe->recommendedChecks('https://');
 
-        return new AddSitePageData(array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key), in_array($key, $recommended, true)), $this->registry->keys()), $canCreate, $selectedClientId, \DateTimeZone::listIdentifiers(),
+        return new AddSitePageData(array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key), in_array($key, $recommended, true)), $this->registry->offeredKeys()), $canCreate, $selectedClientId, \DateTimeZone::listIdentifiers(),
             count($firstChoices) === 1 ? $firstChoices[0] : null);
     }
 }

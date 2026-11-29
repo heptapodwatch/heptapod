@@ -44,12 +44,14 @@ import RequestCheckRunController from './RequestCheckRunController'
 import CheckRunAttemptController from './CheckRunAttemptController'
 import AcceptDnsSnapshotController from './AcceptDnsSnapshotController'
 import RotateCronPingUrlController from './RotateCronPingUrlController'
+import RotateMailCanaryAddressController from './RotateMailCanaryAddressController'
 import CancelCheckRunController from './CancelCheckRunController'
 import RequestSiteChecksController from './RequestSiteChecksController'
 import Notifications from './Notifications'
 import Settings from './Settings'
 import HealthController from './HealthController'
 import CronPingController from './CronPingController'
+import MailCanaryController from './MailCanaryController'
 
 const Controllers = {
     Api: Object.assign(Api, Api),
@@ -98,12 +100,14 @@ const Controllers = {
     CheckRunAttemptController: Object.assign(CheckRunAttemptController, CheckRunAttemptController),
     AcceptDnsSnapshotController: Object.assign(AcceptDnsSnapshotController, AcceptDnsSnapshotController),
     RotateCronPingUrlController: Object.assign(RotateCronPingUrlController, RotateCronPingUrlController),
+    RotateMailCanaryAddressController: Object.assign(RotateMailCanaryAddressController, RotateMailCanaryAddressController),
     CancelCheckRunController: Object.assign(CancelCheckRunController, CancelCheckRunController),
     RequestSiteChecksController: Object.assign(RequestSiteChecksController, RequestSiteChecksController),
     Notifications: Object.assign(Notifications, Notifications),
     Settings: Object.assign(Settings, Settings),
     HealthController: Object.assign(HealthController, HealthController),
     CronPingController: Object.assign(CronPingController, CronPingController),
+    MailCanaryController: Object.assign(MailCanaryController, MailCanaryController),
 }
 
 export default Controllers

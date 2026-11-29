@@ -8,7 +8,20 @@ import {
 } from '@/components/form-section';
 import { PageHeader } from '@/components/page-header';
 import { Head, useForm } from '@inertiajs/react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { toast } from 'sonner';
+import { httpErrorMessage, useHttpRequest } from '@/hooks/use-http-request';
+import { CopyButton } from '@/components/copy-button';
+import { ShownOnceSecret } from '@/components/shown-once-secret';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { secret as canaryMailSecret } from '@/routes/settings/canary-mail';
 import { useTranslation } from 'react-i18next';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -44,6 +57,94 @@ function ConfigValue({
     );
 }
 
+/** A new relay secret is a one-shot action outside the form; replacing a set one breaks the relay until it is updated. */
+function CanaryMailSecret({
+    endpoint,
+    secretSet,
+}: {
+    endpoint: string;
+    secretSet: boolean;
+}) {
+    const { t } = useTranslation();
+    // The secret comes only in this request's response, never through the session; it stays in this component's state.
+    const request = useHttpRequest<Record<string, never>, { secret: string }>();
+    const [isSet, setIsSet] = useState(secretSet);
+    const [secret, setSecret] = useState<string | null>(null);
+    const [confirming, setConfirming] = useState(false);
+    const generate = async (): Promise<boolean> => {
+        try {
+            const result = await request.post(canaryMailSecret.url());
+            setSecret(result.secret);
+            setIsSet(true);
+            return true;
+        } catch (error: unknown) {
+            toast.error(httpErrorMessage(error, t));
+            return false;
+        }
+    };
+    const label = isSet
+        ? t('instance.canary_mail.replace_secret')
+        : t('instance.canary_mail.generate_secret');
+    return (
+        <>
+            <dl className="grid gap-4 sm:grid-cols-2">
+                <ConfigValue
+                    label={t('instance.canary_mail.endpoint')}
+                    value={endpoint}
+                    mono
+                />
+                <ConfigValue
+                    label={t('instance.canary_mail.secret')}
+                    value={t(isSet ? 'Configured' : 'Not configured')}
+                />
+            </dl>
+            <Button
+                type="button"
+                variant="outline"
+                disabled={request.processing}
+                onClick={() => (isSet ? setConfirming(true) : void generate())}
+            >
+                {label}
+            </Button>
+            <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                destructive
+                title={t('instance.canary_mail.replace_title')}
+                description={t('instance.canary_mail.replace_description')}
+                confirmLabel={label}
+                onConfirm={generate}
+            />
+            <Dialog
+                open={secret !== null}
+                onOpenChange={(open) => {
+                    if (!open) setSecret(null);
+                }}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>
+                            {t('instance.canary_mail.secret_title')}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {t('instance.canary_mail.secret_description')}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {secret !== null && (
+                        <div className="space-y-3">
+                            <ShownOnceSecret
+                                label={t('instance.canary_mail.secret')}
+                                value={secret}
+                            />
+                            <CopyButton value={secret} />
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
+        </>
+    );
+}
+
 export default function Instance({
     instancePage,
 }: {
@@ -62,6 +163,7 @@ export default function Instance({
         name: instancePage.name,
         timezone: instancePage.timezone,
         features: featureToggles(instancePage),
+        canary_mail_address: instancePage.canary_mail_address ?? '',
     });
 
     const pendingErrorFocus = useRef(false);
@@ -93,19 +195,25 @@ export default function Instance({
                     // Only the toggles changed here are sent: another Owner may have switched the others since this page loaded,
                     // and a hidden toggle (the environment's hard off) is never changed.
                     const loaded = featureToggles(instancePage);
-                    form.transform(({ features, ...data }) => {
-                        const changed = Object.fromEntries(
-                            Object.entries(features).filter(
-                                ([feature, enabled]) =>
-                                    loaded[
-                                        feature as Heptapod.Contracts.InstanceFeature
-                                    ] !== enabled,
-                            ),
-                        );
-                        return Object.keys(changed).length > 0
-                            ? { ...data, features: changed }
-                            : data;
-                    });
+                    form.transform(
+                        ({ features, canary_mail_address, ...data }) => {
+                            // The canary address is sent only while mail delivery shows its section.
+                            if (instancePage.canary_mail_endpoint !== null) {
+                                Object.assign(data, { canary_mail_address });
+                            }
+                            const changed = Object.fromEntries(
+                                Object.entries(features).filter(
+                                    ([feature, enabled]) =>
+                                        loaded[
+                                            feature as Heptapod.Contracts.InstanceFeature
+                                        ] !== enabled,
+                                ),
+                            );
+                            return Object.keys(changed).length > 0
+                                ? { ...data, features: changed }
+                                : data;
+                        },
+                    );
                     form.patch(update.url(), {
                         preserveScroll: true,
                         onSuccess: ({ props }) => {
@@ -115,6 +223,8 @@ export default function Instance({
                                 name: page.name,
                                 timezone: page.timezone,
                                 features: featureToggles(page),
+                                canary_mail_address:
+                                    page.canary_mail_address ?? '',
                             };
                             form.setDefaults(saved);
                             form.setData(saved);
@@ -232,6 +342,63 @@ export default function Instance({
                                 {t(toggle.label_key)}
                             </CheckboxField>
                         ))}
+                    </FormSection>
+                )}
+                {instancePage.canary_mail_endpoint !== null && (
+                    <FormSection
+                        title={t('instance.canary_mail.title')}
+                        description={t('instance.canary_mail.description')}
+                        detail={t('instance.canary_mail.detail')}
+                    >
+                        <div className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="instance-canary-mail-address">
+                                        {t('instance.canary_mail.address')}
+                                    </Label>
+                                    <Input
+                                        id="instance-canary-mail-address"
+                                        name="canary_mail_address"
+                                        type="email"
+                                        autoComplete="off"
+                                        placeholder="canary@example.com"
+                                        className="font-mono"
+                                        value={form.data.canary_mail_address}
+                                        disabled={form.processing}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'canary_mail_address',
+                                                event.target.value,
+                                            )
+                                        }
+                                        aria-invalid={
+                                            !!form.errors.canary_mail_address
+                                        }
+                                        aria-describedby={
+                                            form.errors.canary_mail_address
+                                                ? 'instance-canary-mail-address-error'
+                                                : 'instance-canary-mail-address-hint'
+                                        }
+                                    />
+                                    <InputError
+                                        id="instance-canary-mail-address-error"
+                                        message={
+                                            form.errors.canary_mail_address
+                                        }
+                                    />
+                                    <p
+                                        id="instance-canary-mail-address-hint"
+                                        className="text-xs text-muted-foreground"
+                                    >
+                                        {t('instance.canary_mail.address_hint')}
+                                    </p>
+                                </div>
+                            </div>
+                            <CanaryMailSecret
+                                endpoint={instancePage.canary_mail_endpoint}
+                                secretSet={instancePage.canary_mail_secret_set}
+                            />
+                        </div>
                     </FormSection>
                 )}
                 <FormSection

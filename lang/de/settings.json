@@ -493,5 +493,21 @@
     "updates.missing_other": "{{formattedCount}} Versionen nach Ihrer :version, neueste zuerst.",
     "updates.missing_at_least_one": "Mindestens {{formattedCount}} Version nach Ihrer :version, neueste zuerst.",
     "updates.missing_at_least_other": "Mindestens {{formattedCount}} Versionen nach Ihrer :version, neueste zuerst.",
-    "Installed": "Installiert"
+    "Installed": "Installiert",
+    "instance.canary_mail.title": "Mail-Canary",
+    "instance.canary_mail.description": "Prüfungen der Mailzustellung erhalten hier ihre Canary-Mail: Die App sendet eine Mail, und ihr Eingang ist, was die Prüfung sieht.",
+    "instance.canary_mail.detail": "Jede Prüfung der Mailzustellung erhält eine eigene Unteradresse wie canary+<Token>@example.com. Ein Mail-Relay meldet jede empfangene Mail mit dem Geheimnis an den Relay-Endpunkt. Ohne Adresse ist die Canary-Mail ausgeschaltet.",
+    "instance.canary_mail.address": "Canary-Mail-Adresse",
+    "instance.canary_mail.address_hint": "Ihre Domain muss Unteradressen (+) an das Relay zustellen.",
+    "instance.canary_mail.endpoint": "Relay-Endpunkt",
+    "instance.canary_mail.secret": "Relay-Geheimnis",
+    "instance.canary_mail.generate_secret": "Geheimnis erzeugen",
+    "instance.canary_mail.replace_secret": "Geheimnis ersetzen",
+    "instance.canary_mail.replace_title": "Relay-Geheimnis ersetzen?",
+    "instance.canary_mail.replace_description": "Canary-Mails werden abgewiesen, bis das Relay das neue Geheimnis verwendet.",
+    "instance.canary_mail.secret_title": "Neues Relay-Geheimnis",
+    "instance.canary_mail.secret_description": "Hinterlegen Sie es im Mail-Relay, beim Cloudflare-Beispiel als HEPTAPOD_SECRET.",
+    "instance.canary_mail.no_plus": "Geben Sie die Adresse ohne Plus ein: Heptapod ergänzt +<Token> für jede Prüfung.",
+    "instance.mail_delivery.label": "Mailzustellung (experimentell)",
+    "instance.mail_delivery.description": "Prüft, ob die Canary-Mail einer Website ankommt, gemeldet von einem Mail-Relay. Ausgeschaltet ist die Prüfung ausgeblendet, ihre Daten bleiben erhalten."
 }

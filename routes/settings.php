@@ -7,6 +7,7 @@ use Heptapod\Http\Controllers\Notifications\TeamNotificationSettingsController;
 use Heptapod\Http\Controllers\Settings\AlertSensitivityController;
 use Heptapod\Http\Controllers\Settings\ApiTokensController;
 use Heptapod\Http\Controllers\Settings\BackupController;
+use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
 use Heptapod\Http\Controllers\Settings\EmailController;
 use Heptapod\Http\Controllers\Settings\EmailLogoController;
 use Heptapod\Http\Controllers\Settings\EmailPreviewController;
@@ -84,6 +85,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('settings/instance', [InstanceController::class, 'edit'])->name('settings.instance.edit');
         Route::get('settings/instance/data', [InstanceController::class, 'show'])->name('settings.instance.data');
         Route::patch('settings/instance', [InstanceController::class, 'update'])->name('settings.instance.update');
+        Route::post('settings/canary-mail/secret', CanaryMailSecretController::class)->name('settings.canary-mail.secret');
         Route::get('settings/email', [EmailController::class, 'edit'])->name('settings.email.edit');
         Route::patch('settings/email', [EmailController::class, 'update'])->name('settings.email.update');
         Route::get('settings/email/preview', EmailPreviewController::class)->name('settings.email.preview');

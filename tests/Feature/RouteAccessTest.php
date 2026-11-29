@@ -215,6 +215,7 @@ const RouteAccess = [
     'POST servers/{server}/token' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/api-tokens' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'POST settings/backups' => ['owner' => 202, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'POST settings/canary-mail/secret' => ['owner' => 201, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/plan' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/runs/{run}/retry' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/runs/{run}/start' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -229,6 +230,7 @@ const RouteAccess = [
     'POST sites/{site}/checks/{check}/health/probe' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST sites/{site}/checks/{check}/run' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST sites/{site}/checks/{check}/snooze' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'POST sites/{site}/checks/{check}/mail-address/rotate' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST sites/{site}/checks/{check}/tasks/{task}/rotate-url' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST sites/{site}/icon' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'POST sites/{site}/maintenance/end' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
@@ -265,6 +267,8 @@ function routeAccessFixture(string $key): array
 {
     config(['heptapod.features.servers' => true]);
     InstanceFeature::Servers->turn(true);
+    config(['heptapod.features.mail_delivery' => true]);
+    InstanceFeature::MailDelivery->turn(true);
 
     Storage::fake();
     $client = Client::factory()->create(['name' => 'isolation-main client']);
@@ -308,6 +312,7 @@ function routeAccessFixture(string $key): array
     $dns = Check::factory()->for($site)->create(['type' => CheckKey::Dns]);
     $health = Check::factory()->for($site)->create(['type' => CheckKey::ApplicationHealth]);
     $cron = Check::factory()->for($site)->create(['type' => CheckKey::Cron]);
+    $mailDelivery = Check::factory()->for($site)->create(['type' => CheckKey::MailDelivery]);
     $task = app(CronDefinitions::class)->create($cron->id, ['name' => 'Nightly backup', 'type' => 'simple', 'frequency_in_minutes' => 60, 'grace_time_in_minutes' => 5]);
     $attempt = CheckRunAttempt::query()->create(['check_id' => $uptime->id, 'claim_token' => (string) Str::uuid(), 'phase' => RunPhase::Queued,
         'queue' => 'checks', 'requested_at' => now(), 'due_at' => now()]);
@@ -345,7 +350,7 @@ function routeAccessFixture(string $key): array
         'site' => (string) $site->id, 'monitor' => (string) $site->id, 'url' => rawurlencode($site->url),
         'check' => (string) $uptime->id, 'checkType' => 'uptime', 'attempt' => (string) $attempt->id, 'attemptRef' => 'attempt:'.$attempt->id,
         'task' => (string) $task->id, 'cronTask' => (string) $task->id,
-        'dns' => (string) $dns->id, 'health' => (string) $health->id, 'cron' => (string) $cron->id,
+        'dns' => (string) $dns->id, 'health' => (string) $health->id, 'cron' => (string) $cron->id, 'mailDelivery' => (string) $mailDelivery->id,
         'channel' => (string) $channel->id, 'kind' => 'team', 'id' => '',
         'invitation' => (string) $invitation->id, 'member' => (string) $colleague->id, 'run' => $run->id,
         'variant' => 'light', 'file' => $hash.'.png', 'server' => (string) $server->id,
@@ -403,6 +408,7 @@ function routeAccessUri(RoutingRoute $route, array $parameters): string
         str_ends_with($route->uri(), '/accept-dns') => $parameters['dns'],
         str_ends_with($route->uri(), '/health/probe') => $parameters['health'],
         str_contains($route->uri(), '/tasks/') => $parameters['cron'],
+        str_contains($route->uri(), '/mail-address/') => $parameters['mailDelivery'],
         default => $parameters['check'],
     };
     // The icon and logo routes take the hash of the stored file.

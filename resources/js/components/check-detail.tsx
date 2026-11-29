@@ -1,5 +1,5 @@
 import type { ActionNoteDescriptor } from '@/components/action-note-slot';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Send } from 'lucide-react';
 import { SendToClientSheet } from '@/components/send-to-client-sheet';
 import { PageHeaderAction } from '@/components/page-header-actions';
@@ -7,15 +7,10 @@ import type { RequestedRun } from '@/hooks/use-requested-run';
 import { CheckTabLayout } from '@/components/check-tab-layout';
 import { CheckEvidence } from '@/components/check-evidence';
 import { DnsComparison } from '@/components/dns-comparison';
-import { CronTasksDetail } from '@/components/cron-tasks-detail';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApplicationHealthDetail } from '@/components/application-health-detail';
 import { ChartAreaInteractive } from '@/components/chart-area-interactive';
 import { MonthlyUptime } from '@/components/monthly-uptime';
-import {
-    LighthouseMetricHistory,
-    LighthouseTimingMetrics,
-} from '@/components/lighthouse-timing-metrics';
-import { LighthouseScoreHistory } from '@/components/lighthouse-score-history';
 import { PerformanceEvidence } from '@/components/performance-evidence';
 import { useCheckHeadline } from '@/hooks/use-check-headline';
 import { router, usePage } from '@inertiajs/react';
@@ -25,6 +20,24 @@ import {
     findings as findingsExport,
     update as checkUpdate,
 } from '@/routes/sites/checks';
+
+// Only a cron check shows its tasks, so their code loads with that check rather than with every site page.
+const CronTasksDetail = lazy(() =>
+    import('@/components/cron-tasks-detail').then((module) => ({
+        default: module.CronTasksDetail,
+    })),
+);
+// Lighthouse's timings and charts load with a Lighthouse check only.
+const LighthouseDetail = lazy(() =>
+    import('@/components/lighthouse-detail').then((module) => ({
+        default: module.LighthouseDetail,
+    })),
+);
+const MailDeliveryDetail = lazy(() =>
+    import('@/components/mail-delivery-detail').then((module) => ({
+        default: module.MailDeliveryDetail,
+    })),
+);
 
 export function CheckDetail({
     page,
@@ -91,7 +104,13 @@ export function CheckDetail({
                     requestedRun={requestedRun}
                 />
             ) : page.history?.check_type === 'cron' ? (
-                <CronTasksDetail page={page} history={page.history} />
+                <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                    <CronTasksDetail page={page} history={page.history} />
+                </Suspense>
+            ) : page.history?.check_type === 'mail_delivery' ? (
+                <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+                    <MailDeliveryDetail page={page} history={page.history} />
+                </Suspense>
             ) : page.history?.check_type === 'application_health' ? (
                 <ApplicationHealthDetail history={page.history} />
             ) : (
@@ -158,23 +177,14 @@ export function CheckDetail({
                         origin={new URL(page.header.url).origin}
                         requestedHost={new URL(page.header.url).hostname}
                     />
-                    {page.history?.check_type === 'lighthouse' && (
-                        <LighthouseTimingMetrics
-                            metrics={page.history.last_successful_metrics}
-                            device={page.history.last_successful_device}
-                        />
+                    {(page.history?.check_type === 'lighthouse' ||
+                        page.daily_metric_history) && (
+                        <Suspense
+                            fallback={<Skeleton className="h-64 w-full" />}
+                        >
+                            <LighthouseDetail page={page} />
+                        </Suspense>
                     )}
-                    {page.daily_metric_history && (
-                        <LighthouseMetricHistory
-                            series={page.daily_metric_history}
-                        />
-                    )}
-                    {page.history?.check_type === 'lighthouse' &&
-                        page.history.scores && (
-                            <LighthouseScoreHistory
-                                weeks={page.history.scores}
-                            />
-                        )}
                 </>
             )}
         </>

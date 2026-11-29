@@ -11,4 +11,5 @@ enum NoResultReason: string
     case PerformanceUptimeIntervalTooLong = 'performance_uptime_interval_too_long';
     case MixedContentStartPageNotScanned = 'mixed_content_start_page_not_scanned';
     case CronTasksPending = 'cron_tasks_pending';
+    case MailDeliveryAwaitingFirstMail = 'mail_delivery_awaiting_first_mail';
 }

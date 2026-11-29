@@ -79,6 +79,12 @@ final class CheckRegistry
         return $this->implementation($key, ReportsAvailability::class)?->availability() ?? new CheckAvailability;
     }
 
+    /** @return list<CheckKey> The installed types a user may add or configure: without an experimental type that is switched off. */
+    public function offeredKeys(): array
+    {
+        return array_values(array_filter($this->keys(), fn (CheckKey $key): bool => ! $this->availability($key)->hidden));
+    }
+
     /** @return list<CheckKey> */
     public function unavailableKeys(): array
     {

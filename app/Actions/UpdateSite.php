@@ -76,7 +76,7 @@ final readonly class UpdateSite
                     'friendly_name' => ['sometimes', 'nullable', 'string', 'max:255'], 'group_name' => ['sometimes', 'string', 'max:255'],
                     'description' => ['sometimes', 'nullable', 'string'], 'notes' => ['sometimes', 'nullable', 'string'],
                     'tags' => ['sometimes', 'array'], 'tags.*' => ['string', 'max:255'],
-                    'checks' => ['sometimes', 'array'], 'checks.*' => [Rule::enum(CheckKey::class), Rule::in($this->registry->keys()), 'distinct',
+                    'checks' => ['sometimes', 'array'], 'checks.*' => [Rule::enum(CheckKey::class), Rule::in($this->registry->offeredKeys()), 'distinct',
                         function (string $attribute, mixed $value, \Closure $fail): void {
                             $key = is_string($value) ? CheckKey::tryFrom($value) : null;
                             $reason = $key === null ? null : $this->registry->availability($key)->reason;
@@ -98,7 +98,8 @@ final readonly class UpdateSite
                     $rules[$path.'.*.name'] = ['required', 'string', 'regex:/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/'];
                     $rules[$path.'.*.value'] = ['present', 'string', new SecretMinimum, 'not_regex:/[\r\n]/'];
                 }
-                foreach ($this->registry->keys() as $key) {
+                // A switched-off experimental type's settings answer like an unknown key.
+                foreach ($this->registry->offeredKeys() as $key) {
                     $rules[$key->value.'_check_settings'] = ['sometimes', 'array'];
                 }
                 foreach (array_diff(array_keys($attributes), array_keys($rules)) as $key) {
@@ -143,7 +144,8 @@ final readonly class UpdateSite
                 $site->save();
                 /** @var list<string> $checks */
                 $checks = $data['checks'] ?? [];
-                foreach ($this->registry->keys() as $key) {
+                // A switched-off experimental type's stored check keeps its state until the type is switched on again.
+                foreach ($this->registry->offeredKeys() as $key) {
                     if ($key === $preserveCheck) {
                         continue;
                     }

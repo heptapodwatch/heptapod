@@ -99,7 +99,7 @@ final readonly class NoResultFreshness
             return match ($reason) {
                 NoResultReason::PerformanceNoSamples, NoResultReason::PerformanceUptimeIntervalTooLong => $this->performance($check, $at, $snapshot),
                 NoResultReason::MixedContentStartPageNotScanned => ['action' => 'counts', 'reason' => 'freshness.no_result.mixed_content_start_page'],
-                NoResultReason::CronTasksPending => ['action' => 'resets', 'reason' => null],
+                NoResultReason::CronTasksPending, NoResultReason::MailDeliveryAwaitingFirstMail => ['action' => 'resets', 'reason' => null],
             };
         } catch (UnhandledMatchError $error) {
             throw new LogicException('Unclassified no-result reason: '.$reason->value, $error->getCode(), previous: $error);
@@ -188,7 +188,7 @@ final readonly class NoResultFreshness
         return match ($reason) {
             NoResultReason::PerformanceNoSamples, NoResultReason::PerformanceUptimeIntervalTooLong => $this->performanceSuppression($check, $at, $attemptAt, $snapshot),
             NoResultReason::MixedContentStartPageNotScanned => $this->incidentSuppression($check, $attemptAt, $snapshot),
-            NoResultReason::CronTasksPending => null,
+            NoResultReason::CronTasksPending, NoResultReason::MailDeliveryAwaitingFirstMail => null,
         };
     }
 

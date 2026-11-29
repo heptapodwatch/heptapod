@@ -122,6 +122,21 @@ export function CheckScheduleSummary({
 }) {
     const { t } = useTranslation();
     const format = useFormat();
+    // A passive check: its evaluation interval is internal; what the user set is the expected mail cadence.
+    if (page.check.key === 'mail_delivery') {
+        const interval = effectiveSetting(
+            page.check_settings,
+            'expected_interval',
+        );
+        const grace = effectiveSetting(page.check_settings, 'grace_minutes');
+        return (
+            <span className="text-xs text-foreground-faint" data-check-schedule>
+                {t(`mail_delivery.schedule.${String(interval)}`, {
+                    grace: format.number(Number(grace)),
+                })}
+            </span>
+        );
+    }
     return (
         <span className="text-xs text-foreground-faint" data-check-schedule>
             {format.intervalPhrase(page.schedule.interval_seconds)}
