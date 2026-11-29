@@ -16,5 +16,19 @@ return [
         // "No report" once the newest report is this old: two missed intervals.
         'no_report_minutes' => 2,
     ],
+    // The Waiting line and the cut-offs of the verdicts over the rolled-up days (ServerMetrics::verdicts).
+    'verdicts' => [
+        // Waiting (PSI): a sample is over the line once processes waited this share of its interval.
+        'waiting_percent' => 10.0,
+        // Short: over the line in at least this share of the samples.
+        'short_share_percent' => 5.0,
+        // Tight at peaks: an hourly peak within this many points of the line (load per vCPU: at its threshold).
+        'tight_within_points' => 5.0,
+        // Mostly unused: the 95th percentile of the hourly peaks stays under these (percent; io is the disk I/O waiting share).
+        'unused_below' => ['cpu' => 20.0, 'memory' => 40.0, 'disk' => 30.0, 'io' => 1.0],
+        // The disk forecast needs this many daily low points and says nothing beyond max_days.
+        'forecast_min_days' => 7,
+        'forecast_max_days' => 365,
+    ],
     'agent_release_url' => 'https://github.com/heptapodwatch/heptapod/releases/download',
 ];

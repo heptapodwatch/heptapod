@@ -6,7 +6,10 @@ namespace Heptapod\Addons\Servers;
 
 use Illuminate\Support\Facades\DB;
 
-/** Deletes samples older than the retention window, per server through its (server_id, observed_at) index, in bounded chunks. */
+/**
+ * Deletes samples older than the retention window, per server through its (server_id, observed_at) index, in bounded
+ * chunks, and the rolled-up days before it (ServerDailyStats).
+ */
 final class PruneServerSamples
 {
     private const int Chunk = 10000;
@@ -22,6 +25,7 @@ final class PruneServerSamples
                 $deleted += $chunk;
             } while ($chunk === self::Chunk);
         }
+        DB::table('server_daily_stats')->where('day', '<', now()->utc()->subDays(config()->integer('servers.retention_days'))->toDateString())->delete();
 
         return $deleted;
     }

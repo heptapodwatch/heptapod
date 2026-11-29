@@ -15,7 +15,7 @@ import { ListFooter } from '@/components/list-footer';
 import { StatusDot, statusColor } from '@/components/monitoring';
 import { RowActions } from '@/components/row-actions';
 import { SectionHeading } from '@/components/section-heading';
-import { ScoreRing } from '@/components/score-ring';
+import { meterTone, ServerMeter } from '@/components/server-meter';
 import {
     diskThreshold,
     diskUsedPercent,
@@ -48,7 +48,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ListRow } from '@/components/ui/table';
 import { useFormat } from '@/hooks/use-format';
 import { statusLabels } from '@/lib/status';
-import { cn } from '@/lib/utils';
 import { show as serverShow, update } from '@/routes/servers';
 import {
     destroy as unlinkSite,
@@ -1012,7 +1011,7 @@ export function LinkedSitesCard({
     );
 }
 
-/** The site Overview's Server card: the server the site runs on, its state and its fullest disk and RAM rings. */
+/** The site Overview's Server card: the server the site runs on, its state and its fullest disk and RAM now as meters. */
 export function SiteServerCard({ server }: { server: ServerRow }) {
     const { t } = useTranslation();
     const percent = usePercent();
@@ -1025,7 +1024,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                 : top,
         undefined,
     );
-    const rings = values
+    const meters = values
         ? [
               ...(fullest
                   ? [
@@ -1068,49 +1067,28 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                     <span className="font-medium">{server.name}</span>
                     <ServerStateBadge server={server} />
                 </p>
-                {rings.length > 0 && (
+                {meters.length > 0 && (
                     <div className="grid grid-cols-2 gap-4">
-                        {rings.map((ring) => {
-                            const tone =
-                                ring.value >= ring.threshold
-                                    ? 'failed'
-                                    : ring.value >= ring.threshold - 10
-                                      ? 'warning'
-                                      : 'neutral';
-                            return (
-                                <div
-                                    key={ring.label}
-                                    className="grid justify-items-center gap-1.5 text-center"
-                                >
-                                    <ScoreRing
-                                        score={ring.value}
-                                        label={ring.label}
-                                        text={percent(ring.value)}
-                                        tone={tone}
-                                        threshold={ring.threshold}
-                                    />
-                                    <span className="text-xs text-muted-foreground">
-                                        {ring.label}
-                                    </span>
-                                    {tone !== 'neutral' && (
-                                        <span
-                                            className={cn(
-                                                'text-xs font-medium',
-                                                tone === 'failed'
-                                                    ? 'text-status-down'
-                                                    : 'text-status-warn',
-                                            )}
-                                        >
-                                            {tone === 'failed'
-                                                ? ring.failedWord
-                                                : t(
-                                                      'servers.gauge.near_threshold',
-                                                  )}
-                                        </span>
-                                    )}
-                                </div>
-                            );
-                        })}
+                        {meters.map((ring) => (
+                            <div
+                                key={ring.label}
+                                className="grid min-w-0 gap-1.5"
+                            >
+                                <span className="text-xs text-muted-foreground">
+                                    {ring.label}
+                                </span>
+                                <ServerMeter
+                                    size="strip"
+                                    value={ring.value}
+                                    marker={null}
+                                    threshold={ring.threshold}
+                                    tone={meterTone(ring.value, ring.threshold)}
+                                    label={`${ring.label}: ${percent(ring.value)}`}
+                                    text={percent(ring.value)}
+                                    failedWord={ring.failedWord}
+                                />
+                            </div>
+                        ))}
                     </div>
                 )}
                 <p className="text-xs text-muted-foreground">

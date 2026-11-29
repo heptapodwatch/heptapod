@@ -21,9 +21,13 @@ final class ServerPageData extends Data
      * History: the peak per step over the retention window. Install: the agent comes from a GitHub release, never from
      * the instance; version is that release's tag, or null when no release is known.
      *
-     * @param  ClosureLazy|array{step_seconds: int, points: list<array{at: string, cpu: float, load: float, memory: float|null, disks: array<string, float>, pressure: array{cpu: array{some: float|null, full: float|null}, memory: array{some: float|null, full: float|null}, io: array{some: float|null, full: float|null}}}>}  $history
+     * History: ServerMetrics::history() for the requested range (`?range=`, 24 hours by default). Metrics: the 24-hour
+     * summary, null before the first report. Verdicts: per resource over the rolled-up days, the fine ones left out.
+     *
+     * @param  ClosureLazy|array{range: string, step_seconds: int, psi: bool, points: list<array{at: string, cpu: float|null, load: float|null, memory: float|null, cpu_some: float|null, memory_some: float|null, io_some: float|null, disks: array<string, float>}>, lows: array<string, list<array{at: string, used: float}>>}  $history  load per vCPU
      * @param  array{endpoint: string, installed_version: string, version: string|null, release_url: string|null}  $install
      * @param  ClosureLazy|list<DirectorySiteData>  $linked_sites  one page of the visible ones, problem sites first
+     * @param  ClosureLazy|list<ServerVerdictData>  $verdicts
      */
     public function __construct(
         public readonly ClosureLazy|ServerRowData $server,
@@ -32,5 +36,7 @@ final class ServerPageData extends Data
         public readonly array $install,
         public readonly ClosureLazy|array $linked_sites,
         public readonly ClosureLazy|PaginationData $linked_sites_pagination,
+        public readonly ClosureLazy|ServerMetricsData|null $metrics,
+        public readonly ClosureLazy|array $verdicts,
     ) {}
 }

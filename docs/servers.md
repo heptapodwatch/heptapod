@@ -60,6 +60,16 @@ Link each site to the server it runs on. A linked site shows the server on its O
 - A site runs on one server. Linking it to another server moves it there.
 - **Suggested from DNS** lists sites on no server whose DNS check resolves the site's host name to an address this server reports. A site behind a CDN is never suggested.
 
+## Read the values
+
+The list shows each server's last 24 hours; the server page adds 7 or 14 days of history and what the last 14 days say.
+
+- **Waiting** is the share of the last 24 hours in which processes waited for CPU, memory or disk, with the main cause; the dashed line marks 10 %. Without PSI the column shows the load per vCPU instead, as the share of the day at or over its threshold, and sorts after the servers with PSI.
+- **RAM peak** is the highest RAM use in 24 hours; the ring marks the current use. **Disk used** is the fullest disk at the last report; the ring marks its 24-hour peak.
+- Orange with **Near threshold** and red with **Low memory** or **Almost full** follow the alert: the level held for the alert's duration, not a short peak.
+- Once a disk's daily low points grow for 7 days, the list says when it is full at that rate.
+- Per resource, the server page says when the last 14 days were mostly unused, tight at peaks, short or over the threshold all day. **Usage over 14 days** filters the list by these.
+
 ## Alerts
 
 A server issue opens when a value stays at or above its threshold in every sample for the whole duration. A missed report breaks the streak. The first sample below the threshold resolves the issue.

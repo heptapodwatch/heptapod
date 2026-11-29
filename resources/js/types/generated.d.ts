@@ -402,7 +402,9 @@ readonly consecutive_normal_samples: number,
 }
 namespace Servers {
 export type ServerIssueKind = 'no_report' | 'disk_full' | 'memory_low' | 'load_high';
+export type ServerResource = 'cpu' | 'memory' | 'io' | 'disk';
 export type ServerState = 'awaiting' | 'reporting' | 'no_report';
+export type ServerVerdictKind = 'unused' | 'tight' | 'short' | 'over' | 'full_in';
 namespace Data {
 export type ServerIssueData = {
 readonly id: number,
@@ -422,32 +424,48 @@ site_id: number,
 server_name: string,
 }[],
 };
+export type ServerMetricsData = {
+readonly server_id: number,
+readonly psi: boolean,
+readonly waiting_share: number | null,
+readonly waiting_cause: Heptapod.Addons.Servers.ServerResource | null,
+readonly waiting_line: number,
+readonly load_busy_share: number | null,
+readonly short: boolean,
+readonly series: {
+waiting: number | null,
+load: number | null,
+}[],
+readonly memory_peak: number | null,
+readonly memory_held: number | null,
+readonly disks: {
+mount: string,
+peak: number | null,
+held: number | null,
+full_in_days: number | null,
+}[],
+};
 export type ServerPageData = {
 readonly server: Heptapod.Addons.Servers.Data.ServerRowData,
 readonly defaults: Heptapod.Addons.Servers.Data.ServerThresholdsData,
 readonly history: {
+range: string,
 step_seconds: number,
+psi: boolean,
 points: {
 at: string,
-cpu: number,
-load: number,
+cpu: number | null,
+load: number | null,
 memory: number | null,
+cpu_some: number | null,
+memory_some: number | null,
+io_some: number | null,
 disks: Record<string, number>,
-pressure: {
-cpu: {
-some: number | null,
-full: number | null,
-},
-memory: {
-some: number | null,
-full: number | null,
-},
-io: {
-some: number | null,
-full: number | null,
-},
-},
 }[],
+lows: Record<string, {
+at: string,
+used: number,
+}[]>,
 },
 readonly install: {
 endpoint: string,
@@ -457,6 +475,8 @@ release_url: string | null,
 },
 readonly linked_sites: Heptapod.Contracts.DirectorySiteData[],
 readonly linked_sites_pagination: Heptapod.Contracts.PaginationData,
+readonly metrics: Heptapod.Addons.Servers.Data.ServerMetricsData | null,
+readonly verdicts: Heptapod.Addons.Servers.Data.ServerVerdictData[],
 };
 export type ServerRowData = {
 readonly id: number,
@@ -508,12 +528,23 @@ readonly reboot_required: boolean | null,
 readonly updates_pending: number | null,
 readonly updates_security: number | null,
 };
+export type ServerVerdictData = {
+readonly resource: Heptapod.Addons.Servers.ServerResource,
+readonly mount: string | null,
+readonly kind: Heptapod.Addons.Servers.ServerVerdictKind,
+readonly of_days: number,
+readonly percent: number | null,
+readonly days: number | null,
+readonly at: string | null,
+};
 export type ServersPageData = {
 readonly servers: Heptapod.Addons.Servers.Data.ServerRowData[],
 readonly servers_pagination: Heptapod.Contracts.PaginationData,
 readonly defaults: Heptapod.Addons.Servers.Data.ServerThresholdsData,
 readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
 readonly sort: string,
+readonly metrics: Heptapod.Addons.Servers.Data.ServerMetricsData[],
+readonly waiting_line: number,
 };
 export type SiteServerChoicesData = {
 readonly server_id: number | null,

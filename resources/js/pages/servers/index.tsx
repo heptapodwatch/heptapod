@@ -22,10 +22,13 @@ import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PendingChanges } from '@/components/pending-changes';
 import {
-    ServerGaugeLine,
+    DiskCell,
+    MemoryCell,
+    WaitingCell,
+    worstDisk,
+} from '@/components/server-metrics';
+import {
     ServerListLegend,
-    ServerLoadValue,
-    ServerShareGauge,
     ServerStateBadge,
     useServerSize,
 } from '@/components/server-values';
@@ -103,6 +106,8 @@ export default function ServersIndex({
     defaults,
     filters,
     sort,
+    metrics,
+    waiting_line,
 }: Heptapod.Addons.Servers.Data.ServersPageData) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -137,7 +142,7 @@ export default function ServersIndex({
     );
     // New reports arrive every minute: values refresh in place; servers another tab added or removed, and rows a new
     // value moves in the sort, wait behind "N new changes". A sort or filter of this tab changes the URL and shows at once.
-    usePoll(15_000, { only: ['servers', 'servers_pagination'] });
+    usePoll(15_000, { only: ['servers', 'servers_pagination', 'metrics'] });
     const buffered = useBufferedPage(
         servers,
         latestPagination,
@@ -164,6 +169,42 @@ export default function ServersIndex({
                 {serverSize(server.values)}
             </span>
         );
+    const metricsOf = new Map(metrics.map((entry) => [entry.server_id, entry]));
+    const waiting = (server: ServerRow) => {
+        const entry = metricsOf.get(server.id);
+        return (
+            entry && (
+                <WaitingCell metrics={entry} thresholds={server.thresholds} />
+            )
+        );
+    };
+    const memory = (server: ServerRow) => {
+        const entry = metricsOf.get(server.id);
+        return (
+            entry &&
+            server.values && (
+                <MemoryCell
+                    values={server.values}
+                    metrics={entry}
+                    thresholds={server.thresholds}
+                />
+            )
+        );
+    };
+    const disk = (server: ServerRow) => {
+        const entry = metricsOf.get(server.id);
+        const filesystem = server.values && worstDisk(server.values);
+        return (
+            entry &&
+            filesystem && (
+                <DiskCell
+                    filesystem={filesystem}
+                    metrics={entry}
+                    thresholds={server.thresholds}
+                />
+            )
+        );
+    };
     const columns: ListColumn<ServerRow>[] = [
         {
             id: 'name',
@@ -189,27 +230,22 @@ export default function ServersIndex({
             ),
         },
         {
-            id: 'disk',
-            header: t('servers.column.disk'),
-            sort: { key: 'disk', firstDirection: 'descending' },
-            align: 'center',
-            cell: (server) => <ServerShareGauge server={server} share="disk" />,
+            id: 'waiting',
+            header: t('servers.column.waiting'),
+            sort: { key: 'waiting', firstDirection: 'descending' },
+            cell: waiting,
         },
         {
             id: 'memory',
             header: t('servers.column.memory'),
             sort: { key: 'memory', firstDirection: 'descending' },
-            align: 'center',
-            cell: (server) => (
-                <ServerShareGauge server={server} share="memory" />
-            ),
+            cell: memory,
         },
         {
-            id: 'load',
-            header: t('servers.column.load'),
-            sort: { key: 'load', firstDirection: 'descending' },
-            align: 'center',
-            cell: (server) => <ServerLoadValue server={server} />,
+            id: 'disk',
+            header: t('servers.column.disk'),
+            sort: { key: 'disk', firstDirection: 'descending' },
+            cell: disk,
         },
         {
             id: 'sites',
@@ -277,7 +313,10 @@ export default function ServersIndex({
                     apply={buffered.apply}
                 />
                 {buffered.rows.length > 0 && (
-                    <ServerListLegend defaults={defaults} />
+                    <ServerListLegend
+                        defaults={defaults}
+                        waitingLine={waiting_line}
+                    />
                 )}
                 <ListTable
                     rows={buffered.rows}
@@ -298,12 +337,26 @@ export default function ServersIndex({
                             </span>
                             {reboot(server)}
                             {server.values && (
-                                <ServerGaugeLine
-                                    server={{
-                                        ...server,
-                                        values: server.values,
-                                    }}
-                                />
+                                <span className="grid grid-cols-2 items-start gap-x-4 gap-y-3">
+                                    <span className="col-span-2 flex flex-col gap-1">
+                                        <span className="text-xs text-muted-foreground">
+                                            {t('servers.column.waiting')}
+                                        </span>
+                                        {waiting(server)}
+                                    </span>
+                                    <span className="flex flex-col gap-1">
+                                        <span className="text-xs text-muted-foreground">
+                                            {t('servers.column.memory')}
+                                        </span>
+                                        {memory(server)}
+                                    </span>
+                                    <span className="flex flex-col gap-1">
+                                        <span className="text-xs text-muted-foreground">
+                                            {t('servers.column.disk')}
+                                        </span>
+                                        {disk(server)}
+                                    </span>
+                                </span>
                             )}
                             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
                                 <span>
