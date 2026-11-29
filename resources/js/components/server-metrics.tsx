@@ -198,7 +198,7 @@ export function WaitingCell({
     );
 }
 
-/** RAM: the 24-hour peak as the line and the number, now as the marker; the colour from the alert (memoryTone). */
+/** RAM: the 24-hour peak as the line and the number, now as the marker; the colour from memoryTone. */
 export function MemoryCell({
     server,
     metrics,
