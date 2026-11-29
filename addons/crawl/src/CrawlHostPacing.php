@@ -9,6 +9,7 @@ use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\RunCancelled;
 use Illuminate\Support\Sleep;
 use League\Uri\Uri;
+use Psr\Http\Message\ResponseInterface;
 use Spatie\Crawler\Throttlers\Throttle;
 
 /**
@@ -30,9 +31,6 @@ final class CrawlHostPacing implements Throttle
 
     /** @var array<string, int> URL => Retry-After seconds of its latest response. */
     private array $retryAfter = [];
-
-    /** @var array<string, true> URLs not asked yet because their host was cooling down. */
-    private array $deferred = [];
 
     /** @var array<string, int> */
     private array $retriesUsed = [];
@@ -57,18 +55,36 @@ final class CrawlHostPacing implements Throttle
         return $this->context->deadline->getTimestampMs() / 1000;
     }
 
-    /** Records a response; a valid Retry-After on a 429 or 503 cools its host down (at most MAX_RETRY_AFTER_SECONDS). */
-    public function observe(string $url, int $status, string $retryAfter): void
+    /**
+     * Records the answer to a request for $url. A valid Retry-After on a 429 or 503 cools down the requested host and the
+     * host that answered after redirects, for at most MAX_RETRY_AFTER_SECONDS; the latest answer of a URL decides.
+     */
+    public function observe(string $url, ResponseInterface $response): void
     {
-        $seconds = in_array($status, [429, 503], true) ? $this->retryAfterSeconds($retryAfter) : null;
+        $seconds = in_array($response->getStatusCode(), [429, 503], true) ? $this->retryAfterSeconds($response->getHeaderLine('Retry-After')) : null;
         if ($seconds === null) {
             unset($this->retryAfter[$url]);
 
             return;
         }
         $this->retryAfter[$url] = $seconds;
-        $host = $this->host($url);
-        $this->coolUntil[$host] = max($this->coolUntil[$host] ?? 0.0, $this->now() + min($seconds, self::MAX_RETRY_AFTER_SECONDS));
+        $until = $this->now() + min($seconds, self::MAX_RETRY_AFTER_SECONDS);
+        foreach ([$url, array_last($response->getHeader('X-Guzzle-Redirect-History')) ?? $url] as $asked) {
+            $host = $this->host($asked);
+            $this->coolUntil[$host] = max($this->coolUntil[$host] ?? 0.0, $until);
+        }
+    }
+
+    /** The latest answer named a wait we accept (a rate limit is retried only then). */
+    public function waitNamed(string $url): bool
+    {
+        return isset($this->retryAfter[$url]);
+    }
+
+    /** False when the latest answer asked for a longer wait than we accept: the URL is not asked again. */
+    public function mayRetry(string $url): bool
+    {
+        return ($this->retryAfter[$url] ?? 0) <= self::MAX_RETRY_AFTER_SECONDS;
     }
 
     public function cooling(string $url): bool
@@ -81,22 +97,6 @@ final class CrawlHostPacing implements Throttle
         return $this->coolUntil[$this->host($url)] ?? 0.0;
     }
 
-    public function defer(string $url): void
-    {
-        $this->deferred[$url] = true;
-    }
-
-    public function deferred(string $url): bool
-    {
-        return isset($this->deferred[$url]);
-    }
-
-    /** A rate-limited URL is asked again only when it was held back or its latest answer named a wait we accept. */
-    public function mayAskAgain(string $url): bool
-    {
-        return isset($this->deferred[$url]) || ($this->retryAfter[$url] ?? PHP_INT_MAX) <= self::MAX_RETRY_AFTER_SECONDS;
-    }
-
     public function retryLeft(string $url): bool
     {
         return ($this->retriesUsed[$this->host($url)] ?? 0) < self::RETRIES_PER_HOST;
@@ -104,7 +104,6 @@ final class CrawlHostPacing implements Throttle
 
     public function spendRetry(string $url): void
     {
-        unset($this->deferred[$url]);
         $host = $this->host($url);
         $this->retriesUsed[$host] = ($this->retriesUsed[$host] ?? 0) + 1;
     }

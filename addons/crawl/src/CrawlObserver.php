@@ -57,10 +57,13 @@ final class CrawlObserver extends SpatieObserver
     /** @var list<string> */
     public array $observedPages = [];
 
+    /** @var array<string, true> URLs the page crawler requested (as recorded), whose links it reads on success. */
+    public array $crawledPages = [];
+
     /** @var list<string> Pages inspected for mixed content without permission to follow their links. */
     public array $nofollowPages = [];
 
-    public function __construct(private readonly string $siteUrl, private readonly OutboundHttp $http, private readonly CheckContext $context, private readonly int $pageCap) {}
+    public function __construct(public readonly string $siteUrl, private readonly OutboundHttp $http, private readonly CheckContext $context, private readonly int $pageCap) {}
 
     /** @param ?string $responseLabel LinkClassificationPolicy::responseLabel() of a received response */
     public function external(string $url, FetchResult $result, string $foundOn, ?string $text, ResourceType $type, ?string $responseLabel = null): void
@@ -73,13 +76,13 @@ final class CrawlObserver extends SpatieObserver
     public function notVerifiable(string $url, CrawlResponse $response, AutomatedCheckBlockReason $reason): void
     {
         $this->context->runControl?->assertActive();
-        $this->record($url, $response->status(), $response->foundOnUrl(), $response->linkText(), $response->resourceType(), $reason->value);
+        $this->record($url, $response->status(), $response->foundOnUrl(), $response->linkText(), $response->resourceType(), $reason->value, page: true);
     }
 
     public function crawled(string $url, CrawlResponse $response, CrawlProgress $progress): void
     {
         $this->context->runControl?->assertActive();
-        $this->record($url, $response->status(), $response->foundOnUrl(), $response->linkText(), $response->resourceType(), null);
+        $this->record($url, $response->status(), $response->foundOnUrl(), $response->linkText(), $response->resourceType(), null, page: true);
         $this->inspectPage($url, $response);
     }
 
@@ -193,7 +196,7 @@ final class CrawlObserver extends SpatieObserver
                     if (! $confirmedNonHtml) {
                         $this->unreadablePages[$url] = CrawlDiscoveryReason::PageTooLarge;
                     }
-                    $this->record($url, $result->status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, $diagnostic);
+                    $this->record($url, $result->status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, $diagnostic, page: true);
 
                     return;
                 }
@@ -211,14 +214,14 @@ final class CrawlObserver extends SpatieObserver
         }
         if (! $failure instanceof FetchFailure && $requestException instanceof RequestException && $requestException->hasResponse()) {
             $status = $requestException->getResponse()?->getStatusCode() ?? throw new \LogicException('HTTP failure response missing.');
-            $this->record($url, $status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, null);
+            $this->record($url, $status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, null, page: true);
 
             return;
         }
         if (! $failure instanceof FetchFailure && $requestException->getPrevious() instanceof \Throwable) {
             throw $requestException->getPrevious();
         }
-        $this->record($url, $failure?->status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, $failure instanceof FetchFailure ? LinkClassificationPolicy::failureLabel($failure) : 'request_failed');
+        $this->record($url, $failure?->status, $foundOnUrl, $linkText, $resourceType ?? ResourceType::Link, $failure instanceof FetchFailure ? LinkClassificationPolicy::failureLabel($failure) : 'request_failed', page: true);
     }
 
     public function invalid(string $url, string $foundOn, ?string $text, ResourceType $type): void
@@ -239,9 +242,12 @@ final class CrawlObserver extends SpatieObserver
         $this->urls[] = new CrawlFinding($label, $label, null, $source, $this->relative($source), $this->boundLinkText($text), $type === ResourceType::OpenGraphImage ? 'og:image' : $type->value, 'invalid URL', false);
     }
 
-    private function record(string $url, ?int $status, ?string $foundOn, ?string $text, ResourceType $type, ?string $error): void
+    private function record(string $url, ?int $status, ?string $foundOn, ?string $text, ResourceType $type, ?string $error, bool $page = false): void
     {
         $url = $this->boundedUrl($this->safeUrl($url));
+        if ($page) {
+            $this->crawledPages[$url] = true;
+        }
         $foundOn = $foundOn === null ? null : $this->boundedUrl($this->safeUrl($foundOn));
         $internal = BrowserUrl::isSameSite($url, $this->siteUrl);
         // External responses can also arrive through the crawler queue; they get the same status policy.
