@@ -41,30 +41,40 @@ final readonly class ServerMetrics
     /** The detail chart ranges and their step; 7 and 14 days read the hourly peaks of the rolled-up days. */
     public const array Ranges = ['24h' => 300, '7d' => 3600, '14d' => 3600];
 
+    /** The list's 24-hour sparkline: one peak per half hour. */
     private const int SeriesBuckets = 48;
 
     public function __construct(private ServerDailyStats $daily) {}
 
     /**
-     * The numbers of the list's Waiting and RAM columns over the last 24 hours, as a lateral subquery of a query whose
-     * servers are `servers`: the average waited share (the largest of the three per sample, over the samples with PSI)
-     * and per resource, the share of those samples over the waiting line, the share of all samples whose load per vCPU is
-     * at or above the server's threshold, and the RAM peak. The list sorts by exactly what summaries() shows.
+     * The list's Waiting and RAM columns over the last 24 hours, as a lateral subquery of a query whose servers are
+     * `servers`, in one pass over the samples: the average waited share (the largest of the three per sample, over the
+     * samples with PSI) and per resource, the share of those samples over the waiting line, the share of the samples
+     * whose load per vCPU is at or above the server's threshold, the RAM peak, and the 48 half-hour peaks of waiting and
+     * load (`series`, [bucket, waiting, load]). The list sorts by exactly what summaries() shows.
      */
     public static function lastDay(CarbonImmutable $now): Builder
     {
-        $waiting = 'greatest(cpu_some, memory_some, io_some)';
+        $since = self::ts($now->subDay());
+        $buckets = "(SELECT least(floor(extract(epoch FROM observed_at - ?::timestamptz) / ?)::int, ?) AS bucket, max(waiting) AS waiting, max(load) AS load,
+                max(memory) AS memory, sum(waiting) AS waiting_sum, count(waiting) AS waiting_count, sum(cpu_some) AS cpu_sum, sum(memory_some) AS memory_sum,
+                sum(io_some) AS io_sum, count(*) FILTER (WHERE waiting >= ?) AS waiting_over, count(load) AS load_count,
+                count(*) FILTER (WHERE load >= coalesce((servers.settings->>'load_per_core')::float8, ?)) AS load_over
+            FROM (SELECT v.*, greatest(cpu_some, memory_some, io_some) AS waiting
+                FROM (SELECT s.observed_at, ".self::Values.' FROM server_samples s WHERE s.server_id = servers.id AND s.observed_at > ?) v) w GROUP BY 1) b';
 
-        return DB::query()->fromRaw('(SELECT '.self::Values.' FROM server_samples s WHERE s.server_id = servers.id AND s.observed_at > ?) v', [self::ts($now->subDay())])
-            ->selectRaw("avg({$waiting}) AS waiting_share, avg(cpu_some) AS cpu_waiting, avg(memory_some) AS memory_waiting, avg(io_some) AS io_waiting,
-                100 * avg(({$waiting} >= ?)::int)::float8 AS waiting_over_share,
-                100 * avg((load >= coalesce((servers.settings->>'load_per_core')::float8, ?))::int)::float8 AS load_busy_share, max(memory) AS memory_peak",
-                [self::waitingLine(), config()->float('servers.thresholds.load.per_core')]);
+        return DB::query()->fromRaw($buckets, [$since, 86400 / self::SeriesBuckets, self::SeriesBuckets - 1, self::waitingLine(),
+            config()->float('servers.thresholds.load.per_core'), $since])
+            ->selectRaw('sum(waiting_sum) / nullif(sum(waiting_count), 0) AS waiting_share, sum(cpu_sum) / nullif(sum(waiting_count), 0) AS cpu_waiting,
+                sum(memory_sum) / nullif(sum(waiting_count), 0) AS memory_waiting, sum(io_sum) / nullif(sum(waiting_count), 0) AS io_waiting,
+                100 * sum(waiting_over)::float8 / nullif(sum(waiting_count), 0) AS waiting_over_share,
+                100 * sum(load_over)::float8 / nullif(sum(load_count), 0) AS load_busy_share, max(memory) AS memory_peak,
+                jsonb_agg(jsonb_build_array(bucket, round(waiting::numeric, 2), round(load::numeric, 2)) ORDER BY bucket) AS series');
     }
 
     /**
-     * The 24 hours of the shown servers that have reported: lastDay()'s numbers, 48 half-hour peaks, per shown mount the
-     * 24-hour peak, the held level and the forecast, and RAM's held level. Five queries for the whole page.
+     * The 24 hours of the shown servers that have reported: lastDay()'s numbers and series, per shown mount the 24-hour
+     * peak, the held level and the forecast, and RAM's held level. Four queries for the whole page.
      *
      * @param  list<ServerRowData>  $rows
      * @return list<ServerMetricsData> in the order of $rows
@@ -76,25 +86,15 @@ final readonly class ServerMetrics
             return [];
         }
         $ids = '{'.implode(',', array_map(static fn (ServerRowData $row): int => $row->id, $rows)).'}';
-        $since = self::ts($now->subDay());
         $lastDay = DB::table('servers')->whereRaw('servers.id = ANY(?::bigint[])', [$ids])->leftJoinLateral(self::lastDay($now), 'day')->select(['servers.id', 'day.*']);
-        /** @var list<object{id: int, waiting_share: float|null, cpu_waiting: float|null, memory_waiting: float|null, io_waiting: float|null, waiting_over_share: float|null, load_busy_share: float|null, memory_peak: float|null}> $lastDays */
+        /** @var list<object{id: int, waiting_share: float|null, cpu_waiting: float|null, memory_waiting: float|null, io_waiting: float|null, waiting_over_share: float|null, load_busy_share: float|null, memory_peak: float|null, series: string|null}> $lastDays */
         $lastDays = DB::select($lastDay->toSql(), $lastDay->getBindings());
         $days = array_column($lastDays, null, 'id');
-        $series = [];
-        /** @var list<object{server_id: int, bucket: int, waiting: float|null, load: float|null}> $buckets */
-        $buckets = DB::select('SELECT server_id, least(floor(extract(epoch FROM observed_at - ?::timestamptz) / ?)::int, ?) AS bucket,
-                max(greatest(cpu_some, memory_some, io_some)) AS waiting, max(load) AS load
-            FROM (SELECT s.server_id, s.observed_at, '.self::Values.' FROM server_samples s WHERE s.server_id = ANY(?::bigint[]) AND s.observed_at > ?) v
-            GROUP BY 1, 2', [$since, 86400 / self::SeriesBuckets, self::SeriesBuckets - 1, $ids, $since]);
-        foreach ($buckets as $bucket) {
-            $series[$bucket->server_id][$bucket->bucket] = ['waiting' => self::round($bucket->waiting), 'load' => self::round($bucket->load)];
-        }
         $peaks = [];
         /** @var list<object{server_id: int, mount: string, peak: float|null}> $mounts */
-        $mounts = DB::select("SELECT s.server_id, f->>'mount' AS mount, max(".self::DiskUsed.") AS peak
-            FROM server_samples s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f
-            WHERE s.server_id = ANY(?::bigint[]) AND s.observed_at > ? GROUP BY 1, 2", [$ids, $since]);
+        $mounts = DB::select("SELECT sv.id AS server_id, d.mount, d.peak FROM servers sv CROSS JOIN LATERAL (SELECT f->>'mount' AS mount, max(".self::DiskUsed.") AS peak
+                FROM server_samples s CROSS JOIN LATERAL jsonb_array_elements(s.metrics->'filesystems') f WHERE s.server_id = sv.id AND s.observed_at > ? GROUP BY 1) d
+            WHERE sv.id = ANY(?::bigint[])", [self::ts($now->subDay()), $ids]);
         foreach ($mounts as $mount) {
             $peaks[$mount->server_id][$mount->mount] = self::round($mount->peak, 1);
         }
@@ -108,6 +108,12 @@ final readonly class ServerMetrics
             $causes = array_filter(['cpu' => $day->cpu_waiting, 'memory' => $day->memory_waiting, 'io' => $day->io_waiting], static fn (?float $share): bool => $share !== null);
             arsort($causes);
             $cause = array_key_first($causes);
+            $series = array_fill(0, self::SeriesBuckets, ['waiting' => null, 'load' => null]);
+            /** @var list<array{int, float|null, float|null}> $buckets */
+            $buckets = $day->series === null ? [] : json_decode($day->series, true, flags: JSON_THROW_ON_ERROR);
+            foreach ($buckets as [$bucket, $waiting, $load]) {
+                $series[$bucket] = ['waiting' => $waiting, 'load' => $load];
+            }
             $disks = [];
             foreach ($row->values->filesystems ?? [] as $filesystem) {
                 $mount = $filesystem['mount'];
@@ -115,8 +121,7 @@ final readonly class ServerMetrics
                     'full_in_days' => self::fullInDays($lows[$row->id][$mount] ?? [])];
             }
             $out[] = new ServerMetricsData($row->id, $psi, self::round($day->waiting_share), $cause === null ? null : ServerResource::from($cause), self::waitingLine(),
-                self::round($day->load_busy_share, 1), (($psi ? $day->waiting_over_share : $day->load_busy_share) ?? 0.0) >= $short,
-                array_map(static fn (int $bucket): array => $series[$row->id][$bucket] ?? ['waiting' => null, 'load' => null], range(0, self::SeriesBuckets - 1)),
+                self::round($day->load_busy_share, 1), (($psi ? $day->waiting_over_share : $day->load_busy_share) ?? 0.0) >= $short, array_values($series),
                 self::round($day->memory_peak, 1), $held[$row->id]['memory'] ?? null, $disks);
         }
 
@@ -135,29 +140,36 @@ final readonly class ServerMetrics
     {
         $longest = max(0, ...array_map(static fn (ServerRowData $row): int => max($row->thresholds->memory_minutes, $row->thresholds->disk_minutes,
             ...array_column($row->thresholds->mounts, 'minutes')), $rows));
-        /** @var list<object{server_id: int, age: float, memory: float|null, filesystems: string}> $samples */
-        $samples = DB::select('SELECT s.server_id, extract(epoch FROM newest.at - s.observed_at) / 60 AS age, '.self::Values.", s.metrics->'filesystems' AS filesystems
+        // Aggregated per server, so the planner keeps one index range per server instead of joining the whole table.
+        /** @var list<object{server_id: int, samples: string}> $servers */
+        $servers = DB::select("SELECT sv.id AS server_id, s.samples
             FROM servers sv CROSS JOIN LATERAL (SELECT max(observed_at) AS at FROM server_samples WHERE server_id = sv.id) newest
-            JOIN server_samples s ON s.server_id = sv.id AND s.observed_at >= newest.at - make_interval(mins => ?)
+            CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('age', extract(epoch FROM newest.at - observed_at) / 60,
+                    'memory', 100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0),
+                    'filesystems', metrics->'filesystems')), '[]') AS samples
+                FROM server_samples WHERE server_id = sv.id AND observed_at >= newest.at - make_interval(mins => ?)) s
             WHERE sv.id = ANY(?::bigint[])", [$longest, $ids]);
         $thresholds = [];
         foreach ($rows as $row) {
             $thresholds[$row->id] = $row->thresholds;
         }
         $held = [];
-        foreach ($samples as $sample) {
-            $t = $thresholds[$sample->server_id];
-            if ($sample->age <= $t->memory_minutes && $sample->memory !== null) {
-                $held[$sample->server_id]['memory'] = self::round(min($held[$sample->server_id]['memory'] ?? 100.0, $sample->memory), 1);
-            }
-            /** @var list<array{mount: string, total_bytes: int, free_bytes: int}> $filesystems */
-            $filesystems = json_decode($sample->filesystems, true, flags: JSON_THROW_ON_ERROR);
-            foreach ($filesystems as $filesystem) {
-                $mount = $filesystem['mount'];
-                $minutes = array_find($t->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['minutes'] ?? $t->disk_minutes;
-                if ($sample->age <= $minutes && $filesystem['total_bytes'] > 0) {
-                    $used = 100 - 100 * $filesystem['free_bytes'] / $filesystem['total_bytes'];
-                    $held[$sample->server_id]['disks'][$mount] = round(min($held[$sample->server_id]['disks'][$mount] ?? 100.0, $used), 1);
+        foreach ($servers as $server) {
+            $id = $server->server_id;
+            $t = $thresholds[$id];
+            /** @var list<array{age: float|int, memory: float|int|null, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}> $samples */
+            $samples = json_decode($server->samples, true, flags: JSON_THROW_ON_ERROR);
+            foreach ($samples as $sample) {
+                if ($sample['age'] <= $t->memory_minutes && $sample['memory'] !== null) {
+                    $held[$id]['memory'] = self::round(min($held[$id]['memory'] ?? 100.0, (float) $sample['memory']), 1);
+                }
+                foreach ($sample['filesystems'] as $filesystem) {
+                    $mount = $filesystem['mount'];
+                    $minutes = array_find($t->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['minutes'] ?? $t->disk_minutes;
+                    if ($sample['age'] <= $minutes && $filesystem['total_bytes'] > 0) {
+                        $used = 100 - 100 * $filesystem['free_bytes'] / $filesystem['total_bytes'];
+                        $held[$id]['disks'][$mount] = round(min($held[$id]['disks'][$mount] ?? 100.0, $used), 1);
+                    }
                 }
             }
         }
