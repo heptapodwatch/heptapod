@@ -34,10 +34,11 @@ final class CrawlFailureHandler extends CrawlRequestFailed
         }
         // The observer classifies oversized responses after its HEAD probe; missing destinations are findings, not lost coverage.
         if ($failure?->kind !== FetchFailureKind::TooLarge && ! in_array($status, [404, 410], true)) {
+            $url = $this->crawler->getCrawlQueue()->getUrlById($index)->url;
             if ($status === null) {
-                $parser->incomplete(CrawlDiscoveryReason::RequestFailed);
+                $parser->requestFailed($url);
             } else {
-                $parser->httpErrorPage($this->crawler->getCrawlQueue()->getUrlById($index)->url, $status);
+                $parser->httpErrorPage($url, $status);
             }
         }
         parent::__invoke($exception, $index);

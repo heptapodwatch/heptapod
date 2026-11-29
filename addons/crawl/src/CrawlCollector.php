@@ -340,18 +340,21 @@ final readonly class CrawlCollector
                         ? LinkClassificationPolicy::responseLabel($internal, $status ?? throw new \LogicException('Status failure without a status.', $exception->getCode(), $exception), [], '')
                         : LinkClassificationPolicy::failureLabel($failure);
                 }
-                if (LinkClassificationPolicy::conclusiveRetry($status, $failure)) {
+                if (LinkClassificationPolicy::conclusiveRetry($label, $internal, $failure)) {
                     foreach ($link['findings'] as $finding) {
                         $finding->status_code = $status;
                         $finding->error_message = $label;
                     }
-                    // A page that answers only now was never read: the links on it were not checked.
-                    $recoveredPage = $recoveredPage || (isset($observer->crawledPages[$url]) && $status < 300);
-                    unset($links[$url]);
-
-                    continue;
+                    if (isset($observer->crawledPages[$url])) {
+                        // A page that answers only now was never read: the links on it were not checked.
+                        $recoveredPage = $recoveredPage || ! LinkClassificationPolicy::broken($status, $label, $internal);
+                        // A missing page is a finding, not lost coverage, as in the main pass.
+                        if (in_array($status, [404, 410], true)) {
+                            $parser->pageMissing($url);
+                        }
+                    }
                 }
-                // Any other answer keeps the main-pass observation; it is asked again only while it stays transient.
+                // Otherwise the main-pass observation stays. Either way, a transient answer may be asked again.
                 $link = [...$link, 'attempts' => $link['attempts'] + 1, 'answeredAt' => $this->now(), 'retryAfter' => $this->retryAfterSeconds($header)];
                 if ($failure?->kind === FetchFailureKind::TooLarge || $link['attempts'] > count(self::RETRY_DELAYS_SECONDS) || ! LinkClassificationPolicy::transient($status, $label, $link['retryAfter'])) {
                     unset($links[$url]);
@@ -380,22 +383,23 @@ final readonly class CrawlCollector
         }
     }
 
-    /** Retry-After is delay-seconds or an HTTP-date in one of the three RFC 7231 formats; anything else is no hint. */
+    /** Retry-After is delay-seconds or an IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`); anything else is no hint. */
     private function retryAfterSeconds(string $value): ?int
     {
         $value = trim($value);
         if (preg_match('/^\d+$/D', $value) === 1) {
             return (int) $value;
         }
-        foreach (['D, d M Y H:i:s \\G\\M\\T', 'l, d-M-y H:i:s \\G\\M\\T', 'D M j H:i:s Y'] as $format) {
-            $at = \DateTimeImmutable::createFromFormat('!'.$format, $value, new \DateTimeZone('UTC'));
-            // Formatting it back rejects whatever the parser tolerated (asctime pads the day with a space).
-            if ($at !== false && $at->format($format) === preg_replace('/ {2,}/', ' ', $value)) {
-                return max(0, (int) ceil($at->getTimestamp() - $this->now()));
-            }
+        if (preg_match('/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/D', $value) !== 1) {
+            return null;
+        }
+        $at = \DateTimeImmutable::createFromFormat('!D, d M Y H:i:s \\G\\M\\T', $value, new \DateTimeZone('UTC'));
+        // Formatting it back rejects impossible dates and weekdays the parser tolerated.
+        if ($at === false || $at->format('D, d M Y H:i:s \\G\\M\\T') !== $value) {
+            return null;
         }
 
-        return null;
+        return max(0, (int) ceil($at->getTimestamp() - $this->now()));
     }
 
     /**

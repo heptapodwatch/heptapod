@@ -156,13 +156,12 @@ final class LinkClassificationPolicy
     }
 
     /**
-     * A retry replaces the main-pass observation only when it is conclusive: a working answer (2xx, after the redirects
-     * were followed) or a missing page (404, 410). A refusal, a rate limit, a 5xx, an oversized body, a transport
-     * failure or a redirect that was not followed cannot verify the link.
+     * A retry replaces the main-pass observation only when this policy classifies it as working or broken, as it would in
+     * the main pass. Unchecked, Not verifiable and an oversized body (which the main pass would probe with HEAD) keep it.
      */
-    public static function conclusiveRetry(?int $status, ?FetchFailure $failure): bool
+    public static function conclusiveRetry(?string $label, bool $internal, ?FetchFailure $failure): bool
     {
-        return ! $failure instanceof FetchFailure && $status !== null && (($status >= 200 && $status < 300) || in_array($status, [404, 410], true));
+        return $failure?->kind !== FetchFailureKind::TooLarge && ! self::unchecked($label) && ! self::notVerifiable($label, $internal);
     }
 
     public static function unchecked(?string $label): bool

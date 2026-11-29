@@ -20,7 +20,7 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 ## What counts as broken
 
 - An HTTP error status, an unreachable link or a malformed HTTP(S) URL. A malformed URL shows the page it was found on.
-- An external link is broken only on hard evidence: a 404, 410 or other client error, or a server error on every retry. An expired or not-yet-valid certificate, or a certificate for another host, also counts.
+- An external link is broken only on hard evidence: a 404, 410, other client error or server error. An expired or not-yet-valid certificate, or a certificate for another host, also counts. A server error may first be retried (see below).
 - Links with `javascript:`, `mailto:`, `tel:` or `data:` are ignored.
 - Spaces in a link path are encoded like a browser does before the check. A malformed host stays invalid.
 - Cloudflare's email-protection path `/cdn-cgi/l/email-protection` on the site's host or its `www`/apex alias is ignored by default. Other 404s still count.
@@ -28,13 +28,14 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 
 ## Retries
 
-A failure that may be temporary is checked again before it is reported.
+A failure that looks temporary may be checked again, within the limits below, before it is reported. Only a conclusive answer replaces the first result.
 
-- Retried: a timeout, a failed or reset connection, and a server error other than 503.
-- A 429 or 503 is retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. It must be a number of seconds or an HTTP date. Otherwise the link is not asked again.
+- May be retried: a timeout, a failed or reset connection, and a server error other than 503.
+- A 429 or 503 may be retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Accepted are a whole number of seconds, such as `30`, or an HTTP date in exactly this form: `Sun, 06 Nov 1994 08:49:37 GMT`. Any other value, including older date formats, means the link is not asked again.
 - The start page is never retried.
-- A retry replaces the first result only if it is conclusive: a working answer (2xx, after following redirects) or a missing page (404 or 410).
-- Any other retry answer keeps the first result: a refusal, a rate limit, a server error, a timeout, an unfollowed redirect or an oversized body. An oversized retry gets no HEAD request.
+- A retry answer is conclusive when the rules on this page count it as working or broken, after following redirects. It then replaces the first result.
+- A retry that could not be checked or is not verifiable keeps the first result: a timeout, a failed connection, a refusal, a rate limit or bot protection. So does an oversized body; an oversized retry gets no HEAD request.
+- A page that a retry finds missing (404 or 410) counts like a missing page in the first pass: a finding, not lost coverage.
 - Retries start after all other links. A link gets at most two retries.
 - The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
 - Retries go out one at a time, host by host, with three times the normal request timeout. A host gets at most 10 retries in one crawl.

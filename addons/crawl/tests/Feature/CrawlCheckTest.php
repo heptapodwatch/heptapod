@@ -2700,30 +2700,21 @@ it('waits for a link\'s own Retry-After of at most 60 seconds and never holds ba
     'a 503 without Retry-After is not retried' => [['down-1'], ['down-1' => 1], 0.0, 0, 1],
     'a malformed Retry-After is no hint' => [['ra-soon'], ['ra-soon' => 1], 0.0, 1, 0],
     'an HTTP-date Retry-After is waited for' => [['ra-date'], ['ra-date' => 2], 5.0, 0, 0],
+    'an HTTP date not in GMT is no hint' => [['ra-utc'], ['ra-utc' => 1], 0.0, 1, 0],
+    'an obsolete RFC 850 date is no hint' => [['ra-rfc850'], ['ra-rfc850' => 1], 0.0, 1, 0],
+    'an obsolete asctime date is no hint' => [['ra-asctime'], ['ra-asctime' => 1], 0.0, 1, 0],
+    'a relative word is no hint' => [['ra-now'], ['ra-now' => 1], 0.0, 1, 0],
     // Every link gets its first request in the main pass, whatever another link of the host asked for.
     'a Retry-After never holds back another link' => [['ra-120', 'gone'], ['ra-120' => 1, 'gone' => 1], 0.0, 1, 1],
 ]);
 
-it('treats a Retry-After that is neither seconds nor an HTTP date as no hint', function (): void {
-    // PHP's date parser reads "now" against wall time; freeze the app clock there, so "now" would mean no wait at all.
-    $this->travelBack();
-    $this->freezeTime();
-    config(['heptapod.crawl.request_timeout_seconds' => 1]);
-    $token = (string) Str::uuid();
-    $check = crawlRetryCheck($token, ['ra-now']);
-    recordCrawl(crawlContext($check));
-    expect(crawlRetryCount($token, 'ra-now'))->toBe(1)
-        ->and(DB::table('crawl_findings')->where('error_message', 'rate_limited')->where('status_code', 429)->count())->toBe(1);
-});
-
-it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, FetchResult $retry, int $retries, ?int $status, ?string $label): void {
+it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, FetchResult $retry, int $retries, ?int $status, ?string $label, string $link = 'https://elsewhere.example/page'): void {
     $root = 'https://fixtures.test/conclusive';
-    $link = 'https://elsewhere.example/page';
     $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
     $sent = 0;
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($root, $first, $retry, &$sent): FetchResult {
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($root, $link, $first, $retry, &$sent): FetchResult {
         if ($request->url === $root) {
-            return new FetchResult(200, '<a href="https://elsewhere.example/page">Link</a>', ['Content-Type' => ['text/html']]);
+            return new FetchResult(200, '<a href="'.$link.'">Link</a>', ['Content-Type' => ['text/html']]);
         }
         if ($request->timeoutSeconds > config('heptapod.crawl.request_timeout_seconds')) {
             $sent++;
@@ -2738,14 +2729,38 @@ it('lets a retry replace the main-pass observation only when it is conclusive', 
         ->and(DB::table('crawl_findings')->where('crawled_url', $link)->first(['status_code', 'error_message']))
         ->toEqual((object) ['status_code' => $status, 'error_message' => $label]);
 })->with([
-    // A refusal, a rate limit or an unfollowed redirect cannot verify the link: the earlier observation stays.
+    // Only an answer the policy classifies as working or broken replaces the earlier observation.
     '502 then 403' => [new FetchResult(502), new FetchResult(403), 1, 502, 'request_failed'],
     '429 then 403' => [new FetchResult(429, headers: ['Retry-After' => ['1']]), new FetchResult(403), 1, 429, 'rate_limited'],
     '502 then too large with 302' => [new FetchResult(502), new FetchResult(failure: new FetchFailure(FetchFailureKind::TooLarge, 302)), 1, 502, 'request_failed'],
-    // A working answer or a missing page is conclusive.
     '502 then 200' => [new FetchResult(502), new FetchResult(200), 1, 200, null],
     '502 then 404' => [new FetchResult(502), new FetchResult(404), 1, 404, 'request_failed'],
     'timeout then timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), 2, null, 'unchecked (timeout)'],
+    // On an internal page a challenge 404 is bot protection (Not verifiable), not a missing page.
+    'internal timeout then challenge 404' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), new FetchResult(404, headers: ['cf-mitigated' => ['challenge']]), 1, null, 'unchecked (timeout)', 'https://fixtures.test/conclusive/page'],
+]);
+
+it('clears a child page\'s coverage failure when a retry finds it missing', function (FetchResult $first): void {
+    $root = 'https://fixtures.test/coverage';
+    $child = $root.'/child';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use ($root, $child, $first): FetchResult {
+        if ($request->url === $root) {
+            return new FetchResult(200, '<a href="'.$child.'">Child</a>', ['Content-Type' => ['text/html']]);
+        }
+
+        return $request->timeoutSeconds > config('heptapod.crawl.request_timeout_seconds') ? new FetchResult(404) : $first;
+    }));
+    recordCrawl(crawlContext($check));
+    $snapshot = DB::table('crawl_snapshots')->sole();
+    // Like a 404 in the main pass, the missing page is a finding and the crawl is complete.
+    expect(DB::table('crawl_findings')->where('crawled_url', $child)->first(['status_code', 'error_message']))->toEqual((object) ['status_code' => 404, 'error_message' => 'request_failed'])
+        ->and($snapshot->discovery_complete)->toBeTrue()
+        ->and(array_filter(array_column(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['notes'], 'key'), static fn (string $key): bool => str_starts_with($key, 'crawl.discovery.')))->toBe([])
+        ->and($check->refresh()->latest_run_result)->toBe(CheckResult::Failed);
+})->with([
+    'a 502' => [new FetchResult(502)],
+    'a timeout' => [new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))],
 ]);
 
 it('never retries the start URL', function (): void {
