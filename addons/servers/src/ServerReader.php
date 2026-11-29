@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Data\ServerIssueData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
@@ -223,9 +224,20 @@ final readonly class ServerReader
         $latest = DB::table('server_samples')->select(['observed_at', 'metrics'])->whereColumn('server_id', 'servers.id')
             ->orderByDesc('observed_at')->limit(1);
 
-        return DB::table('servers')->leftJoinLateral($latest, 'latest')
+        // The samples of the server's longest alert duration (plus one missed report) up to the newest, newest first, for
+        // the held levels; aggregated, so it stays one index range per server.
+        $held = DB::query()->fromRaw("(SELECT observed_at, metrics FROM server_samples WHERE server_id = servers.id
+                AND observed_at >= latest.observed_at - make_interval(secs => ? + 60 * greatest(coalesce((servers.settings->>'memory_minutes')::int, ?), ?,
+                    coalesce((SELECT max((m->>'minutes')::int) FROM jsonb_array_elements(coalesce(servers.settings->'mounts', '[]'::jsonb)) m), 0)))) s",
+            [EvaluateServerIssues::GapSeconds, config()->integer('servers.thresholds.memory.minutes'), config()->integer('servers.thresholds.disk.minutes')])
+            ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at,
+                'memory', 100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0),
+                'filesystems', metrics->'filesystems') ORDER BY observed_at DESC), '[]') AS held_samples");
+
+        return DB::table('servers')->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
             ->select(['servers.id', 'servers.name', 'servers.last_report_at', 'servers.agent_version', 'servers.settings', 'servers.hostname',
-                'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics'])
+                'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics',
+                'held.held_samples'])
             ->selectRaw('(SELECT count(*) FROM server_sites WHERE server_id = servers.id) AS site_count')
             ->addSelect('servers.snoozed_until')
             // The open issues in ServerIssueKind order, through the server_issues_one_open index.
@@ -239,9 +251,51 @@ final readonly class ServerReader
                 WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), f->>'mount')) AS disk_used");
     }
 
+    /**
+     * The level each alert compares, from the samples of the longest alert duration up to the newest one (query()'s
+     * held_samples, newest first): RAM, and disk per mount of the newest sample with its own duration, through
+     * EvaluateServerIssues::heldLevel. Null or left out while a missed report or too short a history breaks the streak.
+     *
+     * @return array{memory: float|null, disks: array<string, float>}
+     */
+    private function held(string $samplesJson, ServerThresholdsData $t): array
+    {
+        /** @var list<array{at: string, memory: float|int|null, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}> $samples */
+        $samples = json_decode($samplesJson, true, flags: JSON_THROW_ON_ERROR);
+        if ($samples === []) {
+            return ['memory' => null, 'disks' => []];
+        }
+        $newest = CarbonImmutable::parse($samples[0]['at']);
+        $memory = [];
+        $mounts = array_fill_keys(array_column($samples[0]['filesystems'], 'mount'), []);
+        foreach ($samples as $sample) {
+            $at = CarbonImmutable::parse($sample['at']);
+            $memory[] = ['at' => $at, 'value' => $sample['memory'] === null ? null : (float) $sample['memory']];
+            $used = [];
+            foreach ($sample['filesystems'] as $filesystem) {
+                if ($filesystem['total_bytes'] > 0) {
+                    $used[$filesystem['mount']] = 100 - 100 * $filesystem['free_bytes'] / $filesystem['total_bytes'];
+                }
+            }
+            foreach (array_keys($mounts) as $mount) {
+                $mounts[$mount][] = ['at' => $at, 'value' => $used[$mount] ?? null];
+            }
+        }
+        $disks = [];
+        foreach ($mounts as $mount => $series) {
+            $level = EvaluateServerIssues::heldLevel($series, $newest,
+                array_find($t->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['minutes'] ?? $t->disk_minutes);
+            if ($level !== null) {
+                $disks[$mount] = $level;
+            }
+        }
+
+        return ['memory' => EvaluateServerIssues::heldLevel($memory, $newest, $t->memory_minutes), 'disks' => $disks];
+    }
+
     private function row(object $row): ServerRowData
     {
-        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
+        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
         /** @var list<array{id: int, kind: string, scope: string, opened_at: string, values: array<string, string|int|float>}> $open */
         $open = json_decode($row->issues, true, flags: JSON_THROW_ON_ERROR);
         $issues = array_map(static fn (array $issue): ServerIssueData => new ServerIssueData($issue['id'], ServerIssueKind::from($issue['kind']), $issue['scope'],
@@ -256,6 +310,7 @@ final readonly class ServerReader
             $row->last_report_at === null ? null : CarbonImmutable::parse($row->last_report_at)->toIso8601String(), $row->agent_version,
             $row->observed_at === null || $row->metrics === null ? null : ServerValuesData::fromSample($row->observed_at, $row->metrics, $ignored),
             ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
-            $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String());
+            $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
+            $this->held($row->held_samples, ServerThresholdsData::of($settings)));
     }
 }

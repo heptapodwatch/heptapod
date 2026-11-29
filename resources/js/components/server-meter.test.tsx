@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import {
+    diskTone,
+    memoryTone,
     meterTone,
     ServerMeter,
     type ServerMeterTone,
@@ -32,10 +34,34 @@ function meter(tone: ServerMeterTone, marker: number | null = 40) {
     };
 }
 
-it('colours by the level against the threshold: Failed at or over it, Warning within 10 points below, else neutral', () => {
-    expect(meterTone(90, 90)).toBe('failed');
-    expect(meterTone(80, 90)).toBe('warning');
-    expect(meterTone(79.9, 90)).toBe('neutral');
+it('is Failed only while the alert is open, Warning from 10 points below the threshold of the held level, never without one', () => {
+    expect(meterTone(true, null, 90)).toBe('failed');
+    // Held over the threshold, but the issue has not opened yet.
+    expect(meterTone(false, 95, 90)).toBe('warning');
+    expect(meterTone(false, 80, 90)).toBe('warning');
+    expect(meterTone(false, 79.96, 90)).toBe('neutral');
+    // A broken streak (a missed report, one sample) holds no level.
+    expect(meterTone(false, null, 90)).toBe('neutral');
+});
+
+it('takes each disk from the issue of its own mount', () => {
+    const server = {
+        issues: [{ kind: 'disk_full' as const, scope: '/srv' }],
+        held: { memory: 85, disks: { '/': 50, '/srv': 95 } },
+        thresholds: {
+            disk_percent: 90,
+            disk_minutes: 15,
+            mounts: [],
+            memory_percent: 90,
+            memory_minutes: 10,
+            load_per_core: 2,
+            load_minutes: 15,
+            no_report_minutes: 2,
+        },
+    };
+    expect(diskTone(server, '/srv')).toBe('failed');
+    expect(diskTone(server, '/')).toBe('neutral');
+    expect(memoryTone(server)).toBe('warning');
 });
 
 it('draws a fine value in ink and says nothing more than its number', () => {

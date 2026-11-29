@@ -42,6 +42,29 @@ const values: Heptapod.Addons.Servers.Data.ServerValuesData = {
     updates_security: null,
 };
 
+const server: Heptapod.Addons.Servers.Data.ServerRowData & {
+    values: Heptapod.Addons.Servers.Data.ServerValuesData;
+} = {
+    id: 1,
+    name: 'web-1',
+    state: 'reporting',
+    last_report_at: '2026-11-27T07:00:00Z',
+    agent_version: '0.1.0',
+    values,
+    thresholds,
+    ignored_mounts: [],
+    site_count: 0,
+    hostname: null,
+    agent_os: null,
+    agent_arch: null,
+    agent_distro: null,
+    agent_kernel: null,
+    ips: [],
+    issues: [],
+    snoozed_until: null,
+    held: { memory: 50, disks: {} },
+};
+
 const metrics: Heptapod.Addons.Servers.Data.ServerMetricsData = {
     server_id: 1,
     psi: true,
@@ -52,7 +75,6 @@ const metrics: Heptapod.Addons.Servers.Data.ServerMetricsData = {
     short: false,
     series: [],
     memory_peak: 60,
-    memory_held: 50,
     disks: [],
 };
 
@@ -75,8 +97,7 @@ function lines(verdicts: Verdict[]) {
     cleanup();
     const { container } = render(
         <ServerSummaryStrip
-            values={values}
-            thresholds={thresholds}
+            server={server}
             metrics={metrics}
             verdicts={verdicts}
         />,

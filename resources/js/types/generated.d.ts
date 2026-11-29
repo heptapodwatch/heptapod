@@ -437,11 +437,9 @@ waiting: number | null,
 load: number | null,
 }[],
 readonly memory_peak: number | null,
-readonly memory_held: number | null,
 readonly disks: {
 mount: string,
 peak: number | null,
-held: number | null,
 full_in_days: number | null,
 }[],
 };
@@ -496,6 +494,10 @@ readonly agent_kernel: string | null,
 readonly ips: string[],
 readonly issues: Heptapod.Addons.Servers.Data.ServerIssueData[],
 readonly snoozed_until: string | null,
+readonly held: {
+memory: number | null,
+disks: Record<string, number>,
+},
 };
 export type ServerThresholdsData = {
 readonly disk_percent: number,

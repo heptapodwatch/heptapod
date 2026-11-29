@@ -38,6 +38,7 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         ips: [],
         issues: [],
         snoozed_until: null,
+        held: { memory: null, disks: {} },
     };
 }
 

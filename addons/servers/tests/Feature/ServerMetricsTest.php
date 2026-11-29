@@ -65,7 +65,7 @@ function rollUpEvent(): Event
     return collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => $event->description === 'servers:roll-up-days');
 }
 
-it('rolls each completed day up once, from the day the server was added, and prunes the days with the samples', function (): void {
+it('rolls days up from the day the server was added, keeps older days as written, and prunes them with the samples', function (): void {
     $server = metricsServer('web-1', addedDaysAgo: 3);
     $pressure = fn (float $cpu, float $io): array => ['cpu' => ['some' => $cpu, 'full' => 0], 'io' => ['some' => $io, 'full' => 0]];
     metricsSamples($server, [
@@ -75,7 +75,7 @@ it('rolls each completed day up once, from the day the server was added, and pru
         [CarbonImmutable::parse('2026-11-24T13:30:00Z'), ['cpu' => 50.0, 'load' => 0.25, 'memory' => 60.0, 'disks' => ['/' => 55.0], 'pressure' => $pressure(4.0, 1.0)]],
         // No PSI, load 2.5 per vCPU (at or over its threshold of 2), RAM at its 90 %.
         [CarbonImmutable::parse('2026-11-26T10:00:00Z'), ['cpu' => 20.0, 'load' => 2.5, 'memory' => 90.0, 'disks' => ['/' => 60.0, '/srv' => 10.0]]],
-        // Today is not complete.
+        // Today so far.
         [CarbonImmutable::parse('2026-11-27T06:00:00Z'), ['cpu' => 10.0]],
     ]);
     expect(rollUpEvent()->expression)->toBe('5 * * * *');
@@ -96,9 +96,11 @@ it('rolls each completed day up once, from the day the server was added, and pru
         [...$empty, 'day' => '2026-11-26', 'samples' => 1, 'load_over' => 1, 'memory_over' => 1, 'hours' => [['at' => '2026-11-26T10:00:00+00:00',
             'cpu' => 20, 'load' => 2.5, 'memory' => 90, 'cpu_some' => null, 'memory_some' => null, 'io_some' => null, 'disks' => ['/' => 60, '/srv' => 10]]],
             'disk_lows' => ['/' => 60, '/srv' => 10]],
+        [...$empty, 'day' => '2026-11-27', 'samples' => 1, 'hours' => [['at' => '2026-11-27T06:00:00+00:00', 'cpu' => 10, 'load' => 0.5, 'memory' => 50,
+            'cpu_some' => null, 'memory_some' => null, 'io_some' => null, 'disks' => ['/' => 50]]], 'disk_lows' => ['/' => 50]],
     ]);
 
-    // A later pass leaves written days as they are, also when a late sample arrives for one of them.
+    // A later pass leaves days before yesterday as they are, even if a sample appeared for one of them.
     $before = $days();
     metricsSamples($server, [[CarbonImmutable::parse('2026-11-24T20:00:00Z'), ['cpu' => 100.0]]]);
     rollUpEvent()->run(app());
@@ -107,10 +109,30 @@ it('rolls each completed day up once, from the day the server was added, and pru
     // Fifteen days on, the prune drops the days before the retention window with the samples.
     $this->travelTo(CarbonImmutable::parse('2026-12-10T07:00:00Z'));
     collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => $event->description === 'servers:prune-samples')->run(app());
-    expect(DB::table('server_daily_stats')->pluck('day')->all())->toBe(['2026-11-26']);
+    expect(DB::table('server_daily_stats')->orderBy('day')->pluck('day')->all())->toBe(['2026-11-26', '2026-11-27']);
+});
+
+it('counts a report from just before midnight that arrives after the day was rolled up', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-28T00:05:00Z'));
+    $server = metricsServer('web-1', addedDaysAgo: 2);
+    metricsSamples($server, [[CarbonImmutable::parse('2026-11-27T23:58:00Z'), ['cpu' => 10.0]]]);
+    rollUpEvent()->run(app());
+    $yesterday = fn (): object => DB::table('server_daily_stats')->where('day', '2026-11-27')->sole();
+    expect($yesterday()->samples)->toBe(1);
+
+    // The agent was offline for a few minutes: its 23:59 sample arrives at 00:08, inside the ingest's ten minutes.
+    $this->travelTo(CarbonImmutable::parse('2026-11-28T00:08:00Z'));
+    metricsSamples($server, [[CarbonImmutable::parse('2026-11-27T23:59:00Z'), ['cpu' => 80.0]]]);
+    $this->travelTo(CarbonImmutable::parse('2026-11-28T01:05:00Z'));
+    rollUpEvent()->run(app());
+
+    expect($yesterday()->samples)->toBe(2)
+        ->and(json_decode($yesterday()->hours, true)[0]['cpu'])->toEqual(80);
 });
 
 it('words what 14 days of each resource say, and filters the list by it on the server', function (): void {
+    // One sample an hour stands for a fully covered day here.
+    config(['servers.interval_seconds' => 3600]);
     // CPU waits 30 % in the ten working hours: short. Disk I/O waits 2 %: neither tight nor unused.
     metricsFortnight(metricsServer('busy'), fn (int $hour): array => ['cpu' => 60.0,
         'pressure' => ['cpu' => ['some' => $hour >= 9 && $hour < 19 ? 30.0 : 1.0], 'memory' => ['some' => 0.0], 'io' => ['some' => 2.0]]]);
@@ -127,6 +149,9 @@ it('words what 14 days of each resource say, and filters the list by it on the s
     // One load spike on one day is no pattern; a nearly empty /boot/efi says nothing about the server.
     metricsFortnight(metricsServer('fine'), fn (int $hour, int $day): array => ['cpu' => 50.0, 'memory' => 60.0, 'load' => $day === 5 && $hour === 13 ? 3.0 : 0.5,
         'disks' => ['/' => 60.0, '/boot/efi' => 2.0]]);
+    // Installed yesterday evening: two samples with the disk over 90 % do not make a day over the threshold all day.
+    metricsSamples(metricsServer('installed'), [[CarbonImmutable::parse('2026-11-26T22:00:00Z'), ['disks' => ['/' => 95.0]]],
+        [CarbonImmutable::parse('2026-11-26T23:00:00Z'), ['disks' => ['/' => 95.0]]]]);
     rollUpEvent()->run(app());
 
     $verdicts = fn (string $name): array => $this->get('/servers/'.Server::query()->where('name', $name)->sole()->id)->inertiaProps('verdicts');
@@ -139,7 +164,8 @@ it('words what 14 days of each resource say, and filters the list by it on the s
         ->and($verdicts('legacy'))->toBe([$verdict('cpu', 'tight', ['days' => 14, 'at' => '2026-11-26T01:00:00+00:00']), $verdict('memory', 'unused'),
             $verdict('disk', 'over', ['mount' => '/', 'days' => 14])])
         ->and($verdicts('growing'))->toBe([$verdict('disk', 'full_in', ['mount' => '/srv', 'days' => 27])])
-        ->and($verdicts('fine'))->toBe([]);
+        ->and($verdicts('fine'))->toBe([])
+        ->and($verdicts('installed'))->toBe([]);
 
     $names = fn (string $filter): array => collect($this->get('/servers?filter[verdict]='.$filter)->inertiaProps('servers'))->pluck('name')->all();
     expect($names('tight'))->toBe(['busy', 'growing', 'legacy', 'tight'])
@@ -173,15 +199,23 @@ it('summarises the last 24 hours per row and sorts Waiting by the shown share, s
     $of = fn (string $name): array => $metrics[Server::query()->where('name', $name)->sole()->id];
     expect($metrics)->toHaveCount(4)
         ->and(Arr::except($of('psi-high'), ['server_id', 'series']))->toEqual(['psi' => true, 'waiting_share' => 20, 'waiting_cause' => 'io', 'waiting_line' => 10,
-            'load_busy_share' => 0, 'short' => true, 'memory_peak' => 50, 'memory_held' => 50, 'disks' => [['mount' => '/', 'peak' => 50, 'held' => 50, 'full_in_days' => null]]])
+            'load_busy_share' => 0, 'short' => true, 'memory_peak' => 50, 'disks' => [['mount' => '/', 'peak' => 50, 'full_in_days' => null]]])
         ->and($of('psi-low')['waiting_cause'])->toBe('cpu')
         ->and($of('psi-low')['short'])->toBeFalse()
         ->and(Arr::only($of('nopsi-busy'), ['psi', 'waiting_share', 'waiting_cause', 'load_busy_share', 'short']))
         ->toEqual(['psi' => false, 'waiting_share' => null, 'waiting_cause' => null, 'load_busy_share' => 50, 'short' => true])
-        ->and(Arr::only($of('nopsi-idle'), ['memory_peak', 'memory_held']))->toEqual(['memory_peak' => 95, 'memory_held' => 50])
+        ->and($of('nopsi-idle')['memory_peak'])->toEqual(95)
         // 48 half-hour peaks, oldest first: the last hour is in the last two.
         ->and($of('nopsi-busy')['series'])->toHaveCount(48)
         ->and(array_slice($of('nopsi-busy')['series'], 45))->toEqual([['waiting' => null, 'load' => null], ['waiting' => null, 'load' => 2], ['waiting' => null, 'load' => 0.5]]);
+
+    // The level each alert holds comes with the row (the meters' Warning): the lowest over the alert's duration, or none
+    // while a missed report breaks the streak.
+    $held = collect($this->get('/servers?sort=name')->inertiaProps('servers'))->pluck('held', 'name');
+    expect($held['nopsi-idle'])->toEqual(['memory' => 50, 'disks' => ['/' => 50]])
+        // RAM (10 minutes) is covered by the newest 15 samples; the disk's 15 minutes reach back over a 16-minute gap.
+        ->and($held['nopsi-busy'])->toEqual(['memory' => 50, 'disks' => []])
+        ->and($held['awaiting'])->toEqual(['memory' => null, 'disks' => []]);
 });
 
 it('charts 24 hours from the samples and 7 or 14 days from the rolled-up days with today so far, without ignored mounts', function (): void {

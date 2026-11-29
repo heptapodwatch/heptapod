@@ -75,7 +75,7 @@ final readonly class ServerMetrics
 
     /**
      * The 24 hours of the shown servers that have reported: lastDay()'s numbers and series, per shown mount the 24-hour
-     * peak, the held level and the forecast, and RAM's held level. Four queries for the whole page.
+     * peak and the forecast. Three queries for the whole page; the held levels come with the rows (ServerReader).
      *
      * @param  list<ServerRowData>  $rows
      * @return list<ServerMetricsData> in the order of $rows
@@ -99,7 +99,6 @@ final readonly class ServerMetrics
         foreach ($mounts as $mount) {
             $peaks[$mount->server_id][$mount->mount] = self::round($mount->peak, 1);
         }
-        $held = $this->held($rows, $ids);
         $lows = $this->dailyLows(array_map(static fn (ServerRowData $row): int => $row->id, $rows), $now);
         $short = config()->float('servers.verdicts.short_share_percent');
         $out = [];
@@ -118,64 +117,14 @@ final readonly class ServerMetrics
             $disks = [];
             foreach ($row->values->filesystems ?? [] as $filesystem) {
                 $mount = $filesystem['mount'];
-                $disks[] = ['mount' => $mount, 'peak' => $peaks[$row->id][$mount] ?? null, 'held' => $held[$row->id]['disks'][$mount] ?? null,
-                    'full_in_days' => $this->fullInDays($lows[$row->id][$mount] ?? [])];
+                $disks[] = ['mount' => $mount, 'peak' => $peaks[$row->id][$mount] ?? null, 'full_in_days' => $this->fullInDays($lows[$row->id][$mount] ?? [])];
             }
             $out[] = new ServerMetricsData($row->id, $psi, self::round($day->waiting_share), $cause === null ? null : ServerResource::from($cause), self::waitingLine(),
                 self::round($day->load_busy_share, 1), (($psi ? $day->waiting_over_share : $day->load_busy_share) ?? 0.0) >= $short, array_values($series),
-                self::round($day->memory_peak, 1), $held[$row->id]['memory'] ?? null, $disks);
+                self::round($day->memory_peak, 1), $disks);
         }
 
         return $out;
-    }
-
-    /**
-     * The level each alert compares, per shown server: the lowest value over the alert's duration up to the server's
-     * newest sample (EvaluateServerIssues opens once every sample of the duration is at or above the threshold). RAM,
-     * and disk per mount with its own duration.
-     *
-     * @param  list<ServerRowData>  $rows
-     * @return array<int, array{memory?: float|null, disks?: array<string, float>}>
-     */
-    private function held(array $rows, string $ids): array
-    {
-        $longest = max(0, ...array_map(static fn (ServerRowData $row): int => max($row->thresholds->memory_minutes, $row->thresholds->disk_minutes,
-            ...array_column($row->thresholds->mounts, 'minutes')), $rows));
-        // Aggregated per server, so the planner keeps one index range per server instead of joining the whole table.
-        /** @var list<object{server_id: int, samples: string}> $servers */
-        $servers = DB::select("SELECT sv.id AS server_id, s.samples
-            FROM servers sv CROSS JOIN LATERAL (SELECT max(observed_at) AS at FROM server_samples WHERE server_id = sv.id) newest
-            CROSS JOIN LATERAL (SELECT coalesce(jsonb_agg(jsonb_build_object('age', extract(epoch FROM newest.at - observed_at) / 60,
-                    'memory', 100 - 100 * (metrics->'memory'->>'available_bytes')::float8 / nullif((metrics->'memory'->>'total_bytes')::float8, 0),
-                    'filesystems', metrics->'filesystems')), '[]') AS samples
-                FROM server_samples WHERE server_id = sv.id AND observed_at >= newest.at - make_interval(mins => ?)) s
-            WHERE sv.id = ANY(?::bigint[])", [$longest, $ids]);
-        $thresholds = [];
-        foreach ($rows as $row) {
-            $thresholds[$row->id] = $row->thresholds;
-        }
-        $held = [];
-        foreach ($servers as $server) {
-            $id = $server->server_id;
-            $t = $thresholds[$id];
-            /** @var list<array{age: float|int, memory: float|int|null, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}> $samples */
-            $samples = json_decode($server->samples, true, flags: JSON_THROW_ON_ERROR);
-            foreach ($samples as $sample) {
-                if ($sample['age'] <= $t->memory_minutes && $sample['memory'] !== null) {
-                    $held[$id]['memory'] = self::round(min($held[$id]['memory'] ?? 100.0, (float) $sample['memory']), 1);
-                }
-                foreach ($sample['filesystems'] as $filesystem) {
-                    $mount = $filesystem['mount'];
-                    $minutes = array_find($t->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['minutes'] ?? $t->disk_minutes;
-                    if ($sample['age'] <= $minutes && $filesystem['total_bytes'] > 0) {
-                        $used = 100 - 100 * $filesystem['free_bytes'] / $filesystem['total_bytes'];
-                        $held[$id]['disks'][$mount] = round(min($held[$id]['disks'][$mount] ?? 100.0, $used), 1);
-                    }
-                }
-            }
-        }
-
-        return $held;
     }
 
     /**
@@ -217,8 +166,9 @@ final readonly class ServerMetrics
     }
 
     /**
-     * Days until 100 % at the slope of the daily low points (least squares), once forecast_min_days of them show growth
-     * and it is at most forecast_max_days away; null otherwise.
+     * Days until 100 % at the slope of the daily low points (least squares over their dates, so a day without samples
+     * is a gap, not growth; the chart's trend fits the same way), once forecast_min_days of them show growth and it is
+     * at most forecast_max_days away; null otherwise.
      *
      * @param  list<array{at: string, used: float}>  $lows  one per day, oldest first
      */
@@ -228,14 +178,16 @@ final readonly class ServerMetrics
         if ($n < config()->integer('servers.verdicts.forecast_min_days')) {
             return null;
         }
+        $first = CarbonImmutable::parse($lows[0]['at'], 'UTC');
+        $x = array_map(static fn (array $low): float => $first->diffInDays(CarbonImmutable::parse($low['at'], 'UTC')), $lows);
         $used = array_column($lows, 'used');
-        $meanX = ($n - 1) / 2;
+        $meanX = array_sum($x) / $n;
         $meanY = array_sum($used) / $n;
         $num = 0.0;
         $den = 0.0;
-        foreach ($used as $x => $y) {
-            $num += ($x - $meanX) * ($y - $meanY);
-            $den += ($x - $meanX) ** 2;
+        foreach ($used as $index => $y) {
+            $num += ($x[$index] - $meanX) * ($y - $meanY);
+            $den += ($x[$index] - $meanX) ** 2;
         }
         $slope = $num / $den;
         if ($slope <= 0) {
@@ -314,6 +266,7 @@ final readonly class ServerMetrics
         $psi = $psiSamples > 0;
         $margin = config()->float('servers.verdicts.tight_within_points');
         $line = self::waitingLine();
+        $covered = config()->float('servers.verdicts.day_coverage_percent') / 100 * 86400 / config()->integer('servers.interval_seconds');
         $unused = static fn (string $resource): float => config()->float('servers.verdicts.unused_below.'.$resource);
         $verdicts = [
             $this->verdict(ServerResource::Cpu, null, $of, $psi ? $share($sum('cpu_short'), $psiSamples) : $share($sum('load_over'), $samples), $hours,
@@ -332,15 +285,17 @@ final readonly class ServerMetrics
         foreach (array_diff(array_keys($newest), $ignored) as $mount) {
             $limit = array_find($thresholds->mounts, static fn (array $custom): bool => $custom['mount'] === $mount)['percent'] ?? $thresholds->disk_percent;
             $lows = [];
+            $over = 0;
             foreach ($days as $day) {
                 /** @var array<string, float> $dayLows */
                 $dayLows = json_decode($day->disk_lows, true, flags: JSON_THROW_ON_ERROR);
                 if (isset($dayLows[$mount])) {
                     $lows[] = ['at' => $day->day, 'used' => $dayLows[$mount]];
+                    // Over all day only on a day the samples cover: an install day or an outage says nothing about the rest of it.
+                    $over += $dayLows[$mount] >= $limit && $day->samples >= $covered ? 1 : 0;
                 }
             }
             $fullIn = $this->fullInDays($lows);
-            $over = count(array_filter($lows, static fn (array $low): bool => $low['used'] >= $limit));
             $verdicts[] = match (true) {
                 $fullIn !== null => new ServerVerdictData(ServerResource::Disk, $mount, ServerVerdictKind::FullIn, $of, null, $fullIn, null),
                 $over > 0 => new ServerVerdictData(ServerResource::Disk, $mount, ServerVerdictKind::Over, $of, null, $over, null),

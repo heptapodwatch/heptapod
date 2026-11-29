@@ -412,8 +412,7 @@ export default function ServerShow({
                     <>
                         {server.values && metrics && (
                             <ServerSummaryStrip
-                                values={server.values}
-                                thresholds={server.thresholds}
+                                server={{ ...server, values: server.values }}
                                 metrics={metrics}
                                 verdicts={verdicts}
                             />

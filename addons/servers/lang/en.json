@@ -67,7 +67,7 @@
     "servers.install.asks_token": "The installer asks for the token at its hidden “Agent token:” prompt.",
     "servers.install.attestation": "With the GitHub CLI you can also check the build provenance before running it:",
     "servers.list.legend": "Waiting: share of the last 24 hours processes waited, line at {{line}} · RAM: 24-hour peak, ring = now · Disk: fullest disk now, ring = 24-hour peak.",
-    "servers.list.legend_detail": "Waiting is the share of time processes waited for CPU, memory or disk (Linux pressure stall information). Servers whose kernel does not report it show the load per vCPU instead, with the share of the day at or over {{factor}} per vCPU. Grey: fine · orange: near the alert threshold · red: at or above it, held for the alert's duration. The red tick marks the threshold.",
+    "servers.list.legend_detail": "Waiting is the share of time processes waited for CPU, memory or disk (Linux pressure stall information). Servers whose kernel does not report it show the load per vCPU instead, with the share of the day at or over {{factor}} per vCPU. Grey: fine · orange: the level held for the alert's duration is near the threshold · red: the alert is open. The red tick marks the threshold.",
     "servers.gauge.load_detail": "Processes running or waiting to run, averaged over 5 minutes. Includes processes waiting for the disk. A value above the number of vCPUs means work is queuing.",
     "servers.install.no_release": "No agent release is known for this build ({{version}}) yet; install the agent from a released Heptapod version.",
     "servers.install.latest_release": "This build ({{installed}}) has no agent release of its own, so the command installs the agent of {{version}}, the latest release.",
@@ -232,5 +232,5 @@
     "servers.verdict.over_other": "{{resource}}: over the threshold all day on {{formattedCount}} of {{of}} days",
     "servers.verdict.full_in_one": "{{resource}}: full in about {{formattedCount}} day at the current rate",
     "servers.verdict.full_in_other": "{{resource}}: full in about {{formattedCount}} days at the current rate",
-    "servers.metrics.strip_legend_detail": "Grey: fine · orange: near the alert threshold · red: at or above it. The colour follows the alert: the level held for the alert's duration, not a short peak."
+    "servers.metrics.strip_legend_detail": "Grey: fine · orange: the level held for the alert's duration is near the alert threshold or over it, before the alert opens · red: the alert is open. A short peak never colours the line."
 }

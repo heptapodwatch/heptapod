@@ -15,7 +15,7 @@ import { ListFooter } from '@/components/list-footer';
 import { StatusDot, statusColor } from '@/components/monitoring';
 import { RowActions } from '@/components/row-actions';
 import { SectionHeading } from '@/components/section-heading';
-import { meterTone, ServerMeter } from '@/components/server-meter';
+import { diskTone, memoryTone, ServerMeter } from '@/components/server-meter';
 import {
     diskThreshold,
     diskUsedPercent,
@@ -1038,6 +1038,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                                 fullest.mount,
                             ),
                             failedWord: t('servers.gauge.almost_full'),
+                            tone: diskTone(server, fullest.mount),
                         },
                     ]
                   : []),
@@ -1046,6 +1047,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                   value: memoryUsedPercent(values),
                   threshold: server.thresholds.memory_percent,
                   failedWord: t('servers.gauge.low_memory'),
+                  tone: memoryTone(server),
               },
           ]
         : [];
@@ -1082,10 +1084,7 @@ export function SiteServerCard({ server }: { server: ServerRow }) {
                                     value={meter.value}
                                     marker={null}
                                     threshold={meter.threshold}
-                                    tone={meterTone(
-                                        meter.value,
-                                        meter.threshold,
-                                    )}
+                                    tone={meter.tone}
                                     label={`${meter.label}: ${percent(meter.value)}`}
                                     text={percent(meter.value)}
                                     failedWord={meter.failedWord}

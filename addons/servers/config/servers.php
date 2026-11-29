@@ -30,6 +30,8 @@ return [
         // Mostly unused: the 95th percentile of the hourly peaks stays under these (percent; io is the disk I/O waiting
         // share). Disk space is off (0): small fixed partitions such as /boot/efi would read as unused on every server.
         'unused_below' => ['cpu' => 20.0, 'memory' => 40.0, 'disk' => 0.0, 'io' => 1.0],
+        // A day counts as "over the threshold all day" only when its samples cover this share of the day.
+        'day_coverage_percent' => 90.0,
         // The disk forecast needs this many daily low points and says nothing beyond max_days.
         'forecast_min_days' => 7,
         'forecast_max_days' => 365,

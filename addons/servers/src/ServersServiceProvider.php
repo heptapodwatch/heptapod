@@ -58,7 +58,8 @@ final class ServersServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->call(new PruneServerSamples)->name('servers:prune-samples')->hourly()->withoutOverlapping(120)
                 ->when(static fn (): bool => app(ServersAccess::class)->enabled());
-            // Hourly, so after a deploy the missing days are filled within the hour; later passes only read which days exist.
+            // Hourly: today and yesterday are recomputed (a late report lands within the hour); after a deploy the older
+            // days of the retention window are filled in once.
             $schedule->call(static fn (): int => app(ServerDailyStats::class)(CarbonImmutable::now('UTC')))->name('servers:roll-up-days')
                 ->hourlyAt(5)->withoutOverlapping(120)->when(static fn (): bool => app(ServersAccess::class)->enabled());
             // "No report" on the system issue evaluator's cadence; disk, RAM and load are evaluated as samples arrive.

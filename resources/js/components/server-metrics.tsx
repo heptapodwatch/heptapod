@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InfoTooltip } from '@/components/info-tooltip';
-import { meterTone, ServerMeter } from '@/components/server-meter';
+import { diskTone, memoryTone, ServerMeter } from '@/components/server-meter';
 import {
     diskThreshold,
     diskUsedPercent,
@@ -16,6 +16,8 @@ import { useFormat } from '@/hooks/use-format';
 import { cn } from '@/lib/utils';
 
 type Metrics = Heptapod.Addons.Servers.Data.ServerMetricsData;
+type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
+type ReportingServer = ServerRow & { values: ServerValues };
 type Verdict = Heptapod.Addons.Servers.Data.ServerVerdictData;
 type ServerValues = Heptapod.Addons.Servers.Data.ServerValuesData;
 type Filesystem = ServerValues['filesystems'][number];
@@ -32,19 +34,24 @@ export function usePercentText() {
         });
 }
 
-/** 24 hours as a line with its dashed threshold, from 0 to the larger of the peak and 1.5 × the threshold. */
+/**
+ * 24 hours as a line with its dashed threshold, from 0 to the larger of the peak and 1.5 × the threshold. Inside a
+ * row link (`inLink`, the list's mobile card) it is no focus target of its own: the label stays its accessible name.
+ */
 function ThresholdSparkline({
     values,
     threshold,
     label,
     warn,
     size,
+    inLink,
 }: {
     values: (number | null)[];
     threshold: number;
     label: string;
     warn: boolean;
     size: Size;
+    inLink: boolean;
 }) {
     const width = size === 'strip' ? 160 : 80;
     const height = size === 'strip' ? 40 : 24;
@@ -63,6 +70,33 @@ function ThresholdSparkline({
         )
         .filter(Boolean)
         .join(' ');
+    const chart = (
+        <svg width={width} height={height} className="block" aria-hidden>
+            <line
+                x1={0}
+                x2={width}
+                y1={y(threshold)}
+                y2={y(threshold)}
+                stroke="var(--status-down)"
+                strokeOpacity={0.6}
+                strokeDasharray="2 2"
+            />
+            <polyline
+                points={points}
+                fill="none"
+                stroke={warn ? 'var(--status-warn)' : 'var(--muted-foreground)'}
+                strokeWidth={1.5}
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+    if (inLink) {
+        return (
+            <span role="img" aria-label={label} className="block shrink-0">
+                {chart}
+            </span>
+        );
+    }
     return (
         <Tooltip>
             <TooltipTrigger asChild>
@@ -72,33 +106,7 @@ function ThresholdSparkline({
                     tabIndex={0}
                     className="block shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 >
-                    <svg
-                        width={width}
-                        height={height}
-                        className="block"
-                        aria-hidden
-                    >
-                        <line
-                            x1={0}
-                            x2={width}
-                            y1={y(threshold)}
-                            y2={y(threshold)}
-                            stroke="var(--status-down)"
-                            strokeOpacity={0.6}
-                            strokeDasharray="2 2"
-                        />
-                        <polyline
-                            points={points}
-                            fill="none"
-                            stroke={
-                                warn
-                                    ? 'var(--status-warn)'
-                                    : 'var(--muted-foreground)'
-                            }
-                            strokeWidth={1.5}
-                            strokeLinejoin="round"
-                        />
-                    </svg>
+                    {chart}
                 </span>
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
@@ -108,16 +116,19 @@ function ThresholdSparkline({
 
 /**
  * Waiting: the 24-hour sparkline of the share of time processes waited, the average share and its main cause. Without
- * PSI the load per vCPU against its threshold and the share of the day at or over it, named as load.
+ * PSI the load per vCPU against its threshold and the share of the day at or over it, named as load. Inside a row link
+ * (`inLink`) nothing in it takes focus; the legend and the server page explain the fallback.
  */
 export function WaitingCell({
     metrics,
     thresholds,
     size = 'list',
+    inLink = false,
 }: {
     metrics: Metrics;
     thresholds: Thresholds;
     size?: Size;
+    inLink?: boolean;
 }) {
     const { t } = useTranslation();
     const percent = usePercentText();
@@ -138,6 +149,7 @@ export function WaitingCell({
         >
             <ThresholdSparkline
                 size={size}
+                inLink={inLink}
                 values={metrics.series.map((point) =>
                     psi ? point.waiting : point.load,
                 )}
@@ -174,7 +186,11 @@ export function WaitingCell({
                 ) : (
                     <span className="inline-flex items-center gap-0.5 text-xs whitespace-nowrap text-muted-foreground">
                         {t('servers.metrics.load_fallback')}
-                        <InfoTooltip>{t('servers.metrics.no_psi')}</InfoTooltip>
+                        {!inLink && (
+                            <InfoTooltip>
+                                {t('servers.metrics.no_psi')}
+                            </InfoTooltip>
+                        )}
                     </span>
                 )}
             </span>
@@ -182,21 +198,20 @@ export function WaitingCell({
     );
 }
 
-/** RAM: the 24-hour peak as the line and the number, now as the marker; the colour from the level the alert holds. */
+/** RAM: the 24-hour peak as the line and the number, now as the marker; the colour from the alert (memoryTone). */
 export function MemoryCell({
-    values,
+    server,
     metrics,
-    thresholds,
     size = 'list',
 }: {
-    values: ServerValues;
+    server: ReportingServer;
     metrics: Metrics;
-    thresholds: Thresholds;
     size?: Size;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
-    const now = memoryUsedPercent(values);
+    const thresholds = server.thresholds;
+    const now = memoryUsedPercent(server.values);
     const peak = Math.max(metrics.memory_peak ?? now, now);
     return (
         <ServerMeter
@@ -204,10 +219,7 @@ export function MemoryCell({
             value={peak}
             marker={now}
             threshold={thresholds.memory_percent}
-            tone={meterTone(
-                metrics.memory_held ?? now,
-                thresholds.memory_percent,
-            )}
+            tone={memoryTone(server)}
             text={format.number(Math.round(peak))}
             failedWord={t('servers.gauge.low_memory')}
             label={t('servers.metrics.memory_label', {
@@ -233,14 +245,14 @@ export function worstDisk(values: ServerValues): Filesystem | undefined {
 
 /** A disk: used now as the line and the number, the 24-hour peak as the marker; in the list its forecast below. */
 export function DiskCell({
+    server,
     filesystem,
     metrics,
-    thresholds,
     size = 'list',
 }: {
+    server: ServerRow;
     filesystem: Filesystem;
     metrics: Metrics;
-    thresholds: Thresholds;
     size?: Size;
 }) {
     const { t } = useTranslation();
@@ -248,7 +260,7 @@ export function DiskCell({
     const now = diskUsedPercent(filesystem);
     const disk = metrics.disks.find((item) => item.mount === filesystem.mount);
     const peak = Math.max(disk?.peak ?? now, now);
-    const threshold = diskThreshold(thresholds, filesystem.mount);
+    const threshold = diskThreshold(server.thresholds, filesystem.mount);
     return (
         <span className="inline-flex flex-col items-start gap-0.5">
             <ServerMeter
@@ -256,7 +268,7 @@ export function DiskCell({
                 value={now}
                 marker={peak}
                 threshold={threshold}
-                tone={meterTone(disk?.held ?? now, threshold)}
+                tone={diskTone(server, filesystem.mount)}
                 text={format.number(Math.round(now))}
                 failedWord={t('servers.gauge.almost_full')}
                 label={t('servers.metrics.disk_label', {
@@ -352,16 +364,15 @@ function SummaryCell({
  * I/O verdicts, the RAM peak with memory's, then each shown mount, fullest first, with its own. Each with its facts.
  */
 export function ServerSummaryStrip({
-    values,
-    thresholds,
+    server,
     metrics,
     verdicts,
 }: {
-    values: ServerValues;
-    thresholds: Thresholds;
+    server: ReportingServer;
     metrics: Metrics;
     verdicts: Verdict[];
 }) {
+    const { values, thresholds } = server;
     const { t } = useTranslation();
     const format = useFormat();
     const percent = usePercentText();
@@ -425,12 +436,7 @@ export function ServerSummaryStrip({
                 }
                 verdicts={of('memory')}
             >
-                <MemoryCell
-                    values={values}
-                    metrics={metrics}
-                    thresholds={thresholds}
-                    size="strip"
-                />
+                <MemoryCell server={server} metrics={metrics} size="strip" />
             </SummaryCell>
             {mounts.map((filesystem) => (
                 <SummaryCell
@@ -450,9 +456,9 @@ export function ServerSummaryStrip({
                     verdicts={of('disk', filesystem.mount)}
                 >
                     <DiskCell
+                        server={server}
                         filesystem={filesystem}
                         metrics={metrics}
-                        thresholds={thresholds}
                         size="strip"
                     />
                 </SummaryCell>

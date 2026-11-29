@@ -67,7 +67,7 @@
     "servers.install.asks_token": "Das Installationsprogramm fragt nach dem Token (verdeckte Eingabe „Agent token:“).",
     "servers.install.attestation": "Mit der GitHub CLI können Sie vor dem Ausführen auch die Build-Herkunft prüfen:",
     "servers.list.legend": "Wartezeit: Anteil der letzten 24 Stunden, in dem Prozesse warteten, Linie bei {{line}} · RAM: Spitze in 24 Stunden, Ring = jetzt · Festplatte: vollste Festplatte jetzt, Ring = Spitze in 24 Stunden.",
-    "servers.list.legend_detail": "Die Wartezeit ist der Anteil der Zeit, in dem Prozesse auf CPU, Arbeitsspeicher oder Festplatte warteten (Linux Pressure Stall Information). Server, deren Kernel sie nicht meldet, zeigen stattdessen die Last je vCPU mit dem Anteil des Tages auf oder über {{factor}} je vCPU. Grau: in Ordnung · Orange: nahe an der Alarmschwelle · Rot: auf oder über ihr, über die Alarmdauer gehalten. Der rote Strich markiert die Schwelle.",
+    "servers.list.legend_detail": "Die Wartezeit ist der Anteil der Zeit, in dem Prozesse auf CPU, Arbeitsspeicher oder Festplatte warteten (Linux Pressure Stall Information). Server, deren Kernel sie nicht meldet, zeigen stattdessen die Last je vCPU mit dem Anteil des Tages auf oder über {{factor}} je vCPU. Grau: in Ordnung · Orange: der über die Alarmdauer gehaltene Wert ist nahe an der Schwelle · Rot: der Alarm ist offen. Der rote Strich markiert die Schwelle.",
     "servers.gauge.load_detail": "Prozesse, die laufen oder auf ihre Ausführung warten, gemittelt über 5 Minuten. Enthält Prozesse, die auf die Festplatte warten. Ein Wert über der Zahl der vCPU bedeutet, dass sich Arbeit staut.",
     "servers.install.no_release": "Für diesen Build ({{version}}) ist noch kein Agent-Release bekannt; installieren Sie den Agent aus einer veröffentlichten Heptapod-Version.",
     "servers.install.latest_release": "Dieser Build ({{installed}}) hat kein eigenes Agent-Release; der Befehl installiert daher den Agent von {{version}}, dem neuesten Release.",
@@ -232,5 +232,5 @@
     "servers.verdict.over_other": "{{resource}}: an {{formattedCount}} von {{of}} Tagen den ganzen Tag über der Schwelle",
     "servers.verdict.full_in_one": "{{resource}}: bei der aktuellen Rate in etwa {{formattedCount}} Tag voll",
     "servers.verdict.full_in_other": "{{resource}}: bei der aktuellen Rate in etwa {{formattedCount}} Tagen voll",
-    "servers.metrics.strip_legend_detail": "Grau: in Ordnung · Orange: nahe an der Alarmschwelle · Rot: auf oder über ihr. Die Farbe folgt dem Alarm: dem Wert, der über die Alarmdauer gehalten wurde, nicht einer kurzen Spitze."
+    "servers.metrics.strip_legend_detail": "Grau: in Ordnung · Orange: der über die Alarmdauer gehaltene Wert ist nahe an der Alarmschwelle oder darüber, bevor der Alarm öffnet · Rot: der Alarm ist offen. Eine kurze Spitze färbt die Linie nie."
 }

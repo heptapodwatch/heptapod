@@ -7,7 +7,7 @@ import {
 } from '@/components/list-filter-bar';
 import { Head, router, useForm, usePoll } from '@inertiajs/react';
 import { Plus, Server } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/empty-state';
 import { EntityLink } from '@/components/entity-link';
@@ -47,6 +47,10 @@ import {
 import { index, show, store } from '@/routes/servers';
 
 type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
+/** A listed server with its 24-hour metrics (none before the first report), so both refresh and buffer as one row. */
+type ListedServer = ServerRow & {
+    metrics: Heptapod.Addons.Servers.Data.ServerMetricsData | undefined;
+};
 
 function AddServerSheet({ onClose }: { onClose: () => void }) {
     const { t } = useTranslation();
@@ -130,7 +134,13 @@ export default function ServersIndex({
             },
             {
                 ...searchOptions,
-                only: ['servers', 'servers_pagination', 'filters', 'sort'],
+                only: [
+                    'servers',
+                    'servers_pagination',
+                    'metrics',
+                    'filters',
+                    'sort',
+                ],
                 preserveState: true,
                 preserveScroll: true,
             },
@@ -140,13 +150,21 @@ export default function ServersIndex({
         filters.search?.value ?? '',
         (search, options) => visit({ search }, sort, options),
     );
-    // New reports arrive every minute: values refresh in place; servers another tab added or removed, and rows a new
-    // value moves in the sort, wait behind "N new changes". A sort or filter of this tab changes the URL and shows at once.
-    // The 24-hour metrics read a day of samples per row and change once a minute at most.
-    usePoll(15_000, { only: ['servers', 'servers_pagination'] });
-    usePoll(60_000, { only: ['metrics'] });
+    // New reports arrive every minute: values and metrics refresh in place, together; servers another tab added or
+    // removed, and rows a new value moves in the sort, wait behind "N new changes" with the metrics they were shown
+    // with. A sort or filter of this tab changes the URL and shows at once.
+    usePoll(30_000, { only: ['servers', 'servers_pagination', 'metrics'] });
+    const rows = useMemo<ListedServer[]>(() => {
+        const metricsOf = new Map(
+            metrics.map((entry) => [entry.server_id, entry]),
+        );
+        return servers.map((server) => ({
+            ...server,
+            metrics: metricsOf.get(server.id),
+        }));
+    }, [servers, metrics]);
     const buffered = useBufferedPage(
-        servers,
+        rows,
         latestPagination,
         (server) => server.id,
     );
@@ -171,43 +189,40 @@ export default function ServersIndex({
                 {serverSize(server.values)}
             </span>
         );
-    const metricsOf = new Map(metrics.map((entry) => [entry.server_id, entry]));
-    const waiting = (server: ServerRow) => {
-        const entry = metricsOf.get(server.id);
-        return (
-            entry && (
-                <WaitingCell metrics={entry} thresholds={server.thresholds} />
-            )
+    const waiting = (server: ListedServer, inLink = false) =>
+        server.metrics && (
+            <WaitingCell
+                metrics={server.metrics}
+                thresholds={server.thresholds}
+                inLink={inLink}
+            />
         );
-    };
-    const memory = (server: ServerRow) => {
-        const entry = metricsOf.get(server.id);
+    const memory = (server: ListedServer) => {
+        const values = server.values;
         return (
-            entry &&
-            server.values && (
+            server.metrics &&
+            values && (
                 <MemoryCell
-                    values={server.values}
-                    metrics={entry}
-                    thresholds={server.thresholds}
+                    server={{ ...server, values }}
+                    metrics={server.metrics}
                 />
             )
         );
     };
-    const disk = (server: ServerRow) => {
-        const entry = metricsOf.get(server.id);
+    const disk = (server: ListedServer) => {
         const filesystem = server.values && worstDisk(server.values);
         return (
-            entry &&
+            server.metrics &&
             filesystem && (
                 <DiskCell
+                    server={server}
                     filesystem={filesystem}
-                    metrics={entry}
-                    thresholds={server.thresholds}
+                    metrics={server.metrics}
                 />
             )
         );
     };
-    const columns: ListColumn<ServerRow>[] = [
+    const columns: ListColumn<ListedServer>[] = [
         {
             id: 'name',
             header: t('servers.column.server'),
@@ -235,7 +250,7 @@ export default function ServersIndex({
             id: 'waiting',
             header: t('servers.column.waiting'),
             sort: { key: 'waiting', firstDirection: 'descending' },
-            cell: waiting,
+            cell: (server) => waiting(server),
         },
         {
             id: 'memory',
@@ -344,7 +359,7 @@ export default function ServersIndex({
                                         <span className="text-xs text-muted-foreground">
                                             {t('servers.column.waiting')}
                                         </span>
-                                        {waiting(server)}
+                                        {waiting(server, true)}
                                     </span>
                                     <span className="flex flex-col gap-1">
                                         <span className="text-xs text-muted-foreground">

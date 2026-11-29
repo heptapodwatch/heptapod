@@ -52,6 +52,7 @@ it('only enables Save for a changed server settings draft and lets the server va
                 ips: [],
                 issues: [],
                 snoozed_until: null,
+                held: { memory: null, disks: {} },
             }}
             defaults={defaults}
             history={{

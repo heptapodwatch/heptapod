@@ -1,14 +1,51 @@
 import { useTranslation } from 'react-i18next';
+import { diskThreshold } from '@/components/server-values';
 import { cn } from '@/lib/utils';
 
 /** A usage meter's state against its alert threshold: fine, near it, or at or over it. */
 export type ServerMeterTone = 'neutral' | 'warning' | 'failed';
 
-/** At or above the threshold Failed, within 10 points below it Warning, else neutral. */
-export function meterTone(level: number, threshold: number): ServerMeterTone {
-    if (level >= threshold) return 'failed';
-    return level >= threshold - 10 ? 'warning' : 'neutral';
+type MeterSource = Pick<
+    Heptapod.Addons.Servers.Data.ServerRowData,
+    'held' | 'thresholds'
+> & {
+    issues: Pick<
+        Heptapod.Addons.Servers.Data.ServerIssueData,
+        'kind' | 'scope'
+    >[];
+};
+
+/**
+ * Failed while the alert's own issue is open; Warning while the level the alert holds is within 10 points below the
+ * threshold (or over it before the issue opens); else neutral. `held` is null while a missed report or too short a
+ * history breaks the streak, so one sample never colours a meter.
+ */
+export function meterTone(
+    issueOpen: boolean,
+    held: number | null | undefined,
+    threshold: number,
+): ServerMeterTone {
+    if (issueOpen) return 'failed';
+    return held != null && held >= threshold - 10 ? 'warning' : 'neutral';
 }
+
+/** RAM's meter state: the Low memory issue and the held RAM level. */
+export const memoryTone = (server: MeterSource) =>
+    meterTone(
+        server.issues.some((issue) => issue.kind === 'memory_low'),
+        server.held.memory,
+        server.thresholds.memory_percent,
+    );
+
+/** A disk's meter state: the Almost full issue of that mount and its held level. */
+export const diskTone = (server: MeterSource, mount: string) =>
+    meterTone(
+        server.issues.some(
+            (issue) => issue.kind === 'disk_full' && issue.scope === mount,
+        ),
+        server.held.disks[mount],
+        diskThreshold(server.thresholds, mount),
+    );
 
 const toneColor: Record<ServerMeterTone, string> = {
     neutral: 'var(--foreground)',
