@@ -118,6 +118,10 @@ try {
             ...preset,
             settings: {
                 ...preset.settings,
+                // charset alone needs the main document's body. When that document is still downloading as the load wait
+                // ends, Lighthouse fails the whole report with PROTOCOL_TIMEOUT (Network.getResponseBody) instead of the
+                // load-timeout warning, so a slow first load errored while the warmed re-run passed.
+                skipAudits: [...(preset.settings?.skipAudits ?? []), 'charset'],
                 throttling: {
                     ...preset.settings?.throttling,
                     cpuSlowdownMultiplier:
