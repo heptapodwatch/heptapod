@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Events\Notifications;
 
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Mail\ListBlock;
 use Heptapod\Contracts\Mail\MailModel;
 use Heptapod\Contracts\Mail\MailTone;
@@ -22,7 +23,7 @@ final readonly class CatchUpMail
 {
     private const int ShownItems = 20;
 
-    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private MailAvatar $avatars) {}
+    public function __construct(private InstanceSettings $settings, private MailRouting $routing, private MailAvatar $avatars, private CheckRegistry $registry) {}
 
     public function build(Event $event, NotificationDestination $destination): MailModel
     {
@@ -61,10 +62,12 @@ final readonly class CatchUpMail
     /** @return list<array{check: string, state: string, meta: string}> */
     private function openRows(Event $event, string $locale, string $timezone): array
     {
-        // A site's catch-up links at most one open incident per check.
+        // A site's catch-up links at most one open incident per check; checks whose type cannot run now are not monitored.
+        $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $this->registry->unavailableKeys());
         $incidents = Incident::query()->with('check');
         $incidents->getQuery()->whereNull('resolved_at')
-            ->whereIn('id', static fn (QueryBuilder $links): QueryBuilder => $links->from('maintenance_catch_up_incidents')->select('incident_id')->where('event_id', $event->id));
+            ->whereIn('id', static fn (QueryBuilder $links): QueryBuilder => $links->from('maintenance_catch_up_incidents')->select('incident_id')->where('event_id', $event->id))
+            ->whereNotIn('check_id', static fn (QueryBuilder $checks): QueryBuilder => $checks->from('checks')->select('id')->whereIn('type', $unavailable));
         $rows = [];
         foreach ($incidents->get() as $incident) {
             $check = ($incident->check ?? throw new \LogicException('A catch-up incident needs its check.'))->type;

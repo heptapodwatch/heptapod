@@ -35,16 +35,35 @@ final readonly class SiteAlertRule implements AlertRule
     public function __construct(private NotificationTiming $timing, private NotificationEventTypes $types, private HandleDeferredUptimeOpening $deferredOpenings,
         private NotificationMessage $messages, private SendClientMessage $clientMessages, private CheckRegistry $registry) {}
 
+    /**
+     * Whether the alert is only about checks whose installed type cannot run now (CheckRegistry::unavailableKeys): their
+     * queued alerts stop like those of a turned-off check. A catch-up stops only when none of its open incidents is still
+     * monitored; the others stay in its message (CatchUpMail, NotificationMessage).
+     */
+    public static function stopsMonitoring(Event $event, CheckRegistry $registry): bool
+    {
+        $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $registry->unavailableKeys());
+        if ($unavailable === []) {
+            return false;
+        }
+        if ($event->type !== 'maintenance.catch_up') {
+            return in_array($event->check_type?->value, $unavailable, true);
+        }
+        $open = DB::table('maintenance_catch_up_incidents')->join('incidents', 'incidents.id', '=', 'maintenance_catch_up_incidents.incident_id')
+            ->join('checks', 'checks.id', '=', 'incidents.check_id')
+            ->where('maintenance_catch_up_incidents.event_id', $event->id)->whereNull('incidents.resolved_at');
+
+        // Without open incidents the catch-up stops as incident_resolved.
+        return $open->clone()->exists() && ! $open->whereNotIn('checks.type', $unavailable)->exists();
+    }
+
     public function decide(Delivery $delivery, NotificationDestination $channel, Event $event, CarbonImmutable $at, bool $claimed): DeliveryDecision
     {
         if ($event->site_id === null || ($event->check_id === null && $event->check_type !== null)
             || (in_array($event->type, ['incident.still_down', 'incident.resolved'], true) && $event->incident_id === null)) {
             return DeliveryDecision::suppress($event->site_id === null ? 'site_deleted' : 'monitoring_stopped');
         }
-        // An installed check type that cannot run now (its feature switched off, a capability lacking) is not monitored:
-        // its queued alerts stop like those of a turned-off check. An uninstalled add-on's alerts were planned while it
-        // ran and still go out (the type is unknown here, so it reports no reason).
-        if ($event->check_type instanceof CheckKey && $this->registry->availability($event->check_type)->reason !== null) {
+        if (self::stopsMonitoring($event, $this->registry)) {
             return DeliveryDecision::suppress('monitoring_stopped');
         }
         if (UptimeDependencies::isGrouped($event->incident)) {

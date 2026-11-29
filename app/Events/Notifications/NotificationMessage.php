@@ -24,6 +24,7 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\SiteRepository;
 use Heptapod\Support\RedactionContext;
+use Illuminate\Support\Facades\DB;
 
 final readonly class NotificationMessage
 {
@@ -101,6 +102,14 @@ final readonly class NotificationMessage
                 throw new \LogicException('Invalid maintenance catch-up payload.');
             }
             /** @var list<string> $checks */
+            // Incidents of checks whose type cannot run now left the catch-up after it was planned (SiteAlertRule::stopsMonitoring).
+            $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $this->registry->unavailableKeys());
+            if (array_intersect($checks, $unavailable) !== []) {
+                $count -= DB::table('maintenance_catch_up_incidents')->join('incidents', 'incidents.id', '=', 'maintenance_catch_up_incidents.incident_id')
+                    ->join('checks', 'checks.id', '=', 'incidents.check_id')
+                    ->where('maintenance_catch_up_incidents.event_id', $event->id)->whereIn('checks.type', $unavailable)->count();
+                $checks = array_values(array_diff($checks, $unavailable));
+            }
             $client = $site->client ?? throw new \LogicException('Alert site must have a client.');
             $context = RedactionContext::forSite($site, null);
 

@@ -172,7 +172,8 @@ it('stays failed when a late report brings an arrival already past its window', 
 
     postReport(canaryReport($check, ['received_at' => '2026-11-29T09:00:00.000Z']))->assertNoContent();
 
-    expect(mailDeliveryRun($check))->result->toBe(RunResult::Failed)->summaryParams->toBe(['date' => '2026-11-29T09:00:00+00:00']);
+    // Missing since the watch started (10:00): the late 09:00 arrival is older and moves neither the deadline nor the headline.
+    expect(mailDeliveryRun($check))->result->toBe(RunResult::Failed)->summaryParams->toBe(['date' => '2026-11-29T10:00:00+00:00']);
 });
 
 it('is unavailable while the relay is not set up and never counts that time as missing mail', function (): void {
@@ -486,3 +487,31 @@ it('leaves warnings of a check type that cannot run out of the digest', function
     expect($digests)->toBe($state === 'on' ? 1 : 0)
         ->and($source->refresh()->suppression_reason)->toBe($state === 'on' ? null : 'monitoring_stopped');
 })->with(['on', 'feature off', 'addon unbound']);
+
+it('awaits the next mail one interval plus grace after the relay came back, not after the last mail', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
+    postReport(canaryReport($check))->assertNoContent();
+    expect(mailDeliveryRunsFor($check, 55)->result)->toBe(RunResult::Succeeded);
+
+    // The relay is out from 10:55 to 11:10; the 11:00 canary is lost.
+    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
+    $this->travel(15)->minutes();
+    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
+    $detail = app(CheckRegistry::class)->get(CheckKey::MailDelivery);
+    expect($detail->history($check->id)->expected_by)->toBe('2026-11-29T12:25:00+00:00');
+
+    $results = [];
+    for ($evaluation = 1; $evaluation <= 15; $evaluation++) {
+        $this->travel(5)->minutes();
+        $outcome = mailDeliveryRun($check);
+        $results[now()->format('H:i')] = $outcome instanceof CheckOutcome ? $outcome->result->value : $outcome->value;
+    }
+
+    // Due at 11:10 + 1 h + 15 min: nothing fails before 12:25.
+    expect(array_keys(array_filter($results, fn (string $result): bool => $result === RunResult::Failed->value)))->toBe(['12:25'])
+        ->and($outcome)->toBeInstanceOf(CheckOutcome::class)
+        ->and($outcome instanceof CheckOutcome ? $outcome->summaryParams : null)->toBe(['date' => '2026-11-29T11:10:00+00:00'])
+        ->and($detail->history($check->id)->expected_by)->toBe('2026-11-29T12:25:00+00:00');
+});

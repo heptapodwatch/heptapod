@@ -846,3 +846,37 @@ it('stops queued alerts of a check whose type cannot run now, as for a turned-of
         expect($transport->messages())->toHaveCount(0);
     }
 })->with(['on', 'feature off', 'addon unbound']);
+
+it('drops the incidents of a check type switched off after a catch-up was queued, and stops it when none remain', function (bool $mixed): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    $channel = channelOutcomeMailChannel('en');
+    $site = channelOutcomeSite('catch-up-mail');
+    $types = $mixed ? [CheckKey::MailDelivery, CheckKey::Uptime] : [CheckKey::MailDelivery];
+    $incidents = array_map(static fn (CheckKey $type): Incident => Incident::factory()->for(Check::factory()->for($site)->create(['type' => $type]))
+        ->create(['site_id' => $site->id, 'opened_at' => now()->subHour()]), $types);
+    // The catch-up carries its first incident's check: here the mail check.
+    $catchUp = Event::factory()->create(['site_id' => $site->id, 'check_id' => $incidents[0]->check_id, 'incident_id' => $incidents[0]->id,
+        'type' => 'maintenance.catch_up', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
+        'payload' => ['uptime_episode' => false, 'count' => count($types), 'check_keys' => array_map(static fn (CheckKey $type): string => $type->value, $types),
+            'since' => now()->subHour()->toIso8601String()]]);
+    DB::table('maintenance_catch_up_incidents')->insert(array_map(static fn (Incident $incident): array => ['event_id' => $catchUp->id, 'incident_id' => $incident->id], $incidents));
+    $delivery = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+    mailDeliveryTypeState('feature off');
+
+    app()->call(new SendNotification($delivery->id)->handle(...));
+
+    if (! $mixed) {
+        expect($delivery->refresh()->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'monitoring_stopped'])
+            ->and($transport->messages())->toHaveCount(0);
+
+        return;
+    }
+    $text = $transport->messages()->sole()->getOriginalMessage()->getTextBody();
+    // Other channels get the same list: one check, uptime.
+    $message = app(NotificationMessage::class)->build($catchUp->refresh());
+    expect($delivery->refresh()->state)->toBe(DeliveryState::Sent)
+        ->and($text)->toContain('Uptime')->not->toContain('checks.mail_delivery.label')->not->toContain('Mail delivery')
+        ->and($message->checkTypes)->toBe(['uptime'])
+        ->and($message->summaryParams['count'])->toBe(1);
+})->with(['mixed' => [true], 'mail only' => [false]]);

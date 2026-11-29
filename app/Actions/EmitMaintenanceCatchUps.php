@@ -112,7 +112,7 @@ final readonly class EmitMaintenanceCatchUps
                         // A grouped dependent is covered by its uptime parent's catch-up item; a check whose type cannot run now
                         // (feature switched off, capability lacking) is not monitored and catches up nothing.
                         if (UptimeDependencies::isGrouped($incident)
-                            || ($incident->check !== null && $this->registry->availability($incident->check->type)->reason !== null)
+                            || ($incident->check !== null && in_array($incident->check->type, $this->registry->unavailableKeys(), true))
                             || $this->suppression->isSuppressed(new SuppressionSubject($incident->check_id), $at)->suppressed) {
                             continue;
                         }

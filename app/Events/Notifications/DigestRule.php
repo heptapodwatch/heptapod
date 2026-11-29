@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Events\Notifications;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -58,8 +57,7 @@ final readonly class DigestRule implements AlertRule
         if ($event->site === null || $event->check_id === null) {
             return DeliveryDecision::suppress($event->site === null ? 'site_deleted' : 'monitoring_stopped');
         }
-        // As SiteAlertRule: a check whose type cannot run now is not monitored.
-        if ($event->check_type instanceof CheckKey && app(CheckRegistry::class)->availability($event->check_type)->reason !== null) {
+        if (SiteAlertRule::stopsMonitoring($event, app(CheckRegistry::class))) {
             return DeliveryDecision::suppress('monitoring_stopped');
         }
 

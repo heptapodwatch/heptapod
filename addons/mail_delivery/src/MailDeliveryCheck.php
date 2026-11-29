@@ -71,13 +71,13 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
         $watching = $this->inboxes->watch($context->checkId, $context->startedAt);
         $settings = $this->settings($context->config);
         $window = $settings['interval_minutes'] + $settings['grace_minutes'];
-        // The last mail counts while it was still within its window when watching (re)started; an older one says
-        // nothing about the time the check was off.
+        $since = $this->missingSince($inbox->lastMailAt, $watching);
+        // The last mail's verdicts count while it was still within its window when watching (re)started; an older one
+        // says nothing about the time the check was off.
         $current = $inbox->lastMailAt instanceof CarbonImmutable && $inbox->lastMailAt->addMinutes($window)->greaterThan($watching) ? $inbox->lastMailAt : null;
-        $missing = $context->startedAt->greaterThanOrEqualTo(($current ?? $watching)->addMinutes($window));
         $metrics = new MailDeliveryMetrics($inbox->lastMailAt instanceof CarbonImmutable ? max(0, (int) $inbox->lastMailAt->diffInSeconds($context->startedAt, false)) : null);
-        if ($missing) {
-            return new CheckOutcome(RunResult::Failed, 'mail_delivery.no_mail_since', ['date' => ($inbox->lastMailAt ?? $watching)->toIso8601String()], $metrics);
+        if ($context->startedAt->greaterThanOrEqualTo($since->addMinutes($window))) {
+            return new CheckOutcome(RunResult::Failed, 'mail_delivery.no_mail_since', ['date' => $since->toIso8601String()], $metrics);
         }
         if (! $current instanceof CarbonImmutable) {
             return NoResultReason::MailDeliveryAwaitingFirstMail;
@@ -132,13 +132,23 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
         $settings = $this->settings($values);
         $address = $this->address->for($inbox->token);
 
-        $baseline = $inbox->lastMailAt ?? $inbox->watchingSince;
-
         return new MailDeliveryDetailData(
             $canViewCapabilities || $address === null ? $address : '********',
             $settings['interval'], $settings['grace_minutes'], $inbox->lastMail, $inbox->lastMailAt?->toIso8601String(),
-            $baseline?->addMinutes($settings['interval_minutes'] + $settings['grace_minutes'])->toIso8601String(),
+            $this->missingSince($inbox->lastMailAt, $inbox->watchingSince)?->addMinutes($settings['interval_minutes'] + $settings['grace_minutes'])->toIso8601String(),
         );
+    }
+
+    /**
+     * Since when the next mail is awaited: the later of the last arrival and the watch start (every restart sets it to now),
+     * so time without a relay or without evaluations never counts as missing mail. The mail is due one interval plus grace
+     * later; the evaluation, the check page's "Next mail due" and the failure headline all use this instant.
+     *
+     * @return ($watchingSince is null ? CarbonImmutable|null : CarbonImmutable)
+     */
+    private function missingSince(?CarbonImmutable $lastMailAt, ?CarbonImmutable $watchingSince): ?CarbonImmutable
+    {
+        return $lastMailAt instanceof CarbonImmutable && $watchingSince instanceof CarbonImmutable ? $lastMailAt->max($watchingSince) : $lastMailAt ?? $watchingSince;
     }
 
     /**
