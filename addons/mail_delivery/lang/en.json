@@ -42,7 +42,7 @@
     "mail_delivery.dmarc_unauthenticated": "DMARC failed: neither SPF nor DKIM passed. Set up domain authentication.",
     "mail_delivery.spf_failed": "SPF failed: the sending server is not in the SPF record. Add your mail provider to it.",
     "mail_delivery.dkim_failed": "DKIM failed: the signature does not verify. Check the DKIM key with your mail provider.",
-    "mail_delivery.explain.relay_without_domains": "Your relay doesn't report domains; update the relay worker for details.",
+    "mail_delivery.explain.relay_without_domains": "Your relay doesn't report domains; update the relay for details.",
     "mail_delivery.explain.not_aligned": "DMARC fails: SPF passes for :spf_domain and DKIM for :dkim_domain, but neither matches the sender domain :from_domain.",
     "mail_delivery.explain.not_aligned_spf": "DMARC fails: SPF passes for :spf_domain, but that does not match the sender domain :from_domain, and no DKIM signature passes.",
     "mail_delivery.explain.not_aligned_dkim": "DMARC fails: DKIM passes for :dkim_domain, but that does not match the sender domain :from_domain, and SPF does not pass for it.",

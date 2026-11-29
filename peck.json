@@ -119,6 +119,7 @@
             "unlinked",
             "unlinks",
             "dkim",
+            "dmarc",
             "subaddress"
         ],
         "paths": [

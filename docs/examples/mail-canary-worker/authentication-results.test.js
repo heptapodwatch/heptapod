@@ -174,22 +174,22 @@ describe('verdicts', () => {
     });
 });
 
-// The Authentication-Results Cloudflare wrote for a canary sent through Brevo; account number and sender domain replaced.
-const brevoSample = [
+// The Authentication-Results Cloudflare wrote for a real canary sent through a mail provider; domains and IP replaced.
+const providerSample = [
     'ARC-Authentication-Results: i=1; mx.cloudflare.net;',
-    '\tdkim=pass header.d=1234567.k1.brevosend.com header.s=brevo1 header.b=<sig>;',
+    '\tdkim=pass header.d=1234567.k1.providersend.example header.s=provider1 header.b=<sig>;',
     '\tdmarc=fail (policy not aligned) header.from=marktladen.example policy.dmarc=none;',
-    '\tspf=pass (mx.cloudflare.net: domain of postmaster@shared-p200-i2.d.sp2-brevo.net designates 77.32.149.2 as permitted sender) smtp.helo=shared-p200-i2.d.sp2-brevo.net;',
-    '\tspf=pass (mx.cloudflare.net: domain of bounces-1-2@shared-p200-i2.d.sp2-brevo.net designates 77.32.149.2 as permitted sender) smtp.mailfrom=bounces-1-2@shared-p200-i2.d.sp2-brevo.net;',
-    '\tarc=none smtp.remote-ip=77.32.149.2',
+    '\tspf=pass (mx.cloudflare.net: domain of postmaster@shared-p200-i2.d.sp2-provider.example designates 192.0.2.10 as permitted sender) smtp.helo=shared-p200-i2.d.sp2-provider.example;',
+    '\tspf=pass (mx.cloudflare.net: domain of bounces-1-2@shared-p200-i2.d.sp2-provider.example designates 192.0.2.10 as permitted sender) smtp.mailfrom=bounces-1-2@shared-p200-i2.d.sp2-provider.example;',
+    '\tarc=none smtp.remote-ip=192.0.2.10',
     'Authentication-Results: mx.cloudflare.net;',
-    '\tdkim=pass header.d=1234567.k1.brevosend.com header.s=brevo1 header.b=<sig>;',
+    '\tdkim=pass header.d=1234567.k1.providersend.example header.s=provider1 header.b=<sig>;',
     '\tdmarc=fail (policy not aligned) header.from=marktladen.example policy.dmarc=none;',
-    '\tspf=pass (mx.cloudflare.net: domain of postmaster@shared-p200-i2.d.sp2-brevo.net designates 77.32.149.2 as permitted sender) smtp.helo=shared-p200-i2.d.sp2-brevo.net;',
-    '\tspf=pass (mx.cloudflare.net: domain of bounces-1-2@shared-p200-i2.d.sp2-brevo.net designates 77.32.149.2 as permitted sender) smtp.mailfrom=bounces-1-2@shared-p200-i2.d.sp2-brevo.net;',
-    '\tarc=none smtp.remote-ip=77.32.149.2',
-    'DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=1234567.k1.brevosend.com;',
-    ' q=dns/txt; s=brevo1; bh=<sig>;',
+    '\tspf=pass (mx.cloudflare.net: domain of postmaster@shared-p200-i2.d.sp2-provider.example designates 192.0.2.10 as permitted sender) smtp.helo=shared-p200-i2.d.sp2-provider.example;',
+    '\tspf=pass (mx.cloudflare.net: domain of bounces-1-2@shared-p200-i2.d.sp2-provider.example designates 192.0.2.10 as permitted sender) smtp.mailfrom=bounces-1-2@shared-p200-i2.d.sp2-provider.example;',
+    '\tarc=none smtp.remote-ip=192.0.2.10',
+    'DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=1234567.k1.providersend.example;',
+    ' q=dns/txt; s=provider1; bh=<sig>;',
     '        b=<sig>',
     'From: "Unser Marktladen" <admin@marktladen.example>',
     '',
@@ -198,14 +198,14 @@ const brevoSample = [
 
 describe('domains', () => {
     test('reads the domains of a real Cloudflare field, never an address', () => {
-        const result = authentication(brevoSample);
+        const result = authentication(providerSample);
         expect(result).toEqual({
             spf: 'pass',
             dkim: 'pass',
             dmarc: 'fail',
-            spf_domain: 'shared-p200-i2.d.sp2-brevo.net',
+            spf_domain: 'shared-p200-i2.d.sp2-provider.example',
             dkim_domains: [
-                { domain: '1234567.k1.brevosend.com', verdict: 'pass' },
+                { domain: '1234567.k1.providersend.example', verdict: 'pass' },
             ],
             from_domain: 'marktladen.example',
             dmarc_policy: 'none',

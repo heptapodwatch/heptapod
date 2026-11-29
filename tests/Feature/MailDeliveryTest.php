@@ -248,11 +248,11 @@ it('explains why the last mail failed authentication without changing its result
         ->and($this->actingAs($member)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->inertiaProps()['history']['explanation'])
         ->toBe(array_map(static fn (array $sentence): array => ['key' => 'mail_delivery.explain.'.$sentence[0], 'params' => $sentence[1] ?? []], $explanation));
 })->with([
-    // The canary of a shop sending through Brevo: SPF and DKIM pass, but for Brevo's domains.
+    // The canary of a shop sending through a mail provider: SPF and DKIM pass, but for the provider's domains.
     'neither aligned' => [['spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'fail',
-        ...reportedDomains('shared-p200-i2.d.sp2-brevo.net', ['1234567.k1.brevosend.com' => 'pass'], 'marktladen.example', 'none')],
+        ...reportedDomains('shared-p200-i2.d.sp2-provider.example', ['1234567.k1.providersend.example' => 'pass'], 'marktladen.example', 'none')],
         'mail_delivery.dmarc_not_aligned', [
-            ['not_aligned', ['spf_domain' => 'shared-p200-i2.d.sp2-brevo.net', 'dkim_domain' => '1234567.k1.brevosend.com', 'from_domain' => 'marktladen.example']],
+            ['not_aligned', ['spf_domain' => 'shared-p200-i2.d.sp2-provider.example', 'dkim_domain' => '1234567.k1.providersend.example', 'from_domain' => 'marktladen.example']],
             ['action_domain_authentication', ['from_domain' => 'marktladen.example']],
             ['policy_none'],
         ]],
