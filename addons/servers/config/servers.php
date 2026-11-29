@@ -22,10 +22,14 @@ return [
         'waiting_percent' => 10.0,
         // Short: over the line in at least this share of the samples.
         'short_share_percent' => 5.0,
-        // Tight at peaks: an hourly peak within this many points of the line (load per vCPU: at its threshold).
+        // Tight at peaks: an hourly RAM or disk space peak within this many points of its alert threshold; waiting (PSI)
+        // and load per vCPU count at their line, so a nightly backup's few percent of disk I/O waiting stays quiet.
         'tight_within_points' => 5.0,
-        // Mostly unused: the 95th percentile of the hourly peaks stays under these (percent; io is the disk I/O waiting share).
-        'unused_below' => ['cpu' => 20.0, 'memory' => 40.0, 'disk' => 30.0, 'io' => 1.0],
+        // ...and only on at least this many days: a one-off (an install, an upgrade) is no pattern.
+        'tight_min_days' => 2,
+        // Mostly unused: the 95th percentile of the hourly peaks stays under these (percent; io is the disk I/O waiting
+        // share). Disk space is off (0): small fixed partitions such as /boot/efi would read as unused on every server.
+        'unused_below' => ['cpu' => 20.0, 'memory' => 40.0, 'disk' => 0.0, 'io' => 1.0],
         // The disk forecast needs this many daily low points and says nothing beyond max_days.
         'forecast_min_days' => 7,
         'forecast_max_days' => 365,

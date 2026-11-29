@@ -273,16 +273,17 @@ export default function ServerShow({
         null,
     );
     const [sheet, setSheet] = useState<'settings' | 'link' | null>(null);
-    // The values and the 24-hour summary refresh in place. The charts and the verdicts change slowly: they load with the
-    // page, after the first report, and then at most every 5 minutes.
+    // The values refresh in place, the 24-hour summary once a minute (as samples arrive). The charts and the verdicts
+    // change slowly: they load with the page, after the first report, and then at most every 5 minutes.
     usePoll(15_000, {
-        only: ['server', 'metrics', 'linked_sites', 'linked_sites_pagination'],
+        only: ['server', 'linked_sites', 'linked_sites_pagination'],
     });
+    usePoll(60_000, { only: ['metrics'] });
     usePoll(300_000, { only: ['history', 'verdicts'] });
     const wasAwaiting = useRef(awaiting);
     useEffect(() => {
         if (wasAwaiting.current && !awaiting)
-            router.reload({ only: ['history', 'verdicts'] });
+            router.reload({ only: ['metrics', 'history', 'verdicts'] });
         wasAwaiting.current = awaiting;
     }, [awaiting]);
     return (

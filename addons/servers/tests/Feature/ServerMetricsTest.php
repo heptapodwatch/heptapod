@@ -114,21 +114,27 @@ it('words what 14 days of each resource say, and filters the list by it on the s
     // CPU waits 30 % in the ten working hours: short. Disk I/O waits 2 %: neither tight nor unused.
     metricsFortnight(metricsServer('busy'), fn (int $hour): array => ['cpu' => 60.0,
         'pressure' => ['cpu' => ['some' => $hour >= 9 && $hour < 19 ? 30.0 : 1.0], 'memory' => ['some' => 0.0], 'io' => ['some' => 2.0]]]);
-    // A nightly backup at 02:00: RAM 88 % (within 5 of 90) and 7 % disk I/O waiting (within 5 of the 10 % line); CPU idle.
-    metricsFortnight(metricsServer('backup'), fn (int $hour): array => ['cpu' => 10.0, 'memory' => $hour === 2 ? 88.0 : 50.0,
+    // A healthy server with a nightly backup at 02:00: RAM up to 75 %, 7 % disk I/O waiting (under the 10 % line); CPU idle.
+    metricsFortnight(metricsServer('backup'), fn (int $hour): array => ['cpu' => 10.0, 'memory' => $hour === 2 ? 75.0 : 50.0,
         'pressure' => ['cpu' => ['some' => 0.5], 'memory' => ['some' => 0.0], 'io' => ['some' => $hour === 2 ? 7.0 : 2.0]]]);
+    // At 02:00 RAM 88 % (within 5 of its 90 %) and 12 % disk I/O waiting (over the line in 1 of 24 samples, under the short share).
+    metricsFortnight(metricsServer('tight'), fn (int $hour): array => ['cpu' => 60.0, 'memory' => $hour === 2 ? 88.0 : 50.0,
+        'pressure' => ['cpu' => ['some' => 1.0], 'memory' => ['some' => 0.0], 'io' => ['some' => $hour === 2 ? 12.0 : 2.0]]]);
     // No PSI: 3 per vCPU at 01:00 (1 of 24 samples, under the short share), the disk over its 90 % all day, RAM idle.
     metricsFortnight(metricsServer('legacy'), fn (int $hour): array => ['cpu' => 50.0, 'load' => $hour === 1 ? 3.0 : 0.5, 'memory' => 30.0, 'disks' => ['/' => 92.0]]);
     // /srv grows a point a day from 60 %: 73 % yesterday, full in 27 days.
     metricsFortnight(metricsServer('growing'), fn (int $hour, int $day): array => ['cpu' => 50.0, 'disks' => ['/srv' => 60.0 + $day]]);
-    metricsFortnight(metricsServer('fine'), fn (): array => ['cpu' => 50.0, 'memory' => 60.0, 'disks' => ['/' => 60.0]]);
+    // One load spike on one day is no pattern; a nearly empty /boot/efi says nothing about the server.
+    metricsFortnight(metricsServer('fine'), fn (int $hour, int $day): array => ['cpu' => 50.0, 'memory' => 60.0, 'load' => $day === 5 && $hour === 13 ? 3.0 : 0.5,
+        'disks' => ['/' => 60.0, '/boot/efi' => 2.0]]);
     rollUpEvent()->run(app());
 
     $verdicts = fn (string $name): array => $this->get('/servers/'.Server::query()->where('name', $name)->sole()->id)->inertiaProps('verdicts');
     $verdict = fn (string $resource, string $kind, array $extra = []): array => ['resource' => $resource, 'mount' => null, 'kind' => $kind, 'of_days' => 14,
         'percent' => null, 'days' => null, 'at' => null, ...$extra];
     expect($verdicts('busy'))->toBe([$verdict('cpu', 'short', ['percent' => 42])])
-        ->and($verdicts('backup'))->toBe([$verdict('cpu', 'unused'), $verdict('memory', 'tight', ['days' => 14, 'at' => '2026-11-26T02:00:00+00:00']),
+        ->and($verdicts('backup'))->toBe([$verdict('cpu', 'unused')])
+        ->and($verdicts('tight'))->toBe([$verdict('memory', 'tight', ['days' => 14, 'at' => '2026-11-26T02:00:00+00:00']),
             $verdict('io', 'tight', ['days' => 14, 'at' => '2026-11-26T02:00:00+00:00'])])
         ->and($verdicts('legacy'))->toBe([$verdict('cpu', 'tight', ['days' => 14, 'at' => '2026-11-26T01:00:00+00:00']), $verdict('memory', 'unused'),
             $verdict('disk', 'over', ['mount' => '/', 'days' => 14])])
@@ -136,7 +142,7 @@ it('words what 14 days of each resource say, and filters the list by it on the s
         ->and($verdicts('fine'))->toBe([]);
 
     $names = fn (string $filter): array => collect($this->get('/servers?filter[verdict]='.$filter)->inertiaProps('servers'))->pluck('name')->all();
-    expect($names('tight'))->toBe(['backup', 'busy', 'growing', 'legacy'])
+    expect($names('tight'))->toBe(['busy', 'growing', 'legacy', 'tight'])
         ->and($names('unused'))->toBe(['backup', 'legacy']);
     $this->get('/servers?filter[verdict]=tight')->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.verdict.value', 'tight')->where('servers_pagination.total', 4));

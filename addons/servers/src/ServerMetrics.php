@@ -254,8 +254,9 @@ final readonly class ServerMetrics
      *   memory compare load per vCPU and RAM with the server's thresholds). Disk space is never short.
      * - Disk space only: FullIn once the daily low points forecast it; else Over, on the days whose lowest use was at or
      *   above the threshold.
-     * - Tight: an hourly peak within tight_within_points of the line (load per vCPU: at its threshold), on how many days
-     *   and the hour of day it was tight most often.
+     * - Tight: an hourly RAM or disk space peak within tight_within_points of its threshold, a waiting (PSI) or load per
+     *   vCPU peak at its line, on at least tight_min_days days; on how many days and the hour of day it was tight most
+     *   often.
      * - Unused: the 95th percentile of the hourly peaks stays under unused_below.
      *
      * @param  array<int, Settings>  $servers  by id
@@ -312,19 +313,19 @@ final readonly class ServerMetrics
         $psiSamples = $sum('pressure_samples');
         $psi = $psiSamples > 0;
         $margin = config()->float('servers.verdicts.tight_within_points');
-        $near = self::waitingLine() - $margin;
+        $line = self::waitingLine();
         $unused = static fn (string $resource): float => config()->float('servers.verdicts.unused_below.'.$resource);
         $verdicts = [
             $this->verdict(ServerResource::Cpu, null, $of, $psi ? $share($sum('cpu_short'), $psiSamples) : $share($sum('load_over'), $samples), $hours,
-                static fn (array $hour): bool => $psi ? ($hour['cpu_some'] ?? 0.0) >= $near : ($hour['load'] ?? 0.0) >= $thresholds->load_per_core,
+                static fn (array $hour): bool => $psi ? ($hour['cpu_some'] ?? 0.0) >= $line : ($hour['load'] ?? 0.0) >= $thresholds->load_per_core,
                 static fn (array $hour): ?float => $hour['cpu'], $unused('cpu')),
             $this->verdict(ServerResource::Memory, null, $of, $psi ? $share($sum('memory_short'), $psiSamples) : $share($sum('memory_over'), $samples), $hours,
-                static fn (array $hour): bool => ($hour['memory'] ?? 0.0) >= $thresholds->memory_percent - $margin || ($psi && ($hour['memory_some'] ?? 0.0) >= $near),
+                static fn (array $hour): bool => ($hour['memory'] ?? 0.0) >= $thresholds->memory_percent - $margin || ($psi && ($hour['memory_some'] ?? 0.0) >= $line),
                 static fn (array $hour): ?float => $hour['memory'], $unused('memory')),
         ];
         if ($psi) {
             $verdicts[] = $this->verdict(ServerResource::Io, null, $of, $share($sum('io_short'), $psiSamples), $hours,
-                static fn (array $hour): bool => ($hour['io_some'] ?? 0.0) >= $near, static fn (array $hour): ?float => $hour['io_some'], $unused('io'));
+                static fn (array $hour): bool => ($hour['io_some'] ?? 0.0) >= $line, static fn (array $hour): ?float => $hour['io_some'], $unused('io'));
         }
         /** @var array<string, float> $newest */
         $newest = json_decode($days[$of - 1]->disk_lows, true, flags: JSON_THROW_ON_ERROR);
@@ -362,18 +363,18 @@ final readonly class ServerMetrics
             return new ServerVerdictData($resource, $mount, ServerVerdictKind::Short, $of, (int) round($shortShare), null, null);
         }
         $tightHours = array_values(array_filter($hours, $tight));
-        if ($tightHours !== []) {
+        $tightDays = count(array_unique(array_map(static fn (array $hour): string => substr($hour['at'], 0, 10), $tightHours)));
+        if ($tightDays > 0 && $tightDays >= config()->integer('servers.verdicts.tight_min_days')) {
             // The hour of day that was tight most often, earlier hours first on a tie; its newest instance.
             $byHour = [];
             foreach ($tightHours as $hour) {
                 $byHour[(int) substr($hour['at'], 11, 2)][] = $hour['at'];
             }
             ksort($byHour);
-            $often = max(array_map(count(...), $byHour));
+            $often = max(0, ...array_map(count(...), $byHour));
             $at = array_find($byHour, static fn (array $instances): bool => count($instances) === $often);
 
-            return new ServerVerdictData($resource, $mount, ServerVerdictKind::Tight, $of, null,
-                count(array_unique(array_map(static fn (array $hour): string => substr($hour['at'], 0, 10), $tightHours))), $at === null ? null : $at[count($at) - 1]);
+            return new ServerVerdictData($resource, $mount, ServerVerdictKind::Tight, $of, null, $tightDays, $at === null ? null : $at[count($at) - 1]);
         }
         $peaks = array_values(array_filter(array_map($usage, $hours), static fn (?float $peak): bool => $peak !== null));
         sort($peaks);

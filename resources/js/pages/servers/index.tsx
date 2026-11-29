@@ -142,7 +142,9 @@ export default function ServersIndex({
     );
     // New reports arrive every minute: values refresh in place; servers another tab added or removed, and rows a new
     // value moves in the sort, wait behind "N new changes". A sort or filter of this tab changes the URL and shows at once.
-    usePoll(15_000, { only: ['servers', 'servers_pagination', 'metrics'] });
+    // The 24-hour metrics read a day of samples per row and change once a minute at most.
+    usePoll(15_000, { only: ['servers', 'servers_pagination'] });
+    usePoll(60_000, { only: ['metrics'] });
     const buffered = useBufferedPage(
         servers,
         latestPagination,
