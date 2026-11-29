@@ -8,12 +8,17 @@ use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\Site;
+use Heptapod\Settings\CanaryMailRelaySecret;
+use Heptapod\Settings\InstanceSettings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
@@ -153,4 +158,24 @@ it('bounds overdue gap re-spread per tick, prioritizes uptime checks and continu
     $this->artisan('heptapod:dispatch', ['--once' => true, '--batch' => 10])->assertSuccessful();
     expect($stillOverdue())->toBe(0)
         ->and($cancelled->refresh()->next_run_at->greaterThan($overdueAt))->toBeTrue();
+});
+
+it('sees an Owner feature switch made by another process on its next tick', function (): void {
+    config(['heptapod.features.mail_delivery' => true]);
+    InstanceFeature::MailDelivery->turn(false);
+    $settings = app(InstanceSettings::class);
+    $settings->canary_mail_address = 'canary@example.com';
+    $settings->save();
+    app(CanaryMailRelaySecret::class)->replace('hpm_test-relay-secret');
+    $check = Check::factory()->create(['type' => CheckKey::MailDelivery, 'next_run_at' => now()->subMinute(),
+        'config' => app(CheckRegistry::class)->definition(CheckKey::MailDelivery)->configSchema->validateConfig([])]);
+
+    $this->artisan('heptapod:dispatch', ['--once' => true])->assertSuccessful();
+    expect($check->refresh()->claim_token)->toBeNull();
+
+    // The web process saves the switch; nothing tells this long-running process.
+    app(SettingsRepository::class)->updatePropertiesPayload('features', ['mail_delivery' => true]);
+
+    $this->artisan('heptapod:dispatch', ['--once' => true])->assertSuccessful();
+    expect($check->refresh()->claim_token)->not->toBeNull();
 });
