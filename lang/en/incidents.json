@@ -64,7 +64,7 @@
     "incident.still_not_checkable": "Still not checkable",
     "incident.resolved": "Resolved",
     "incident.cause_changed": "Cause changed",
-    "Only uptime outages receive reminders: after 1 hour, then 4 hours later, then every 24 hours.": "Only uptime outages receive reminders: after 1 hour, then 4 hours later, then every 24 hours.",
+    "Only uptime outages receive reminders. They stop after the one-day reminder.": "Only uptime outages receive reminders. They stop after the one-day reminder.",
     "incidents.resolution.check_disabled": "Check disabled",
     "incidents.resolution.site_paused": "Site paused",
     "incidents.resolution.site_deleted": "Site deleted or marked for deletion",
