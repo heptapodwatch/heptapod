@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import { HistorySampleMarks } from '@/components/history-sample-marks';
 import {
-    HistorySampleMarks,
     historySampleStatus,
     useHistorySampleSummary,
-} from '@/components/history-sample-marks';
+} from '@/components/history-sample-status';
 import {
     ChartContainer,
     ChartTooltip,

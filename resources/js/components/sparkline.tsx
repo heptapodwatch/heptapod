@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Curve, getNiceTickValues } from 'recharts';
-import { historySampleStatus } from '@/components/history-sample-marks';
+import { historySampleStatus } from '@/components/history-sample-status';
 import { SectionHeading } from '@/components/section-heading';
 import {
     bucketColors,

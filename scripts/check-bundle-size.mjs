@@ -15,10 +15,11 @@ function collectFiles(key, files = new Set()) {
 }
 
 // Rounded headroom over the measured EN/DE build; keep the shell free of charts and the other locale.
+// 2026-11-29, charts load with their plots, DE raw KiB: sites/index 1501.0, sites/show 1726.3 (shell, settings as before).
 const budgets = [
     ['shell', null, 1450],
-    ['sites/index', 'resources/js/pages/sites/index.tsx', 1850],
-    ['sites/show', 'resources/js/pages/sites/show.tsx', 2050],
+    ['sites/index', 'resources/js/pages/sites/index.tsx', 1550],
+    ['sites/show', 'resources/js/pages/sites/show.tsx', 1800],
     ['settings/profile', 'resources/js/pages/settings/profile.tsx', 1450],
 ];
 const locales = readdirSync('lang', { withFileTypes: true })
