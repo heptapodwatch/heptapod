@@ -11,26 +11,27 @@ use Illuminate\Support\Facades\DB;
  * insert), so they can never differ from it; adding them computes them for the retained samples in one rewrite of the
  * table (14 days of samples, the retention window). Per-mount use is a small map read by key. The expressions are total:
  * a value of any other JSON type is null and a filesystem without a string mount and numeric sizes is left out, so no
- * stored shape can abort the rewrite.
+ * stored shape can abort the rewrite. Every name is schema-qualified: pg_dump restores with an empty search_path, and an
+ * unqualified call inside a function body would then fail the restore.
  */
 return new class extends Migration
 {
     public function up(): void
     {
         DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION server_sample_number(value jsonb) RETURNS float8 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+            CREATE OR REPLACE FUNCTION public.server_sample_number(value jsonb) RETURNS float8 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
                 SELECT CASE WHEN jsonb_typeof(value) = 'number' THEN value::float8 END
             $$
             SQL);
         DB::statement(<<<'SQL'
-            CREATE OR REPLACE FUNCTION server_sample_disk_used(metrics jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-                SELECT coalesce(jsonb_object_agg(f->>'mount', 100 - 100 * server_sample_number(f->'free_bytes') / server_sample_number(f->'total_bytes')), '{}'::jsonb)
+            CREATE OR REPLACE FUNCTION public.server_sample_disk_used(metrics jsonb) RETURNS jsonb LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+                SELECT coalesce(jsonb_object_agg(f->>'mount', 100 - 100 * public.server_sample_number(f->'free_bytes') / public.server_sample_number(f->'total_bytes')), '{}'::jsonb)
                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(metrics->'filesystems') = 'array' THEN metrics->'filesystems' ELSE '[]'::jsonb END) f
                 WHERE CASE WHEN jsonb_typeof(f) = 'object' AND jsonb_typeof(f->'mount') = 'string' AND jsonb_typeof(f->'free_bytes') = 'number'
-                    THEN server_sample_number(f->'total_bytes') > 0 ELSE false END
+                    THEN public.server_sample_number(f->'total_bytes') > 0 ELSE false END
             $$
             SQL);
-        $number = static fn (string $path): string => "server_sample_number(metrics->{$path})";
+        $number = static fn (string $path): string => "public.server_sample_number(metrics->{$path})";
         $pressure = static fn (string $resource): string => $number("'pressure'->'{$resource}'->'some'");
         DB::statement('ALTER TABLE server_samples
             ADD COLUMN cpu_percent float8 GENERATED ALWAYS AS ('.$number("'cpu'->'used_percent'").') STORED,
@@ -41,6 +42,6 @@ return new class extends Migration
             ADD COLUMN pressure_memory float8 GENERATED ALWAYS AS ('.$pressure('memory').') STORED,
             ADD COLUMN pressure_io float8 GENERATED ALWAYS AS ('.$pressure('io').') STORED,
             ADD COLUMN waiting_percent float8 GENERATED ALWAYS AS (greatest('.$pressure('cpu').', '.$pressure('memory').', '.$pressure('io').')) STORED,
-            ADD COLUMN disk_used jsonb GENERATED ALWAYS AS (server_sample_disk_used(metrics)) STORED');
+            ADD COLUMN disk_used jsonb GENERATED ALWAYS AS (public.server_sample_disk_used(metrics)) STORED');
     }
 };
