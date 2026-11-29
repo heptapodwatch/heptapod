@@ -300,7 +300,7 @@ final readonly class CrawlCollector
             foreach ($observer->urls as $finding) {
                 $url = $finding->crawled_url;
                 // A bounded evidence URL ends in a hash fragment and is no longer the requested URL.
-                if (! LinkClassificationPolicy::retryable($finding->status_code, $finding->error_message) || str_contains($url, '#') || ($retryAfter[$url] ?? 0) > self::MAX_RETRY_AFTER_SECONDS) {
+                if (! LinkClassificationPolicy::retryable($finding->status_code, $finding->error_message, isset($retryAfter[$url])) || str_contains($url, '#') || ($retryAfter[$url] ?? 0) > self::MAX_RETRY_AFTER_SECONDS) {
                     continue;
                 }
                 $byHost[Uri::new($url)->getHost() ?? ''][$url][] = $finding;

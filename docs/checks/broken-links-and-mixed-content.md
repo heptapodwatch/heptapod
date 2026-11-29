@@ -30,7 +30,7 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 
 A failure that may be temporary is checked again before it is reported. Only the last answer counts.
 
-- Retried: a timeout, a failed or reset connection, a rate limit (429) and a server error (5xx), on pages, resources and external links.
+- Retried: a timeout, a failed or reset connection, a server error (5xx) and a rate limit (429) that names a wait in `Retry-After`, on pages, resources and external links.
 - Up to two retries, after all other links: the first after 2 seconds, the second after 10 seconds. A longer wait that the site asks for in `Retry-After` replaces the pause, up to 60 seconds; a link that asks for longer is not retried.
 - One request at a time per host, with three times the normal request timeout.
 - A retry starts only if it can finish within the crawl's run time, so retries never make a crawl hit its time limit.
