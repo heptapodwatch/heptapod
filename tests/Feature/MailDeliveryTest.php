@@ -68,7 +68,7 @@ function canaryReport(Check $check, array $overrides = []): array
 function postCanary(string $body, array $headers = []): TestResponse
 {
     $server = [];
-    foreach (['Content-Type' => 'application/json', 'Authorization' => 'Bearer '.CanarySecret, ...$headers] as $name => $value) {
+    foreach (['Content-Type' => 'application/json', 'Accept' => 'application/json', 'Authorization' => 'Bearer '.CanarySecret, ...$headers] as $name => $value) {
         $server[($name === 'Content-Type' ? '' : 'HTTP_').strtoupper(str_replace('-', '_', $name))] = $value;
     }
 
@@ -255,7 +255,7 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
     ['blank verdict', 422], ['blank date', 422], ['blank received_at', 422], ['blank recipient', 422],
 ]);
 
-it('answers a switched-off feature exactly like an unknown check', function (): void {
+it('answers an instance without a canary address exactly like an unknown check', function (): void {
     $check = mailDeliveryCheck();
     $unknown = postReport(canaryReport($check, ['recipient' => 'canary+'.str_repeat('a', 32).'@example.com']))->assertNotFound();
     $settings = app(InstanceSettings::class);
@@ -264,7 +264,8 @@ it('answers a switched-off feature exactly like an unknown check', function (): 
 
     $off = postReport(canaryReport($check))->assertNotFound();
 
-    expect($off->json())->toBe(['message' => 'Not Found'])->and($unknown->json())->toBe($off->json());
+    // Both the router's own 404, naming no model (the body adds a trace only in debug mode).
+    expect($off->json('message'))->toBe('The route mail/canary could not be found.')->and($unknown->json('message'))->toBe($off->json('message'));
 });
 
 it('rate-limits the relay per secret after authentication', function (): void {
