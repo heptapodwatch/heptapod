@@ -65,6 +65,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
@@ -80,6 +81,8 @@ use Uri\WhatWg\Url;
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
     config(['certificate_health.ca_file' => base_path('docker/fixtures/tls/ca.crt')]);
+    // Retry pauses of the collector.
+    Sleep::fake();
 });
 
 /** @param array<string, mixed> $config */
@@ -91,18 +94,18 @@ function crawlCheck(CheckKey $key = CheckKey::BrokenLinks, string $url = 'https:
 }
 
 /** @param list<array{name: string, value: string}> $headers */
-function crawlContext(Check $check, array $headers = []): CheckContext
+function crawlContext(Check $check, array $headers = [], int $deadlineSeconds = 300): CheckContext
 {
     $context = ClaimedRun::start($check, headers: $headers);
 
     return new CheckContext($context->siteId, $context->checkId, $context->runId, $context->claimToken, $context->url,
-        $context->startedAt, CarbonImmutable::createFromTimestamp(microtime(true), 'UTC')->addSeconds(300),
+        $context->startedAt, CarbonImmutable::createFromTimestamp(microtime(true), 'UTC')->addSeconds($deadlineSeconds),
         $context->config, $context->crawlerHeaders, $context->previousResult);
 
 }
 
 /** @param array<string, list<string>> $headers */
-function crawlHttpRequest(string $url, array $headers = [], string $siteHost = 'fixtures.test'): FetchRequest
+function crawlHttpRequest(string $url, array $headers = [], string $siteHost = 'fixtures.test', ?int $timeoutSeconds = null): FetchRequest
 {
     return new FetchRequest(
         $url,
@@ -112,9 +115,18 @@ function crawlHttpRequest(string $url, array $headers = [], string $siteHost = '
         maxDecodedBytes: config('heptapod.crawl.max_response_bytes'),
         redirects: RedirectPolicy::Untrusted,
         siteHost: $siteHost,
-        timeoutSeconds: config('heptapod.crawl.request_timeout_seconds'),
+        timeoutSeconds: $timeoutSeconds ?? config('heptapod.crawl.request_timeout_seconds'),
         acceptedStatuses: range(200, 599),
     );
+}
+
+/** Answers a link's first attempt and its retries, which allow three times the request timeout.
+ * @param  array<string, list<string>>  $headers
+ */
+function crawlEveryAttempt(FakeOutboundHttp $fake, string $url, FetchResult $result, array $headers = []): FakeOutboundHttp
+{
+    return $fake->respondWith(crawlHttpRequest($url, $headers), $result)
+        ->respondWith(crawlHttpRequest($url, $headers, timeoutSeconds: 3 * config('heptapod.crawl.request_timeout_seconds')), $result);
 }
 
 function crawlHeadRequest(string $url): FetchRequest
@@ -1379,10 +1391,9 @@ it('keeps child transport and redirect failures as per-URL findings', function (
     $check = crawlCheck(config: ['respect_robots' => false, 'types' => ['link']]);
     $child = 'https://fixtures.test/crawl-addon/failed-child';
     $healthy = 'https://fixtures.test/crawl-addon/healthy-child';
-    $fake = (new FakeOutboundHttp)
+    $fake = crawlEveryAttempt((new FakeOutboundHttp)
         ->respondWith(crawlHttpRequest($check->site->url), new FetchResult(200, '<a href="'.$child.'">Failed</a><a href="'.$healthy.'">Healthy</a>', ['Content-Type' => ['text/html']]))
-        ->respondWith(crawlHttpRequest($child), new FetchResult(failure: new FetchFailure($kind)))
-        ->respondWith(crawlHttpRequest($healthy), new FetchResult(200));
+        ->respondWith(crawlHttpRequest($healthy), new FetchResult(200)), $child, new FetchResult(failure: new FetchFailure($kind)));
     app()->instance(OutboundHttp::class, $fake);
     recordCrawl(crawlContext($check));
     expect($check->refresh()->latest_run_result)->toBe(in_array($kind, [FetchFailureKind::Timeout, FetchFailureKind::Connect], true) ? CheckResult::Warning : CheckResult::Failed)
@@ -1412,9 +1423,8 @@ it('marks a timed-out or disconnected child unchecked without resolving its prio
         ->and($previous)->toHaveCount(1);
 
     DB::table('crawl_collections')->delete();
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)
-        ->respondWith(crawlHttpRequest($root), $rootResponse)
-        ->respondWith(crawlHttpRequest($child), new FetchResult(failure: new FetchFailure($kind))));
+    app()->instance(OutboundHttp::class, crawlEveryAttempt((new FakeOutboundHttp)
+        ->respondWith(crawlHttpRequest($root), $rootResponse), $child, new FetchResult(failure: new FetchFailure($kind))));
     recordCrawl(crawlContext($check));
     $snapshot = DB::table('crawl_snapshots')->where('check_id', $check->id)->orderByDesc('run_id')->first();
     $rows = DB::table('crawl_findings')->where('snapshot_id', $snapshot->id)->where('crawled_url', $child)->get();
@@ -1429,9 +1439,8 @@ it('marks a timed-out or disconnected child unchecked without resolving its prio
 
     DB::table('crawl_collections')->delete();
     $other = crawlCheck(url: 'https://fixtures.test/crawl-addon/other', config: ['respect_robots' => false, 'types' => ['link']]);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)
-        ->respondWith(crawlHttpRequest($other->site->url), $rootResponse)
-        ->respondWith(crawlHttpRequest($child), new FetchResult(failure: new FetchFailure($kind))));
+    app()->instance(OutboundHttp::class, crawlEveryAttempt((new FakeOutboundHttp)
+        ->respondWith(crawlHttpRequest($other->site->url), $rootResponse), $child, new FetchResult(failure: new FetchFailure($kind))));
     recordCrawl(crawlContext($other));
     expect($other->refresh()->latest_run_result)->toBe(CheckResult::Warning)
         ->and(app(CrawlPersistence::class)->baseline($other->id)['finding_ids'])->toBe([])
@@ -1503,7 +1512,8 @@ it('records bodyless HTTP status failures without exposing crawler headers in fi
     $child = 'https://fixtures.test/bodyless-failed';
     $fake = (new FakeOutboundHttp)
         ->respondWith(crawlHttpRequest($check->site->url, ['X-Site-Secret' => ['secret-header']]), new FetchResult(200, '<a href="'.$child.'">Broken</a>', ['Content-Type' => ['text/html']]))
-        ->respondWith(crawlHttpRequest($child, ['X-Site-Secret' => ['secret-header']]), new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500)));
+        ->respondWith(crawlHttpRequest($child, ['X-Site-Secret' => ['secret-header']]), new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500)))
+        ->respondWith(crawlHttpRequest($child, ['X-Site-Secret' => ['secret-header']], timeoutSeconds: 3 * config('heptapod.crawl.request_timeout_seconds')), new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500)));
     app()->instance(OutboundHttp::class, $fake);
     $logs = [];
     Illuminate\Support\Facades\Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logs): void {
@@ -1642,7 +1652,7 @@ it('retains mixed findings and incidents when required HTML becomes unavailable'
             ? new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500))
             : new FetchResult(200, '<a href="'.$child.'">Child</a>', ['Content-Type' => ['text/html']]));
         if (! $unavailable || $failure !== 'root-status') {
-            $fake->respondWith(crawlHttpRequest($child), $unavailable
+            crawlEveryAttempt($fake, $child, $unavailable
                 ? ($failure === 'child-timeout' ? new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)) : new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500)))
                 : new FetchResult(200, '<img src="http://fixtures.test/mixed-image">', ['Content-Type' => ['text/html'], ...($failure === 'child-redirect-status' ? ['X-Guzzle-Redirect-History' => ['https://fixtures.test/mixed-final']] : [])]));
         }
@@ -2022,7 +2032,7 @@ it('prunes out of scope findings only when discovery is complete', function (Che
             : new FetchResult(200, '<a href="'.$stable.'">Stable</a>'.($changed ? '<a href="https://fixtures.test/new-scope">New</a>' : '<a href="'.$old.'">Old</a>'), ['Content-Type' => ['text/html']]));
         if (! $changed || $phase !== 'root-unavailable') {
             foreach ($changed ? [$stable] : [$stable, $old] as $url) {
-                $fake->respondWith(crawlHttpRequest($url), $changed && $phase === 'timeout'
+                crawlEveryAttempt($fake, $url, $changed && $phase === 'timeout'
                     ? new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))
                     : ($key === CheckKey::BrokenLinks ? ($changed && str_starts_with($phase, 'complete') ? new FetchResult(200) : new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404))) : new FetchResult(200, '<img src="http://fixtures.test/scope-image">', ['Content-Type' => ['text/html']])));
             }
@@ -2135,9 +2145,8 @@ it('keeps the baseline when carried rows exceed the comparison ceiling', functio
     $events = Event::query()->count();
     DB::table('crawl_collections')->delete();
     DB::table('crawl_snapshots')->update(['collected_at' => now()->subDays(2)]);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)
-        ->respondWith(crawlHttpRequest($root), new FetchResult(200, '<img src="http://fixtures.test/new-root-image"><a href="https://fixtures.test/new-timeout">New</a>', ['Content-Type' => ['text/html']]))
-        ->respondWith(crawlHttpRequest('https://fixtures.test/new-timeout'), new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))));
+    app()->instance(OutboundHttp::class, crawlEveryAttempt((new FakeOutboundHttp)
+        ->respondWith(crawlHttpRequest($root), new FetchResult(200, '<img src="http://fixtures.test/new-root-image"><a href="https://fixtures.test/new-timeout">New</a>', ['Content-Type' => ['text/html']])), 'https://fixtures.test/new-timeout', new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout))));
     recordCrawl(crawlContext($check));
     expect($check->refresh()->latest_run_result)->toBe(CheckResult::Failed)
         ->and($check->summary)->toBe($key->value.'.comparison_limit')
@@ -2164,7 +2173,7 @@ it('combines a page cap root failure and redirected child without losing mixed e
             ? new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500))
             : new FetchResult(200, '<a href="'.$child.'">Alias</a>', ['Content-Type' => ['text/html']]));
         if (! in_array($phase, ['cap', 'root-failure'], true)) {
-            $fake->respondWith(crawlHttpRequest($child, $headers), $phase === 'child-failure'
+            crawlEveryAttempt($fake, $child, headers: $headers, result: $phase === 'child-failure'
                 ? new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500))
                 : new FetchResult(200, '<img src="http://fixtures.test/combined-image">', ['Content-Type' => ['text/html'], 'X-Guzzle-Redirect-History' => [$final]]));
         }
@@ -2204,7 +2213,7 @@ it('retains unseen descendant findings until internal traversal actually complet
         $settings->update(['config' => app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->definition()->configSchema->validateConfig(['respect_robots' => false, 'types' => ['link'], 'max_pages' => $limit])]);
         $fake = (new FakeOutboundHttp)->respondWith(crawlHttpRequest($root), new FetchResult(200, '<a href="'.$middle.'">Middle</a>', ['Content-Type' => ['text/html']]));
         if ($limit > 1) {
-            $fake->respondWith(crawlHttpRequest($middle), $interrupted
+            crawlEveryAttempt($fake, $middle, $interrupted
                 ? ($interruption === 'transport' ? new FetchResult(failure: new FetchFailure(FetchFailureKind::Connect)) : new FetchResult(500, failure: new FetchFailure(FetchFailureKind::HttpStatus, 500)))
                 : new FetchResult(200, '<a href="'.$leaf.'">Leaf</a>', ['Content-Type' => ['text/html']]));
             if (! $interrupted) {
@@ -2541,3 +2550,53 @@ it('removes the crawl rows earlier deletions left behind and then keeps every cr
         ->and(DB::table('mixed_content_findings')->count())->toBe(0)
         ->and(DB::table('crawl_collections')->count())->toBe(0);
 });
+
+/** @param list<string> $links External links on fixtures.test:81.
+ * @param  list<string>  $pages  Same-site pages.
+ * @param  list<string>  $images  Same-site images.
+ */
+/** The site URL carries the run token, so stored URLs show it redacted. */
+function crawlRetryCheck(string $token, array $links, array $pages = [], array $images = []): Check
+{
+    return crawlCheck(url: 'http://fixtures.test/crawl-retry?'.http_build_query(['run' => $token, 'links' => implode(',', $links), 'pages' => implode(',', $pages), 'images' => implode(',', $images)]),
+        config: ['respect_robots' => false, 'types' => ['link', 'image']]);
+}
+
+function crawlRetryCount(string $token, string $case): int
+{
+    return (int) trim((string) (new Client)->get('http://fixtures.test/crawl-retry/count?'.http_build_query(['run' => $token, 'case' => $case]))->getBody());
+}
+
+it('retries transient link failures one request per host at a time and reports only what keeps failing', function (): void {
+    config(['heptapod.crawl.request_timeout_seconds' => 1]);
+    $token = (string) Str::uuid();
+    $links = ['timeout-once', 'reset-once', '429-once', '503-once', 'head-405', 'gone', 'cap-1', 'cap-2', 'cap-3'];
+    $cases = [...$links, 'page-timeout-once', 'asset-503-once'];
+    $check = crawlRetryCheck($token, $links, pages: ['page-timeout-once'], images: ['asset-503-once']);
+    recordCrawl(crawlContext($check));
+    $findings = DB::table('crawl_findings')->where(static fn ($query) => $query->where('status_code', '>=', 400)->orWhereNull('status_code'))->pluck('crawled_url');
+    expect($findings->all())->toBe(['http://fixtures.test:81/crawl-retry/gone?run=[redacted]'])
+        ->and(array_combine($cases, array_map(static fn (string $case): int => crawlRetryCount($token, $case), $cases)))
+        ->toBe(['timeout-once' => 2, 'reset-once' => 2, '429-once' => 2, '503-once' => 2, 'head-405' => 1, 'gone' => 1, 'cap-1' => 2, 'cap-2' => 2, 'cap-3' => 2, 'page-timeout-once' => 2, 'asset-503-once' => 2])
+        // All retried links share one host, so their retries never overlap.
+        ->and((int) trim((string) (new Client)->get('http://fixtures.test/crawl-retry/peak?run='.$token)->getBody()))->toBe(1)
+        ->and($check->refresh()->latest_run_result)->toBe(CheckResult::Warning)
+        ->and(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['unchecked_count'])->toBe(0);
+    // One retry round, after the 7 seconds the rate-limited link asked for instead of the 2-second pause.
+    Sleep::assertSequence([Sleep::for(7)->seconds()]);
+});
+
+it('keeps a link unchecked only after every retry that fits before the crawl deadline', function (int $deadlineSeconds, int $requests, array $pauses): void {
+    config(['heptapod.crawl.request_timeout_seconds' => 1]);
+    $token = (string) Str::uuid();
+    $check = crawlRetryCheck($token, ['slow']);
+    recordCrawl(crawlContext($check, deadlineSeconds: $deadlineSeconds));
+    expect(DB::table('crawl_findings')->where('internal', false)->sole()->error_message)->toBe('unchecked (timeout)')
+        ->and(crawlRetryCount($token, 'slow'))->toBe($requests)
+        ->and(DB::table('crawl_snapshots')->sole()->time_limit_reached)->toBeFalse()
+        ->and($check->refresh()->latest_run_result)->toBe(CheckResult::Warning);
+    Sleep::assertSequence(array_map(static fn (int $seconds): Sleep => Sleep::for($seconds)->seconds(), $pauses));
+})->with([
+    'two retries, each with three times the timeout' => [300, 3, [2, 10]],
+    'no retry that would end after the deadline' => [4, 1, []],
+]);

@@ -138,6 +138,12 @@ final class LinkClassificationPolicy
         return new QueryExpression('NOT COALESCE('.self::notVerifiableCondition('', $legacy).', FALSE)');
     }
 
+    /** A later attempt may get another answer: the link was not checked, rate limited, or the server failed (5xx). */
+    public static function retryable(?int $status, ?string $label): bool
+    {
+        return self::unchecked($label) || $label === 'rate_limited' || ($status !== null && $status >= 500 && $status <= 599 && in_array($label, [null, 'request_failed'], true));
+    }
+
     public static function unchecked(?string $label): bool
     {
         return in_array($label, self::UNCHECKED, true);
