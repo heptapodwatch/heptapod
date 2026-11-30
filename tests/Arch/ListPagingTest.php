@@ -22,6 +22,7 @@ const BoundedDetailLists = [
     'Heptapod\Addons\Dns\DnsSnapshot::$dns_records' => 'records of the seven record types (capped at 200 in the snapshot)',
     'Heptapod\Addons\Domain\DomainSnapshot::$nameservers' => 'a domain\'s registered nameservers',
     'Heptapod\Addons\Sitemap\SitemapSnapshot::$notes' => 'coverage notes of one run',
+    'Heptapod\Addons\Sitemap\SitemapSnapshot::$reading_limit.limits' => 'at most the six reading caps of the check',
     'Heptapod\Addons\Sitemap\SitemapSnapshot::$sitemapIndexes' => 'at most 20 sitemap indexes, five issues each',
     'Heptapod\Addons\Sitemap\SitemapSnapshot::$sitemaps' => 'at most 20 sitemaps, five issues each',
     'Heptapod\Addons\Uptime\UptimeHistoryData::$runs' => 'only the latest attempt is shown',

@@ -2163,11 +2163,12 @@
             "dist": {
                 "type": "path",
                 "url": "addons/sitemap",
-                "reference": "e03fa0f6dfb3459d607676b158be242cb12db7cc"
+                "reference": "fff32f52f8650ffc2cdba1054b435a5baf874b3e"
             },
             "require": {
                 "ext-dom": "*",
                 "ext-libxml": "^8.5",
+                "ext-xml": "*",
                 "ext-xmlreader": "*",
                 "ext-zlib": "*",
                 "illuminate/database": "^13.34",

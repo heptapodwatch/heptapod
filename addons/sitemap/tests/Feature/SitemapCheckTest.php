@@ -415,7 +415,7 @@ it('caps reachability without presenting unchecked URLs as checked', function ()
     expect($snapshot['totalUrlCount'])->toBe(101);
     expect($snapshot['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeFalse();
     expect($snapshot['issues'])->toBe([])
-        ->and($snapshot['reading_limit'])->toEqual(['reason' => 'url_limit', 'urls_read' => 101, 'documents_read' => 1, 'documents_total' => 1, 'limit' => 101]);
+        ->and($snapshot['reading_limit'])->toEqual(['urls_read' => 101, 'documents_read' => 1, 'documents_total' => 1, 'limits' => [['reason' => 'url_limit', 'limit' => 101]]]);
     expect($fake->requests)->toHaveCount(101);
 });
 
@@ -587,7 +587,7 @@ it('bounds unique documents and depth without fetching cyclic or over-budget ref
     $context = sitemapContext(['speed' => 'fastest']);
     acceptSitemap($context);
     expect(app(CheckRegistry::class)->get(CheckKey::Sitemap)->persistence()->baseline($context->checkId)['issues'])->toBe([]);
-    expect(CheckRun::query()->sole()->evidence['reading_limit']['reason'])->toBe($reason);
+    expect(CheckRun::query()->sole()->evidence['reading_limit']['limits'][0]['reason'])->toBe($reason);
     expect($fake->requests)->toHaveCount($maxSitemaps === 1 ? 1 : 2);
 })->with([[1, 5, 'sitemap_limit'], [100, 1, 'depth_limit']]);
 
@@ -938,7 +938,7 @@ it('bounds rejected index references by the URL processing limit', function (): 
     $run = runSitemap(sitemapContext(['speed' => 'fastest']));
     $snapshot = json_decode(DB::table('sitemap_snapshots')->where('run_id', $run->id)->value('snapshot'), true);
     expect(array_column($snapshot['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
-        ->and($snapshot['reading_limit']['reason'])->toBe('url_limit');
+        ->and($snapshot['reading_limit']['limits'][0]['reason'])->toBe('url_limit');
     expect($fake->requests)->toHaveCount(1);
 });
 
@@ -1493,7 +1493,7 @@ it('enforces cumulative sitemap URL byte limits across child sitemaps as a cover
 
     expect($limitedRun->result)->toBe(RunResult::Succeeded)
         ->and($limitedRun->evidence['issues'])->toBe([])
-        ->and($limitedRun->evidence['reading_limit']['reason'])->toBe('url_bytes_limit')
+        ->and($limitedRun->evidence['reading_limit']['limits'][0]['reason'])->toBe('url_bytes_limit')
         ->and(count($fake->requests))->toBeLessThan(count($childUrls) + 1);
 });
 
@@ -1519,7 +1519,7 @@ it('enforces cumulative sitemap XML byte limits across child sitemaps as a cover
 
     expect($xmlLimitedRun->result)->toBe(RunResult::Succeeded)
         ->and($xmlLimitedRun->evidence['issues'])->toBe([])
-        ->and($xmlLimitedRun->evidence['reading_limit']['reason'])->toBe('xml_bytes_limit')
+        ->and($xmlLimitedRun->evidence['reading_limit']['limits'][0]['reason'])->toBe('xml_bytes_limit')
         ->and(count($fake->requests))->toBeLessThan(count($childUrls) + 1);
 });
 
@@ -1697,15 +1697,17 @@ it('reads a valid sitemap index past its own URL limit as OK with a coverage not
         ->and($run->summary)->toBe('sitemap.succeeded')
         ->and($run->evidence['issues'])->toBe([]);
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
-    expect($presentation?->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['urls' => 100, 'read' => 11, 'count' => 15, 'limit' => 100])]);
+    expect($presentation?->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 100, 'read' => 11, 'count' => 15]),
+        new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['limit' => 100])]);
 })->with(['structure only' => '0', 'default window' => '500']);
 
-it('fails a valid sitemap index past its own URL limit only for the real defect', function (): void {
+it('fails a valid sitemap index past its own URL limit only for the real defects', function (): void {
     config(['sitemap.max_urls' => 100]);
     app()->instance(OutboundHttp::class, sitemapIndexSite(respond: static fn (FetchRequest $request): ?FetchResult => match ($request->url) {
         'http://fixtures.test/sitemap-2.xml' => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
-        // A file cut off at the protocol's 50 MB breaks the standard; it is no reading limit of the check.
-        'http://fixtures.test/sitemap-3.xml' => new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200)),
+        // Decoded past the protocol's 50 MB: proven, unlike a download the transport stopped.
+        'http://fixtures.test/sitemap-3.xml' => new FetchResult(200, gzencode(str_repeat(' ', SitemapDocumentReader::MaxBytes + 1))),
+        'http://fixtures.test/sitemap-4.xml' => new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200)),
         default => null,
     }));
 
@@ -1718,7 +1720,8 @@ it('fails a valid sitemap index past its own URL limit only for the real defect'
         ]);
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
     expect(array_column($presentation->parts, 'key'))->toBe(['sitemap.presentation.http_status', 'sitemap.xml.too_large'])
-        ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['urls' => 100, 'read' => 11, 'count' => 15, 'limit' => 100])]);
+        ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 100, 'read' => 11, 'count' => 15]),
+            new CheckRunPresentationPartData('sitemap.coverage.file_bytes_limit', ['limit' => 50]), new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['limit' => 100])]);
 });
 
 it('keeps a finding open on a URL its capped run did not read', function (): void {
@@ -1734,7 +1737,7 @@ it('keeps a finding open on a URL its capped run did not read', function (): voi
 
     expect($capped->result)->toBe(RunResult::Failed)
         ->and($capped->summary)->toBe('sitemap.summary.retained_issues')
-        ->and($capped->evidence['reading_limit']['reason'])->toBe('url_limit')
+        ->and($capped->evidence['reading_limit']['limits'][0]['reason'])->toBe('url_limit')
         ->and(array_column(app(SitemapPersistence::class)->baseline($context->checkId)['issues'], 'url'))->toBe([$broken])
         ->and($incident->refresh()->resolved_at)->toBeNull()
         ->and(Event::query()->where('type', 'sitemap.issues_changed')->exists())->toBeFalse();
@@ -1776,3 +1779,98 @@ it('still renders a stored run that counted its own URL limit as issues', functi
         ->and($presentation->details)->toBe([]);
     $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk();
 });
+
+it('keeps the finding of a sitemap file the byte budget left unread', function (): void {
+    // A broken file padded past the later run's XML budget: the budget skips it unread.
+    $broken = '<urlset><url><loc>http://fixtures.test/a</loc></url>'.str_repeat(' ', 6000);
+    app()->instance(OutboundHttp::class, sitemapIndexSite(respond: static fn (FetchRequest $request): ?FetchResult => $request->url === 'http://fixtures.test/sitemap-2.xml'
+        ? new FetchResult(200, $broken) : null));
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']);
+    expect(runSitemap($context)->result)->toBe(RunResult::Failed);
+    $incident = Incident::where('check_id', $context->checkId)->sole();
+
+    config(['sitemap.max_total_xml_bytes' => 5000]);
+    $limited = runSitemap($context);
+
+    expect($limited->result)->toBe(RunResult::Failed)
+        ->and($limited->evidence['reading_limit']['limits'][0]['reason'])->toBe('xml_bytes_limit')
+        ->and(app(SitemapPersistence::class)->baseline($context->checkId)['issues'])->toEqual([['url' => 'http://fixtures.test/sitemap-2.xml', 'type' => 'sitemap.issue.invalid']])
+        ->and($incident->refresh()->resolved_at)->toBeNull()
+        ->and(Event::query()->where('type', 'sitemap.issues_changed')->exists())->toBeFalse();
+});
+
+it('does not fail a site whose sitemap or robots.txt download the check stopped', function (string $stopped, string $summary): void {
+    $tooLarge = new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200));
+    $fake = $stopped === 'sitemap'
+        ? (new FakeOutboundHttp)->respondWith(sitemapRequest(), $tooLarge)
+        : (new FakeOutboundHttp)->respondWith(sitemapRequest(), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)))
+            ->respondWith(sitemapRequest('/robots.txt'), $tooLarge);
+    app()->instance(OutboundHttp::class, $fake);
+
+    $run = runSitemap(sitemapContext());
+
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($run->summary)->toBe($summary)
+        ->and($run->evidence['issues'])->toBe([])
+        ->and($run->evidence['verified_nothing'])->toBeTrue()
+        ->and(Incident::query()->exists())->toBeFalse();
+})->with([
+    'sitemap past 50 MB' => ['sitemap', 'sitemap.not_checked.too_large'],
+    'robots.txt past 2 MiB' => ['robots', 'sitemap.not_checked.robots_too_large'],
+]);
+
+it('counts files an index lists beyond the file cap in the coverage total', function (): void {
+    config(['sitemap.max_sitemaps' => 3]);
+    app()->instance(OutboundHttp::class, sitemapIndexSite());
+
+    $run = runSitemap(sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']));
+
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($run->evidence['reading_limit'])->toEqual(['urls_read' => 20, 'documents_read' => 3, 'documents_total' => 15, 'limits' => [['reason' => 'sitemap_limit', 'limit' => 3]]]);
+});
+
+it('says the total is unknown when robots.txt lists more files than the cap', function (): void {
+    config(['sitemap.max_sitemaps' => 2]);
+    $children = ['http://fixtures.test/a.xml', 'http://fixtures.test/b.xml', 'http://fixtures.test/c.xml'];
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        'http://fixtures.test/sitemap.xml' => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+        'http://fixtures.test/robots.txt' => new FetchResult(200, implode("\n", array_map(static fn (string $url): string => 'Sitemap: '.$url, $children))),
+        default => new FetchResult(200, sitemapXml([str_replace('.xml', '/page', $request->url)])),
+    }));
+
+    $run = runSitemap(sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']));
+    $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
+
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read_unknown_total', ['urls' => 2, 'count' => 2]),
+            new CheckRunPresentationPartData('sitemap.coverage.sitemap_limit', ['limit' => 2])]);
+});
+
+it('refuses sitemap limits it cannot use when loading the configuration', function (string $name, string $value): void {
+    $previous = [$_ENV[$name] ?? null, $_SERVER[$name] ?? null, getenv($name)];
+    $_ENV[$name] = $_SERVER[$name] = $value;
+    putenv($name.'='.$value);
+    try {
+        expect(fn (): array => require dirname(__DIR__, 2).'/config/sitemap.php')->toThrow(InvalidArgumentException::class, $name.' must be an integer from 1 to ');
+    } finally {
+        [$env, $server, $process] = $previous;
+        if ($env === null) {
+            unset($_ENV[$name]);
+        } else {
+            $_ENV[$name] = $env;
+        }
+        if ($server === null) {
+            unset($_SERVER[$name]);
+        } else {
+            $_SERVER[$name] = $server;
+        }
+        putenv($process === false ? $name : $name.'='.$process);
+    }
+})->with([
+    'zero URLs' => ['HEPTAPOD_SITEMAP_MAX_URLS', '0'],
+    'files past the index maximum' => ['HEPTAPOD_SITEMAP_MAX_SITEMAPS', '50001'],
+    'files that overflow' => ['HEPTAPOD_SITEMAP_MAX_SITEMAPS', (string) PHP_INT_MAX],
+    'XML MiB that overflow bytes' => ['HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB', '9007199254740993'],
+    'URL MiB past the bound' => ['HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB', '1025'],
+    'not a number' => ['HEPTAPOD_SITEMAP_MAX_URLS', 'many'],
+]);

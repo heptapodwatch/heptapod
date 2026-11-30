@@ -6,7 +6,6 @@ namespace Heptapod\Addons\Sitemap;
 
 use DOMDocument;
 use DOMElement;
-use DOMXPath;
 use XMLReader;
 
 final readonly class SitemapDocumentReader
@@ -17,14 +16,8 @@ final readonly class SitemapDocumentReader
     /** The sitemaps.org maximum of URLs per sitemap file, and of sitemaps per index. */
     public const int MaxEntries = 50_000;
 
-    public function read(string $body): SitemapDocument|SitemapXmlProblem
-    {
-        $body = $this->xmlBody($body);
-
-        return $body instanceof SitemapXmlProblem ? $body : $this->parse($body);
-    }
-
-    private function xmlBody(string $body): string|SitemapXmlProblem
+    /** The XML of a fetched sitemap file: a bare gzip file is decoded here, so every file is measured as decoded XML. */
+    public function decode(string $body): string|SitemapXmlProblem
     {
         if (strlen($body) > self::MaxBytes) {
             return new SitemapXmlProblem(SitemapXmlReason::TooLarge);
@@ -52,25 +45,30 @@ final readonly class SitemapDocumentReader
         return inflate_get_status($inflater) === ZLIB_STREAM_END ? $xml : new SitemapXmlProblem(SitemapXmlReason::Gzip);
     }
 
-    /** Streams the document so a protocol-size file never becomes a whole DOM; each entry is expanded and checked on its own. */
-    private function parse(string $body): SitemapDocument|SitemapXmlProblem
+    /**
+     * Steps through the document without building it: per entry only its location text is kept (the XML parser bounds one
+     * text node to 10 MB), and a later pass finds the line of a rejected element.
+     */
+    public function parse(string $xml): SitemapDocument|SitemapXmlProblem
     {
-        if (trim($body) === '') {
+        if (trim($xml) === '') {
             return new SitemapXmlProblem(SitemapXmlReason::EmptyBody);
         }
         // Detect common HTML error pages before parsing or rejecting their DOCTYPE; a leading XML declaration or comments may precede the markup.
-        if (preg_match('/^(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*(?:<!doctype\s+html\b|<html\b)/is', $body) === 1) {
+        if (preg_match('/^(?:\xEF\xBB\xBF)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*(?:<!doctype\s+html\b|<html\b)/is', $xml) === 1) {
             return new SitemapXmlProblem(SitemapXmlReason::Html);
         }
         $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
         try {
             // Without LIBXML_NOENT or DTD loading, entities stay unexpanded and nothing is fetched.
-            $reader = XMLReader::fromString($body, flags: LIBXML_NONET | LIBXML_BIGLINES);
-            $entries = new DOMDocument;
+            $reader = XMLReader::fromString($xml, flags: LIBXML_NONET | LIBXML_BIGLINES);
+            $nodes = new DOMDocument;
+            /** @var array{reason: SitemapXmlReason, line?: int, child?: int, element?: string}|null $problem The line, or the root child whose line a second pass finds. */
             $problem = null;
-            $rootNamespace = null;
+            $rootNamespace = '';
             $itemName = null;
+            $children = 0;
             $entryCount = 0;
             $locations = [];
             $rootClosed = false;
@@ -78,23 +76,22 @@ final readonly class SitemapDocumentReader
             while ($moved) {
                 $rootClosed = $rootClosed || ($reader->depth === 0 && ($reader->nodeType === XMLReader::END_ELEMENT || $reader->isEmptyElement));
                 // After the first structural problem, keep reading: a later syntax error takes precedence, as in a full parse.
-                if ($problem instanceof SitemapXmlProblem || ! in_array($reader->nodeType, [XMLReader::ELEMENT, XMLReader::DOC_TYPE], true)) {
+                if ($problem !== null || ! in_array($reader->nodeType, [XMLReader::ELEMENT, XMLReader::DOC_TYPE], true)) {
                     $moved = $reader->read();
 
                     continue;
                 }
                 if ($reader->nodeType === XMLReader::DOC_TYPE) {
-                    return new SitemapXmlProblem(SitemapXmlReason::DocumentType, $this->lineOf($body, '<!DOCTYPE'));
+                    return new SitemapXmlProblem(SitemapXmlReason::DocumentType, $this->lineOf($xml, '<!DOCTYPE'));
                 }
                 if ($reader->depth === 0) {
                     $rootNamespace = $reader->namespaceURI;
-                    $line = $this->lineOf($body, '<'.$reader->name);
+                    $line = $this->lineOf($xml, '<'.$reader->name);
                     if (! in_array($reader->localName, ['urlset', 'sitemapindex'], true)) {
-                        $problem = $reader->localName === 'html'
-                            ? new SitemapXmlProblem(SitemapXmlReason::Html, $line)
-                            : new SitemapXmlProblem(SitemapXmlReason::Root, $line, $reader->name);
+                        $problem = $reader->localName === 'html' ? ['reason' => SitemapXmlReason::Html, 'line' => $line]
+                            : ['reason' => SitemapXmlReason::Root, 'line' => $line, 'element' => $reader->name];
                     } elseif (! in_array($rootNamespace, ['', 'http://www.sitemaps.org/schemas/sitemap/0.9'], true)) {
-                        $problem = new SitemapXmlProblem(SitemapXmlReason::Namespace, $line);
+                        $problem = ['reason' => SitemapXmlReason::Namespace, 'line' => $line];
                     }
                     $itemName = $reader->localName === 'urlset' ? 'url' : 'sitemap';
                     $moved = $reader->read();
@@ -102,29 +99,31 @@ final readonly class SitemapDocumentReader
                     continue;
                 }
                 // Root children only: entries and extension elements are consumed as whole subtrees.
-                $isExtension = $reader->namespaceURI !== $rootNamespace;
-                if (! $isExtension) {
-                    $entry = $reader->expand($entries);
-                    if (! $entry instanceof DOMElement) {
-                        break;
-                    }
-                    if ($reader->localName !== $itemName) {
-                        $problem = new SitemapXmlProblem(SitemapXmlReason::Child, $entry->getLineNo(), $reader->name);
+                $children++;
+                if ($reader->namespaceURI !== $rootNamespace) {
+                    // Extension namespaces are metadata, never sitemap documents or page locations.
+                    $moved = $reader->next();
 
-                        continue;
-                    }
-                    if (++$entryCount > self::MaxEntries) {
-                        return new SitemapXmlProblem(SitemapXmlReason::TooManyEntries, $entry->getLineNo());
-                    }
-                    $location = $this->location($entry, $rootNamespace);
-                    if ($location instanceof SitemapXmlProblem) {
-                        $problem = $location;
-
-                        continue;
-                    }
-                    $locations[$location] ??= $location;
+                    continue;
                 }
-                $moved = $reader->next();
+                if ($reader->localName !== $itemName) {
+                    $problem = ['reason' => SitemapXmlReason::Child, 'child' => $children, 'element' => $reader->name];
+
+                    continue;
+                }
+                if (++$entryCount > self::MaxEntries) {
+                    return new SitemapXmlProblem(SitemapXmlReason::TooManyEntries, $this->childLine($xml, $children));
+                }
+                $location = $this->entryLocation($reader, $nodes, $rootNamespace);
+                if ($location === null) {
+                    break;
+                }
+                if (is_string($location)) {
+                    $locations[$location] ??= $location;
+                } else {
+                    $problem = $location[1] > 0 ? ['reason' => $location[0], 'line' => $location[1]] : ['reason' => $location[0], 'child' => $children];
+                }
+                $moved = $reader->read();
             }
             $errors = libxml_get_errors();
             if ($errors !== []) {
@@ -139,8 +138,8 @@ final readonly class SitemapDocumentReader
                     default => SitemapXmlReason::Syntax,
                 }, $error->line);
             }
-            if ($problem instanceof SitemapXmlProblem) {
-                return $problem;
+            if ($problem !== null) {
+                return new SitemapXmlProblem($problem['reason'], $problem['line'] ?? $this->childLine($xml, $problem['child'] ?? 1), $problem['element'] ?? null);
             }
             if ($itemName === null) {
                 return new SitemapXmlProblem(SitemapXmlReason::Syntax);
@@ -153,44 +152,82 @@ final readonly class SitemapDocumentReader
         }
     }
 
-    /** The one direct location element of an entry; extension elements such as image locations do not count. */
-    private function location(DOMElement $entry, string $namespace): string|SitemapXmlProblem
+    /**
+     * Steps to the end of the entry the reader is on and returns its one direct location, a rejection with the location's
+     * line (0 when the entry's own line applies), or null when the document breaks off inside it.
+     *
+     * @return string|array{SitemapXmlReason, int}|null
+     */
+    private function entryLocation(XMLReader $reader, DOMDocument $nodes, string $namespace): string|array|null
     {
-        // Extension namespaces are metadata, never sitemap documents or page locations.
-        $extensions = new DOMXPath($entry->ownerDocument ?? throw new \LogicException('Expanded entry needs a document.'))
-            ->query('.//*[namespace-uri() != "'.$namespace.'"]', $entry);
-        if ($extensions === false) {
-            throw new \RuntimeException('Cannot select sitemap extension elements.');
+        if ($reader->isEmptyElement) {
+            return [SitemapXmlReason::MissingLocation, 0];
         }
-        foreach ($extensions as $extension) {
-            /** @var DOMElement $extension */
-            $extension->parentNode?->removeChild($extension);
+        $depth = $reader->depth;
+        $count = 0;
+        $direct = false;
+        $url = '';
+        $line = 1;
+        $moved = $reader->read();
+        while ($moved && $reader->depth > $depth) {
+            if ($reader->nodeType === XMLReader::ELEMENT && $reader->namespaceURI !== $namespace) {
+                $moved = $reader->next();
+
+                continue;
+            }
+            if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'loc' && ++$count === 1) {
+                $direct = $reader->depth === $depth + 1;
+                $location = $reader->expand($nodes);
+                if (! $location instanceof DOMElement) {
+                    return null;
+                }
+                $url = trim($location->textContent);
+                $line = $location->getLineNo();
+            }
+            $moved = $reader->read();
         }
-        $locations = $entry->getElementsByTagNameNS($namespace, 'loc');
-        $location = $locations->item(0);
-        if ($locations->length === 0) {
-            return new SitemapXmlProblem(SitemapXmlReason::MissingLocation, $entry->getLineNo());
+        if (! $moved) {
+            return null;
         }
-        if ($locations->length > 1) {
-            return new SitemapXmlProblem(SitemapXmlReason::DuplicateLocation, $entry->getLineNo());
+        if ($count !== 1 || ! $direct) {
+            return [$count > 1 ? SitemapXmlReason::DuplicateLocation : SitemapXmlReason::MissingLocation, 0];
         }
-        if (! $location instanceof DOMElement || $location->parentNode !== $entry) {
-            return new SitemapXmlProblem(SitemapXmlReason::MissingLocation, $entry->getLineNo());
-        }
-        $url = trim($location->textContent);
         if (filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
             // Even malformed URLs can contain credentials or tokens; retain only the line.
-            return new SitemapXmlProblem(SitemapXmlReason::InvalidLocation, $location->getLineNo());
+            return [SitemapXmlReason::InvalidLocation, $line];
         }
 
         return $url;
     }
 
-    /** A streamed root or document type declaration has no node line; its first occurrence in the source gives it. */
-    private function lineOf(string $body, string $needle): int
+    /** The streaming reader has no line numbers; a second streaming pass gives the line of the n-th root child. */
+    private function childLine(string $xml, int $index): int
     {
-        $position = stripos($body, $needle);
+        $parser = xml_parser_create();
+        $depth = 0;
+        $seen = 0;
+        $line = 1;
+        xml_set_element_handler($parser, static function (\XMLParser $parser) use (&$depth, &$seen, &$line, $index): void {
+            if (++$depth === 2 && ++$seen === $index) {
+                $line = xml_get_current_line_number($parser);
+            }
+        }, static function () use (&$depth): void {
+            $depth--;
+        });
+        for ($offset = 0, $length = strlen($xml); $offset < $length && $seen < $index; $offset += 65536) {
+            if (xml_parse($parser, substr($xml, $offset, 65536), $offset + 65536 >= $length) !== 1) {
+                break;
+            }
+        }
 
-        return $position === false ? 1 : substr_count($body, "\n", 0, $position) + 1;
+        return max(1, $line);
+    }
+
+    /** A streamed root or document type declaration has no node line; its first occurrence in the source gives it. */
+    private function lineOf(string $xml, string $needle): int
+    {
+        $position = stripos($xml, $needle);
+
+        return $position === false ? 1 : substr_count($xml, "\n", 0, $position) + 1;
     }
 }

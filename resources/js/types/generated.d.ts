@@ -652,11 +652,13 @@ status: number | null,
 readonly issues_pagination: Heptapod.Contracts.PaginationData | null,
 readonly not_verifiable_pagination: Heptapod.Contracts.PaginationData | null,
 readonly reading_limit: {
-reason: unknown,
 urls_read: number,
 documents_read: number,
-documents_total: number,
+documents_total: number | null,
+limits: {
+reason: string,
 limit: number,
+}[],
 } | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
 };

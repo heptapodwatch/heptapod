@@ -23,33 +23,36 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 
 ## Limits
 
-| Limit                       | Default                                   | Change it with                      |
-| --------------------------- | ----------------------------------------- | ----------------------------------- |
-| URLs read per run           | 50,000                                    | `HEPTAPOD_SITEMAP_MAX_URLS`         |
-| Sitemap files per run       | 100                                       | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`     |
-| Sitemap file data per run   | 100 MiB                                   | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB` |
-| Listed URL data per run     | 16 MiB                                    | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB` |
-| Index depth                 | 5                                         | Fixed                               |
-| Run time                    | 300 seconds                               | Fixed                               |
-| Time per request            | 10 seconds, within the remaining run time | Fixed                               |
-| Requests in flight per host | 4                                         | Fixed                               |
-| Gap between request starts  | 110 ms plus the additional delay          | Fixed                               |
+| Limit                       | Default                                   | Change it with                               |
+| --------------------------- | ----------------------------------------- | -------------------------------------------- |
+| URLs read per run           | 50,000                                    | `HEPTAPOD_SITEMAP_MAX_URLS`, 1–1,000,000     |
+| Sitemap files per run       | 100                                       | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`, 1–50,000    |
+| Sitemap file data per run   | 100 MiB of XML                            | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB`, 1–4,096 |
+| Listed URL data per run     | 16 MiB                                    | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB`, 1–1,024 |
+| Download per sitemap file   | 50 MB                                     | Fixed                                        |
+| Download of robots.txt      | 2 MiB                                     | Fixed                                        |
+| Index depth                 | 5                                         | Fixed                                        |
+| Run time                    | 300 seconds                               | Fixed                                        |
+| Time per request            | 10 seconds, within the remaining run time | Fixed                                        |
+| Requests in flight per host | 4                                         | Fixed                                        |
+| Gap between request starts  | 110 ms plus the additional delay          | Fixed                                        |
 
-Each environment limit takes a positive whole number. To change one, set it in the production environment, rebuild the configuration cache and restart the workers. Higher limits cost run time and crawl worker memory: reading 50,000 URLs takes about 100 to 170 MiB, 200,000 URLs about 300 MiB. Size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
+To change an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. A value outside its range stops the configuration from loading. Higher limits cost run time and crawl worker memory: with the defaults, a crawl worker peaks at about 260 MiB on a 50 MB sitemap file with 50,000 URLs. Size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
 
-The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
+Sitemap file data counts the uncompressed XML, for `.xml.gz` files and compressed responses alike. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
 
 ### Sitemap protocol limits
 
-A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file above either limit is a sitemap issue, and the run is Failed.
+A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file that lists more URLs, or a `.xml.gz` file that unpacks to more than 50 MB, is a sitemap issue, and the run is Failed.
 
 ### When a run reaches a limit of Heptapod
 
-A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 sitemap files; the rest was not read (Heptapod's limit of 50,000 URLs per run)".
+A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read · Heptapod's limit: 50,000 URLs per run".
 
 - The note is no issue of the site. A sitemap whose only finding is the note is OK.
+- A download that stops at its limit is not read and proves nothing about the file. If that is the sitemap itself or robots.txt, the run says Not checked.
 - Real issues in the files that were read still make the run Failed.
-- Findings on URLs that were not read stay open.
+- Findings on URLs and files that were not read stay open.
 
 ## How runs cover the sitemap
 

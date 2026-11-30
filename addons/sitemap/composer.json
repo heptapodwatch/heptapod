@@ -8,6 +8,7 @@
     "php": "^8.5",
     "ext-dom": "*",
     "ext-libxml": "^8.5",
+    "ext-xml": "*",
     "ext-xmlreader": "*",
     "ext-zlib": "*",
     "illuminate/database": "^13.34",

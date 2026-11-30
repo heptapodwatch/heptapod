@@ -181,12 +181,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             return null;
         }
         $snapshot = SitemapSnapshot::from($evidence);
-        $limit = $snapshot->reading_limit;
-        // The check's own reading cap is a fact beside the result, never one of its reasons.
-        $details = $limit === null ? [] : [new CheckRunPresentationPartData('sitemap.coverage.'.$limit['reason'], [
-            'urls' => $limit['urls_read'], 'read' => $limit['documents_read'], 'count' => $limit['documents_total'],
-            'limit' => in_array($limit['reason'], ['xml_bytes_limit', 'url_bytes_limit'], true) ? intdiv($limit['limit'], 1024 * 1024) : $limit['limit'],
-        ])];
+        $coverage = $snapshot->reading_limit;
+        // The check's own reading caps are facts beside the result, never one of its reasons.
+        $details = $coverage === null ? [] : [
+            $coverage['documents_total'] === null
+                ? new CheckRunPresentationPartData('sitemap.coverage.read_unknown_total', ['urls' => $coverage['urls_read'], 'count' => $coverage['documents_read']])
+                : new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => $coverage['urls_read'], 'read' => $coverage['documents_read'], 'count' => $coverage['documents_total']]),
+            ...array_map(static fn (array $limit): CheckRunPresentationPartData => new CheckRunPresentationPartData('sitemap.coverage.'.$limit['reason'], [
+                'limit' => in_array($limit['reason'], ['xml_bytes_limit', 'url_bytes_limit', 'file_bytes_limit'], true) ? intdiv($limit['limit'], 1024 * 1024) : $limit['limit'],
+            ]), $coverage['limits']),
+        ];
         if (in_array($run->summary, ['sitemap.no_verified_issues_one', 'sitemap.no_verified_issues_other'], true)) {
             $part = new CheckRunPresentationPartData($run->summary, $run->summaryParams);
 
@@ -333,8 +337,14 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         /** @var list<array{url: string, urlCount: int, keys: list<array{string, string}>, allChecked: bool, issues: list<array{url: string, type: string, kind?: string, status?: int|null}>}> $documents */
         $documents = [];
         // The check's own reading cap that left part of the sitemap unread; a coverage note, never an issue of the site.
-        /** @var array<'url_limit'|'sitemap_limit'|'depth_limit'|'xml_bytes_limit'|'url_bytes_limit', true> $readingLimits In the order they were reached. */
+        /** @var array<'url_limit'|'sitemap_limit'|'depth_limit'|'xml_bytes_limit'|'url_bytes_limit'|'file_bytes_limit', true> $readingLimits In the order they were reached. */
         $readingLimits = [];
+        /** @var array<string, true> $unscheduled Distinct files that indexes list beyond the file cap: known, never read. */
+        $unscheduled = [];
+        // robots.txt listed more files than the cap allows, so the total is unknown.
+        $totalUnknown = false;
+        /** @var 'too_large'|'robots_too_large'|null $unreadRoot The sitemap or robots.txt was larger than the check reads. */
+        $unreadRoot = null;
         while ($queue !== []) {
             [$url, $depth] = array_shift($queue);
             if ($this->remainingMilliseconds($context) <= 0) {
@@ -383,6 +393,10 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         $notVerifiable[$this->publicUrl($robotsUrl, $secrets, $legacyCheckUrl)] = ['url' => $this->publicUrl($robotsUrl, $secrets, $legacyCheckUrl), 'reason' => $block->value, 'status' => $robots->status];
                         $discoveryComplete = false;
                         $blockedRootReason = $block;
+                    } elseif ($robots->failure?->kind === FetchFailureKind::TooLarge) {
+                        // Reading stopped at the robots.txt cutoff: nothing about the site is proven.
+                        $discoveryComplete = false;
+                        $unreadRoot = 'robots_too_large';
                     } elseif ($robots->failure instanceof FetchFailure && ($robots->failure->kind !== FetchFailureKind::HttpStatus || $robots->status !== 404)) {
                         $discoveryComplete = false;
                         $localIssues[] = $this->failureIssue($robotsUrl, $robots->failure, $secrets, $legacyCheckUrl);
@@ -392,6 +406,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         if (count($locations) > $limits['max_sitemaps']) {
                             $discoveryComplete = false;
                             $readingLimits['sitemap_limit'] = true;
+                            $totalUnknown = true;
                             $locations = array_slice($locations, 0, $limits['max_sitemaps']);
                         }
                         if ($locations === []) {
@@ -421,21 +436,29 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             }
                         }
                     }
+                } elseif ($response->failure?->kind === FetchFailureKind::TooLarge) {
+                    // The transfer stopped at the file cutoff, compressed or not: the file was not read, which proves nothing about it.
+                    unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
+                    $discoveryComplete = false;
+                    $readingLimits['file_bytes_limit'] = true;
+                    if ($url === $checkUrl) {
+                        $unreadRoot = 'too_large';
+                    }
                 } elseif ($response->failure instanceof FetchFailure) {
                     if ($url === $checkUrl && Uri::new($url)->getOrigin() === Uri::new($context->url)->getOrigin()) {
                         $availabilityFailure = AvailabilityFailure::fromFetchFailure($response->failure);
                     }
                     $discoveryComplete = false;
-                    // A document cut off at the protocol size breaks the sitemap standard; it is not a reading limit of ours.
-                    $localIssues[] = $response->failure->kind === FetchFailureKind::TooLarge
-                        ? [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::TooLarge)->params()]
-                        : $this->failureIssue($url, $response->failure, $secrets, $legacyCheckUrl);
-                } elseif ($totalXmlBytes + strlen($response->body) > $limits['max_total_xml_bytes']) {
+                    $localIssues[] = $this->failureIssue($url, $response->failure, $secrets, $legacyCheckUrl);
+                } elseif (is_string($xml = $this->documents->decode($response->body)) && $totalXmlBytes + strlen($xml) > $limits['max_total_xml_bytes']) {
+                    // Skipped unread: its earlier findings stay open.
+                    unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
                     $discoveryComplete = false;
                     $readingLimits['xml_bytes_limit'] = true;
                 } else {
-                    $totalXmlBytes += strlen($response->body);
-                    $document = $this->documents->read($response->body);
+                    $document = is_string($xml) ? $this->documents->parse($xml) : $xml;
+                    $totalXmlBytes += is_string($xml) ? strlen($xml) : 0;
+                    unset($xml);
                     if ($document instanceof SitemapXmlProblem) {
                         $discoveryComplete = false;
                         $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...$document->params($secrets)];
@@ -465,7 +488,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                 if (count($scheduled) >= $limits['max_sitemaps']) {
                                     $discoveryComplete = false;
                                     $readingLimits['sitemap_limit'] = true;
-                                    break;
+                                    $unscheduled[$entry] = true;
+
+                                    continue;
                                 }
                                 $publicEntryUrl = $this->publicUrl($entry, $secrets, $legacyCheckUrl);
                                 if (! isset($listedUrls[$publicEntryUrl])) {
@@ -658,20 +683,20 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $comparisonIssues = $this->canonicalIssues($comparisonIssues, diagnostics: false);
         $overflow = count($comparisonIssues) > $limits['max_urls'] + $limits['max_sitemaps'];
         $comparable = ! $timedOut && ! $overflow;
-        $readingLimit = array_key_first($readingLimits);
         $snapshot = new SitemapSnapshot($this->publicUrl($checkUrl, $secrets, $legacyCheckUrl), count($issues), count($urlIssues), $issues !== [], $issues, $indexes, $sitemaps,
             notes: $overflow ? ['sitemap.note.comparison_limit'] : [], not_verifiable: array_values($notVerifiable),
-            reading_limit: $readingLimit === null ? null : ['reason' => $readingLimit, 'urls_read' => $processedUrls, 'documents_read' => count($sitemaps) + count($indexes),
-                'documents_total' => count($scheduled), 'limit' => $limits[match ($readingLimit) {
-                    'url_limit' => 'max_urls', 'sitemap_limit' => 'max_sitemaps', 'depth_limit' => 'max_depth',
-                    'xml_bytes_limit' => 'max_total_xml_bytes', 'url_bytes_limit' => 'max_total_url_bytes',
-                }]]);
+            reading_limit: $readingLimits === [] ? null : ['urls_read' => $processedUrls, 'documents_read' => count($sitemaps) + count($indexes),
+                'documents_total' => $totalUnknown ? null : count($scheduled) + count(array_diff_key($unscheduled, $scheduled)),
+                'limits' => array_map(static fn (string $reason): array => ['reason' => $reason, 'limit' => match ($reason) {
+                    'url_limit' => $limits['max_urls'], 'sitemap_limit' => $limits['max_sitemaps'], 'depth_limit' => $limits['max_depth'],
+                    'xml_bytes_limit' => $limits['max_total_xml_bytes'], 'url_bytes_limit' => $limits['max_total_url_bytes'], 'file_bytes_limit' => SitemapDocumentReader::MaxBytes,
+                }], array_keys($readingLimits))]);
         /** @var array<string, mixed> $row */
         $row = $snapshot->toArray();
         $unchecked = array_keys(array_diff_key($listedUrls, $checkedUrls, $notVerifiable));
         $coverage = new FindingsCoverage($discoveryComplete && ! $timedOut, $limited || $timedOut || ! $discoveryComplete,
             array_intersect_key($readingLimits, ['sitemap_limit' => true, 'depth_limit' => true]) !== [],
-            $reachabilityCapReached || array_intersect_key($readingLimits, ['url_limit' => true, 'xml_bytes_limit' => true, 'url_bytes_limit' => true]) !== [],
+            $reachabilityCapReached || array_intersect_key($readingLimits, ['url_limit' => true, 'xml_bytes_limit' => true, 'url_bytes_limit' => true, 'file_bytes_limit' => true]) !== [],
             $timedOut, $overflow, true, true, true, false,
             ['documents' => count($sitemaps) + count($indexes), 'discovered_urls' => count($listedUrls),
                 'reachability_checked' => count(array_filter($urlIssues, static fn (?array $findings): bool => $findings !== null)),
@@ -722,10 +747,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             $summaryParams = ['count' => $botProtectionCount, 'presentation' => 'direct'];
         }
 
-        $verifiedNothing = $blockedRootReason instanceof AutomatedCheckBlockReason && $sitemaps === [] && $indexes === [];
-        $incomplete = $blockedRootReason instanceof AutomatedCheckBlockReason || $rateLimitedUrls !== [];
+        $notChecked = $blockedRootReason->value ?? $unreadRoot;
+        $verifiedNothing = $notChecked !== null && $sitemaps === [] && $indexes === [];
+        $incomplete = $notChecked !== null || $rateLimitedUrls !== [];
         if ($verifiedNothing) {
-            $summary = 'sitemap.not_checked.'.$blockedRootReason->value;
+            $summary = 'sitemap.not_checked.'.$notChecked;
             $summaryParams = [];
         }
 
