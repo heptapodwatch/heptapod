@@ -329,7 +329,7 @@ final readonly class EventsReader
                     });
             });
         }
-        if ($search !== null) {
+        if ($search instanceof TextSearch) {
             // An event of a live site matches by its site (SiteSearch); a server issue by the server's name, an event of a
             // deleted site by the names it kept (its client "No client" when that is the Internal client).
             $sites = DB::table('sites')->select('sites.id');

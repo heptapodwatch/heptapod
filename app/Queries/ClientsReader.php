@@ -54,7 +54,7 @@ final readonly class ClientsReader
         };
         $page = $read($filters);
         $similar = $page->total() === 0 ? $filters->similar() : null;
-        if ($similar !== null) {
+        if ($similar instanceof ListFilters) {
             $similarPage = $read($similar);
             if ($similarPage->total() > 0) {
                 [$page, $filters] = [$similarPage, $similar];

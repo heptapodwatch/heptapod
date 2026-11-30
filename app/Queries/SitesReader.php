@@ -215,7 +215,7 @@ final readonly class SitesReader
         $read = fn (ListFilters $filters): LengthAwarePaginator => $this->paging->paginate($this->pageQuery($this->projected($user), $filters)->getEloquentBuilder(), 'sites', 'page');
         $page = $read($filters);
         $similar = $page->total() === 0 ? $filters->similar() : null;
-        if ($similar !== null) {
+        if ($similar instanceof ListFilters) {
             $similarPage = $read($similar);
             if ($similarPage->total() > 0) {
                 [$page, $filters] = [$similarPage, $similar];
@@ -293,7 +293,7 @@ final readonly class SitesReader
         $visibleSites->getQuery()->from('visible as sites');
         $count = $this->pageQuery(clone $visibleSites, $filters)->getEloquentBuilder()->getQuery()->reorder();
         $similar = $filters->similar();
-        $similarCount = $similar === null ? null : $this->pageQuery(clone $visibleSites, $similar)->getEloquentBuilder()->getQuery()->reorder();
+        $similarCount = $similar instanceof ListFilters ? $this->pageQuery(clone $visibleSites, $similar)->getEloquentBuilder()->getQuery()->reorder() : null;
         $similarTotal = $similarCount === null ? '0' : "(SELECT count(*)::int FROM ({$similarCount->toSql()}) matched)";
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $attention = $this->attentionQuery(clone $visibleSites)->getQuery()->select($siteColumns);
@@ -323,7 +323,7 @@ final readonly class SitesReader
         // These are partial Site projections; encrypted crawler headers retain their database representation.
         $attentionSites = Site::hydrate($attentionRows);
         $filteredTotal = $row->filtered_total;
-        if ($similar !== null && $filteredTotal === 0 && $row->similar_total > 0) {
+        if ($similar instanceof ListFilters && $filteredTotal === 0 && $row->similar_total > 0) {
             [$filters, $filteredTotal] = [$similar, $row->similar_total];
         }
         $paginator = new LengthAwarePaginator(new EloquentCollection, $filteredTotal, $perPage, $currentPage, [

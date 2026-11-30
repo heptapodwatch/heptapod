@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\FilterKind;
 use Heptapod\Contracts\ListFilters;
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\ActivityBatchData;
 use Heptapod\Data\Ui\ActivityPageData;
 use Heptapod\Enums\Capability;
@@ -48,9 +49,9 @@ final class ActivityController extends Controller
         $client = $filters->integer('client');
         $check = $filters->value('check');
         // A search that matches no activity in the period lists its similar matches; every batch and detail reads the same way.
-        $similar = $search === null || $reader->any($user, $since, $search, $client, $check) ? null : $filters->similar();
+        $similar = ! $search instanceof TextSearch || $reader->any($user, $since, $search, $client, $check) ? null : $filters->similar();
         $similarSearch = $similar?->search('q');
-        if ($similar !== null && $similarSearch !== null && $reader->any($user, $since, $similarSearch, $client, $check)) {
+        if ($similar instanceof ListFilters && $similarSearch instanceof TextSearch && $reader->any($user, $since, $similarSearch, $client, $check)) {
             [$filters, $search] = [$similar, $similarSearch];
         }
         $cursorId = $filters->parameter('before');

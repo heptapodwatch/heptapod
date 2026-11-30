@@ -66,7 +66,7 @@ final readonly class SiteDirectoryReader implements SiteDirectory
         if ($siteIds !== null) {
             $sites->getQuery()->whereIntegerInRaw('id', $siteIds);
         }
-        if ($rankedBy !== null) {
+        if ($rankedBy instanceof TextSearch) {
             SiteSearch::orderByRank($sites->getQuery(), $rankedBy);
         }
         $this->sites->orderByStatus($sites);

@@ -64,7 +64,7 @@ final readonly class ServerReader
     {
         $page = $this->pageQuery($now, $filters, $sort);
         $similar = $page->total() === 0 ? $filters->similar() : null;
-        if ($similar !== null) {
+        if ($similar instanceof ListFilters) {
             $similarPage = $this->pageQuery($now, $similar, $sort);
             if ($similarPage->total() > 0) {
                 [$page, $filters] = [$similarPage, $similar];
@@ -138,7 +138,7 @@ final readonly class ServerReader
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
             ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
         $this->search($matches, $search);
-        [$rank, $rankBindings] = $search->rank(self::searchFields());
+        [$rank, $rankBindings] = $search->rank($this->searchFields());
         $matches->selectRaw($rank.' AS search_rank', $rankBindings);
         $order = static fn (Builder $query): Builder => $query->orderByDesc('search_rank')->orderByRaw(self::SortKeys['status'][0])->orderByRaw('lower(name)')->orderBy('id');
         $shown = $order(DB::query()->fromSub($matches, 'matches'))->limit($limit);
@@ -164,11 +164,11 @@ final readonly class ServerReader
     /** Every word matches the name, the host name or an IP address (TextSearch); on a query whose servers are `servers`. */
     public function search(Builder $query, TextSearch $search): void
     {
-        $search->where($query, self::searchFields());
+        $search->where($query, $this->searchFields());
     }
 
     /** @return array{0: literal-string, 1: list<mixed>} */
-    private static function searchFields(): array
+    private function searchFields(): array
     {
         return ["ARRAY[servers.name, servers.hostname, array_to_string(ARRAY(SELECT jsonb_array_elements_text(servers.ips)), ' ')]", []];
     }

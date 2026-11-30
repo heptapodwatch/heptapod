@@ -103,7 +103,7 @@ final readonly class ListFilters
         $value = $this->value($key);
         $search = $value === null ? null : new TextSearch($value, $this->similar);
 
-        return $search === null || $search->isEmpty() ? null : $search;
+        return ! $search instanceof TextSearch || $search->isEmpty() ? null : $search;
     }
 
     /**
@@ -113,7 +113,7 @@ final readonly class ListFilters
     public function similar(): ?self
     {
         foreach ($this->definition as $key => $filter) {
-            if ($filter['kind'] === FilterKind::Search && $this->search($key) !== null) {
+            if ($filter['kind'] === FilterKind::Search && $this->search($key) instanceof TextSearch) {
                 return new self($this->definition, $this->validated, similar: true);
             }
         }
@@ -155,7 +155,7 @@ final readonly class ListFilters
                 display: $display['display'] ?? null, clear_url: $display['clear_url'] ?? null, detail_url: $display['detail_url'] ?? null,
                 group: $filter['group'] ?? null, prefix: $filter['prefix'] ?? null,
                 counted_option: $filter['counted_option'] ?? null, counted_label: $filter['counted_label'] ?? null,
-                similar: $this->similar && $filter['kind'] === FilterKind::Search && $this->search($key) !== null,
+                similar: $this->similar && $filter['kind'] === FilterKind::Search && $this->search($key) instanceof TextSearch,
             );
         }
 

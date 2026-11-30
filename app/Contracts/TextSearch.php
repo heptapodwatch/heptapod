@@ -12,20 +12,20 @@ use Illuminate\Database\Query\Builder;
  * compared through heptapod_search_text() (case, accents, a leading URL scheme or `www.`, a trailing slash), by
  * position rather than LIKE, so `%`, `_` and `\` match literally.
  *
- * A strict search matches substrings. A similar one also matches a word of three or more characters that is close to a
- * word of a field: pg_trgm word_similarity() of at least SimilarityThreshold. The command palette and the pickers always
- * search similar words and rank them; list filters search strictly and fall back to similar words only when nothing
- * matched (ListFilters::similar()).
+ * A strict search matches a word anywhere inside a field. A similar one also matches a word of three or more characters
+ * that is close to a word of a field: the trigram word_similarity() of at least SimilarityThreshold. The command palette
+ * and the pickers always search similar words and rank them; list filters search strictly and fall back to similar
+ * words only when nothing matched (ListFilters::similar()).
  */
 final readonly class TextSearch
 {
     /**
      * Lets one or two typos through in a word of eight or more characters ("dermarkltaden" is 0.56 to dermarktladen.de)
-     * while a word sharing only a syllable with a name stays out ("shpo" is 0.4 to "acme shop"). pg_trgm's own default is 0.6.
+     * while a word sharing only a syllable with a name stays out ("shpo" is 0.4 to "acme shop"). The trigram extension's own default is 0.6.
      */
     public const float SimilarityThreshold = 0.5;
 
-    /** Shorter words match only as substrings: a trigram of one or two characters is mostly padding. */
+    /** Shorter words match only inside a field: a trigram of one or two characters is mostly padding. */
     private const int SimilarWordLength = 3;
 
     private const int MaxWords = 5;
