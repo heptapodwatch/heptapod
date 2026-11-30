@@ -1759,3 +1759,20 @@ it('recovers a check whose only retained issues were its own reading limits', fu
         ->and($incident->refresh()->resolved_at)->not->toBeNull()
         ->and(Event::query()->where('type', 'sitemap.issues_changed')->exists())->toBeFalse();
 });
+
+it('still renders a stored run that counted its own URL limit as issues', function (): void {
+    $check = Check::factory()->create(['site_id' => Site::factory()->create(['url' => 'https://large.example.test'])->id, 'type' => CheckKey::Sitemap, 'latest_run_result' => CheckResult::Failed]);
+    $files = array_map(static fn (string $name): string => 'https://large.example.test/sitemap-'.$name.'.xml', ['collections', 'editions', 'events', 'opportunities', 'pages']);
+    $run = CheckRun::factory()->for($check)->create(['result' => RunResult::Failed, 'summary' => 'sitemap.summary.issues', 'summary_params' => ['count' => 5],
+        'evidence' => ['checkUrl' => 'https://large.example.test/sitemap.xml', 'totalIssuesCount' => 5, 'totalUrlCount' => 10000, 'hasIssues' => true,
+            'issues' => array_map(static fn (string $url): array => ['url' => $url, 'type' => 'sitemap.issue.url_limit'], $files), 'issue_counts' => ['url_limit' => 5],
+            'sitemapIndexes' => [], 'sitemaps' => [], 'notes' => [], 'not_verifiable' => []],
+        'started_at' => CarbonImmutable::now()->subMinute(), 'ended_at' => CarbonImmutable::now()]);
+    $check->update(['latest_run_id' => $run->id, 'latest_run_ended_at' => $run->ended_at]);
+
+    $presentation = app(CheckRunPresentations::class)->forRun($check, $run);
+
+    expect(CheckHeadline::format($presentation, 'en'))->toBe('5 sitemaps reached the URL limit.')
+        ->and($presentation->details)->toBe([]);
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk();
+});
