@@ -170,7 +170,22 @@ final readonly class ServerReader
     /** @return array{0: literal-string, 1: list<mixed>} */
     private function searchFields(): array
     {
-        return ["ARRAY[servers.name, servers.hostname, array_to_string(ARRAY(SELECT jsonb_array_elements_text(servers.ips)), ' ')]", []];
+        // Each IP address is a field of its own, so one can equal the search.
+        return ['ARRAY[servers.name, servers.hostname] || ARRAY(SELECT jsonb_array_elements_text(servers.ips))', []];
+    }
+
+    /**
+     * The issues of the servers matching $search: how Activity finds server events by their server.
+     *
+     * @return list<int>
+     */
+    public function matchingIssueIds(TextSearch $search): array
+    {
+        $servers = DB::table('servers')->select('servers.id');
+        $this->search($servers, $search);
+
+        /** @var list<int> */
+        return DB::table('server_issues')->whereIn('server_id', $servers)->pluck('id')->all();
     }
 
     /**

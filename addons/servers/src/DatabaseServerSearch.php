@@ -18,4 +18,9 @@ final readonly class DatabaseServerSearch implements ServerSearch
     {
         return InstanceFeature::Servers->enabled() ? $this->reader->matching(CarbonImmutable::now(), $search, $limit) : [];
     }
+
+    public function issueIds(TextSearch $search): array
+    {
+        return InstanceFeature::Servers->enabled() ? $this->reader->matchingIssueIds($search) : [];
+    }
 }

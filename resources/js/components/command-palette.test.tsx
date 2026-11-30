@@ -53,6 +53,7 @@ beforeEach(() => {
     onShowShortcuts.mockClear();
 });
 afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -142,4 +143,41 @@ it('shows the server results in the server order, typo matches included, while c
         ),
     ).toEqual(['Website', 'Shop']);
     expect(screen.queryByRole('option', { name: 'Theme: Dark' })).toBeNull();
+});
+
+it('never shows the results of an earlier query while the next one waits', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+            Response.json({
+                sites: [
+                    {
+                        id: 1,
+                        name: 'Darkroom',
+                        url: 'https://darkroom.example',
+                        client_id: 1,
+                        state: 'ok',
+                        icon_url: null,
+                        icon_backing: 'none',
+                        client_name: null,
+                    },
+                ],
+                clients: [],
+                incidents: [],
+                servers: [],
+            }),
+        ),
+    );
+    palette();
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'darkroom' } });
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(screen.queryByText('Darkroom')).not.toBeNull();
+    fireEvent.change(input, { target: { value: 'dark' } });
+    expect(screen.queryByText('Darkroom')).toBeNull();
+    expect(option('Theme: Dark')).not.toBeNull();
+    vi.useRealTimers();
 });

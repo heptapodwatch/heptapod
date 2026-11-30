@@ -6,6 +6,7 @@ namespace Heptapod\Queries;
 
 use Heptapod\Contracts\TextSearch;
 use Heptapod\Models\Client;
+use Heptapod\Models\Site;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -15,7 +16,7 @@ use Illuminate\Database\Query\Builder;
  */
 final class SiteSearch
 {
-    /** A site's name, its address and its client's name ("No client" for the Internal client). */
+    /** A site's name, its address (host and path) and its client's name ("No client" for the Internal client). */
     public static function where(Builder $sites, TextSearch $search): void
     {
         $search->where($sites, self::siteFields());
@@ -40,8 +41,8 @@ final class SiteSearch
     /** @return array{0: literal-string, 1: list<mixed>} */
     private static function siteFields(): array
     {
-        // Without a friendly name, the display name is the address the URL field already holds.
-        return ['ARRAY[sites.friendly_name, sites.url, (SELECT '.Client::displayNameSql().' FROM clients WHERE clients.id = sites.client_id)]', [__('No client')]];
+        // Without a friendly name, the display name is the address the second field already holds.
+        return ['ARRAY[sites.friendly_name, '.Site::addressSql().', (SELECT '.Client::displayNameSql().' FROM clients WHERE clients.id = sites.client_id)]', [__('No client')]];
     }
 
     /** @return array{0: literal-string, 1: list<mixed>} */

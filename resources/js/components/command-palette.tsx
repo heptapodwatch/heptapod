@@ -193,7 +193,9 @@ export function CommandPalette({
     const latestOpen = useRef(open);
     latestOpen.current = open;
     const [query, setQuery] = useState('');
-    const [results, setResults] = useState(empty);
+    // The server's answer and the query it answers: an older answer is never shown for the next query.
+    const [answer, setAnswer] = useState({ query: '', results: empty });
+    const results = answer.query === query.trim() ? answer.results : empty;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
@@ -214,12 +216,13 @@ export function CommandPalette({
     useEffect(() => {
         if (!open) return;
         const controller = new AbortController();
+        const searched = query.trim();
         const timer = setTimeout(async () => {
             setLoading(true);
             setError(false);
             try {
                 const response = await fetch(
-                    searchRoute.url({ query: { q: query.trim() } }),
+                    searchRoute.url({ query: { q: searched } }),
                     {
                         signal: controller.signal,
                         headers: { Accept: 'application/json' },
@@ -231,7 +234,7 @@ export function CommandPalette({
                     );
                 const data: Heptapod.Data.Ui.SearchResultsData =
                     await response.json();
-                setResults(data);
+                setAnswer({ query: searched, results: data });
             } catch (failure) {
                 if (!controller.signal.aborted) {
                     console.error(failure);

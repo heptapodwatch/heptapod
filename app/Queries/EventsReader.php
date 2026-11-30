@@ -11,6 +11,7 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\ServerSearch;
 use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\ActivityGroupData;
 use Heptapod\Data\Ui\EventData;
@@ -19,6 +20,7 @@ use Heptapod\Exceptions\ExpectedRefusal;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
 use Heptapod\Models\Event;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +31,7 @@ use Illuminate\Support\Facades\DB;
 /** @phpstan-type ActivityGroupRow \stdClass&object{id: int, latest_id: int, check_id: int|null, event_count: int, started_at: string, ended_at: string, first_state: string|null, second_state: string|null, current_state: string|null} */
 final readonly class EventsReader
 {
-    public function __construct(private SitePolicy $policy, private EventPresenter $presenter, private ListPaging $paging, private ServersAccess $servers, private bool $serverIssues = false) {}
+    public function __construct(private SitePolicy $policy, private EventPresenter $presenter, private ListPaging $paging, private ServersAccess $servers, private ServerSearch $serverSearch, private bool $serverIssues = false) {}
 
     /** This reader with server issues (servers addon) in the cross-site lists, for Owners and Admins while servers are on: the Activity page. */
     public function withServerIssues(): self
@@ -37,19 +39,48 @@ final readonly class EventsReader
         return clone ($this, ['serverIssues' => true]);
     }
 
-    /** @return list<EventData> */
-    public function read(User $user, ?int $siteId = null, ?int $checkId = null, ?int $incidentId = null, ?CarbonImmutable $since = null, int $limit = 20, int $offset = 0, ?TextSearch $search = null, ?int $clientId = null, ?string $type = null): array
+    /**
+     * What an Activity search matches, resolved on the small tables first so the events are then read by indexed ids: the
+     * visible sites (SiteSearch) and, with server issues, the issues of the matching servers (ServerSearch). Strict while
+     * anything matches strictly; else similar when that finds a site or server. Deleted-site events keep only their
+     * snapshot, which matches strictly, bounded by the period.
+     */
+    public function activitySearch(User $user, TextSearch $search): ActivitySearch
     {
-        $query = $this->filtered($user, $siteId, $checkId, $incidentId, $since, $search, $clientId, $type);
-        $query->getQuery()->orderByDesc('occurred_at')->orderByDesc('id')->limit($limit)->offset($offset);
+        $strict = $search->withSimilar(false);
+        $visibleSiteIds = $this->policy->visibleSiteIds($user);
+        $match = $this->activityMatches($user, $visibleSiteIds, $strict, false);
+        if ($match->siteIds === [] && $match->serverIssueIds === []) {
+            $similar = $this->activityMatches($user, $visibleSiteIds, $strict, true);
+            if ($similar->siteIds !== [] || $similar->serverIssueIds !== []) {
+                return $similar;
+            }
+        }
 
-        return $this->present($query->get(), $incidentId !== null);
+        return $match;
+    }
+
+    /** @param list<int> $visibleSiteIds */
+    private function activityMatches(User $user, array $visibleSiteIds, TextSearch $strict, bool $similar): ActivitySearch
+    {
+        $sites = Site::query()->getQuery()->select('sites.id')->whereIntegerInRaw('sites.id', $visibleSiteIds);
+        SiteSearch::where($sites, $strict->withSimilar($similar));
+        /** @var list<int> $siteIds */
+        $siteIds = $sites->pluck('sites.id')->all();
+
+        return new ActivitySearch($strict, $siteIds, $this->serverIssuesShown($user) ? $this->serverSearch->issueIds($strict->withSimilar($similar)) : [], $similar);
+    }
+
+    /** Server issues have no site or client: shown only in the cross-site lists of withServerIssues(), to who may see servers. */
+    private function serverIssuesShown(User $user): bool
+    {
+        return $this->serverIssues && InstanceFeature::Servers->enabled() && $this->servers->allows($user);
     }
 
     /** @param EloquentCollection<int, Event> $events
      * @return list<EventData>
      */
-    public function present(EloquentCollection $events, bool $describeResultChange = false): array
+    public function present(EloquentCollection $events): array
     {
         // Only deleted-site events name their client through the event; live sites already carry site.client.
         $events->whereNull('site_id')->load('client');
@@ -71,16 +102,16 @@ final readonly class EventsReader
         foreach ($events as $event) {
             $run = $runs->first(fn (CheckRun $run): bool => $run->id === ($event->payload['run_id'] ?? null)
                 && $run->check_id === $event->check_id && $run->ended_at->format('Y-m-d\TH:i:s.uP') === ($event->payload['run_ended_at'] ?? null));
-            $rows[] = $this->presenter->present($event, $run, describeResultChange: $describeResultChange);
+            $rows[] = $this->presenter->present($event, $run);
         }
 
         return $rows;
     }
 
     /** Persisted group identity avoids rebuilding the alternating sequence on each read. */
-    public function activityGroups(User $user, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type, ?int $groupId = null, ?Event $cursor = null, bool $newer = false, ?int $limit = null): QueryBuilder
+    public function activityGroups(User $user, CarbonImmutable $since, ?ActivitySearch $search, ?int $clientId, ?string $type, ?int $groupId = null, ?Event $cursor = null, bool $newer = false, ?int $limit = null): QueryBuilder
     {
-        $base = $this->filtered($user, null, null, null, $since, $search, $clientId, $type)->getQuery()
+        $base = $this->filtered($user, null, $since, $search, $clientId, $type)->getQuery()
             ->select(['events.id', 'events.site_id', 'events.check_id', 'events.flap_group_id', 'events.from_result', 'events.to_result', 'events.occurred_at']);
         $heads = DB::table('event_flap_groups as projection')
             ->joinSub(clone $base, 'latest', 'latest.id', '=', 'projection.latest_event_id')
@@ -162,9 +193,9 @@ final readonly class EventsReader
                 stats.event_count, stats.started_at, stats.first_state, stats.second_state');
     }
 
-    public function activityCursor(User $user, int $id, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type): Event
+    public function activityCursor(User $user, int $id, CarbonImmutable $since, ?ActivitySearch $search, ?int $clientId, ?string $type): Event
     {
-        $query = $this->filtered($user, null, null, null, $since, $search, $clientId, $type);
+        $query = $this->filtered($user, null, $since, $search, $clientId, $type);
         $query->getQuery()->where('events.id', $id);
 
         return $query->firstOrFail();
@@ -179,7 +210,7 @@ final readonly class EventsReader
      */
     public function activityHeadEvents(User $user, array $eventIds): EloquentCollection
     {
-        $query = $this->filtered($user, null, null, null, null);
+        $query = $this->filtered($user, null, null);
         $query->getQuery()->whereIn('events.id', $eventIds);
 
         // The site and its client are eager-loaded by later statements; a site that moved in between no longer matches the
@@ -251,7 +282,7 @@ final readonly class EventsReader
     }
 
     /** @return array{events: list<EventData>, pagination: PaginationData} One page of a flapping group's own events (list `activity_events`). */
-    public function activityDetails(User $user, int $id, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type): array
+    public function activityDetails(User $user, int $id, CarbonImmutable $since, ?ActivitySearch $search, ?int $clientId, ?string $type): array
     {
         /** @var ActivityGroupRow|null $group */
         $group = $this->activityGroups($user, $since, $search, $clientId, $type, $id)
@@ -264,7 +295,7 @@ final readonly class EventsReader
                 tone: 'info',
             );
         }
-        $query = $this->filtered($user, null, $group->check_id, null, $since, $search, $clientId, $type);
+        $query = $this->filtered($user, $group->check_id, $since, $search, $clientId, $type);
         $query->getQuery()->where(static function (QueryBuilder $members) use ($id): void {
             $members->where('flap_group_id', $id)->orWhere('id', $id);
         })->orderByDesc('occurred_at')->orderByDesc('id');
@@ -276,36 +307,21 @@ final readonly class EventsReader
         return ['events' => $this->present($events), 'pagination' => PaginationData::fromPaginator($page)];
     }
 
-    /** Whether any activity since $since matches; the page lists similar matches only when a search matches nothing. */
-    public function any(User $user, CarbonImmutable $since, TextSearch $search, ?int $clientId, ?string $type): bool
-    {
-        return $this->filtered($user, null, null, null, $since, $search, $clientId, $type)->getQuery()->exists();
-    }
-
     /** @return Builder<Event> */
-    private function filtered(User $user, ?int $siteId, ?int $checkId, ?int $incidentId, ?CarbonImmutable $since, ?TextSearch $search = null, ?int $clientId = null, ?string $type = null): Builder
+    private function filtered(User $user, ?int $checkId, ?CarbonImmutable $since, ?ActivitySearch $search = null, ?int $clientId = null, ?string $type = null): Builder
     {
-        $sites = $this->policy->visibleSites($user, includeArchived: $siteId !== null)->getQuery()->select('sites.id');
-        if ($siteId !== null) {
-            $sites->where('sites.id', $siteId);
-        }
+        $sites = $this->policy->visibleSites($user)->getQuery()->select('sites.id');
         $query = Event::feedVisible()->with(['site.client', 'check', 'incident']);
         if ($checkId !== null) {
             $query->getQuery()->where('check_id', $checkId);
         }
-        if ($incidentId !== null) {
-            $query->getQuery()->where('incident_id', $incidentId);
-        }
         $clients = $this->policy->visibleClients($user)->getQuery()->select('clients.id');
-        // Server issues have no site or client (withServerIssues()).
-        $servers = $this->serverIssues && $siteId === null && InstanceFeature::Servers->enabled() && $this->servers->allows($user);
-        $query->where(function (Builder $scope) use ($sites, $clients, $siteId, $servers): void {
+        $servers = $this->serverIssuesShown($user);
+        $query->where(function (Builder $scope) use ($sites, $clients, $servers): void {
             $scope->getQuery()->whereIn('site_id', $sites);
-            if ($siteId === null) {
-                $scope->orWhere(function (Builder $deleted) use ($clients): void {
-                    $deleted->getQuery()->whereNull('site_id')->whereIn('client_id', $clients);
-                });
-            }
+            $scope->orWhere(function (Builder $deleted) use ($clients): void {
+                $deleted->getQuery()->whereNull('site_id')->whereIn('client_id', $clients);
+            });
             if ($servers) {
                 $scope->getQuery()->orWhereNotNull('server_issue_id');
             }
@@ -329,17 +345,14 @@ final readonly class EventsReader
                     });
             });
         }
-        if ($search instanceof TextSearch) {
-            // An event of a live site matches by its site (SiteSearch); a server issue by the server's name, an event of a
-            // deleted site by the names it kept (its client "No client" when that is the Internal client).
-            $sites = DB::table('sites')->select('sites.id');
-            SiteSearch::where($sites, $search);
-            $query->getQuery()->where(static function (QueryBuilder $match) use ($sites, $search): void {
-                $match->whereIn('site_id', $sites)->orWhere(static function (QueryBuilder $siteless) use ($search): void {
-                    $siteless->whereNull('site_id');
-                    $search->where($siteless, ['ARRAY[events.server_name, events.site_name, events.site_url, events.client_name,
-                        (SELECT ?::text FROM clients WHERE clients.id = events.client_id AND clients.is_internal)]', [__('No client')]]);
-                });
+        if ($search instanceof ActivitySearch) {
+            $query->getQuery()->where(static function (QueryBuilder $match) use ($search): void {
+                $match->whereIntegerInRaw('site_id', $search->siteIds)->orWhereIntegerInRaw('server_issue_id', $search->serverIssueIds)
+                    ->orWhere(static function (QueryBuilder $deleted) use ($search): void {
+                        $deleted->whereNull('site_id')->whereNull('server_issue_id');
+                        $search->snapshot->where($deleted, ['ARRAY[events.site_name, '.Site::addressSql('events.site_url').', events.client_name,
+                            (SELECT ?::text FROM clients WHERE clients.id = events.client_id AND clients.is_internal)]', [__('No client')]]);
+                    });
             });
         }
 

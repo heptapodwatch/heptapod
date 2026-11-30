@@ -294,7 +294,8 @@ final readonly class SitesReader
         $count = $this->pageQuery(clone $visibleSites, $filters)->getEloquentBuilder()->getQuery()->reorder();
         $similar = $filters->similar();
         $similarCount = $similar instanceof ListFilters ? $this->pageQuery(clone $visibleSites, $similar)->getEloquentBuilder()->getQuery()->reorder() : null;
-        $similarTotal = $similarCount === null ? '0' : "(SELECT count(*)::int FROM ({$similarCount->toSql()}) matched)";
+        // Counted only when the strict search matched nothing (an InitPlan runs on first use).
+        $similarTotal = $similarCount === null ? '0' : "CASE WHEN (SELECT total FROM strict_matches) = 0 THEN (SELECT count(*)::int FROM ({$similarCount->toSql()}) matched) ELSE 0 END";
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $attention = $this->attentionQuery(clone $visibleSites)->getQuery()->select($siteColumns);
         $states = [];
@@ -306,9 +307,10 @@ final readonly class SitesReader
         $stateSql = implode(', ', $states);
         /** @var object{total: int, clients: int, filtered_total: int, similar_total: int, attention: string} $row */
         $row = DB::selectOne(<<<SQL
-            WITH visible AS MATERIALIZED ({$visible->toSql()})
+            WITH visible AS MATERIALIZED ({$visible->toSql()}),
+                strict_matches AS (SELECT count(*)::int AS total FROM ({$count->toSql()}) matched)
             SELECT count(*)::int AS total, count(DISTINCT client_id)::int AS clients, {$stateSql},
-                (SELECT count(*)::int FROM ({$count->toSql()}) matched) AS filtered_total,
+                (SELECT total FROM strict_matches) AS filtered_total,
                 {$similarTotal} AS similar_total,
                 (SELECT coalesce(json_agg(attention ORDER BY {$attentionRank}, attention.name COLLATE "{$collation}", attention.id), '[]'::json)
                     FROM ({$attention->toSql()}) attention) AS attention

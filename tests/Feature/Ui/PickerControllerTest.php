@@ -19,8 +19,8 @@ it('searches and names only the sites and clients a client-restricted member can
     $mine = Client::factory()->create(['name' => 'Acme visible']);
     $member->clients()->attach($mine);
     $hidden = Client::factory()->create(['name' => 'Acme hidden']);
-    $visibleSite = Site::factory()->for($mine)->create(['friendly_name' => 'Acme shop']);
-    $hiddenSite = Site::factory()->for($hidden)->create(['friendly_name' => 'Acme blog']);
+    $visibleSite = Site::factory()->for($mine)->create(['friendly_name' => 'Acme shop', 'url' => 'https://shop.test']);
+    $hiddenSite = Site::factory()->for($hidden)->create(['friendly_name' => 'Acme blog', 'url' => 'https://blog.test']);
     $this->actingAs($member);
 
     $this->getJson('/pickers/sites?q=acme')->assertOk()->assertJsonPath('more', false)
@@ -58,7 +58,7 @@ it('bounds a search, names every chosen id in one read and throttles per user', 
 it('offers archived clients\' sites only where asked, labels No client and names every site by its address', function (): void {
     $owner = User::factory()->owner()->create();
     $archived = Client::factory()->create(['name' => 'Old Co', 'archived_at' => now()]);
-    $old = Site::factory()->for($archived)->create(['friendly_name' => 'Old shop']);
+    $old = Site::factory()->for($archived)->create(['friendly_name' => 'Old shop', 'url' => 'https://old.test']);
     $internal = Client::query()->where('is_internal', true)->firstOrFail();
     $shop = Site::factory()->for($internal)->create(['friendly_name' => 'Shop', 'url' => 'https://shop.test/de']);
     $twin = Site::factory()->for($internal)->create(['friendly_name' => 'Shop', 'url' => 'https://shop.test/en']);

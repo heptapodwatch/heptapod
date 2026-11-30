@@ -46,7 +46,7 @@ it('omits initial scheduled-task observations from Activity', function (): void 
 
 it('finds current and deleted-site activity by the translated No client label without leaking scope', function (string $locale, string $label, bool $deleted): void {
     $internal = Client::query()->where('is_internal', true)->firstOrFail();
-    $site = Site::factory()->for($internal)->create();
+    $site = Site::factory()->for($internal)->create(['url' => 'https://internal.test']);
     $check = Check::factory()->for($site)->create();
     $event = Event::factory()->for($check)->create(['occurred_at' => now()->subMinute(), 'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);
     if ($deleted) {
@@ -68,8 +68,8 @@ it('paginates state changes within visible clients after applying server filters
     $user = User::factory()->create(['client_scope' => ClientScope::Restricted]);
     $user->assignRole('Member');
     $user->clients()->attach($visible);
-    $check = Check::factory()->for(Site::factory()->for($visible)->create(['friendly_name' => 'Needle']))->create(['type' => CheckKey::Uptime]);
-    $other = Check::factory()->for(Site::factory()->for($hidden)->create(['friendly_name' => 'Hidden needle']))->create();
+    $check = Check::factory()->for(Site::factory()->for($visible)->create(['friendly_name' => 'Needle', 'url' => 'https://needle.test']))->create(['type' => CheckKey::Uptime]);
+    $other = Check::factory()->for(Site::factory()->for($hidden)->create(['friendly_name' => 'Hidden needle', 'url' => 'https://hidden-needle.test']))->create();
     $events = [];
     foreach (range(1, 23) as $index) {
         $events[] = Event::factory()->for($check)->create(['occurred_at' => now()->subMinutes($index), 'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);

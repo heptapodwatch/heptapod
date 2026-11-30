@@ -427,3 +427,11 @@ it('finds servers in the command palette by name, host name and IP, for Owners a
     $this->getJson('/search?q=web-1')->assertOk()->assertJsonPath('servers', []);
     expect($serverQueries())->toBe(0);
 });
+
+it('ranks a server whose IP is the search above one whose name only starts with it', function (): void {
+    apiServer('zeta', ['10.0.0.1', '10.0.0.12']);
+    apiServer('10.0.0.1-backup', ['192.0.2.7']);
+    $this->actingAs(apiUser('Admin'));
+
+    $this->getJson('/search?q=10.0.0.1')->assertOk()->assertJsonPath('servers.*.name', ['zeta', '10.0.0.1-backup']);
+});

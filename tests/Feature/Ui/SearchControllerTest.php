@@ -27,7 +27,7 @@ it('limits every search group and scopes all matches without leaking secrets', f
         $clients = Client::factory()->count($clientCount)->create(['name' => 'Matching client']);
         $user->clients()->attach($clients);
         foreach ($clients as $client) {
-            $site = Site::factory()->for($client)->create(['friendly_name' => 'Matching site', 'crawler_headers' => [['name' => 'Authorization', 'value' => $secret]]]);
+            $site = Site::factory()->for($client)->create(['friendly_name' => 'Matching site', 'url' => 'https://site-'.strtr((string) $client->id, '0123456789', 'abcdefghij').'.test', 'crawler_headers' => [['name' => 'Authorization', 'value' => $secret]]]);
             $check = Check::factory()->for($site)->create();
             $incident = Incident::factory()->for($check)->create(['evidence' => ['secret' => $secret]]);
             $visibleIncidentId ??= $incident->id;
@@ -35,7 +35,7 @@ it('limits every search group and scopes all matches without leaking secrets', f
     };
     $addClients(2);
     $hiddenClient = Client::factory()->create(['name' => 'Matching hidden client']);
-    $hidden = Site::factory()->for($hiddenClient)->create(['friendly_name' => 'Matching hidden']);
+    $hidden = Site::factory()->for($hiddenClient)->create(['friendly_name' => 'Matching hidden', 'url' => 'https://hidden.test']);
     $hiddenCheck = Check::factory()->for($hidden)->create();
     $hiddenIncident = Incident::factory()->for($hiddenCheck)->create();
     $this->withoutExceptionHandling();
@@ -75,7 +75,7 @@ it('limits every search group and scopes all matches without leaking secrets', f
 
 it('finds No client by its translated label within the visible scope', function (string $locale, string $label): void {
     $internal = Client::query()->where('is_internal', true)->firstOrFail();
-    Site::factory()->for($internal)->create();
+    Site::factory()->for($internal)->create(['url' => 'https://internal.test']);
     $owner = User::factory()->owner()->create(['locale' => $locale]);
     $this->actingAs($owner)->getJson('/search?'.http_build_query(['q' => $label]))
         ->assertOk()->assertJsonCount(1, 'clients')->assertJsonPath('clients.0.id', $internal->id);
@@ -95,13 +95,14 @@ it('validates search input and returns no results for an empty query', function 
 it('ranks matching sites by severity before applying the group limit', function (): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');
+    $client = Client::factory()->create(['name' => 'Ranking']);
     foreach (range(1, 10) as $index) {
-        $site = Site::factory()->create(['friendly_name' => 'A Match '.$index]);
+        $site = Site::factory()->for($client)->create(['friendly_name' => 'A Match '.$index, 'url' => 'https://a-'.strtr((string) $index, '0123456789', 'abcdefghij').'.test']);
         Check::factory()->for($site)->create(['latest_run_result' => CheckResult::Succeeded]);
     }
     $expected = [];
     foreach ([['Z Match', CheckKey::Uptime, CheckResult::Failed], ['Y Match', CheckKey::Performance, CheckResult::Failed], ['X Match', CheckKey::Uptime, CheckResult::Errored], ['W Match', CheckKey::Uptime, CheckResult::Warning], ['V Match', CheckKey::Uptime, CheckResult::Pending]] as [$name, $key, $result]) {
-        $site = Site::factory()->create(['friendly_name' => $name]);
+        $site = Site::factory()->for($client)->create(['friendly_name' => $name, 'url' => 'https://'.strtolower($name[0]).'.test']);
         $check = Check::factory()->for($site)->create(['type' => $key, 'latest_run_result' => $result]);
         if ($name === 'Z Match') {
             Incident::factory()->for($check)->create();
