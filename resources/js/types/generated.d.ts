@@ -839,6 +839,7 @@ readonly group: string | null,
 readonly prefix: string | null,
 readonly counted_option: string | null,
 readonly counted_label: string | null,
+readonly similar: boolean,
 };
 export type ListScore = {
 readonly label_key: string,

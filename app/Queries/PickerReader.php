@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Queries;
 
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\ClientData;
 use Heptapod\Data\Ui\PickerResultsData;
 use Heptapod\Data\Ui\PickerSiteData;
@@ -14,8 +15,8 @@ use Heptapod\Policies\SitePolicy;
 use Heptapod\Settings\InstanceSettings;
 
 /**
- * The reads behind the server-searched site and client pickers: the visible entities matching a search, at most Limit
- * of them, or the chosen ones by id (every one the user can see) so a picker names its values without loading every row.
+ * The reads behind the server-searched site and client pickers: the visible entities matching a search (SiteSearch,
+ * similar words included, best match first), at most Limit of them, or the chosen ones by id (every one the user can see) so a picker names its values without loading every row.
  */
 final readonly class PickerReader
 {
@@ -50,7 +51,9 @@ final readonly class PickerReader
             $query->whereIntegerInRaw('sites.id', $ids);
         } else {
             $query->whereNull('sites.marked_for_deletion_at');
-            SiteSearch::whereMatches($query, $search);
+            $text = new TextSearch($search, similar: true);
+            SiteSearch::where($query, $text);
+            SiteSearch::orderByRank($query, $text);
             $query->limit(self::Limit + 1);
         }
         $query->orderBy(SitesReader::collated(Site::displayNameSql()))->orderBy('sites.id');
@@ -91,7 +94,9 @@ final readonly class PickerReader
         if ($ids !== null) {
             $query->whereIntegerInRaw('clients.id', $ids);
         } else {
-            SiteSearch::whereClientMatches($query, $search);
+            $text = new TextSearch($search, similar: true);
+            SiteSearch::whereClient($query, $text);
+            SiteSearch::orderClientsByRank($query, $text);
             $query->limit(self::Limit + 1);
         }
         $query->orderByDesc('clients.is_internal')->orderBy(SitesReader::collated('clients.name'))->orderBy('clients.id');

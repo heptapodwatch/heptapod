@@ -21,6 +21,7 @@ export function listFilter(
         prefix: null,
         counted_option: null,
         counted_label: null,
+        similar: false,
         ...data,
     };
 }

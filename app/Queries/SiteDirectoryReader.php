@@ -8,6 +8,7 @@ use Heptapod\Contracts\DirectorySiteData;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\SiteDirectory;
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Models\Client;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -28,11 +29,12 @@ final readonly class SiteDirectoryReader implements SiteDirectory
         return $this->rows(array_values($this->query($user, $siteIds)->get()->all()));
     }
 
-    /** The pickers' match (SiteSearch): every word in the name, the URL or the client name. */
+    /** The pickers' match (SiteSearch, similar words included, best match first). */
     public function search(Authenticatable $user, string $search, array $exceptSiteIds, int $limit): array
     {
-        $sites = $this->query($user, null);
-        SiteSearch::whereMatches($sites->getQuery(), $search);
+        $text = new TextSearch($search, similar: true);
+        $sites = $this->query($user, null, $text);
+        SiteSearch::where($sites->getQuery(), $text);
         if ($exceptSiteIds !== []) {
             $sites->getQuery()->whereNotIn('id', $exceptSiteIds);
         }
@@ -55,7 +57,7 @@ final readonly class SiteDirectoryReader implements SiteDirectory
      * @param  list<int>|null  $siteIds
      * @return Builder<Site>
      */
-    private function query(Authenticatable $user, ?array $siteIds): Builder
+    private function query(Authenticatable $user, ?array $siteIds, ?TextSearch $rankedBy = null): Builder
     {
         if (! $user instanceof User) {
             throw new \LogicException('Only app users see sites.');
@@ -63,6 +65,9 @@ final readonly class SiteDirectoryReader implements SiteDirectory
         $sites = $this->sites->projectedForSearch($user);
         if ($siteIds !== null) {
             $sites->getQuery()->whereIntegerInRaw('id', $siteIds);
+        }
+        if ($rankedBy !== null) {
+            SiteSearch::orderByRank($sites->getQuery(), $rankedBy);
         }
         $this->sites->orderByStatus($sites);
         $sites->getQuery()->orderBy('id');

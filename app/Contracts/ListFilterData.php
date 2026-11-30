@@ -29,5 +29,6 @@ final class ListFilterData extends Data
         public readonly ?string $prefix = null,
         public readonly ?string $counted_option = null,
         public readonly ?string $counted_label = null,
+        public readonly bool $similar = false,
     ) {}
 }

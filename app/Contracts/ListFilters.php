@@ -20,15 +20,16 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
- * @phpstan-type Filter array{kind: FilterKind, label: string, rules?: list<string>, enum?: class-string<BackedEnum>, options?: array<array-key, string|null>, default?: string, empty_label?: string, source?: string, slot?: FilterSlot, predicate?: Closure(string): AllowedFilter, widens?: bool, disabled_by?: string, display?: Closure(string, array<array-key, mixed>): array{display: string, clear_url?: string, detail_url?: string}, group?: string, prefix?: string, counted_option?: string, counted_label?: string}
+ * @phpstan-type Filter array{kind: FilterKind, label: string, rules?: list<string>, enum?: class-string<BackedEnum>, options?: array<array-key, string|null>, default?: string, empty_label?: string, source?: string, slot?: FilterSlot, predicate?: Closure(string): AllowedFilter, matches?: Closure(BaseBuilder, TextSearch): void, widens?: bool, disabled_by?: string, display?: Closure(string, array<array-key, mixed>): array{display: string, clear_url?: string, detail_url?: string}, group?: string, prefix?: string, counted_option?: string, counted_label?: string}
  */
 final readonly class ListFilters
 {
     /**
      * @param  array<string, Filter>  $definition
      * @param  array<array-key, mixed>  $validated
+     * @param  bool  $similar  whether the searches match similar words too (TextSearch)
      */
-    private function __construct(private array $definition, private array $validated) {}
+    private function __construct(private array $definition, private array $validated, private bool $similar = false) {}
 
     /**
      * @param  array<string, Filter>  $definition
@@ -96,6 +97,30 @@ final readonly class ListFilters
         return is_scalar($value) ? (string) $value : ($filter['default'] ?? null);
     }
 
+    /** The search typed into a Search filter, or null without one. */
+    public function search(string $key): ?TextSearch
+    {
+        $value = $this->value($key);
+        $search = $value === null ? null : new TextSearch($value, $this->similar);
+
+        return $search === null || $search->isEmpty() ? null : $search;
+    }
+
+    /**
+     * The same filters with their searches matching similar words too, or null without a search to widen. A list
+     * reads it only when its strict search found nothing, and then shows that it lists similar matches.
+     */
+    public function similar(): ?self
+    {
+        foreach ($this->definition as $key => $filter) {
+            if ($filter['kind'] === FilterKind::Search && $this->search($key) !== null) {
+                return new self($this->definition, $this->validated, similar: true);
+            }
+        }
+
+        return null;
+    }
+
     public function hasValue(string $key): bool
     {
         return isset($this->validated[$key]);
@@ -130,6 +155,7 @@ final readonly class ListFilters
                 display: $display['display'] ?? null, clear_url: $display['clear_url'] ?? null, detail_url: $display['detail_url'] ?? null,
                 group: $filter['group'] ?? null, prefix: $filter['prefix'] ?? null,
                 counted_option: $filter['counted_option'] ?? null, counted_label: $filter['counted_label'] ?? null,
+                similar: $this->similar && $filter['kind'] === FilterKind::Search && $this->search($key) !== null,
             );
         }
 
@@ -146,7 +172,9 @@ final readonly class ListFilters
     {
         $allowed = [];
         foreach ($this->definition as $key => $filter) {
-            $predicate = $filter['predicate'] ?? throw new LogicException("List filter $key has no predicate.");
+            $matches = $filter['matches'] ?? null;
+            $predicate = $matches === null ? $filter['predicate'] ?? throw new LogicException("List filter $key has no predicate.")
+                : self::literalPredicate(fn (BaseBuilder $query, string $value) => $matches($query, new TextSearch($value, $this->similar)));
             $binding = $predicate($key);
             if ($binding->getName() !== $key) {
                 throw new LogicException("List filter $key has a predicate for {$binding->getName()}.");

@@ -11,9 +11,10 @@ namespace Heptapod\Contracts;
 interface ServerSearch
 {
     /**
-     * At most $limit servers whose name, host name or an IP address contains $search, what needs attention first.
+     * At most $limit servers whose name, host name or an IP address matches $search, best match first, then what needs
+     * attention.
      *
      * @return list<ServerSearchData>
      */
-    public function matching(string $search, int $limit): array;
+    public function matching(TextSearch $search, int $limit): array;
 }

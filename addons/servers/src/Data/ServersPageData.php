@@ -17,14 +17,14 @@ final class ServersPageData extends Data
     /**
      * @param  ClosureLazy|list<ServerRowData>  $servers  one page, filtered and sorted
      * @param  ServerThresholdsData  $defaults  the instance defaults; each row carries its server's own
-     * @param  array<string, ListFilterData>  $filters
+     * @param  ClosureLazy|array<string, ListFilterData>  $filters  the filters the page was read with (ServerReader::page)
      * @param  ClosureLazy|list<ServerMetricsData>  $metrics  the shown servers' last 24 hours; none before the first report
      */
     public function __construct(
         public readonly ClosureLazy|array $servers,
         public readonly ClosureLazy|PaginationData $servers_pagination,
         public readonly ServerThresholdsData $defaults,
-        public readonly array $filters,
+        public readonly ClosureLazy|array $filters,
         /** One of ServerReader::SortKeys, `-` reversed. */
         public readonly string $sort,
         public readonly ClosureLazy|array $metrics,

@@ -14,6 +14,7 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\IncidentData;
 use Heptapod\Data\Ui\IncidentDeliveryData;
 use Heptapod\Data\Ui\IncidentEvidenceData;
@@ -67,26 +68,28 @@ final readonly class IncidentsReader
         return $query;
     }
 
-    /** @return Builder<Incident> */
-    public function scopedForSearch(User $user, string $pattern, ?int $incidentId): Builder
+    /**
+     * The visible incidents that are $incidentId (`INC-n`) or whose site matches the search (SiteSearch), ranked: the
+     * named incident, then by how well the site matches, then the newest.
+     *
+     * @return Builder<Incident>
+     */
+    public function scopedForSearch(User $user, TextSearch $search, ?int $incidentId): Builder
     {
-        $visibleSiteIds = $this->policy->visibleSiteIds($user);
-        $sites = Site::query()->getQuery();
-        $sites->whereIntegerInRaw('sites.id', $visibleSiteIds)
-            ->where(static function (QueryBuilderBase $query) use ($pattern): void {
-                $query->where('friendly_name', 'ilike', $pattern)->orWhere('url', 'ilike', $pattern);
-            });
-        /** @var list<int> $matchingSiteIds */
-        $matchingSiteIds = $sites->pluck('sites.id')->all();
-
         $query = Incident::query()->with(['site', 'check']);
-        $query->getQuery()->whereIntegerInRaw('site_id', $visibleSiteIds)
-            ->where(static function (QueryBuilderBase $query) use ($matchingSiteIds, $incidentId): void {
-                $query->whereIntegerInRaw('site_id', $matchingSiteIds);
+        $query->getQuery()->select('incidents.*')->join('sites', 'sites.id', '=', 'incidents.site_id')
+            ->whereIntegerInRaw('sites.id', $this->policy->visibleSiteIds($user))
+            ->where(static function (QueryBuilderBase $query) use ($search, $incidentId): void {
+                SiteSearch::where($query, $search);
                 if ($incidentId !== null) {
                     $query->orWhere('incidents.id', $incidentId);
                 }
             });
+        if ($incidentId !== null) {
+            $query->getQuery()->orderByRaw('incidents.id = ? DESC', [$incidentId]);
+        }
+        SiteSearch::orderByRank($query->getQuery(), $search);
+        $query->getQuery()->orderByDesc('incidents.opened_at')->orderByDesc('incidents.id');
 
         return $query;
     }

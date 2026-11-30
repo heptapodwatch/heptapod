@@ -70,7 +70,7 @@ it('offers archived clients\' sites only where asked, labels No client and names
     $byId = collect($answer->json('options'))->keyBy('id');
     expect($byId[$shop->id]['client_name'])->toBe('No client')->and($byId[$shop->id]['client_is_internal'])->toBeTrue()
         ->and($byId[$shop->id]['detail'])->toBe('No client · shop.test/de')->and($byId[$twin->id]['detail'])->toBe('No client · shop.test/en');
-    // The detail does not depend on what else an answer lists: a search that finds one twin names it the same way.
-    $this->getJson('/pickers/sites?q='.urlencode('shop.test/de'))->assertOk()->assertJsonCount(1, 'options')
-        ->assertJsonPath('options.0.detail', 'No client · shop.test/de');
+    // The detail does not depend on what else an answer lists: the exact twin leads a search, the similar one follows, named the same way.
+    $this->getJson('/pickers/sites?q='.urlencode('shop.test/de'))->assertOk()->assertJsonCount(2, 'options')
+        ->assertJsonPath('options.0.detail', 'No client · shop.test/de')->assertJsonPath('options.1.detail', 'No client · shop.test/en');
 });

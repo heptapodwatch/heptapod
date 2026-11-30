@@ -32,7 +32,7 @@ final class ServersApiController
         /** @var array{filter?: array{state?: string}} $query */
         $query = Validator::make($request->all(), ['filter' => ['sometimes', 'array:state'],
             'filter.state' => ['sometimes', Rule::in([ServerReader::NeedsAttention, ...array_column(ServerState::cases(), 'value')])]])->validate();
-        $page = $request->paginate($reader->filtered(CarbonImmutable::now(), ['state' => $query['filter']['state'] ?? null])->orderBy('id'));
+        $page = $request->paginate($reader->filtered(CarbonImmutable::now(), $query['filter']['state'] ?? null)->orderBy('id'));
         $page->setCollection(collect(array_map(ServerApi::item(...), $reader->rows($page->items()))));
 
         return PaginatedCollection::ofBodies($page);

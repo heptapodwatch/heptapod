@@ -15,7 +15,9 @@ use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServerSearchData;
+use Heptapod\Contracts\TextSearch;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 final readonly class ServerReader
@@ -54,11 +56,30 @@ final readonly class ServerReader
     /**
      * One page of the list, filtered and sorted in SQL over every server with its newest sample (one index probe each)
      * and its 24-hour figures (ServerMetrics::join): rows, their order and the figures they show come from one statement
-     * with one cutoff.
+     * with one cutoff. A search that matched nothing lists its similar matches instead (ListFilters::similar(), `filters`).
      *
-     * @return array{servers: list<ServerRowData>, metrics: list<ServerMetricsData>, pagination: PaginationData}
+     * @return array{servers: list<ServerRowData>, metrics: list<ServerMetricsData>, pagination: PaginationData, filters: ListFilters}
      */
     public function page(CarbonImmutable $now, ListFilters $filters, string $sort): array
+    {
+        $page = $this->pageQuery($now, $filters, $sort);
+        $similar = $page->total() === 0 ? $filters->similar() : null;
+        if ($similar !== null) {
+            $similarPage = $this->pageQuery($now, $similar, $sort);
+            if ($similarPage->total() > 0) {
+                [$page, $filters] = [$similarPage, $similar];
+            }
+        }
+        /** @var list<object{id: int}> $items */
+        $items = array_values($page->items());
+        $rows = array_map($this->row(...), $items);
+        $metrics = array_values(array_filter(array_map($this->metrics->fromRow(...), $items, $rows)));
+
+        return ['servers' => $rows, 'metrics' => $metrics, 'pagination' => PaginationData::fromPaginator($page), 'filters' => $filters];
+    }
+
+    /** @return LengthAwarePaginator<int, mixed> */
+    private function pageQuery(CarbonImmutable $now, ListFilters $filters, string $sort): LengthAwarePaginator
     {
         $servers = Server::query();
         $servers->getQuery()->fromSub($this->query($now), 'servers');
@@ -70,30 +91,19 @@ final readonly class ServerReader
             $query->orderByRaw($expression.($descending ? ' DESC' : ' ASC').' NULLS LAST');
         }
         $query->orderByRaw('lower(name)')->orderBy('id');
-        $page = $this->paging->paginate($query, 'servers');
-        /** @var list<object{id: int}> $items */
-        $items = array_values($page->items());
-        $rows = array_map($this->row(...), $items);
-        $metrics = array_values(array_filter(array_map($this->metrics->fromRow(...), $items, $rows)));
 
-        return ['servers' => $rows, 'metrics' => $metrics, 'pagination' => PaginationData::fromPaginator($page)];
+        return $this->paging->paginate($query, 'servers');
     }
 
     /**
-     * Every server with its newest sample, filtered: the search matches the name, the host name or an IP address. The
-     * list, the API and the command palette read through it; the caller orders and bounds it.
-     *
-     * @param  array{search?: string|null, state?: string|null}  $filters  state: a ServerState, or `attention` for an open issue
+     * Every server with its newest sample, in $state if given (a ServerState, or `attention` for an open issue), for the
+     * API; the caller orders and bounds it.
      */
-    public function filtered(CarbonImmutable $now, array $filters): Builder
+    public function filtered(CarbonImmutable $now, ?string $state): Builder
     {
         $query = DB::query()->fromSub($this->query($now), 'servers');
-        $search = $filters['search'] ?? null;
-        if ($search !== null && $search !== '') {
-            $this->search($query, $search);
-        }
-        if (isset($filters['state'])) {
-            $this->filterState($query, $filters['state']);
+        if ($state !== null) {
+            $this->filterState($query, $state);
         }
 
         return $query;
@@ -115,20 +125,22 @@ final readonly class ServerReader
     }
 
     /**
-     * The servers the command palette shows for a search, what needs attention first: one query over the servers table
-     * and the open issues (server_issues_one_open), limited before the open issues of each shown server are read; no
-     * samples.
+     * The servers the command palette shows for a search, best match first, then what needs attention: one query over
+     * the servers table and the open issues (server_issues_one_open), limited before the open issues of each shown server
+     * are read; no samples.
      *
      * @return list<ServerSearchData>
      */
-    public function matching(CarbonImmutable $now, string $search, int $limit): array
+    public function matching(CarbonImmutable $now, TextSearch $search, int $limit): array
     {
         $open = DB::table('server_issues')->whereNull('resolved_at')->distinct()->select('server_id');
         $matches = DB::table('servers')->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
             ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
         $this->search($matches, $search);
-        $order = static fn (Builder $query): Builder => $query->orderByRaw(self::SortKeys['status'][0])->orderByRaw('lower(name)')->orderBy('id');
+        [$rank, $rankBindings] = $search->rank(self::searchFields());
+        $matches->selectRaw($rank.' AS search_rank', $rankBindings);
+        $order = static fn (Builder $query): Builder => $query->orderByDesc('search_rank')->orderByRaw(self::SortKeys['status'][0])->orderByRaw('lower(name)')->orderBy('id');
         $shown = $order(DB::query()->fromSub($matches, 'matches'))->limit($limit);
         $rows = $order(DB::query()->fromSub($shown, 'shown')->select('shown.*')
             ->selectRaw("(SELECT coalesce(jsonb_agg(jsonb_build_object('kind', i.kind) ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]')
@@ -149,12 +161,16 @@ final readonly class ServerReader
             $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String());
     }
 
-    /** Name, host name or an IP address contains $search, case-insensitive; on a query whose servers are `servers`. */
-    public function search(Builder $query, string $search): void
+    /** Every word matches the name, the host name or an IP address (TextSearch); on a query whose servers are `servers`. */
+    public function search(Builder $query, TextSearch $search): void
     {
-        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-        $query->where(static fn (Builder $where): Builder => $where->where('servers.name', 'ilike', $pattern)->orWhere('servers.hostname', 'ilike', $pattern)
-            ->orWhereRaw('servers.ips::text ILIKE ?', [$pattern]));
+        $search->where($query, self::searchFields());
+    }
+
+    /** @return array{0: literal-string, 1: list<mixed>} */
+    private static function searchFields(): array
+    {
+        return ["ARRAY[servers.name, servers.hostname, array_to_string(ARRAY(SELECT jsonb_array_elements_text(servers.ips)), ' ')]", []];
     }
 
     /**

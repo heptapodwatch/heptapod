@@ -61,7 +61,7 @@ it('limits every search group and scopes all matches without leaking secrets', f
         $siteQuery = collect($queries)->first(fn (array $query): bool => str_contains($query['query'], 'from "sites"') && str_contains($query['query'], 'CASE state'));
         expect($siteQuery)->not->toBeNull();
         expect(QueryPlanWork::forQuery($siteQuery['query'], $siteQuery['bindings']))->toBeLessThan(12 * $count);
-        $incidentQuery = collect($queries)->first(fn (array $query): bool => str_contains($query['query'], 'from "incidents"') && str_contains($query['query'], 'order by "opened_at"'));
+        $incidentQuery = collect($queries)->first(fn (array $query): bool => str_contains($query['query'], 'from "incidents"') && str_contains($query['query'], '"incidents"."opened_at" desc'));
         expect($incidentQuery)->not->toBeNull();
         expect(QueryPlanWork::forQuery($incidentQuery['query'], $incidentQuery['bindings']))->toBeLessThan(12 * $count);
     }

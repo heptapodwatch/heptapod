@@ -1,6 +1,7 @@
 import { Fragment, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
+import { Alert } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import {
     FilterBar,
@@ -335,47 +336,57 @@ export function ListFilterBar({
         optionNotices,
     };
     const kinds = Object.values(filters);
+    const { t } = useTranslation();
+    // A fragment, not a wrapper: the bar keeps its place in the tree, so the search field keeps focus when the notice appears.
     return (
-        <FilterBar
-            activeCount={
-                new Set(
-                    Object.entries(filters)
-                        .filter(
-                            ([, filter]) =>
-                                filter.slot === 'bar' &&
-                                filter.kind !== 'search' &&
-                                !filter.widens &&
-                                isActive(filter),
-                        )
-                        .map(([key, filter]) => filter.group ?? key),
-                ).size
-            }
-            filtersActive={filtersActive(filters)}
-            onClearFilters={onClearFilters}
-            status={status}
-            sort={sort}
-            onSubmit={onSubmit}
-            search={
-                kinds.some(({ kind }) => kind === 'search') && (
-                    <FilterControls {...props} slot="search" />
-                )
-            }
-            segmented={
-                kinds.some(
-                    ({ kind, slot }) => kind === 'segmented' && slot === 'bar',
-                ) && <FilterControls {...props} slot="segmented" />
-            }
-        >
-            <FilterControls {...props} slot="bar" />
-            {disabledReason && (
-                <p
-                    id={disabledReason.id}
-                    className="text-xs text-muted-foreground"
-                >
-                    {disabledReason.label}
-                </p>
+        <>
+            <FilterBar
+                activeCount={
+                    new Set(
+                        Object.entries(filters)
+                            .filter(
+                                ([, filter]) =>
+                                    filter.slot === 'bar' &&
+                                    filter.kind !== 'search' &&
+                                    !filter.widens &&
+                                    isActive(filter),
+                            )
+                            .map(([key, filter]) => filter.group ?? key),
+                    ).size
+                }
+                filtersActive={filtersActive(filters)}
+                onClearFilters={onClearFilters}
+                status={status}
+                sort={sort}
+                onSubmit={onSubmit}
+                search={
+                    kinds.some(({ kind }) => kind === 'search') && (
+                        <FilterControls {...props} slot="search" />
+                    )
+                }
+                segmented={
+                    kinds.some(
+                        ({ kind, slot }) =>
+                            kind === 'segmented' && slot === 'bar',
+                    ) && <FilterControls {...props} slot="segmented" />
+                }
+            >
+                <FilterControls {...props} slot="bar" />
+                {disabledReason && (
+                    <p
+                        id={disabledReason.id}
+                        className="text-xs text-muted-foreground"
+                    >
+                        {disabledReason.label}
+                    </p>
+                )}
+            </FilterBar>
+            {kinds.some(({ similar }) => similar) && (
+                <Alert tone="info">
+                    {t('No exact matches. Showing similar results.')}
+                </Alert>
             )}
-        </FilterBar>
+        </>
     );
 }
 

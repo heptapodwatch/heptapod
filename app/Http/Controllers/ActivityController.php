@@ -44,9 +44,15 @@ final class ActivityController extends Controller
             default => throw new \LogicException('Invalid activity period.')
         };
         $since = CarbonImmutable::now('UTC')->subHours(min($hours, $retentionDays * 24));
-        $search = $filters->value('q');
+        $search = $filters->search('q');
         $client = $filters->integer('client');
         $check = $filters->value('check');
+        // A search that matches no activity in the period lists its similar matches; every batch and detail reads the same way.
+        $similar = $search === null || $reader->any($user, $since, $search, $client, $check) ? null : $filters->similar();
+        $similarSearch = $similar?->search('q');
+        if ($similar !== null && $similarSearch !== null && $reader->any($user, $since, $similarSearch, $client, $check)) {
+            [$filters, $search] = [$similar, $similarSearch];
+        }
         $cursorId = $filters->parameter('before');
         $before = is_numeric($cursorId) ? (int) $cursorId : null;
         $loaded = null;

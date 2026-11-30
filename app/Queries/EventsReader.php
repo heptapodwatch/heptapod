@@ -11,6 +11,7 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\ActivityGroupData;
 use Heptapod\Data\Ui\EventData;
 use Heptapod\Events\EventPresenter;
@@ -37,7 +38,7 @@ final readonly class EventsReader
     }
 
     /** @return list<EventData> */
-    public function read(User $user, ?int $siteId = null, ?int $checkId = null, ?int $incidentId = null, ?CarbonImmutable $since = null, int $limit = 20, int $offset = 0, ?string $search = null, ?int $clientId = null, ?string $type = null): array
+    public function read(User $user, ?int $siteId = null, ?int $checkId = null, ?int $incidentId = null, ?CarbonImmutable $since = null, int $limit = 20, int $offset = 0, ?TextSearch $search = null, ?int $clientId = null, ?string $type = null): array
     {
         $query = $this->filtered($user, $siteId, $checkId, $incidentId, $since, $search, $clientId, $type);
         $query->getQuery()->orderByDesc('occurred_at')->orderByDesc('id')->limit($limit)->offset($offset);
@@ -77,7 +78,7 @@ final readonly class EventsReader
     }
 
     /** Persisted group identity avoids rebuilding the alternating sequence on each read. */
-    public function activityGroups(User $user, CarbonImmutable $since, ?string $search, ?int $clientId, ?string $type, ?int $groupId = null, ?Event $cursor = null, bool $newer = false, ?int $limit = null): QueryBuilder
+    public function activityGroups(User $user, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type, ?int $groupId = null, ?Event $cursor = null, bool $newer = false, ?int $limit = null): QueryBuilder
     {
         $base = $this->filtered($user, null, null, null, $since, $search, $clientId, $type)->getQuery()
             ->select(['events.id', 'events.site_id', 'events.check_id', 'events.flap_group_id', 'events.from_result', 'events.to_result', 'events.occurred_at']);
@@ -161,7 +162,7 @@ final readonly class EventsReader
                 stats.event_count, stats.started_at, stats.first_state, stats.second_state');
     }
 
-    public function activityCursor(User $user, int $id, CarbonImmutable $since, ?string $search, ?int $clientId, ?string $type): Event
+    public function activityCursor(User $user, int $id, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type): Event
     {
         $query = $this->filtered($user, null, null, null, $since, $search, $clientId, $type);
         $query->getQuery()->where('events.id', $id);
@@ -250,7 +251,7 @@ final readonly class EventsReader
     }
 
     /** @return array{events: list<EventData>, pagination: PaginationData} One page of a flapping group's own events (list `activity_events`). */
-    public function activityDetails(User $user, int $id, CarbonImmutable $since, ?string $search, ?int $clientId, ?string $type): array
+    public function activityDetails(User $user, int $id, CarbonImmutable $since, ?TextSearch $search, ?int $clientId, ?string $type): array
     {
         /** @var ActivityGroupRow|null $group */
         $group = $this->activityGroups($user, $since, $search, $clientId, $type, $id)
@@ -275,13 +276,14 @@ final readonly class EventsReader
         return ['events' => $this->present($events), 'pagination' => PaginationData::fromPaginator($page)];
     }
 
-    public function count(User $user, ?CarbonImmutable $since = null, ?string $search = null, ?int $clientId = null, ?string $type = null): int
+    /** Whether any activity since $since matches; the page lists similar matches only when a search matches nothing. */
+    public function any(User $user, CarbonImmutable $since, TextSearch $search, ?int $clientId, ?string $type): bool
     {
-        return $this->filtered($user, null, null, null, $since, $search, $clientId, $type)->getQuery()->count();
+        return $this->filtered($user, null, null, null, $since, $search, $clientId, $type)->getQuery()->exists();
     }
 
     /** @return Builder<Event> */
-    private function filtered(User $user, ?int $siteId, ?int $checkId, ?int $incidentId, ?CarbonImmutable $since, ?string $search = null, ?int $clientId = null, ?string $type = null): Builder
+    private function filtered(User $user, ?int $siteId, ?int $checkId, ?int $incidentId, ?CarbonImmutable $since, ?TextSearch $search = null, ?int $clientId = null, ?string $type = null): Builder
     {
         $sites = $this->policy->visibleSites($user, includeArchived: $siteId !== null)->getQuery()->select('sites.id');
         if ($siteId !== null) {
@@ -327,24 +329,16 @@ final readonly class EventsReader
                     });
             });
         }
-        if ($search !== null && $search !== '') {
-            $pattern = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
-            $query->where(function (Builder $match) use ($pattern): void {
-                $match->whereHas('site', static fn (Builder $site): Builder => $site->where(function (Builder $identity) use ($pattern): void {
-                    $identity->where('url', 'ilike', $pattern)->orWhere('friendly_name', 'ilike', $pattern)
-                        ->orWhereHas('client', static function (Builder $client) use ($pattern): void {
-                            $client->getQuery()->whereRaw(Client::displayNameSql().' ILIKE ?', [__('No client'), $pattern]);
-                        });
-                }))->orWhere(function (Builder $server) use ($pattern): void {
-                    $server->getQuery()->whereNotNull('server_issue_id')->where('server_name', 'ilike', $pattern);
-                })->orWhere(function (Builder $deleted) use ($pattern): void {
-                    $deleted->getQuery()->whereNull('site_id');
-                    $deleted->where(function (Builder $identity) use ($pattern): void {
-                        $identity->where('site_name', 'ilike', $pattern)->orWhere('site_url', 'ilike', $pattern)->orWhere('client_name', 'ilike', $pattern)
-                            ->orWhereHas('client', static function (Builder $client) use ($pattern): void {
-                                $client->getQuery()->where('is_internal', true)->whereRaw('? ILIKE ?', [__('No client'), $pattern]);
-                            });
-                    });
+        if ($search !== null) {
+            // An event of a live site matches by its site (SiteSearch); a server issue by the server's name, an event of a
+            // deleted site by the names it kept (its client "No client" when that is the Internal client).
+            $sites = DB::table('sites')->select('sites.id');
+            SiteSearch::where($sites, $search);
+            $query->getQuery()->where(static function (QueryBuilder $match) use ($sites, $search): void {
+                $match->whereIn('site_id', $sites)->orWhere(static function (QueryBuilder $siteless) use ($search): void {
+                    $siteless->whereNull('site_id');
+                    $search->where($siteless, ['ARRAY[events.server_name, events.site_name, events.site_url, events.client_name,
+                        (SELECT ?::text FROM clients WHERE clients.id = events.client_id AND clients.is_internal)]', [__('No client')]]);
                 });
             });
         }

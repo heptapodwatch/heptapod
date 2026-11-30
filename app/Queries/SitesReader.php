@@ -205,11 +205,25 @@ final readonly class SitesReader
         return ['rows' => $this->attentionRowPayloads($attention->get()), 'total' => $total];
     }
 
-    /** @return LengthAwarePaginator<int, Site> */
-    public function page(User $user, ListFilters $filters): LengthAwarePaginator
+    /**
+     * The page and the filters it was read with: the similar matches (ListFilters::similar()) when the search matched nothing.
+     *
+     * @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters}
+     */
+    public function page(User $user, ListFilters $filters): array
     {
-        /** @var LengthAwarePaginator<int, Site> */
-        return $this->paging->paginate($this->pageQuery($this->projected($user), $filters)->getEloquentBuilder(), 'sites', 'page');
+        $read = fn (ListFilters $filters): LengthAwarePaginator => $this->paging->paginate($this->pageQuery($this->projected($user), $filters)->getEloquentBuilder(), 'sites', 'page');
+        $page = $read($filters);
+        $similar = $page->total() === 0 ? $filters->similar() : null;
+        if ($similar !== null) {
+            $similarPage = $read($similar);
+            if ($similarPage->total() > 0) {
+                [$page, $filters] = [$similarPage, $similar];
+            }
+        }
+
+        /** @var LengthAwarePaginator<int, Site> $page */
+        return ['page' => $page, 'filters' => $filters];
     }
 
     /** @param Builder<Site> $query
@@ -267,7 +281,9 @@ final readonly class SitesReader
      * materialized projection keeps their status reads consistent without evaluating each site's state five times.
      * Pagination needs only the total here; the deferred list reads its page in a separate partial request.
      *
-     * @return array{page: LengthAwarePaginator<int, Site>, attention: EloquentCollection<int, Site>, summary: SiteListSummaryData, states: array<string, int>}
+     * A search that matched nothing counts its similar matches in the same read and lists those instead (`filters`).
+     *
+     * @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters, attention: EloquentCollection<int, Site>, summary: SiteListSummaryData, states: array<string, int>}
      */
     public function index(User $user, ListFilters $filters, int $perPage): array
     {
@@ -276,6 +292,9 @@ final readonly class SitesReader
         $visibleSites = Site::query();
         $visibleSites->getQuery()->from('visible as sites');
         $count = $this->pageQuery(clone $visibleSites, $filters)->getEloquentBuilder()->getQuery()->reorder();
+        $similar = $filters->similar();
+        $similarCount = $similar === null ? null : $this->pageQuery(clone $visibleSites, $similar)->getEloquentBuilder()->getQuery()->reorder();
+        $similarTotal = $similarCount === null ? '0' : "(SELECT count(*)::int FROM ({$similarCount->toSql()}) matched)";
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $attention = $this->attentionQuery(clone $visibleSites)->getQuery()->select($siteColumns);
         $states = [];
@@ -285,28 +304,33 @@ final readonly class SitesReader
         $attentionRank = SiteStatus::rankSql('attention.state');
         $collation = self::collation();
         $stateSql = implode(', ', $states);
-        /** @var object{total: int, clients: int, filtered_total: int, attention: string} $row */
+        /** @var object{total: int, clients: int, filtered_total: int, similar_total: int, attention: string} $row */
         $row = DB::selectOne(<<<SQL
             WITH visible AS MATERIALIZED ({$visible->toSql()})
             SELECT count(*)::int AS total, count(DISTINCT client_id)::int AS clients, {$stateSql},
                 (SELECT count(*)::int FROM ({$count->toSql()}) matched) AS filtered_total,
+                {$similarTotal} AS similar_total,
                 (SELECT coalesce(json_agg(attention ORDER BY {$attentionRank}, attention.name COLLATE "{$collation}", attention.id), '[]'::json)
                     FROM ({$attention->toSql()}) attention) AS attention
             FROM visible
-            SQL, [...$visible->getBindings(), ...$count->getBindings(), ...$attention->getBindings()])
+            SQL, [...$visible->getBindings(), ...$count->getBindings(), ...$similarCount?->getBindings() ?? [], ...$attention->getBindings()])
             ?? throw new \LogicException('Sites index projection must return one row.');
         /** @var list<array<string, mixed>> $attentionRows */
         $attentionRows = json_decode($row->attention, true, flags: JSON_THROW_ON_ERROR);
         /** @var array<string, int> $counts */
-        $counts = array_diff_key((array) $row, array_flip(['filtered_total', 'attention', 'clients']));
+        $counts = array_diff_key((array) $row, array_flip(['filtered_total', 'similar_total', 'attention', 'clients']));
         $attentionTotal = array_sum(array_map(static fn (SiteStatus $status): int => $counts[$status->value], SiteStatus::attention()));
         // These are partial Site projections; encrypted crawler headers retain their database representation.
         $attentionSites = Site::hydrate($attentionRows);
-        $paginator = new LengthAwarePaginator(new EloquentCollection, $row->filtered_total, $perPage, $currentPage, [
+        $filteredTotal = $row->filtered_total;
+        if ($similar !== null && $filteredTotal === 0 && $row->similar_total > 0) {
+            [$filters, $filteredTotal] = [$similar, $row->similar_total];
+        }
+        $paginator = new LengthAwarePaginator(new EloquentCollection, $filteredTotal, $perPage, $currentPage, [
             'path' => LengthAwarePaginator::resolveCurrentPath(),
         ]);
 
-        return ['page' => $this->paging->withinRange($paginator->withQueryString()), 'attention' => $attentionSites,
+        return ['page' => $this->paging->withinRange($paginator->withQueryString()), 'filters' => $filters, 'attention' => $attentionSites,
             'summary' => new SiteListSummaryData($row->total, $attentionTotal, $counts['paused'], $row->clients), 'states' => $counts];
     }
 

@@ -1,6 +1,7 @@
 import { ClientMark } from '@/components/client-mark';
 import { SiteAvatar } from '@/components/site-avatar';
 import { router } from '@inertiajs/react';
+import { defaultFilter } from 'cmdk';
 import {
     Keyboard,
     LogOut,
@@ -55,6 +56,12 @@ const empty: Heptapod.Data.Ui.SearchResultsData = {
     incidents: [],
     servers: [],
 };
+
+// The server matched and ranked its results (similar words included); cmdk ranks only the local commands, and keeps the
+// server's order because every result scores the same.
+const serverResult = 'result:';
+const paletteFilter = (value: string, search: string, keywords?: string[]) =>
+    value.startsWith(serverResult) ? 1 : defaultFilter(value, search, keywords);
 
 /** A search result: a leading visual, a truncated title, a muted meta line (two clamped lines for incidents) and an optional badge. */
 function PaletteResult({
@@ -250,6 +257,7 @@ export function CommandPalette({
                 open={open}
                 onOpenChange={setOpen}
                 onCloseAutoFocus={onCloseAutoFocus}
+                filter={paletteFilter}
                 title={t('Command palette')}
                 description={t('Search sites, clients, actions…')}
             >
@@ -364,7 +372,7 @@ export function CommandPalette({
                                     {results.sites.map((site) => (
                                         <PaletteResult
                                             key={site.id}
-                                            value={`${site.name} ${site.url}`}
+                                            value={`${serverResult}site:${site.id}`}
                                             onSelect={() =>
                                                 navigate(siteShow.url(site.id))
                                             }
@@ -398,7 +406,7 @@ export function CommandPalette({
                                     {results.servers.map((server) => (
                                         <PaletteResult
                                             key={server.id}
-                                            value={`server ${server.id} ${server.name} ${server.hostname ?? ''} ${server.ips.join(' ')}`}
+                                            value={`${serverResult}server:${server.id}`}
                                             onSelect={() =>
                                                 navigate(
                                                     serverShow.url(server.id),
@@ -426,7 +434,7 @@ export function CommandPalette({
                                     {results.clients.map((client) => (
                                         <CommandItem
                                             key={client.id}
-                                            value={client.name}
+                                            value={`${serverResult}client:${client.id}`}
                                             onSelect={() =>
                                                 navigate(
                                                     clientShow.url(client.id),
@@ -449,7 +457,7 @@ export function CommandPalette({
                                     {results.incidents.map((incident) => (
                                         <PaletteResult
                                             key={incident.id}
-                                            value={`${incident.site_name} INC-${incident.id}`}
+                                            value={`${serverResult}incident:${incident.id}`}
                                             onSelect={() =>
                                                 navigate(
                                                     incidentShow.url(
