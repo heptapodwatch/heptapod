@@ -10,9 +10,9 @@ use Heptapod\Contracts\PaginationData;
 use Heptapod\Data\Ui\ClientsIndexPageData;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\SiteStatus;
-use Heptapod\Models\Client;
 use Heptapod\Models\User;
 use Heptapod\Queries\ClientsReader;
+use Heptapod\Queries\SiteSearch;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -28,17 +28,7 @@ final class ClientsIndexController extends Controller
         abort_unless(Capability::ViewInstance->allows($user), 403);
         $filters = ListFilters::read($request, [
             'search' => ['kind' => FilterKind::Search, 'label' => 'Search clients', 'rules' => ['nullable', 'string', 'max:255'],
-                'predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value): void {
-                    $query->where(static function (Builder $matches) use ($value): void {
-                        foreach ((array) $value as $term) {
-                            if (! is_string($term)) {
-                                throw new \LogicException('Client search must be validated.');
-                            }
-                            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
-                            $matches->getQuery()->orWhereRaw(Client::displayNameSql().' ILIKE ?', [__('No client'), $pattern]);
-                        }
-                    });
-                })],
+                'matches' => SiteSearch::whereClient(...)],
             'state' => ['kind' => FilterKind::Segmented, 'label' => 'Client state', 'default' => 'all',
                 'options' => ['attention' => 'Needs attention', 'all' => 'All clients', 'archived' => null],
                 'predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value): void {
@@ -60,9 +50,10 @@ final class ClientsIndexController extends Controller
         };
 
         return Inertia::render('clients/index', new ClientsIndexPageData(
-            clients: Lazy::closure(static fn (): array => $read()[0]),
-            clients_pagination: Lazy::closure(static fn (): PaginationData => $read()[1]),
-            filters: $filters->data(),
+            clients: Lazy::closure(static fn (): array => $read()['clients']),
+            clients_pagination: Lazy::closure(static fn (): PaginationData => $read()['pagination']),
+            // The filters the list was read with: a search that matched nothing lists its similar matches.
+            filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
             can_manage: Capability::Manage->allows($user),
         ));
     }

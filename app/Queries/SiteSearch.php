@@ -4,47 +4,50 @@ declare(strict_types=1);
 
 namespace Heptapod\Queries;
 
+use Heptapod\Contracts\TextSearch;
 use Heptapod\Models\Client;
 use Heptapod\Models\Site;
 use Illuminate\Database\Query\Builder;
 
-/** How a typed search matches sites and clients wherever the server searches them (pickers, the site directory). */
+/**
+ * What a search matches of a site and of a client, wherever Heptapod searches them (the lists, the pickers, the
+ * command palette, incidents and activity by their site). Each narrows or ranks a query over `sites` or `clients`; it
+ * reads no other site or client, so it adds nothing beyond the caller's visibility.
+ */
 final class SiteSearch
 {
-    /**
-     * Every word matches the site's name, its URL or its client's name ("No client" for the Internal client). Narrows
-     * a query over `sites`; it reads no other site, so it adds nothing beyond the caller's visibility.
-     */
-    public static function whereMatches(Builder $sites, string $search): void
+    /** A site's name, its address (host and path) and its client's name ("No client" for the Internal client). */
+    public static function where(Builder $sites, TextSearch $search): void
     {
-        foreach (self::patterns($search) as $pattern) {
-            $sites->where(static fn (Builder $match): Builder => $match->whereRaw(Site::displayNameSql().' ILIKE ?', [$pattern])
-                ->orWhere('sites.url', 'ilike', $pattern)
-                ->orWhereIn('sites.client_id', static fn (Builder $clients): Builder => $clients->select('clients.id')->from('clients')
-                    ->whereRaw(Client::displayNameSql().' ILIKE ?', [__('No client'), $pattern])));
-        }
+        $search->where($sites, self::siteFields());
     }
 
-    /** Every word matches the client's display name. */
-    public static function whereClientMatches(Builder $clients, string $search): void
+    public static function orderByRank(Builder $sites, TextSearch $search): void
     {
-        foreach (self::patterns($search) as $pattern) {
-            $clients->whereRaw(Client::displayNameSql().' ILIKE ?', [__('No client'), $pattern]);
-        }
+        $search->orderByRank($sites, self::siteFields());
     }
 
-    /**
-     * One case-insensitive pattern per word of the search, at most five words.
-     *
-     * @return list<string>
-     */
-    private static function patterns(string $search): array
+    /** A client's display name. */
+    public static function whereClient(Builder $clients, TextSearch $search): void
     {
-        $words = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
-        if ($words === false) {
-            throw new \LogicException('A search splits into words.');
-        }
+        $search->where($clients, self::clientFields());
+    }
 
-        return array_map(static fn (string $word): string => '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word).'%', array_slice($words, 0, 5));
+    public static function orderClientsByRank(Builder $clients, TextSearch $search): void
+    {
+        $search->orderByRank($clients, self::clientFields());
+    }
+
+    /** @return array{0: literal-string, 1: list<mixed>} */
+    private static function siteFields(): array
+    {
+        // Without a friendly name, the display name is the address the second field already holds.
+        return ['ARRAY[sites.friendly_name, '.Site::addressSql().', (SELECT '.Client::displayNameSql().' FROM clients WHERE clients.id = sites.client_id)]', [__('No client')]];
+    }
+
+    /** @return array{0: literal-string, 1: list<mixed>} */
+    private static function clientFields(): array
+    {
+        return ['ARRAY['.Client::displayNameSql().']', [__('No client')]];
     }
 }

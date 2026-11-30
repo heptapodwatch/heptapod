@@ -302,8 +302,10 @@ it('refuses the Link site choices to Members and answers 404 while servers are o
 it('searches the sites to pick on the server, at most 20 a time', function (): void {
     $this->actingAs(manageUser('Owner'));
     $server = reportingServer('web-1');
-    Site::factory()->count(25)->sequence(fn ($sequence): array => ['friendly_name' => 'Shop '.$sequence->index])->create();
-    $blog = Site::factory()->create(['friendly_name' => 'Company blog']);
+    // Fixed names: the search also lists similar names, so random factory names could join the answer.
+    $client = Client::factory()->create(['name' => 'Retail']);
+    Site::factory()->for($client)->count(25)->sequence(fn ($sequence): array => ['friendly_name' => 'Shop '.$sequence->index, 'url' => 'https://shop-'.$sequence->index.'.example'])->create();
+    $blog = Site::factory()->for($client)->create(['friendly_name' => 'Company blog', 'url' => 'https://news.example']);
 
     expect(linkChoices($this, $server)['sites'])->toHaveCount(20)
         ->and(array_column(linkChoices($this, $server, 'BLOG')['sites'], 'id'))->toBe([$blog->id])
@@ -496,6 +498,10 @@ it('filters the list by name or host name and by state', function (): void {
         ->and($names('filter[state]=reporting&filter[search]=acre'))->toBe([]);
     $this->get('/servers?filter[state]=awaiting')->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.search.value', null)->where('filters.state.value', 'awaiting')->where('servers_pagination.total', 1));
+    // A search that matches nothing lists the similar servers and says so.
+    $this->get('/servers?filter[search]=solitray-darkness')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('filters.search.similar', true)->has('servers', 1)->where('servers.0.name', 'solitary-darkness'));
+    $this->get('/servers?filter[search]=DARK')->assertInertia(fn (Assert $page): Assert => $page->where('filters.search.similar', false));
 });
 
 it('searches for server names containing literal commas and boolean words', function (): void {

@@ -19,13 +19,18 @@ use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
 final readonly class ClientsReader
 {
     public function __construct(private SitesReader $sites, private DashboardSummaryReader $summaries, private IncidentsReader $incidents, private SitePolicy $policy, private ListPaging $paging) {}
 
-    /** @return array{list<ClientRowData>, PaginationData} */
+    /**
+     * One page of clients and the filters it was read with: the similar matches (ListFilters::similar()) when the search matched nothing.
+     *
+     * @return array{clients: list<ClientRowData>, pagination: PaginationData, filters: ListFilters}
+     */
     public function index(User $user, ListFilters $filters): array
     {
         $archived = $filters->value('state') === 'archived';
@@ -37,13 +42,24 @@ final readonly class ClientsReader
                 ->groupBy('client_id');
             $clients->getQuery()->leftJoinSub($ranked, 'attention', 'attention.client_id', '=', 'clients.id');
         }
-        $query = $filters->query($clients);
-        $query->getEloquentBuilder()->with(Client::AvatarRelations);
-        if (! $archived) {
-            $query->getEloquentBuilder()->getQuery()->orderByRaw('coalesce(attention.attention_rank, '.SiteStatus::quietRankLiteral().')');
+        $read = function (ListFilters $filters) use ($clients, $archived): LengthAwarePaginator {
+            $query = $filters->query(clone $clients);
+            $query->getEloquentBuilder()->with(Client::AvatarRelations);
+            if (! $archived) {
+                $query->getEloquentBuilder()->getQuery()->orderByRaw('coalesce(attention.attention_rank, '.SiteStatus::quietRankLiteral().')');
+            }
+            $query->getEloquentBuilder()->getQuery()->orderBy(SitesReader::collated('clients.name'))->orderBy('clients.id');
+
+            return $this->paging->paginate($query->getEloquentBuilder(), 'clients', 'page');
+        };
+        $page = $read($filters);
+        $similar = $page->total() === 0 ? $filters->similar() : null;
+        if ($similar instanceof ListFilters) {
+            $similarPage = $read($similar);
+            if ($similarPage->total() > 0) {
+                [$page, $filters] = [$similarPage, $similar];
+            }
         }
-        $query->getEloquentBuilder()->getQuery()->orderBy(SitesReader::collated('clients.name'))->orderBy('clients.id');
-        $page = $this->paging->paginate($query->getEloquentBuilder(), 'clients', 'page');
         /** @var list<int> $ids */
         $ids = $page->getCollection()->pluck('id')->all();
         $summaries = $this->summaries->read($user, $ids, includeArchived: $archived, uptimeDays: 30);
@@ -53,7 +69,7 @@ final readonly class ClientsReader
             $rows[] = new ClientRowData(ClientData::fromClient($client), $summaries[$client->id]);
         }
 
-        return [$rows, PaginationData::fromPaginator($page)];
+        return ['clients' => $rows, 'pagination' => PaginationData::fromPaginator($page), 'filters' => $filters];
     }
 
     public function client(User $user, int $id): ClientData

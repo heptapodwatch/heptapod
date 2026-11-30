@@ -41,7 +41,7 @@ final class ServersController
         Gate::authorize('viewAny', Server::class);
         $sorts = array_keys(ServerReader::SortKeys);
         $filters = ListFilters::read($request, [
-            'search' => ['kind' => FilterKind::Search, 'label' => 'servers.list.search', 'rules' => ['nullable', 'string', 'max:255'], 'predicate' => ListFilters::literalPredicate($reader->search(...))],
+            'search' => ['kind' => FilterKind::Search, 'label' => 'servers.list.search', 'rules' => ['nullable', 'string', 'max:255'], 'matches' => $reader->search(...)],
             'state' => ['kind' => FilterKind::Select, 'label' => 'Status', 'empty_label' => 'servers.list.all_states', 'rules' => ['nullable'],
                 'options' => [ServerReader::NeedsAttention => 'Needs attention', ServerState::NoReport->value => 'servers.state.no_report', ServerState::Awaiting->value => 'servers.state.awaiting', ServerState::Reporting->value => 'servers.state.reporting'], 'predicate' => ListFilters::literalPredicate($reader->filterState(...))],
             'verdict' => ['kind' => FilterKind::Select, 'label' => 'servers.list.verdict', 'empty_label' => 'servers.list.all_verdicts', 'rules' => ['nullable'],
@@ -57,7 +57,7 @@ final class ServersController
         return Inertia::render('servers/index', new ServersPageData(
             Lazy::closure(static fn (): array => $read()['servers']), Lazy::closure(static fn (): PaginationData => $read()['pagination']),
             ServerThresholdsData::defaults(),
-            $filters->data(), $sort,
+            Lazy::closure(static fn (): array => $read()['filters']->data()), $sort,
             Lazy::closure(static fn (): array => $read()['metrics']),
             config()->float('servers.verdicts.waiting_percent'),
         ));

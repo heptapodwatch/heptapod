@@ -104,7 +104,7 @@ it('binds every declared key to a predicate and passes the complete definition t
     $spatieReaders = [
         ClientsIndexController::class => [ClientsReader::class, 'index'],
         IncidentsIndexController::class => [IncidentsReader::class, 'filtered'],
-        ServersController::class => [ServerReader::class, 'page'],
+        ServersController::class => [ServerReader::class, 'pageQuery'],
         SitesIndexController::class => [SitesReader::class, 'pageQuery'],
     ];
     foreach ($pages as $page => [$controller, $action]) {
@@ -121,16 +121,17 @@ it('binds every declared key to a predicate and passes the complete definition t
             $found = preg_match('/(\$\w+)\s*=\s*ListFilters::read\(\$request,\s*(\[.*)/s', $source, $match);
             expect($found)->toBe(1);
             [, $variable, $literal] = $match;
-            expect($source)->toContain($variable.'->data()');
+            // The filters a reader read the list with (a search may widen to similar matches) carry the same definition.
+            expect($source)->toMatch('/(?:'.preg_quote($variable, '/').'|\$read\(\)\[\'filters\'\])->data\(\)/');
         }
 
         $entries = listFilterEntries($literal);
         expect($entries)->not->toBeEmpty("$page has no filter definitions.");
         foreach ($entries as $key => $entry) {
             if (isset($spatieReaders[$controller])) {
-                expect($entry)->toMatch("/'predicate'\s*=>/", "$page: $key must declare its Spatie predicate.");
+                expect($entry)->toMatch("/'(?:predicate|matches)'\s*=>/", "$page: $key must declare its Spatie predicate or search match.");
             } else {
-                expect($source)->toMatch('/'.preg_quote($variable, '/').'->(?:value|integer)\(\''.preg_quote($key, '/').'\'\)/');
+                expect($source)->toMatch('/'.preg_quote($variable, '/').'->(?:value|integer|search)\(\''.preg_quote($key, '/').'\'\)/');
             }
             if ($controller !== RunsController::class) {
                 expect($entry)->not->toMatch('/FilterSlot::(?:History|HistoryRange)\b/');

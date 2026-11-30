@@ -20,15 +20,42 @@ use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
 /**
- * @phpstan-type Filter array{kind: FilterKind, label: string, rules?: list<string>, enum?: class-string<BackedEnum>, options?: array<array-key, string|null>, default?: string, empty_label?: string, source?: string, slot?: FilterSlot, predicate?: Closure(string): AllowedFilter, widens?: bool, disabled_by?: string, display?: Closure(string, array<array-key, mixed>): array{display: string, clear_url?: string, detail_url?: string}, group?: string, prefix?: string, counted_option?: string, counted_label?: string}
+ * @phpstan-type Filter array{kind: FilterKind, label: string, rules?: list<string>, enum?: class-string<BackedEnum>, options?: array<array-key, string|null>, default?: string, empty_label?: string, source?: string, slot?: FilterSlot, predicate?: Closure(string): AllowedFilter, matches?: Closure(BaseBuilder, TextSearch): void, widens?: bool, disabled_by?: string, display?: Closure(string, array<array-key, mixed>): array{display: string, clear_url?: string, detail_url?: string}, group?: string, prefix?: string, counted_option?: string, counted_label?: string}
  */
 final readonly class ListFilters
 {
+    /** @var array<string, TextSearch> */
+    private array $searches;
+
     /**
      * @param  array<string, Filter>  $definition
      * @param  array<array-key, mixed>  $validated
+     * @param  bool  $similar  whether the searches match similar words too (TextSearch)
+     * @param  array<string, TextSearch>|null  $searches  the non-empty searches of the Search filters, normalized once
      */
-    private function __construct(private array $definition, private array $validated) {}
+    private function __construct(private array $definition, private array $validated, private bool $similar = false, ?array $searches = null)
+    {
+        $this->searches = $searches ?? $this->searches($definition, $validated);
+    }
+
+    /**
+     * @param  array<string, Filter>  $definition
+     * @param  array<array-key, mixed>  $validated
+     * @return array<string, TextSearch>
+     */
+    private function searches(array $definition, array $validated): array
+    {
+        $searches = [];
+        foreach ($definition as $key => $filter) {
+            $value = $validated[$key] ?? null;
+            $search = $filter['kind'] === FilterKind::Search && is_string($value) ? TextSearch::of($value) : null;
+            if ($search instanceof TextSearch && ! $search->isEmpty()) {
+                $searches[$key] = $search;
+            }
+        }
+
+        return $searches;
+    }
 
     /**
      * @param  array<string, Filter>  $definition
@@ -96,6 +123,21 @@ final readonly class ListFilters
         return is_scalar($value) ? (string) $value : ($filter['default'] ?? null);
     }
 
+    /** The search typed into a Search filter, or null without one (or with only words that normalize to nothing). */
+    public function search(string $key): ?TextSearch
+    {
+        return ($this->searches[$key] ?? null)?->withSimilar($this->similar);
+    }
+
+    /**
+     * The same filters with their searches matching similar words too, or null without a search to widen. A list
+     * reads it only when its strict search found nothing, and then shows that it lists similar matches.
+     */
+    public function similar(): ?self
+    {
+        return $this->searches === [] ? null : new self($this->definition, $this->validated, true, $this->searches);
+    }
+
     public function hasValue(string $key): bool
     {
         return isset($this->validated[$key]);
@@ -130,6 +172,7 @@ final readonly class ListFilters
                 display: $display['display'] ?? null, clear_url: $display['clear_url'] ?? null, detail_url: $display['detail_url'] ?? null,
                 group: $filter['group'] ?? null, prefix: $filter['prefix'] ?? null,
                 counted_option: $filter['counted_option'] ?? null, counted_label: $filter['counted_label'] ?? null,
+                similar: $this->similar && isset($this->searches[$key]),
             );
         }
 
@@ -146,7 +189,14 @@ final readonly class ListFilters
     {
         $allowed = [];
         foreach ($this->definition as $key => $filter) {
-            $predicate = $filter['predicate'] ?? throw new LogicException("List filter $key has no predicate.");
+            $matches = $filter['matches'] ?? null;
+            $predicate = $matches === null ? $filter['predicate'] ?? throw new LogicException("List filter $key has no predicate.")
+                : self::literalPredicate(function (BaseBuilder $query) use ($matches, $key): void {
+                    $search = $this->search($key);
+                    if ($search instanceof TextSearch) {
+                        $matches($query, $search);
+                    }
+                });
             $binding = $predicate($key);
             if ($binding->getName() !== $key) {
                 throw new LogicException("List filter $key has a predicate for {$binding->getName()}.");

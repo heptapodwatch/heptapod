@@ -170,7 +170,7 @@ export default function SitesIndex({
                         listRef.current?.scrollIntoView({ block: 'start' });
                     }}
                 />
-                <div ref={listRef}>
+                <div ref={listRef} className="flex flex-col gap-6">
                     <ListFilterBar
                         filters={draftFilters}
                         sources={{

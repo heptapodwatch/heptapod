@@ -14,8 +14,10 @@ use Heptapod\Data\Ui\SitesIndexPageData;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\SiteStatus;
 use Heptapod\Http\ListPageSize;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\DashboardSummaryReader;
+use Heptapod\Queries\SiteSearch;
 use Heptapod\Queries\SitesReader;
 use Heptapod\Queries\TagsReader;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -33,7 +35,7 @@ final class SitesIndexController extends Controller
     {
         abort_unless(Capability::ViewInstance->allows($user), 403);
         $filters = ListFilters::read($request, [
-            'search' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::partial($key, 'name'),
+            'search' => ['matches' => SiteSearch::where(...),
                 'kind' => FilterKind::Search, 'label' => 'Search sites', 'rules' => ['nullable', 'string', 'max:255']],
             'client_id' => ['predicate' => AllowedFilter::exact(...),
                 'kind' => FilterKind::Combobox, 'label' => 'Client', 'empty_label' => 'All clients', 'source' => 'clients', 'rules' => ['nullable', 'integer', 'min:1']],
@@ -88,8 +90,9 @@ final class SitesIndexController extends Controller
             return $index ??= $reader->index($user, $filters, $perPage);
         };
         $page = null;
-        $read = static function () use ($reader, $user, $filters, $partial, $readIndex, &$page): LengthAwarePaginator {
-            return $page ??= $partial ? $reader->page($user, $filters) : $readIndex()['page'];
+        /** @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters} */
+        $read = static function () use ($reader, $user, $filters, $partial, $readIndex, &$page): array {
+            return $page ??= $partial ? $reader->page($user, $filters) : $readIndex();
         };
         $attention = null;
         $readAttention = static function () use ($reader, $user, $partial, $readIndex, &$attention): array {
@@ -104,15 +107,12 @@ final class SitesIndexController extends Controller
         };
 
         return Inertia::render('sites/index', new SitesIndexPageData(
-            sites: Lazy::inertiaDeferred(static fn (): array => $reader->rowPayloads($read()->getCollection(), includeHistory: false), 'list'),
+            sites: Lazy::inertiaDeferred(static fn (): array => $reader->rowPayloads($read()['page']->getCollection(), includeHistory: false), 'list'),
             // A second group so the rows render before the uptime and sparkline history arrives.
-            sites_history: Lazy::inertiaDeferred(static fn (): array => $reader->history($read()->getCollection()), 'history'),
-            sites_pagination: Lazy::closure(static function () use ($read): PaginationData {
-                $page = $read();
-
-                return PaginationData::fromPaginator($page);
-            }),
-            filters: Lazy::closure(static fn (): array => $filters->data()),
+            sites_history: Lazy::inertiaDeferred(static fn (): array => $reader->history($read()['page']->getCollection()), 'history'),
+            sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
+            // The filters the list was read with: a search that matched nothing lists its similar matches.
+            filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
             sort: is_string($sort) ? $sort : 'status',
             clients: Lazy::closure(static fn (): array => $reader->clients($user)),
             tags: Lazy::closure(static fn (): array => $tags->read($user)),

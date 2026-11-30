@@ -14,13 +14,13 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class ClientsIndexPageData extends Data
 {
     /**
-     * @param  array<string, ListFilterData>  $filters
+     * @param  ClosureLazy|array<string, ListFilterData>  $filters
      * @param  ClosureLazy|list<ClientRowData>  $clients
      */
     public function __construct(
         public readonly ClosureLazy|array $clients,
         public readonly ClosureLazy|PaginationData $clients_pagination,
-        public readonly array $filters,
+        public readonly ClosureLazy|array $filters,
         public readonly bool $can_manage,
     ) {}
 }

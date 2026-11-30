@@ -47,17 +47,18 @@ it('sorts site names using the viewer’s configured regional collation', functi
 it('orders sites by severity then locale-aware name and permits explicit sorting and filters', function (): void {
     $user = User::factory()->create(['locale' => 'de']);
     $user->assignRole('Owner');
-    $client = Client::factory()->create();
+    // Fixed client name and addresses: the search below must find exactly one site.
+    $client = Client::factory()->create(['name' => 'Acme']);
     $rows = [
-        ['Zulu', CheckResult::Succeeded, false],
-        ['Alpha', CheckResult::Pending, false],
-        ['Warning', CheckResult::Warning, false],
-        ['Error', CheckResult::Errored, false],
-        ['Down', CheckResult::Failed, true],
-        ['Äpfel', CheckResult::Succeeded, false],
+        ['Zulu', CheckResult::Succeeded, false, 'zulu'],
+        ['Alpha', CheckResult::Pending, false, 'alpha'],
+        ['Warning', CheckResult::Warning, false, 'warning'],
+        ['Error', CheckResult::Errored, false, 'error'],
+        ['Down', CheckResult::Failed, true, 'down'],
+        ['Äpfel', CheckResult::Succeeded, false, 'aepfel'],
     ];
-    foreach ($rows as [$name, $result, $incident]) {
-        $site = Site::factory()->for($client)->create(['friendly_name' => $name]);
+    foreach ($rows as [$name, $result, $incident, $host]) {
+        $site = Site::factory()->for($client)->create(['friendly_name' => $name, 'url' => 'https://'.$host.'.test']);
         $check = Check::factory()->for($site)->create(['latest_run_result' => $result]);
         if ($incident) {
             Incident::factory()->for($check)->create();

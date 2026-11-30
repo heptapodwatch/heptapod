@@ -72,7 +72,18 @@ final class Site extends Model
     /** @return literal-string */
     public static function displayNameSql(): string
     {
-        return "coalesce(nullif(sites.friendly_name, ''), rtrim(regexp_replace(regexp_replace(sites.url, '".self::DisplayNameSuffix."', ''), '".self::DisplayNamePrefix."', ''), '/'))";
+        return "coalesce(nullif(sites.friendly_name, ''), ".self::addressSql().')';
+    }
+
+    /**
+     * The host and path of $url: no scheme, credentials, query, fragment or trailing slash.
+     *
+     * @param  literal-string  $url
+     * @return literal-string
+     */
+    public static function addressSql(string $url = 'sites.url'): string
+    {
+        return "rtrim(regexp_replace(regexp_replace({$url}, '".self::DisplayNameSuffix."', ''), '".self::DisplayNamePrefix."', ''), '/')";
     }
 
     public function displayName(): string

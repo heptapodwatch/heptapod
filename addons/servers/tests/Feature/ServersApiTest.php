@@ -393,7 +393,8 @@ it('finds servers in the command palette by name, host name and IP, for Owners a
     $this->getJson('/search?q=web-1')->assertOk()->assertExactJsonStructure(['sites', 'clients', 'incidents', 'servers' => [['id', 'name', 'hostname', 'ips', 'state', 'issues', 'snoozed_until']]])
         ->assertJsonPath('servers.0', ['id' => $web->id, 'name' => 'web-1', 'hostname' => 'web-1.example.com', 'ips' => ['49.12.88.204'], 'state' => 'reporting',
             'issues' => [['kind' => 'disk_full']], 'snoozed_until' => null]);
-    $this->getJson('/search?q=db-1.example')->assertOk()->assertJsonPath('servers.*.name', ['db-1']);
+    // The host name that starts with the search leads; the similar one follows.
+    $this->getJson('/search?q=db-1.example')->assertOk()->assertJsonPath('servers.*.name', ['db-1', 'web-1']);
     $this->getJson('/search?q=49.12.88')->assertOk()->assertJsonPath('servers.*.name', ['web-1']);
     $this->getJson('/search?q=1')->assertOk()->assertJsonPath('servers.*.name', ['web-1', 'db-1']);
     // At most 10, what needs attention first: the one bulk server with an open issue leads, the rest by name.
@@ -425,4 +426,12 @@ it('finds servers in the command palette by name, host name and IP, for Owners a
     apiSwitch(false);
     $this->getJson('/search?q=web-1')->assertOk()->assertJsonPath('servers', []);
     expect($serverQueries())->toBe(0);
+});
+
+it('ranks a server whose IP is the search above one whose name only starts with it', function (): void {
+    apiServer('zeta', ['10.0.0.1', '10.0.0.12']);
+    apiServer('10.0.0.1-backup', ['192.0.2.7']);
+    $this->actingAs(apiUser('Admin'));
+
+    $this->getJson('/search?q=10.0.0.1')->assertOk()->assertJsonPath('servers.*.name', ['zeta', '10.0.0.1-backup']);
 });

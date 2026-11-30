@@ -84,6 +84,8 @@ export default function Activity({
             only: [
                 'events',
                 'head',
+                // A search may now match strictly or only similarly: the notice follows the timeline.
+                'filters',
                 ...(expanded_id !== null ? ['expanded_events'] : []),
             ],
             reset: ['events'],
