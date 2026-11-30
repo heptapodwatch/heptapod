@@ -168,6 +168,19 @@ it('ranks a whole-field match first and searches a site address without its quer
         ->and(sitesFoundEverywhere('shop.example/catalog')['palette'])->toHaveCount(1);
 });
 
+it('treats runs of whitespace alike in fields and searches', function (): void {
+    $owner = User::factory()->owner()->create();
+    $client = Client::factory()->create(['name' => 'Acme']);
+    $acrossFields = searchableSite($client, 'https://blue.example', 'Sky');
+    $spaced = searchableSite($client, 'https://spaced.example', 'Blue  Sky');
+    $this->actingAs($owner);
+
+    foreach (['Blue Sky', 'Blue  Sky', " blue\tsky "] as $search) {
+        $found = sitesFoundEverywhere($search);
+        expect($found['palette'])->toBe([$spaced->id, $acrossFields->id], $search)->and($found['picker'])->toBe([$spaced->id, $acrossFields->id], $search);
+    }
+});
+
 it('keeps %, _ and \\ literal in similar matches and drops words that are only a scheme or www', function (): void {
     $owner = User::factory()->owner()->create();
     $client = Client::factory()->create(['name' => 'Acme']);
@@ -178,7 +191,8 @@ it('keeps %, _ and \\ literal in similar matches and drops words that are only a
     foreach (['fenwicktrust.example%', 'fenwick_trust', 'fenwicktrust\\example'] as $search) {
         expect(sitesFoundEverywhere($search))->toMatchArray(['list' => [], 'similar' => false, 'picker' => [], 'palette' => []]);
     }
-    foreach (['www.', 'https://', 'https:// www.'] as $search) {
+    // ẅww. folds to www. once its accent is gone: only the normalization the fields get may decide what is empty.
+    foreach (['www.', 'https://', 'https:// www.', 'ẅww.', 'HTTPS://WWW.'] as $search) {
         $this->getJson('/search?'.http_build_query(['q' => $search]))->assertOk()->assertExactJson(['sites' => [], 'clients' => [], 'incidents' => [], 'servers' => []]);
         expect(sitesFoundEverywhere($search))->toMatchArray(['similar' => false])
             ->and(sitesFoundEverywhere($search)['list'])->toEqualCanonicalizing([$fenwick->id, $other->id]);

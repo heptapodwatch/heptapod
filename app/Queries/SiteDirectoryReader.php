@@ -32,7 +32,7 @@ final readonly class SiteDirectoryReader implements SiteDirectory
     /** The pickers' match (SiteSearch, similar words included, best match first). */
     public function search(Authenticatable $user, string $search, array $exceptSiteIds, int $limit): array
     {
-        $text = new TextSearch($search, similar: true);
+        $text = TextSearch::of($search, similar: true);
         $sites = $this->query($user, null, $text);
         SiteSearch::where($sites->getQuery(), $text);
         if ($exceptSiteIds !== []) {

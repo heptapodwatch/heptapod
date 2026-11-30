@@ -23,7 +23,7 @@ final readonly class SearchReader
     public function read(User $user, string $search): SearchResultsData
     {
         $clients = Client::forBrowsing($this->policy->visibleClients($user));
-        $text = new TextSearch($search, similar: true);
+        $text = TextSearch::of($search, similar: true);
         if ($text->isEmpty()) {
             return new SearchResultsData([], [], [], []);
         }

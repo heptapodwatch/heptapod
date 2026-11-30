@@ -51,7 +51,7 @@ final readonly class PickerReader
             $query->whereIntegerInRaw('sites.id', $ids);
         } else {
             $query->whereNull('sites.marked_for_deletion_at');
-            $text = new TextSearch($search, similar: true);
+            $text = TextSearch::of($search, similar: true);
             SiteSearch::where($query, $text);
             SiteSearch::orderByRank($query, $text);
             $query->limit(self::Limit + 1);
@@ -94,7 +94,7 @@ final readonly class PickerReader
         if ($ids !== null) {
             $query->whereIntegerInRaw('clients.id', $ids);
         } else {
-            $text = new TextSearch($search, similar: true);
+            $text = TextSearch::of($search, similar: true);
             SiteSearch::whereClient($query, $text);
             SiteSearch::orderClientsByRank($query, $text);
             $query->limit(self::Limit + 1);

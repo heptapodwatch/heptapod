@@ -24,12 +24,38 @@ use Spatie\QueryBuilder\QueryBuilder;
  */
 final readonly class ListFilters
 {
+    /** @var array<string, TextSearch> */
+    private array $searches;
+
     /**
      * @param  array<string, Filter>  $definition
      * @param  array<array-key, mixed>  $validated
      * @param  bool  $similar  whether the searches match similar words too (TextSearch)
+     * @param  array<string, TextSearch>|null  $searches  the non-empty searches of the Search filters, normalized once
      */
-    private function __construct(private array $definition, private array $validated, private bool $similar = false) {}
+    private function __construct(private array $definition, private array $validated, private bool $similar = false, ?array $searches = null)
+    {
+        $this->searches = $searches ?? self::searches($definition, $validated);
+    }
+
+    /**
+     * @param  array<string, Filter>  $definition
+     * @param  array<array-key, mixed>  $validated
+     * @return array<string, TextSearch>
+     */
+    private static function searches(array $definition, array $validated): array
+    {
+        $searches = [];
+        foreach ($definition as $key => $filter) {
+            $value = $validated[$key] ?? null;
+            $search = $filter['kind'] === FilterKind::Search && is_string($value) ? TextSearch::of($value) : null;
+            if ($search instanceof TextSearch && ! $search->isEmpty()) {
+                $searches[$key] = $search;
+            }
+        }
+
+        return $searches;
+    }
 
     /**
      * @param  array<string, Filter>  $definition
@@ -97,13 +123,10 @@ final readonly class ListFilters
         return is_scalar($value) ? (string) $value : ($filter['default'] ?? null);
     }
 
-    /** The search typed into a Search filter, or null without one. */
+    /** The search typed into a Search filter, or null without one (or with only words that normalize to nothing). */
     public function search(string $key): ?TextSearch
     {
-        $value = $this->value($key);
-        $search = $value === null ? null : new TextSearch($value, $this->similar);
-
-        return ! $search instanceof TextSearch || $search->isEmpty() ? null : $search;
+        return ($this->searches[$key] ?? null)?->withSimilar($this->similar);
     }
 
     /**
@@ -112,13 +135,7 @@ final readonly class ListFilters
      */
     public function similar(): ?self
     {
-        foreach ($this->definition as $key => $filter) {
-            if ($filter['kind'] === FilterKind::Search && $this->search($key) instanceof TextSearch) {
-                return new self($this->definition, $this->validated, similar: true);
-            }
-        }
-
-        return null;
+        return $this->searches === [] ? null : new self($this->definition, $this->validated, true, $this->searches);
     }
 
     public function hasValue(string $key): bool
@@ -155,7 +172,7 @@ final readonly class ListFilters
                 display: $display['display'] ?? null, clear_url: $display['clear_url'] ?? null, detail_url: $display['detail_url'] ?? null,
                 group: $filter['group'] ?? null, prefix: $filter['prefix'] ?? null,
                 counted_option: $filter['counted_option'] ?? null, counted_label: $filter['counted_label'] ?? null,
-                similar: $this->similar && $filter['kind'] === FilterKind::Search && $this->search($key) instanceof TextSearch,
+                similar: $this->similar && isset($this->searches[$key]),
             );
         }
 
@@ -174,7 +191,12 @@ final readonly class ListFilters
         foreach ($this->definition as $key => $filter) {
             $matches = $filter['matches'] ?? null;
             $predicate = $matches === null ? $filter['predicate'] ?? throw new LogicException("List filter $key has no predicate.")
-                : self::literalPredicate(fn (BaseBuilder $query, string $value) => $matches($query, new TextSearch($value, $this->similar)));
+                : self::literalPredicate(function (BaseBuilder $query) use ($matches, $key): void {
+                    $search = $this->search($key);
+                    if ($search instanceof TextSearch) {
+                        $matches($query, $search);
+                    }
+                });
             $binding = $predicate($key);
             if ($binding->getName() !== $key) {
                 throw new LogicException("List filter $key has a predicate for {$binding->getName()}.");

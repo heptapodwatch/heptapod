@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Heptapod\Contracts;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A typed search, matched the same way wherever Heptapod searches. Each entity names its searched fields once, as a
- * Postgres `text[]` expression with its bindings; every word (at most five) must match one of them. Both sides are
- * compared through heptapod_search_text() (case, accents, a leading URL scheme or `www.`, a trailing slash), by
- * position rather than LIKE, so `%`, `_` and `\` match literally. A word that is only a scheme or `www.` says nothing
- * and is dropped; a search of only such words is no search.
+ * Postgres `text[]` expression with its bindings; every word (at most five) must match one of them. Both sides go
+ * through the one normalization, heptapod_search_text() (case, accents, whitespace, a leading URL scheme or `www.`, a
+ * trailing slash): the words once per search (of()), the fields in each query; they compare by position rather than
+ * LIKE, so `%`, `_` and `\` match literally. A word that normalizes to nothing (`www.`) is dropped; a search of only
+ * such words is no search.
  *
  * A strict search matches a word anywhere inside a field. A similar one also matches a word of three or more characters
  * without `%`, `_` or `\` that is close to a word of a field: the trigram word_similarity() of at least
@@ -32,19 +34,29 @@ final readonly class TextSearch
 
     private const int MaxWords = 5;
 
-    /** What heptapod_search_text() removes before a word could still say something; keep the two in step. */
-    private const string EmptyWord = '~^([a-z][a-z0-9+.-]*://)?(www\.)?/*$~i';
+    /**
+     * @param  list<string>  $words  normalized, none empty
+     * @param  string  $whole  the whole search, normalized: what a field must equal to rank first
+     */
+    private function __construct(public array $words, private string $whole, public bool $similar) {}
 
-    /** @var list<string> */
-    public array $words;
-
-    public function __construct(string $search, public bool $similar = false)
+    /** The search as typed, normalized by Postgres in one read; no read for a blank one. */
+    public static function of(string $search, bool $similar = false): self
     {
-        $words = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY);
+        $words = preg_split('/\s+/u', $search, -1, PREG_SPLIT_NO_EMPTY);
         if ($words === false) {
             throw new \LogicException('A search splits into words.');
         }
-        $this->words = array_slice(array_values(array_filter($words, static fn (string $word): bool => preg_match(self::EmptyWord, $word) !== 1)), 0, self::MaxWords);
+        if ($words === []) {
+            return new self([], '', $similar);
+        }
+        $rows = DB::select('SELECT heptapod_search_text(typed.text) AS text FROM (VALUES '.implode(', ', array_fill(0, count($words) + 1, '(?::text, ?::int)'))
+            .') typed(text, position) ORDER BY typed.position', array_merge([$search, 0], ...array_map(static fn (string $word, int $position): array => [$word, $position + 1], $words, array_keys($words))));
+        /** @var list<object{text: string}> $rows */
+        $normalized = array_map(static fn (object $row): string => $row->text, $rows);
+        $whole = array_shift($normalized) ?? throw new \LogicException('A search normalizes as a whole.');
+
+        return new self(array_slice(array_values(array_filter($normalized, static fn (string $word): bool => $word !== '')), 0, self::MaxWords), $whole, $similar);
     }
 
     public function isEmpty(): bool
@@ -99,22 +111,18 @@ final readonly class TextSearch
     public function rank(array $fields): array
     {
         return [<<<SQL
-            ((SELECT CASE WHEN bool_or(field.text = heptapod_search_text(?::text)) THEN 100 ELSE 0 END FROM {$this->fieldsSql($fields[0])})
+            ((SELECT CASE WHEN bool_or(field.text = ?::text) THEN 100 ELSE 0 END FROM {$this->fieldsSql($fields[0])})
             + (SELECT min(tier) * 10 + sum(closeness) FROM (
                 SELECT max(CASE WHEN field.text = word THEN 3 WHEN starts_with(field.text, word) THEN 2 WHEN strpos(field.text, word) > 0 THEN 1 ELSE 0 END) AS tier,
                     coalesce(max(word_similarity(word, field.text)), 0) AS closeness
                 FROM unnest({$this->wordsSql()}) word CROSS JOIN LATERAL {$this->fieldsSql($fields[0])} GROUP BY word) words))
-            SQL, [implode(' ', $this->words), ...$fields[1], ...$this->words, ...$fields[1]]];
+            SQL, [$this->whole, ...$fields[1], ...$this->words, ...$fields[1]]];
     }
 
-    /**
-     * The words, normalized like the fields.
-     *
-     * @return literal-string
-     */
+    /** @return literal-string */
     private function wordsSql(): string
     {
-        return 'ARRAY['.implode(', ', array_fill(0, count($this->words), 'heptapod_search_text(?::text)')).']::text[]';
+        return 'ARRAY['.implode(', ', array_fill(0, count($this->words), '?::text')).']::text[]';
     }
 
     /**
