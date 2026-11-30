@@ -119,7 +119,11 @@ final readonly class EventsReader
         if ($groupId !== null) {
             $heads->where('projection.id', $groupId);
         }
-        $heads = $this->limitActivityHeads($heads, 'projection.last_at', 'projection.latest_event_id', $cursor, $newer, $groupId === null ? $limit : 1);
+        // A head's last_at is its latest event's time. A search selects few events: ordering by the event lets the plan start
+        // from them instead of walking every group for the first matches.
+        $heads = $search instanceof ActivitySearch
+            ? $this->limitActivityHeads($heads, 'latest.occurred_at', 'latest.id', $cursor, $newer, $groupId === null ? $limit : 1)
+            : $this->limitActivityHeads($heads, 'projection.last_at', 'projection.latest_event_id', $cursor, $newer, $groupId === null ? $limit : 1);
         $current = $this->activityHeadColumns($heads)
             ->orderByDesc('ended_at')->orderByDesc('latest_id');
         $deletedSites = (clone $base)->whereNull('events.site_id');
