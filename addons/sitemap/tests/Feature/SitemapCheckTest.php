@@ -1942,8 +1942,8 @@ it('reports locations longer than the reader keeps once per sitemap file, withou
         ->and(json_encode([CheckRun::query()->pluck('evidence'), DB::table('sitemap_snapshots')->get(), DB::table('sitemap_findings')->get()], JSON_THROW_ON_ERROR))
         ->not->toContain($marker)->not->toContain('[bad');
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($context->checkId), CheckRun::query()->latest('id')->firstOrFail());
-    expect(CheckHeadline::format($presentation, 'en'))->toBe('1 sitemap contains a URL longer than 8,192 characters.')
-        ->and(CheckHeadline::format($presentation, 'de'))->toBe('1 Sitemap enthält eine URL mit mehr als 8.192 Zeichen.');
+    expect(CheckHeadline::format($presentation, 'en'))->toBe('1 sitemap contains a URL longer than 8 KB.')
+        ->and(CheckHeadline::format($presentation, 'de'))->toBe('1 Sitemap enthält eine URL, die länger als 8 KB ist.');
 })->with(['page list' => false, 'index' => true]);
 
 it('counts a location longer than the reader keeps against the URL limit', function (): void {
@@ -1958,4 +1958,22 @@ it('counts a location longer than the reader keeps against the URL limit', funct
     expect($run->evidence['reading_limit']['urls_read'])->toBe(1)
         ->and($run->evidence['reading_limit']['limits'])->toEqual([['reason' => 'url_limit', 'limit' => 1]])
         ->and($fake->requests)->toHaveCount(1);
+});
+
+it('keeps the long-location finding of a file the run stopped inside', function (): void {
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
+        ? new FetchResult(200, sitemapXml(['http://fixtures.test/a', 'http://fixtures.test/'.str_repeat('x', 9000), 'http://fixtures.test/b']))
+        : new FetchResult(200)));
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']);
+    expect(runSitemap($context)->result)->toBe(RunResult::Failed);
+    $incident = Incident::where('check_id', $context->checkId)->sole();
+
+    // The URL limit stops before the long location: this run did not read it.
+    config(['sitemap.max_urls' => 1]);
+    $capped = runSitemap($context);
+
+    expect($capped->result)->toBe(RunResult::Failed)
+        ->and(app(SitemapPersistence::class)->baseline($context->checkId)['issues'])->toEqual([['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.long_location']])
+        ->and($incident->refresh()->resolved_at)->toBeNull()
+        ->and(Event::query()->where('type', 'sitemap.issues_changed')->exists())->toBeFalse();
 });

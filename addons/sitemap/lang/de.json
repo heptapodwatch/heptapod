@@ -165,7 +165,7 @@
     "sitemap.coverage.read_at_least_one": "{{urls}} URLs aus {{read}} von mindestens {{formattedCount}} Sitemap-Datei gelesen; der Rest wurde nicht gelesen",
     "sitemap.coverage.read_at_least_other": "{{urls}} URLs aus {{read}} von mindestens {{formattedCount}} Sitemap-Dateien gelesen; der Rest wurde nicht gelesen",
     "sitemap.succeeded_structure_only": "Sitemap ist gültig. URLs wurden nicht abgefragt (nur Struktur).",
-    "sitemap.issue.long_location": "Enthält eine URL mit mehr als 8.192 Zeichen.",
-    "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}enthält eine URL mit mehr als 8.192 Zeichen",
-    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}enthalten URLs mit mehr als 8.192 Zeichen"
+    "sitemap.issue.long_location": "Enthält eine URL, die länger als 8 KB ist.",
+    "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}enthält eine URL, die länger als 8 KB ist",
+    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}enthalten URLs, die länger als 8 KB sind"
 }

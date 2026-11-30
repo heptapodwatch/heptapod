@@ -323,6 +323,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $checkedUrls = [];
         /** @var array<string, true> $validatedDocuments */
         $validatedDocuments = [];
+        /** @var array<string, true> $fullyReadDocuments Documents whose every entry this run read; only these can clear a finding about their entries. */
+        $fullyReadDocuments = [];
         $listedUrls = [$this->publicUrl($checkUrl, $secrets, $legacyCheckUrl) => true];
         $discoveryComplete = true;
         $processedUrls = 0;
@@ -471,6 +473,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         $entries = $document->locations;
                         // Locations longer than the reader keeps: one issue on this file, never anything from their text.
                         $longLocations = false;
+                        $readAll = true;
                         if ($entries === []) {
                             $discoveryComplete = false;
                             $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::NoEntries)->params()];
@@ -482,6 +485,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                         $readingLimits['url_limit'] = true;
                                         // The rest of this index was not counted.
                                         $totalUnknown = true;
+                                        $readAll = false;
                                         break;
                                     }
                                     $processedUrls++;
@@ -512,6 +516,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                         $readingLimits['url_bytes_limit'] = true;
                                         // The rest of this index was not counted.
                                         $totalUnknown = true;
+                                        $readAll = false;
                                         break;
                                     }
                                     $totalUrlBytes += strlen($publicEntryUrl);
@@ -523,6 +528,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             if ($longLocations) {
                                 $localIssues[] = $this->issue($url, 'sitemap.issue.long_location', $secrets, $legacyCheckUrl);
                             }
+                            if ($readAll) {
+                                $fullyReadDocuments[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = true;
+                            }
                             $indexes[] = ['url' => $this->publicUrl($url, $secrets, $legacyCheckUrl), 'issues' => array_slice($localIssues, 0, self::MaxPerDocumentIssues)];
                         } else {
                             $allChecked = true;
@@ -533,12 +541,14 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                     $localIssues[] = $this->issue($url, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
                                     $allChecked = false;
                                     $exhausted = true;
+                                    $readAll = false;
                                     break;
                                 }
                                 if ($processedUrls >= $limits['max_urls']) {
                                     $discoveryComplete = false;
                                     $readingLimits['url_limit'] = true;
                                     $allChecked = false;
+                                    $readAll = false;
                                     break;
                                 }
                                 if ($entry === null) {
@@ -553,6 +563,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                         $discoveryComplete = false;
                                         $readingLimits['url_bytes_limit'] = true;
                                         $allChecked = false;
+                                        $readAll = false;
                                         break;
                                     }
                                     $totalUrlBytes += strlen($publicEntryUrl);
@@ -576,6 +587,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             }
                             if ($longLocations) {
                                 $localIssues[] = $this->issue($url, 'sitemap.issue.long_location', $secrets, $legacyCheckUrl);
+                            }
+                            if ($readAll) {
+                                $fullyReadDocuments[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = true;
                             }
                             $documents[] = ['url' => $url, 'urlCount' => count($entries), 'keys' => $keys, 'allChecked' => $allChecked, 'issues' => $localIssues];
                         }
@@ -698,7 +712,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         if (($limited || ! $discoveryComplete || $notVerifiable !== []) && $baseline !== null && ! $timedOut) {
             // A configured cap is comparable, but cannot clear findings on unobserved URLs.
             foreach ($baseline['issues'] as $issue) {
-                $observed = $issue['type'] === 'sitemap.issue.invalid' ? $validatedDocuments : $checkedUrls;
+                $observed = match ($issue['type']) {
+                    'sitemap.issue.invalid' => $validatedDocuments,
+                    'sitemap.issue.long_location' => $fullyReadDocuments,
+                    default => $checkedUrls,
+                };
                 if (! isset($observed[$issue['url']]) && ($limited || ! $discoveryComplete || isset($notVerifiable[$issue['url']]))) {
                     $comparisonIssues[] = $issue;
                     if (isset($rateLimitedUrls[$issue['url']]) || isset($notVerifiable[$issue['url']])) {
