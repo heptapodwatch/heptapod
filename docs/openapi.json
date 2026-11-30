@@ -4440,7 +4440,7 @@
         },
         "/checks/{check}/request-run": {
             "post": {
-                "description": "Queues a run of the check now and returns the check (Oh Dear format). To follow the exact run, use createCheckRun instead.\n\nToken abilities: `checks:run` or `checks:write`.",
+                "description": "Queues a run of the check now and returns the check (Oh Dear format). While a run of the check is queued or running, a request returns the same 200 check body without starting or counting a run. To follow the exact run, use createCheckRun instead.\n\nToken abilities: `checks:run` or `checks:write`.",
                 "operationId": "requestCheckRun",
                 "parameters": [
                     {

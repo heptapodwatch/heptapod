@@ -79,7 +79,7 @@ The settings endpoints `GET /settings/api-tokens/data`, `POST /settings/api-toke
 
 A 429 response includes `Retry-After`.
 
-The manual-run limit is shared by `POST /api/checks/{id}/runs` and `POST /api/checks/{id}/request-run` and counts only runs that start. A request for a check whose run is still queued or running answers with that run and does not count. At most two manual crawl runs and one manual browser run are queued or running at a time; another is refused with `queue_admission_limited`.
+The manual-run limit is shared by `POST /api/checks/{id}/runs` and `POST /api/checks/{id}/request-run` and counts only runs that start. While a run of the check is queued or running, a request starts and counts nothing. `/runs` then answers `202` with the receipt of that run, `/request-run` answers `200` with the usual check body. At most two manual crawl runs and one manual browser run are queued or running at a time; another is refused with `queue_admission_limited`.
 
 ## Secrets
 
