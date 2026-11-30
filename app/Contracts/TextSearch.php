@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * A typed search, matched the same way wherever Heptapod searches. Each entity names its searched fields once, as a
  * Postgres `text[]` expression with its bindings; every word (at most five) must match one of them. Both sides go
- * through the one normalization, heptapod_search_text() (case, accents, whitespace, a leading URL scheme or `www.`, a
+ * through the one normalization, heptapod_search_text() (case, accents, runs of spaces, a leading URL scheme or `www.`, a
  * trailing slash): the words once per search (of()), the fields in each query; they compare by position rather than
  * LIKE, so `%`, `_` and `\` match literally. A word that normalizes to nothing (`www.`) is dropped; a search of only
  * such words is no search.
