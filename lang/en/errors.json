@@ -43,9 +43,7 @@
     "errors.503.description": "Heptapod is temporarily unavailable. Please try again later.",
     "errors.503.action": "Heptapod is temporarily unavailable. Wait a moment and try again.",
     "errors.network": "Could not reach Heptapod. Check your connection and try again.",
-    "errors.check_cooldown": "This check ran recently. You can run it again at :time (:wait).",
     "errors.check_queue_busy": "Too many manual runs are already in flight. Try again :wait.",
-    "errors.check_cooldown_reason": "Can run again at :time · :wait",
     "errors.check_cooldown_wait_seconds_one": "in {{count}} sec",
     "errors.check_cooldown_wait_seconds_other": "in {{count}} sec",
     "errors.check_cooldown_wait_minutes_one": "in {{count}} min",
@@ -76,7 +74,6 @@
     "errors.logo_load_failed": "Could not load the saved logo preview. Refresh the page and try again.",
     "errors.chart_load_failed": "Could not load the chart. Refresh the page and try again.",
     "errors.run_poll_failed": "Could not verify the run status after reconnecting. Refresh the page to check.",
-    "errors.run_all_cooldown": "In cooldown until :time",
     "errors.mail_canary.too_large": "The canary report is larger than 8 KB. Send only the documented fields.",
     "errors.mail_canary.invalid": "The canary report does not match the relay contract. Check the fields and their formats.",
     "errors.mail_canary.too_many": "Too many canary reports. Retry after the wait."

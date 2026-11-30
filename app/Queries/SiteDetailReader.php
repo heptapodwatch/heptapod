@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Checks\CheckSettingsProjection;
-use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\FreshnessSuppressionState;
 use Heptapod\Checks\History\RollupReader;
 use Heptapod\Checks\NoResultFreshness;
@@ -78,7 +77,7 @@ use Spatie\LaravelData\Lazy;
 
 final readonly class SiteDetailReader
 {
-    public function __construct(private SitesReader $sites, private HistoryReader $history, private IncidentsReader $incidents, private RollupReader $rollupReader, private CheckRegistry $registry, private CauseSummary $summaries, private CheckRunPresentations $presentations, private SitePolicy $policy, private CheckRunsReader $checkRuns, private UptimeReader $uptime, private MaintenanceReader $maintenanceReader, private NoResultFreshness $freshness, private PerformanceAvailability $performanceAvailability, private InstanceSettings $instanceSettings, private NotificationExplanationReader $explanations, private ClaimService $claims) {}
+    public function __construct(private SitesReader $sites, private HistoryReader $history, private IncidentsReader $incidents, private RollupReader $rollupReader, private CheckRegistry $registry, private CauseSummary $summaries, private CheckRunPresentations $presentations, private SitePolicy $policy, private CheckRunsReader $checkRuns, private UptimeReader $uptime, private MaintenanceReader $maintenanceReader, private NoResultFreshness $freshness, private PerformanceAvailability $performanceAvailability, private InstanceSettings $instanceSettings, private NotificationExplanationReader $explanations) {}
 
     public function site(User $user, int $siteId): SiteRowData
     {
@@ -242,7 +241,7 @@ final readonly class SiteDetailReader
                 return $incident === null ? null : $this->incidents->presentedRows(collect([$incident]))[0];
             }),
             client: Lazy::closure(static fn (): ClientData => $getClient()),
-            run_all_checks: Lazy::closure(fn (): array => $this->runAllChecks($site, $storedSite->checks)),
+            run_all_checks: Lazy::closure(fn (): array => $this->runAllChecks($site)),
             can_manage: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('update', $storedSite)),
             uptime_ranges: Lazy::closure(fn (): array => $this->uptimeRanges($site, $getHistory()['uptime_percentage'])),
             run_all_result: Lazy::closure(static function (): ?array {
@@ -289,26 +288,16 @@ final readonly class SiteDetailReader
     }
 
     /** @return list<RunAllCheckData> */
-    /**
-     * @param  iterable<int, Check>  $storedChecks
-     * @return list<RunAllCheckData>
-     */
-    private function runAllChecks(SiteRowData $site, iterable $storedChecks = []): array
+    private function runAllChecks(SiteRowData $site): array
     {
-        $byId = [];
-        foreach ($storedChecks as $model) {
-            $byId[$model->id] = $model;
-        }
         $checks = [];
         foreach ($site->checks as $check) {
             if (! $check->enabled || ! in_array($check->key, $this->registry->keys(), true)) {
                 continue;
             }
             $definition = $this->registry->get($check->key)->definition();
-            $model = $byId[$check->id] ?? null;
-            $cooldownUntil = $model instanceof Check ? $this->claims->cooldownUntil($model)?->toIso8601String() : null;
             $checks[] = new RunAllCheckData($check->id, $check->key, $definition->queue, $definition->timeout,
-                $this->registry->availability($check->key)->reason === null, $cooldownUntil);
+                $this->registry->availability($check->key)->reason === null);
         }
 
         return $checks;
@@ -407,7 +396,6 @@ final readonly class SiteDetailReader
             alert_channels: Lazy::inertiaDeferred(fn (): ?int => $check->enabled
                 ? $this->alertChannels($user, $checkId, $check->type === CheckKey::Uptime ? NotificationCategory::Outage : NotificationCategory::Failure) : null),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
-            cooldown_until: Lazy::closure(fn (): ?string => $this->claims->cooldownUntil($check)?->toIso8601String()),
         );
     }
 

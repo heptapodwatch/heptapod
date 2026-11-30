@@ -119,7 +119,6 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
             <CooldownReason
                 until={backupCooldownUntil}
                 remainingSeconds={backupCooldownSeconds}
-                messageKey="errors.backup.cooldown_reason"
             />
         ) : acceptedId !== null ? (
             <p role="status" className="text-foreground">

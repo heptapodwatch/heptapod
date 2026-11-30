@@ -27,29 +27,17 @@ final class RequestCheckRunController extends Controller
         try {
             $attempt = $authorize($user, 'update', static fn (): CheckRunAttempt => $run($target, RunOrigin::Manual, actor: $user), $target);
         } catch (ManualRunRefused $refused) {
-            $parts = ExpectedRefusal::cooldownParts($refused->retryAfterSeconds, $user);
-
-            throw $refused->reason === 'queue_admission_limited'
-                ? new ExpectedRefusal(
-                    status: 429,
-                    messageKey: 'errors.check_queue_busy',
-                    params: ['wait' => $parts['wait']],
-                    errorCode: 'queue_admission_limited',
-                    retryAfterSeconds: $refused->retryAfterSeconds,
-                    recoveryRoute: 'sites.checks.show',
-                    recoveryRouteParams: ['site' => $site, 'check' => $check],
-                    recoveryLabelKey: 'Back to check',
-                )
-                : new ExpectedRefusal(
-                    status: 429,
-                    messageKey: 'errors.check_cooldown',
-                    params: $parts,
-                    errorCode: 'check_cooldown',
-                    retryAfterSeconds: $refused->retryAfterSeconds,
-                    recoveryRoute: 'sites.checks.show',
-                    recoveryRouteParams: ['site' => $site, 'check' => $check],
-                    recoveryLabelKey: 'Back to check',
-                );
+            // Session requests carry no token, so the per-token budget never applies: the only refusal is a full queue.
+            throw new ExpectedRefusal(
+                status: 429,
+                messageKey: 'errors.check_queue_busy',
+                params: ['wait' => ExpectedRefusal::cooldownParts($refused->retryAfterSeconds, $user)['wait']],
+                errorCode: 'queue_admission_limited',
+                retryAfterSeconds: $refused->retryAfterSeconds,
+                recoveryRoute: 'sites.checks.show',
+                recoveryRouteParams: ['site' => $site, 'check' => $check],
+                recoveryLabelKey: 'Back to check',
+            );
         }
 
         // The requesting tab matches the later run.finished signal against this attempt.

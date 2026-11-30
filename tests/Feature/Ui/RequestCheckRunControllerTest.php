@@ -41,7 +41,7 @@ it('queues an authorized check once and reports repeated requests inline', funct
         ->and(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(1);
 });
 
-it('rate limits manual requests for 30 seconds after a completed run', function (): void {
+it('accepts a manual request right after a completed run', function (): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');
     $check = Check::factory()->create();
@@ -58,11 +58,6 @@ it('rate limits manual requests for 30 seconds after a completed run', function 
     expect($http->requests)->toHaveCount(1)
         ->and($check->refresh()->claim_token)->toBeNull()
         ->and(CheckRunAttempt::query()->where('check_id', $check->id)->sole()->phase)->toBe(RunPhase::Done);
-    $this->post($path)->assertTooManyRequests()->assertHeader('Retry-After', '30');
-    expect(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(1)
-        ->and($check->refresh()->claim_token)->toBeNull();
-
-    $this->travel(31)->seconds();
     $this->post($path)->assertRedirect($target)->assertSessionHasNoErrors();
     expect(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(2)
         ->and($check->refresh()->claim_token)->not->toBeNull();

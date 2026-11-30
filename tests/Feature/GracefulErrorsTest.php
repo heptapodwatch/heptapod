@@ -8,7 +8,6 @@ use Heptapod\Enums\RecipientKind;
 use Heptapod\Exceptions\ExpectedRefusal;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
-use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
@@ -18,6 +17,7 @@ use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -29,45 +29,28 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-20T14:00:00Z'));
 });
 
-it('exposes check cooldown props, flashes a failure-path notice on Inertia race, and reports cooldown skips in Run all', function (): void {
+it('flashes the full-queue refusal on Inertia, keeps 429 JSON, and reports queue-full skips in Run all', function (): void {
+    Queue::fake();
     $owner = User::factory()->create(['timezone' => 'Europe/Berlin', 'locale' => 'en']);
     $owner->assignRole('Owner');
     $site = Site::factory()->create();
-    $cooled = Check::factory()->for($site)->create([
-        'type' => CheckKey::Sitemap,
-        'last_manual_requested_at' => now()->subSeconds(60),
-    ]);
+    $refused = Check::factory()->for($site)->create(['type' => CheckKey::Sitemap]);
     $ready = Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
-    $incident = Incident::factory()->for($site)->for($cooled)->create(['resolved_at' => null]);
-
-    $expectedUntil = now()->addSeconds(240)->toIso8601String();
-
-    $this->actingAs($owner)->get("/sites/{$site->id}/checks/{$cooled->id}")
-        ->assertOk()
-        ->assertInertia(fn (Assert $page): Assert => $page
-            ->where('cooldown_until', $expectedUntil));
-
-    // Site overview Run all preview also exposes cooldown_until before confirmation.
-    $this->get("/sites/{$site->id}")
-        ->assertOk()
-        ->assertInertia(fn (Assert $page): Assert => $page
-            ->where('run_all_checks', static fn ($plans): bool => collect($plans)->firstWhere('check_id', $cooled->id)['cooldown_until'] === $expectedUntil
-                && collect($plans)->firstWhere('check_id', $ready->id)['cooldown_until'] === null));
-
-    $this->get("/incidents/{$incident->id}")
-        ->assertOk()
-        ->assertInertia(fn (Assert $page): Assert => $page
-            ->where('cooldown_until', $expectedUntil));
+    $this->actingAs($owner);
+    // Two outstanding manual crawl runs fill the crawl queue's manual admission.
+    foreach (Check::factory()->count(2)->create(['type' => CheckKey::BrokenLinks]) as $crawl) {
+        $this->post("/sites/{$crawl->site_id}/checks/{$crawl->id}/run")->assertRedirect()->assertSessionHasNoErrors();
+    }
 
     // Inertia race: redirects back WITH `_refusal` error (taking Inertia's onError path) + flash toast.
-    $checkUrl = "/sites/{$site->id}/checks/{$cooled->id}";
+    $checkUrl = "/sites/{$site->id}/checks/{$refused->id}";
     $this->from($checkUrl)
         ->withHeader('X-Inertia', 'true')
         ->post("{$checkUrl}/run")
         ->assertRedirect($checkUrl)
-        ->assertSessionHasErrors(['_refusal' => 'This check ran recently. You can run it again at 15:04 (in 4 min).'])
+        ->assertSessionHasErrors(['_refusal' => 'Too many manual runs are already in flight. Try again in 1 min.'])
         ->assertInertiaFlash('toast.type', 'warning')
-        ->assertInertiaFlash('toast.message', 'This check ran recently. You can run it again at 15:04 (in 4 min).');
+        ->assertInertiaFlash('toast.message', 'Too many manual runs are already in flight. Try again in 1 min.');
 
     // German locale flashes German copy.
     $owner->update(['locale' => 'de']);
@@ -75,28 +58,25 @@ it('exposes check cooldown props, flashes a failure-path notice on Inertia race,
         ->withHeader('X-Inertia', 'true')
         ->post("{$checkUrl}/run")
         ->assertRedirect($checkUrl)
-        ->assertSessionHasErrors(['_refusal' => 'Diese Prüfung lief erst vor Kurzem. Sie können sie um 15:04 (in 4 Min.) erneut starten.'])
-        ->assertInertiaFlash('toast.message', 'Diese Prüfung lief erst vor Kurzem. Sie können sie um 15:04 (in 4 Min.) erneut starten.');
+        ->assertSessionHasErrors(['_refusal' => 'Es laufen bereits zu viele manuelle Prüfungen. Versuchen Sie es in 1 Min. erneut.']);
 
-    // JSON callers keep 429 + Retry-After + structured message.
+    // JSON callers keep 429 + Retry-After + structured code.
     $owner->update(['locale' => 'en']);
     $this->flushHeaders()
         ->postJson("{$checkUrl}/run")
         ->assertTooManyRequests()
-        ->assertHeader('Retry-After', '240')
-        ->assertJsonPath('code', 'check_cooldown')
-        ->assertJsonPath('retry_after', 240);
+        ->assertHeader('Retry-After', '60')
+        ->assertJsonPath('code', 'queue_admission_limited');
 
-    // Run all separates cooldown skips from unavailable checks.
-    $this->flushHeaders()
-        ->post("/sites/{$site->id}/run-all", ['confirmed' => true])
+    // Run all queues what fits and reports the full queue as its own skip reason.
+    $this->post("/sites/{$site->id}/run-all", ['confirmed' => true])
         ->assertRedirect("/sites/{$site->id}")
         ->assertSessionHas('run_all', static fn (array $result): bool => $result['queued'] === 1
-            && $result['cooldown'] === 1
             && $result['unavailable'] === 0
-            && collect($result['results'])->firstWhere('check_id', $cooled->id) === [
-                'check_id' => $cooled->id, 'status' => 'skipped', 'reason' => 'rate_limited',
-            ]);
+            && collect($result['results'])->firstWhere('check_id', $refused->id) === [
+                'check_id' => $refused->id, 'status' => 'skipped', 'reason' => 'queue_full',
+            ]
+            && collect($result['results'])->firstWhere('check_id', $ready->id)['status'] === 'queued');
 });
 
 it('handles 409 conflicts and 422 domain refusals via failure-path flash on Inertia and structured JSON for useHttpRequest', function (): void {

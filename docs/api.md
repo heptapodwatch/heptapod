@@ -159,19 +159,19 @@ Select the run with `incident_id` plus `snapshot` (`opening` or `current`), or w
 
 The agent endpoints add `{"error", "code", "details"}`:
 
-| Code                                                       | Status   | Meaning                                                                              |
-| ---------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `invalid_cursor`                                           | 422      | The cursor is malformed or belongs to another token, endpoint or filter set.         |
-| `cursor_expired`                                           | 410      | The cursor is older than 15 minutes. Start from the first page.                      |
-| `cursor_stale`                                             | 409      | The incident timeline changed. Request the incident again without `timeline_cursor`. |
-| `no_dataset`, `unsupported`                                | 409      | No stored findings for this run or check type (`details.reason`).                    |
-| `evidence_expired`                                         | 409, 410 | The findings have expired: 409 on the first page, 410 while paging.                  |
-| `baseline_unavailable`                                     | 409      | `only_new_since` needs a comparable baseline (`details.baseline_status`).            |
-| `invalid_baseline`, `unsupported_filter`                   | 422      | The baseline run is not older, or the dataset does not support the status filter.    |
-| `not_found`                                                | 404      | Missing or hidden run attempt or check.                                              |
-| `idempotency_conflict`                                     | 409      | The `Idempotency-Key` was used for a different request.                              |
-| `invalid_idempotency_key`                                  | 422      | The key is not 1–128 visible ASCII characters.                                       |
-| `cooldown`, `queue_admission_limited`, `manual_run_budget` | 429      | The run was refused. Wait `Retry-After` seconds (`details.retry_after_seconds`).     |
+| Code                                           | Status   | Meaning                                                                              |
+| ---------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
+| `invalid_cursor`                               | 422      | The cursor is malformed or belongs to another token, endpoint or filter set.         |
+| `cursor_expired`                               | 410      | The cursor is older than 15 minutes. Start from the first page.                      |
+| `cursor_stale`                                 | 409      | The incident timeline changed. Request the incident again without `timeline_cursor`. |
+| `no_dataset`, `unsupported`                    | 409      | No stored findings for this run or check type (`details.reason`).                    |
+| `evidence_expired`                             | 409, 410 | The findings have expired: 409 on the first page, 410 while paging.                  |
+| `baseline_unavailable`                         | 409      | `only_new_since` needs a comparable baseline (`details.baseline_status`).            |
+| `invalid_baseline`, `unsupported_filter`       | 422      | The baseline run is not older, or the dataset does not support the status filter.    |
+| `not_found`                                    | 404      | Missing or hidden run attempt or check.                                              |
+| `idempotency_conflict`                         | 409      | The `Idempotency-Key` was used for a different request.                              |
+| `invalid_idempotency_key`                      | 422      | The key is not 1–128 visible ASCII characters.                                       |
+| `queue_admission_limited`, `manual_run_budget` | 429      | The run was refused. Wait `Retry-After` seconds (`details.retry_after_seconds`).     |
 
 ## Maintenance periods
 
