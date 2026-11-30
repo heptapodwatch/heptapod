@@ -35,7 +35,7 @@ final readonly class ListFilters
      */
     private function __construct(private array $definition, private array $validated, private bool $similar = false, ?array $searches = null)
     {
-        $this->searches = $searches ?? self::searches($definition, $validated);
+        $this->searches = $searches ?? $this->searches($definition, $validated);
     }
 
     /**
@@ -43,7 +43,7 @@ final readonly class ListFilters
      * @param  array<array-key, mixed>  $validated
      * @return array<string, TextSearch>
      */
-    private static function searches(array $definition, array $validated): array
+    private function searches(array $definition, array $validated): array
     {
         $searches = [];
         foreach ($definition as $key => $filter) {
