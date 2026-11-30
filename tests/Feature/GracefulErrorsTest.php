@@ -71,11 +71,9 @@ it('flashes the full-queue refusal on Inertia, keeps 429 JSON, and reports queue
     // Run all queues what fits and reports the full queue as its own skip reason.
     $this->post("/sites/{$site->id}/run-all", ['confirmed' => true])
         ->assertRedirect("/sites/{$site->id}")
-        ->assertSessionHas('run_all', static fn (array $result): bool => $result['queued'] === 1
-            && $result['unavailable'] === 0
-            && collect($result['results'])->firstWhere('check_id', $refused->id) === [
-                'check_id' => $refused->id, 'status' => 'skipped', 'reason' => 'queue_full',
-            ]
+        ->assertSessionHas('run_all', static fn (array $result): bool => collect($result['results'])->firstWhere('check_id', $refused->id) === [
+            'check_id' => $refused->id, 'status' => 'skipped', 'reason' => 'queue_full',
+        ]
             && collect($result['results'])->firstWhere('check_id', $ready->id)['status'] === 'queued');
 });
 

@@ -4693,7 +4693,7 @@
         },
         "/checks/{check}/runs": {
             "post": {
-                "description": "Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs are limited to 10 per minute per user and 5 per token. Send an `Idempotency-Key` so a retry does not request a second run.\n\nToken abilities: `checks:run` or `checks:write`.",
+                "description": "Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs started through this endpoint and requestCheckRun are limited to 10 per minute per user and 5 per token. While a run of the check is queued or running, a request returns the receipt of that run and does not count. Send an `Idempotency-Key` so a retry does not request a second run.\n\nToken abilities: `checks:run` or `checks:write`.",
                 "operationId": "createCheckRun",
                 "parameters": [
                     {

@@ -166,7 +166,6 @@ it('shows the scoped run-all preview and each fast-only submission result', func
     expect($before['run_all_result'])->toBeNull();
     $this->post('/sites/'.$site->id.'/run-all', ['confirmed' => true, 'fast_only' => true])->assertRedirect('/sites/'.$site->id);
     $after = $this->get('/sites/'.$site->id)->assertOk()->inertiaProps();
-    expect($after['run_all_result']['queued'])->toBe(1);
     expect(collect($after['run_all_result']['results'])->firstWhere('check_id', $fast->id)['status'])->toBe('queued');
     expect(collect($after['run_all_result']['results'])->firstWhere('check_id', $heavy->id))
         ->toMatchArray(['status' => 'skipped', 'reason' => 'fast_only']);

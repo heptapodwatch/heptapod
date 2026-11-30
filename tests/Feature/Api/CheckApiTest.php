@@ -15,18 +15,25 @@ use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\IncidentCause;
+use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
+use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ApiSpec;
 use Heptapod\Testing\FakeOutboundHttp;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 use Spectator\Exceptions\ResponseValidationException;
 
 beforeEach(function (): void {
@@ -95,7 +102,7 @@ it('claims manual runs once applies encrypted one-run headers and preserves perm
     $check->refresh();
     $claim = $check->claim_token;
     expect($claim)->not->toBeNull()->and($check->getRawOriginal('run_headers'))->not->toContain('one-run-secret');
-    $this->postJson('/api/checks/'.$check->id.'/request-run')->assertUnprocessable();
+    $this->postJson('/api/checks/'.$check->id.'/request-run')->assertOk();
     expect($check->refresh()->claim_token)->toBe($claim);
     $http = (new FakeOutboundHttp)->respondWith(new FetchRequest('https://headers.test', headers: ['authorization' => ['one-run-secret']], maxWireBytes: 10485760, maxDecodedBytes: 10485760, redirects: RedirectPolicy::Operator, timeoutSeconds: 30.0, acceptedStatuses: range(100, 599), strictRedirects: false), new FetchResult(200, 'healthy'));
     app()->instance(OutboundHttp::class, $http);
@@ -239,6 +246,36 @@ it('enforces heavy-queue admission and manual-run budgets on the request-run end
     $this->postJson('/api/checks/'.$fastChecks[3]->id.'/request-run')
         ->assertStatus(429)
         ->assertJsonPath('code', 'manual_run_budget');
+});
+
+it('answers an in-flight duplicate with the same run and accepts an immediate rerun after it completed', function (): void {
+    Queue::fake();
+    $http = (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => new FetchResult(200, 'ok'));
+    app()->instance(OutboundHttp::class, $http);
+    $check = Check::factory()->create(['type' => CheckKey::Uptime]);
+    // ApiTestCase validates against the pinned Oh Dear spec, which has no Heptapod run endpoint: call the kernel directly.
+    $createRun = function () use ($check): array {
+        $response = app(HttpKernel::class)->handle(Request::create('/api/checks/'.$check->id.'/runs', 'POST', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->token, 'HTTP_ACCEPT' => 'application/json']));
+        expect($response->getStatusCode())->toBe(202, (string) $response->getContent());
+
+        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    };
+    $tokenBudget = 'manual-runs:token:'.PersonalAccessToken::findToken($this->token)?->id;
+
+    $first = $createRun();
+    expect($createRun())->toBe($first);
+    $this->postJson('/api/checks/'.$check->id.'/request-run')->assertOk();
+    // A duplicate starts nothing, so only the committed run counts against the run budget.
+    expect(CheckRunAttempt::query()->count())->toBe(1)
+        ->and(RateLimiter::attempts($tokenBudget))->toBe(1);
+
+    $definition = app(CheckRegistry::class)->get(CheckKey::Uptime)->definition();
+    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
+    $second = $createRun();
+    expect($second['attempt_ref'])->not->toBe($first['attempt_ref'])
+        ->and($http->requests)->toHaveCount(1)
+        ->and(CheckRunAttempt::query()->count())->toBe(2);
 });
 
 it('bounds downtime responses to the configured maximum period count', function (): void {

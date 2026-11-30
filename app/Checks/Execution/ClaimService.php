@@ -155,6 +155,32 @@ final readonly class ClaimService
         return $hasMore ? $state['cutoff'] : null;
     }
 
+    /**
+     * The attempt of this check's queued or running run, read under the check's row lock (callers hold a transaction): a
+     * concurrent request for the same check waits here until the first one commits, then finds the run it started.
+     */
+    public function inFlightAttempt(int $checkId): ?CheckRunAttempt
+    {
+        $query = Check::query()->whereKey($checkId);
+        $query->getQuery()->lockForUpdate();
+        $check = $query->first();
+        if (! $check instanceof Check || $check->claim_token === null) {
+            return null;
+        }
+        $at = $this->clock->now();
+        if ($check->lease_expires_at === null || $check->lease_expires_at < $at) {
+            if (! $this->queuedJobStillExists($check)) {
+                return null;
+            }
+            $this->extendQueuedLease($check, $at);
+        }
+
+        $attempt = CheckRunAttempt::query()->where('claim_token', $check->claim_token);
+        $attempt->getQuery()->whereIn('phase', [RunPhase::Queued->value, RunPhase::Running->value]);
+
+        return $attempt->first();
+    }
+
     /** Manual requests share scheduled ownership, enablement and pause rules.
      * @param  list<array{name: string, value: string}>  $headers
      *

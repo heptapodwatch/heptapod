@@ -2195,8 +2195,6 @@ days30: number | null,
 days90: number | null,
 },
 readonly run_all_result: {
-queued: number,
-unavailable: number,
 results: {
 check_id: number,
 status: string,

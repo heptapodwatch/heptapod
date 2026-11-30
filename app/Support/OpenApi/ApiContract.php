@@ -638,7 +638,7 @@ final class ApiContract
             'unsnoozeCheck' => 'Ends the active snooze of a check. Pending notifications the snooze deferred become due again; the normal delivery rules still apply. Repeats are harmless.',
             'getCheckSummary' => 'The latest result and summary of one check type of the monitor. `result` is null until the check has a result.',
             'requestCheckRun' => 'Queues a run of the check now and returns the check (Oh Dear format). To follow the exact run, use createCheckRun instead.',
-            'createCheckRun' => 'Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs are limited to 10 per minute per user and 5 per token. '
+            'createCheckRun' => 'Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs started through this endpoint and requestCheckRun are limited to 10 per minute per user and 5 per token. While a run of the check is queued or running, a request returns the receipt of that run and does not count. '
                 .'Send an `Idempotency-Key` so a retry does not request a second run.',
             'getRun' => 'The receipt of one manual run attempt: its phase and, once recorded, the exact run it produced (`result.run_ref`). Later scheduled runs never replace it. Poll every `Retry-After` seconds until `terminal` is true.',
             'listCheckRuns' => 'Runs of one check type of the monitor, newest first. Check errors are listed as `failed`.',

@@ -71,7 +71,7 @@ final readonly class HealthSettingsProbe
             throw new ExpectedRefusal(
                 status: 429,
                 messageKey: 'errors.429.retry_in',
-                params: ['wait' => ExpectedRefusal::cooldownParts($retryAfter, $actor)['wait']],
+                params: ['wait' => ExpectedRefusal::retryWait($retryAfter)],
                 errorCode: 'health_probe_rate_limited',
                 retryAfterSeconds: $retryAfter,
             );

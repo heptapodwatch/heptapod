@@ -31,7 +31,7 @@ final class RequestCheckRunController extends Controller
             throw new ExpectedRefusal(
                 status: 429,
                 messageKey: 'errors.check_queue_busy',
-                params: ['wait' => ExpectedRefusal::cooldownParts($refused->retryAfterSeconds, $user)['wait']],
+                params: ['wait' => ExpectedRefusal::retryWait($refused->retryAfterSeconds)],
                 errorCode: 'queue_admission_limited',
                 retryAfterSeconds: $refused->retryAfterSeconds,
                 recoveryRoute: 'sites.checks.show',

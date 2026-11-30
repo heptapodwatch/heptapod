@@ -70,14 +70,16 @@ The settings endpoints `GET /settings/api-tokens/data`, `POST /settings/api-toke
 
 ## Rate limits
 
-| Limit                                      | Value                               |
-| ------------------------------------------ | ----------------------------------- |
-| Per source IP, before token lookup         | 60 requests per minute              |
-| Per user                                   | 60 requests per minute              |
-| Per token                                  | 60 requests per minute              |
-| Manual runs (`POST /api/checks/{id}/runs`) | 10 per minute per user, 5 per token |
+| Limit                              | Value                               |
+| ---------------------------------- | ----------------------------------- |
+| Per source IP, before token lookup | 60 requests per minute              |
+| Per user                           | 60 requests per minute              |
+| Per token                          | 60 requests per minute              |
+| Manual runs                        | 10 per minute per user, 5 per token |
 
 A 429 response includes `Retry-After`.
+
+The manual-run limit is shared by `POST /api/checks/{id}/runs` and `POST /api/checks/{id}/request-run` and counts only runs that start. A request for a check whose run is still queued or running answers with that run and does not count. At most two manual crawl runs and one manual browser run are queued or running at a time; another is refused with `queue_admission_limited`.
 
 ## Secrets
 
