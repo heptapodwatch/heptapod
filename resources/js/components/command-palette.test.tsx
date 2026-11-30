@@ -37,7 +37,12 @@ beforeEach(() => {
     vi.stubGlobal(
         'fetch',
         vi.fn(async () =>
-            Response.json({ sites: [], clients: [], incidents: [] }),
+            Response.json({
+                sites: [],
+                clients: [],
+                incidents: [],
+                servers: [],
+            }),
         ),
     );
     window.matchMedia = vi.fn().mockReturnValue({
@@ -92,4 +97,49 @@ it('switches the device theme, opens the shortcut sheet and logs out from the pa
     fireEvent.click(option('Log out'));
     expect(post).toHaveBeenCalledWith('/logout');
     await act(async () => {});
+});
+
+it('shows the server results in the server order, typo matches included, while cmdk ranks the local commands', async () => {
+    vi.useFakeTimers();
+    const site = (id: number, name: string, url: string) => ({
+        id,
+        name,
+        url,
+        client_id: 1,
+        state: 'ok',
+        icon_url: null,
+        icon_backing: 'none',
+        client_name: 'Osterberg Haus',
+    });
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+            Response.json({
+                sites: [
+                    site(2, 'Website', 'https://osterberghaus.example'),
+                    site(1, 'Shop', 'https://shop.osterberghaus.example'),
+                ],
+                clients: [],
+                incidents: [],
+                servers: [],
+            }),
+        ),
+    );
+    palette();
+    fireEvent.change(screen.getByRole('combobox'), {
+        target: { value: 'osterbergaus' },
+    });
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+    });
+    vi.useRealTimers();
+    const sites = screen.getByText('Sites', {
+        selector: '[cmdk-group-heading]',
+    }).parentElement!;
+    expect(
+        [...sites.querySelectorAll('[cmdk-item] .min-w-0 > :first-child')].map(
+            (title) => title.textContent,
+        ),
+    ).toEqual(['Website', 'Shop']);
+    expect(screen.queryByRole('option', { name: 'Theme: Dark' })).toBeNull();
 });
