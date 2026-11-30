@@ -27,12 +27,7 @@ final readonly class FetchFailure
         public ?string $targetClass = null,
         public bool $redirected = false,
         public ?ConnectionFailureReason $connectionReason = null,
-        /** For TooLarge: the limit that stopped the transfer; null when the transport does not know. */
-        public ?FetchSizeLimit $sizeLimit = null,
     ) {
-        if ($sizeLimit instanceof FetchSizeLimit && $kind !== FetchFailureKind::TooLarge) {
-            throw new \InvalidArgumentException('A size limit requires a too-large failure.');
-        }
         if ($connectionReason instanceof ConnectionFailureReason && $kind !== FetchFailureKind::Connect) {
             throw new \InvalidArgumentException('Connection diagnostics require a connect failure.');
         }

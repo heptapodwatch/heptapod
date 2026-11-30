@@ -26,7 +26,6 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\PublicRequestProfile;
@@ -229,7 +228,6 @@ it('fails malformed XML and bare gzip bombs before any listed target is fetched'
     'missing location' => ['<urlset><url/></urlset>', 'sitemap.issue.invalid'],
     'invalid scheme' => ['<urlset><url><loc>file:///etc/passwd</loc></url></urlset>', 'sitemap.issue.invalid'],
     'XXE' => ['<!DOCTYPE urlset [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><urlset><url><loc>&xxe;</loc></url></urlset>', 'sitemap.issue.invalid'],
-    'gzip bomb past the protocol size' => [fn (): string => gzencode(str_repeat(' ', SitemapDocumentReader::MaxBytes + 1)), 'sitemap.issue.invalid'],
     'truncated gzip' => [substr(gzencode('<urlset/>'), 0, -4), 'sitemap.issue.invalid'],
 ]);
 
@@ -416,7 +414,7 @@ it('caps reachability without presenting unchecked URLs as checked', function ()
     expect($snapshot['totalUrlCount'])->toBe(101);
     expect($snapshot['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeFalse();
     expect($snapshot['issues'])->toBe([])
-        ->and($snapshot['reading_limit'])->toEqual(['urls_read' => 101, 'documents_read' => 1, 'documents_total' => 1, 'limits' => [['reason' => 'url_limit', 'limit' => 101]]]);
+        ->and($snapshot['reading_limit'])->toEqual(['urls_read' => 101, 'documents_read' => 1, 'documents_total' => 1, 'documents_total_is_minimum' => false, 'limits' => [['reason' => 'url_limit', 'limit' => 101]]]);
     expect($fake->requests)->toHaveCount(101);
 });
 
@@ -1004,19 +1002,18 @@ it('preserves fenced staging, rollback, absent staging and idempotent publicatio
     expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
 });
 
-it('parses real bare and HTTP encoded gzip sitemaps with bounded file-format decoding', function (string $path, RunResult $result): void {
+it('parses real bare and HTTP encoded gzip sitemaps with bounded file-format decoding', function (string $path, string $summary): void {
     // Native cURL compares its deadline to the wall clock.
     $this->travelBack();
     $context = sitemapContext(['path' => $path, 'speed' => 'fastest']);
     $run = runSitemap($context);
-    expect($run->result)->toBe($result);
-    if ($result === RunResult::Failed) {
-        expect($run->evidence['issues'])->toEqual([
-            ['url' => $context->url.$path, 'type' => 'sitemap.issue.invalid', 'xml_reason' => 'too_large', 'xml_line' => 1],
-        ]);
-    }
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($run->summary)->toBe($summary)
+        ->and($run->evidence['issues'])->toBe([]);
 })->with([
-    ['/sitemap/file.xml.gz', RunResult::Succeeded], ['/sitemap/encoded.xml.gz', RunResult::Succeeded], ['/sitemap/bomb.xml.gz', RunResult::Failed],
+    ['/sitemap/file.xml.gz', 'sitemap.succeeded'], ['/sitemap/encoded.xml.gz', 'sitemap.succeeded'],
+    // Unpacks past the size read per file: not read, not a defect.
+    ['/sitemap/bomb.xml.gz', 'sitemap.not_checked.too_large'],
 ]);
 
 it('blocks real private targets discovered in an otherwise trusted operator sitemap', function (): void {
@@ -1257,7 +1254,6 @@ it('explains each XML rejection through accepted runs in English and German', fu
     'gzip truncated' => [substr(gzencode('<urlset/>'), 0, -4), 'gzip', 1, null, 'The sitemap gzip file could not be decompressed or is truncated.', 'Die Gzip-Datei der Sitemap konnte nicht entpackt werden oder ist abgeschnitten.'],
     'gzip corrupt' => ["\x1f\x8bnot-gzip", 'gzip', 1, null, 'The sitemap gzip file could not be decompressed or is truncated.', 'Die Gzip-Datei der Sitemap konnte nicht entpackt werden oder ist abgeschnitten.'],
     'more entries than the protocol allows' => [fn (): string => sitemapXml(array_map(static fn (int $page): string => 'https://fixtures.test/'.$page, range(1, SitemapDocumentReader::MaxEntries + 1))), 'too_many_entries', 1, null, 'The sitemap lists more than 50,000 entries, the maximum of the sitemap protocol (line 1).', 'Die Sitemap enthält mehr als 50.000 Einträge, das Maximum des Sitemap-Protokolls (Zeile 1).'],
-    'larger than the protocol allows' => [fn (): string => gzencode(str_repeat(' ', SitemapDocumentReader::MaxBytes + 1)), 'too_large', 1, null, 'The sitemap is larger than 50 MB uncompressed, the maximum of the sitemap protocol.', 'Die Sitemap ist unkomprimiert größer als 50 MB, das Maximum des Sitemap-Protokolls.'],
 ]);
 
 it('keeps the same open XML finding and emits no change event when only its reason changes', function (): void {
@@ -1695,7 +1691,8 @@ it('reads a valid sitemap index past its own URL limit as OK with a coverage not
     $run = runSitemap(sitemapContext(['speed' => 'fastest', 'urls_per_run' => $urlsPerRun]));
 
     expect($run->result)->toBe(RunResult::Succeeded)
-        ->and($run->summary)->toBe('sitemap.succeeded')
+        // A structure-only run requested no URL, so it never says the URLs are reachable.
+        ->and($run->summary)->toBe($urlsPerRun === '0' ? 'sitemap.succeeded_structure_only' : 'sitemap.succeeded')
         ->and($run->evidence['issues'])->toBe([]);
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
     expect($presentation?->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 100, 'read' => 11, 'count' => 15]),
@@ -1706,14 +1703,11 @@ it('fails a valid sitemap index past its own URL limit only for the real defects
     config(['sitemap.max_urls' => 50]);
     app()->instance(OutboundHttp::class, sitemapIndexSite(respond: static fn (FetchRequest $request): ?FetchResult => match ($request->url) {
         'http://fixtures.test/sitemap-2.xml' => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
-        // A bare gzip file that decodes past the protocol's 50 MB: proven.
+        // Too large to read, as a download or as a bare gzip file: unread, no defect.
         'http://fixtures.test/sitemap-3.xml' => new FetchResult(200, gzencode(str_repeat(' ', SitemapDocumentReader::MaxBytes + 1))),
-        // The wire limit stopped the download: the size of the XML is unknown.
-        'http://fixtures.test/sitemap-4.xml' => new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200, sizeLimit: FetchSizeLimit::Wire)),
+        'http://fixtures.test/sitemap-4.xml' => new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200)),
         // An error page too large to read is still the error status.
-        'http://fixtures.test/sitemap-5.xml' => new FetchResult(503, failure: new FetchFailure(FetchFailureKind::TooLarge, 503, sizeLimit: FetchSizeLimit::Wire)),
-        // HTTP-compressed, and more than 50 MB of decoded XML arrived: proven.
-        'http://fixtures.test/sitemap-6.xml' => new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200, sizeLimit: FetchSizeLimit::Decoded)),
+        'http://fixtures.test/sitemap-5.xml' => new FetchResult(503, failure: new FetchFailure(FetchFailureKind::TooLarge, 503)),
         default => null,
     }));
 
@@ -1722,12 +1716,10 @@ it('fails a valid sitemap index past its own URL limit only for the real defects
     expect($run->result)->toBe(RunResult::Failed)
         ->and($run->evidence['issues'])->toEqualCanonicalizing([
             ['url' => 'http://fixtures.test/sitemap-2.xml', 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => 404],
-            ['url' => 'http://fixtures.test/sitemap-3.xml', 'type' => 'sitemap.issue.invalid', 'xml_reason' => 'too_large', 'xml_line' => 1],
             ['url' => 'http://fixtures.test/sitemap-5.xml', 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => 503],
-            ['url' => 'http://fixtures.test/sitemap-6.xml', 'type' => 'sitemap.issue.invalid', 'xml_reason' => 'too_large', 'xml_line' => 1],
         ]);
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
-    expect(array_column($presentation->parts, 'key'))->toEqualCanonicalizing(['sitemap.presentation.http_status', 'sitemap.presentation.http_status', 'sitemap.xml.too_large', 'sitemap.xml.too_large'])
+    expect(array_column($presentation->parts, 'key'))->toEqualCanonicalizing(['sitemap.presentation.http_status', 'sitemap.presentation.http_status'])
         ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 50, 'read' => 6, 'count' => 15]),
             new CheckRunPresentationPartData('sitemap.coverage.file_bytes_limit', ['limit' => 50]), new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['limit' => 50])]);
 });
@@ -1834,7 +1826,7 @@ it('counts files an index lists beyond the file cap in the coverage total', func
     $run = runSitemap(sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']));
 
     expect($run->result)->toBe(RunResult::Succeeded)
-        ->and($run->evidence['reading_limit'])->toEqual(['urls_read' => 20, 'documents_read' => 3, 'documents_total' => 15, 'limits' => [['reason' => 'sitemap_limit', 'limit' => 3]]]);
+        ->and($run->evidence['reading_limit'])->toEqual(['urls_read' => 20, 'documents_read' => 3, 'documents_total' => 15, 'documents_total_is_minimum' => false, 'limits' => [['reason' => 'sitemap_limit', 'limit' => 3]]]);
 });
 
 it('says the total is unknown when robots.txt lists more files than the cap', function (): void {
@@ -1850,7 +1842,7 @@ it('says the total is unknown when robots.txt lists more files than the cap', fu
     $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run);
 
     expect($run->result)->toBe(RunResult::Succeeded)
-        ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read_unknown_total', ['urls' => 2, 'count' => 2]),
+        ->and($presentation->details)->toEqual([new CheckRunPresentationPartData('sitemap.coverage.read_at_least', ['urls' => 2, 'read' => 2, 'count' => 3]),
             new CheckRunPresentationPartData('sitemap.coverage.sitemap_limit', ['limit' => 2])]);
 });
 
@@ -1890,7 +1882,7 @@ it('keeps the XML finding of a sitemap file that is also a listed page when its 
         return match (true) {
             $request->url === 'http://fixtures.test/sitemap-1.xml' => new FetchResult(200, sitemapXml([$file])),
             $request->url === $file && $request->method === 'HEAD' => new FetchResult(200),
-            $request->url === $file => $cutOff ? new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200, sizeLimit: FetchSizeLimit::Wire)) : new FetchResult(200, '<urlset><url>'),
+            $request->url === $file => $cutOff ? new FetchResult(200, failure: new FetchFailure(FetchFailureKind::TooLarge, 200)) : new FetchResult(200, '<urlset><url>'),
             default => null,
         };
     }));
@@ -1928,6 +1920,19 @@ it('says the total is unknown when the URL data limit stops an index before all 
     $run = runSitemap(sitemapContext(['speed' => 'fastest', 'urls_per_run' => '0']));
 
     expect($run->result)->toBe(RunResult::Succeeded)
-        ->and($run->evidence['reading_limit']['documents_total'])->toBeNull()
+        ->and($run->evidence['reading_limit']['documents_total_is_minimum'])->toBeTrue()
         ->and($run->evidence['reading_limit']['limits'])->toEqual([['reason' => 'url_bytes_limit', 'limit' => 200]]);
+});
+
+it('reports a location cut at the reading bound as an over-long URL and never requests its prefix', function (): void {
+    $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
+        ? new FetchResult(200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://fixtures.test/a'.str_repeat(' ', 9000).'junk</loc></url></urlset>')
+        : new FetchResult(200));
+    app()->instance(OutboundHttp::class, $fake);
+
+    $run = runSitemap(sitemapContext(['speed' => 'fastest']));
+
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
+        ->and(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->toBe(['http://fixtures.test/sitemap.xml']);
 });

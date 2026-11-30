@@ -17,11 +17,14 @@ final readonly class SitemapDocumentReader
     /** Location text kept per entry; anything longer is an over-long URL (2,048 bytes) either way, so its tail is never needed. */
     private const int MaxLocationBytes = 8192;
 
-    /** The XML of a fetched sitemap file: a bare gzip file is decoded here, so every file is measured as decoded XML. */
-    public function decode(string $body): string|SitemapXmlProblem
+    /**
+     * The XML of a fetched sitemap file: a bare gzip file is decoded here, so every file is measured as decoded XML.
+     * Null when it is larger than the check reads per file.
+     */
+    public function decode(string $body): string|SitemapXmlProblem|null
     {
         if (strlen($body) > self::MaxBytes) {
-            return new SitemapXmlProblem(SitemapXmlReason::TooLarge);
+            return null;
         }
         // A bare .xml.gz file is not HTTP Content-Encoding; only file-format decoding belongs here.
         if (! str_starts_with($body, "\x1f\x8b")) {
@@ -38,7 +41,7 @@ final readonly class SitemapDocumentReader
                 return new SitemapXmlProblem(SitemapXmlReason::Gzip);
             }
             if (strlen($xml) + strlen($chunk) > self::MaxBytes) {
-                return new SitemapXmlProblem(SitemapXmlReason::TooLarge);
+                return null;
             }
             $xml .= $chunk;
         }
@@ -165,6 +168,7 @@ final readonly class SitemapDocumentReader
         $count = 0;
         $direct = false;
         $url = '';
+        $truncated = false;
         $locationDepth = null;
         $moved = $reader->read();
         while ($moved && $reader->depth > $entryDepth) {
@@ -180,8 +184,10 @@ final readonly class SitemapDocumentReader
             if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 'loc' && $locationDepth === null && ++$count === 1) {
                 $direct = $reader->depth === $entryDepth + 1;
                 $locationDepth = $reader->isEmptyElement ? null : $reader->depth;
-            } elseif ($locationDepth !== null && $count === 1 && in_array($reader->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE], true) && strlen($url) < self::MaxLocationBytes) {
-                $url = substr($url === '' ? ltrim($reader->value) : $url.$reader->value, 0, self::MaxLocationBytes);
+            } elseif ($locationDepth !== null && $count === 1 && ! $truncated && in_array($reader->nodeType, [XMLReader::TEXT, XMLReader::CDATA, XMLReader::WHITESPACE, XMLReader::SIGNIFICANT_WHITESPACE], true)) {
+                $url = $url === '' ? ltrim($reader->value) : $url.$reader->value;
+                $truncated = strlen($url) > self::MaxLocationBytes;
+                $url = substr($url, 0, self::MaxLocationBytes);
             }
             $moved = $reader->read();
         }
@@ -190,6 +196,11 @@ final readonly class SitemapDocumentReader
         }
         if ($count !== 1 || ! $direct) {
             return $count > 1 ? SitemapXmlReason::DuplicateLocation : SitemapXmlReason::MissingLocation;
+        }
+        if ($truncated) {
+            // Kept as cut, never trimmed: past MaxLocationBytes it is an over-long URL, not a shorter URL hidden in its prefix.
+            // Spaces and other bytes outside URL syntax are percent-encoded so the issue can still name it.
+            return preg_replace_callback('/[^\x21-\x7E]/', static fn (array $byte): string => rawurlencode($byte[0]), $url) ?? throw new \RuntimeException('Cannot encode a cut sitemap location.');
         }
         $url = rtrim($url);
         if (filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {

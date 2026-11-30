@@ -654,7 +654,8 @@ readonly not_verifiable_pagination: Heptapod.Contracts.PaginationData | null,
 readonly reading_limit: {
 urls_read: number,
 documents_read: number,
-documents_total: number | null,
+documents_total: number,
+documents_total_is_minimum: boolean,
 limits: {
 reason: string,
 limit: number,
@@ -662,7 +663,7 @@ limit: number,
 } | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
 };
-export type SitemapXmlReason = 'empty_body' | 'html' | 'syntax' | 'unclosed_tag' | 'mismatched_tag' | 'invalid_encoding' | 'doctype' | 'root' | 'namespace' | 'child' | 'missing_loc' | 'duplicate_loc' | 'invalid_loc' | 'no_entries' | 'gzip' | 'too_large' | 'too_many_entries';
+export type SitemapXmlReason = 'empty_body' | 'html' | 'syntax' | 'unclosed_tag' | 'mismatched_tag' | 'invalid_encoding' | 'doctype' | 'root' | 'namespace' | 'child' | 'missing_loc' | 'duplicate_loc' | 'invalid_loc' | 'no_entries' | 'gzip' | 'too_many_entries';
 }
 namespace Uptime {
 export type UptimeEvidence = {
@@ -987,7 +988,6 @@ namespace Http {
 export type AutomatedCheckBlockReason = 'bot_protection' | 'rate_limited';
 export type ConnectionFailureReason = 'connect_failed' | 'reset';
 export type FetchFailureKind = 'timeout' | 'too_large' | 'tls' | 'dns' | 'connect' | 'redirect_blocked' | 'too_many_redirects' | 'private_target' | 'http_status' | 'invalid_request';
-export type FetchSizeLimit = 'wire' | 'decoded';
 export type RedirectPolicy = 'off' | 'operator' | 'untrusted';
 }
 namespace Mail {

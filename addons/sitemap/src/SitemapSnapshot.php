@@ -31,7 +31,7 @@ final class SitemapSnapshot extends CheckDetailData
      * @param  list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>  $issues
      * @param  list<array{url: string, issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>}>  $sitemapIndexes
      * @param  list<array{url: string, urlCount: int, checkedReachabilityOfAllUrls: bool, issuesCount: int, issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>}>  $sitemaps
-     * @param  array{urls_read: int, documents_read: int, documents_total: int|null, limits: list<array{reason: string, limit: int}>}|null  $reading_limit
+     * @param  array{urls_read: int, documents_read: int, documents_total: int, documents_total_is_minimum: bool, limits: list<array{reason: string, limit: int}>}|null  $reading_limit
      */
     public function __construct(
         public readonly string $checkUrl,

@@ -28,7 +28,6 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\RedirectPolicy;
@@ -185,9 +184,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $coverage = $snapshot->reading_limit;
         // The check's own reading caps are facts beside the result, never one of its reasons.
         $details = $coverage === null ? [] : [
-            $coverage['documents_total'] === null
-                ? new CheckRunPresentationPartData('sitemap.coverage.read_unknown_total', ['urls' => $coverage['urls_read'], 'count' => $coverage['documents_read']])
-                : new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => $coverage['urls_read'], 'read' => $coverage['documents_read'], 'count' => $coverage['documents_total']]),
+            new CheckRunPresentationPartData($coverage['documents_total_is_minimum'] ? 'sitemap.coverage.read_at_least' : 'sitemap.coverage.read',
+                ['urls' => $coverage['urls_read'], 'read' => $coverage['documents_read'], 'count' => $coverage['documents_total']]),
             ...array_map(static fn (array $limit): CheckRunPresentationPartData => new CheckRunPresentationPartData('sitemap.coverage.'.$limit['reason'], [
                 'limit' => in_array($limit['reason'], ['xml_bytes_limit', 'url_bytes_limit', 'file_bytes_limit'], true) ? intdiv($limit['limit'], 1024 * 1024) : $limit['limit'],
             ]), $coverage['limits']),
@@ -441,26 +439,21 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             }
                         }
                     }
-                } elseif ($response->failure?->kind === FetchFailureKind::TooLarge && $response->failure->sizeLimit === FetchSizeLimit::Decoded) {
-                    // More than the protocol's 50 MB of decoded XML arrived: a proven defect.
-                    $validatedDocuments[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = true;
+                } elseif ($response->failure instanceof FetchFailure && $response->failure->kind !== FetchFailureKind::TooLarge) {
+                    if ($url === $checkUrl && Uri::new($url)->getOrigin() === Uri::new($context->url)->getOrigin()) {
+                        $availabilityFailure = AvailabilityFailure::fromFetchFailure($response->failure);
+                    }
                     $discoveryComplete = false;
-                    $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::TooLarge)->params()];
-                } elseif ($response->failure?->kind === FetchFailureKind::TooLarge) {
-                    // The wire limit stopped the transfer before the decoded size was known: the file was not read, which proves nothing about it.
+                    $localIssues[] = $this->failureIssue($url, $response->failure, $secrets, $legacyCheckUrl);
+                } elseif ($response->failure instanceof FetchFailure || ($xml = $this->documents->decode($response->body)) === null) {
+                    // Larger than the check reads per file, compressed or not: the file was not read, which proves nothing about it.
                     unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
                     $discoveryComplete = false;
                     $readingLimits['file_bytes_limit'] = true;
                     if ($url === $checkUrl) {
                         $unreadRoot = 'too_large';
                     }
-                } elseif ($response->failure instanceof FetchFailure) {
-                    if ($url === $checkUrl && Uri::new($url)->getOrigin() === Uri::new($context->url)->getOrigin()) {
-                        $availabilityFailure = AvailabilityFailure::fromFetchFailure($response->failure);
-                    }
-                    $discoveryComplete = false;
-                    $localIssues[] = $this->failureIssue($url, $response->failure, $secrets, $legacyCheckUrl);
-                } elseif (is_string($xml = $this->documents->decode($response->body)) && $totalXmlBytes + strlen($xml) > $limits['max_total_xml_bytes']) {
+                } elseif (is_string($xml) && $totalXmlBytes + strlen($xml) > $limits['max_total_xml_bytes']) {
                     // Skipped unread: its earlier findings stay open.
                     unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
                     $discoveryComplete = false;
@@ -702,7 +695,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $snapshot = new SitemapSnapshot($this->publicUrl($checkUrl, $secrets, $legacyCheckUrl), count($issues), count($urlIssues), $issues !== [], $issues, $indexes, $sitemaps,
             notes: $overflow ? ['sitemap.note.comparison_limit'] : [], not_verifiable: array_values($notVerifiable),
             reading_limit: $readingLimits === [] ? null : ['urls_read' => $processedUrls, 'documents_read' => count($sitemaps) + count($indexes),
-                'documents_total' => $totalUnknown ? null : count($scheduled) + count(array_diff_key($unscheduled, $scheduled)),
+                'documents_total' => count($scheduled) + count(array_diff_key($unscheduled, $scheduled)), 'documents_total_is_minimum' => $totalUnknown,
                 'limits' => array_map(static fn (string $reason): array => ['reason' => $reason, 'limit' => match ($reason) {
                     'url_limit' => $limits['max_urls'], 'sitemap_limit' => $limits['max_sitemaps'], 'depth_limit' => $limits['max_depth'],
                     'xml_bytes_limit' => $limits['max_total_xml_bytes'], 'url_bytes_limit' => $limits['max_total_url_bytes'], 'file_bytes_limit' => SitemapDocumentReader::MaxBytes,
@@ -755,7 +748,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $result = $hasFailures ? RunResult::Failed : RunResult::Succeeded;
         [$summary, $summaryParams] = $hasFailures
             ? ($issues === [] ? ['sitemap.summary.retained_issues', []] : SitemapIssueSummary::forSnapshot($snapshot, array_map(fn (string $url): string => $this->publicUrl($url, $secrets, $legacyCheckUrl), array_keys($scheduled))))
-            : ['sitemap.succeeded', []];
+            : [$urlsPerRun === '0' ? 'sitemap.succeeded_structure_only' : 'sitemap.succeeded', []];
 
         $botProtectionCount = count(array_filter($notVerifiable, static fn (array $finding): bool => $finding['reason'] === AutomatedCheckBlockReason::BotProtection->value));
         if ($result === RunResult::Succeeded && $botProtectionCount > 0 && ! $blockedRootReason instanceof AutomatedCheckBlockReason && $rateLimitedUrls === []) {

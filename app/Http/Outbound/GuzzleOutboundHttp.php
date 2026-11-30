@@ -25,7 +25,6 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
@@ -230,7 +229,6 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                     'write' => static function (#[\SensitiveParameter] string $bytes) use ($sink, $state, $request): int {
                         if ($state->overflow || $state->decoded + strlen($bytes) > $request->maxDecodedBytes) {
                             $state->overflow = true;
-                            $state->overflowLimit ??= FetchSizeLimit::Decoded;
 
                             return 0;
                         }
@@ -254,7 +252,6 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                         $hasBody = strtoupper($message->getMethod()) !== 'HEAD' && $state->status >= 200 && ! in_array($state->status, [204, 304], true);
                         if ($hasBody && preg_match('/^[0-9]+$/D', $length) === 1 && (float) $length > $request->maxWireBytes) {
                             $state->overflow = true;
-                            $state->overflowLimit ??= FetchSizeLimit::Wire;
                         }
                     } catch (\Throwable $exception) {
                         $state->callbackError = $exception;
@@ -263,7 +260,6 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                 $options['progress'] = static function (int $total, int $downloaded) use ($request, $state): void {
                     if ($downloaded > $request->maxWireBytes) {
                         $state->overflow = true;
-                        $state->overflowLimit ??= FetchSizeLimit::Wire;
                     }
                 };
                 $onStats = $options['on_stats'] ?? null;
@@ -279,7 +275,6 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                         }
                         if ($state->errno === CURLE_FILESIZE_EXCEEDED) {
                             $state->overflow = true;
-                            $state->overflowLimit ??= FetchSizeLimit::Wire;
                             $code = $stats->getHandlerStats()['http_code'] ?? null;
                             $state->status = is_int($code) && $code >= 100 ? $code : null;
                         }
@@ -324,7 +319,7 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                         throw $state->callbackError;
                     }
                     if ($state->overflow) {
-                        throw new FetchException(new FetchFailure(FetchFailureKind::TooLarge, $state->status, sizeLimit: $state->overflowLimit));
+                        throw new FetchException(new FetchFailure(FetchFailureKind::TooLarge, $state->status));
                     }
 
                     return $response;
@@ -333,7 +328,7 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                         throw $state->callbackError;
                     }
                     if ($state->overflow) {
-                        throw new FetchException(new FetchFailure(FetchFailureKind::TooLarge, $state->status, sizeLimit: $state->overflowLimit));
+                        throw new FetchException(new FetchFailure(FetchFailureKind::TooLarge, $state->status));
                     }
                     if (! $reason instanceof \Throwable) {
                         throw new \LogicException('HTTP handler rejected without an exception.');

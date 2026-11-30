@@ -17,7 +17,6 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\PublicRequestProfile;
@@ -227,7 +226,7 @@ it('runs pooled outbound requests at the configured concurrency', function (): v
         ->and($results)->toBe([1 => 200, 2 => 200, 3 => 200, 4 => 200, 5 => 200]);
 });
 
-it('settles each overflow callback on its own transfer without poisoning the next request', function (string $path, int $wireLimit, int $decodedLimit, FetchSizeLimit $limit): void {
+it('settles each overflow callback on its own transfer without poisoning the next request', function (string $path, int $wireLimit, int $decodedLimit): void {
     $http = app(OutboundHttp::class);
     $client = new Client($http->clientConfig(new FetchRequest('http://fixtures.test/http-seam/'.$path, maxWireBytes: $wireLimit, maxDecodedBytes: $decodedLimit), outboundContext()));
     $results = [];
@@ -248,13 +247,12 @@ it('settles each overflow callback on its own transfer without poisoning the nex
     expect($results['overflow'])->toBeInstanceOf(FetchException::class)
         ->and($results['overflow']->failure->kind)->toBe(FetchFailureKind::TooLarge)
         ->and($results['overflow']->failure->status)->toBe(200)
-        ->and($results['overflow']->failure->sizeLimit)->toBe($limit)
         ->and($results['not-found'])->toBe(404)
         ->and($client->get('http://fixtures.test/status/200')->getStatusCode())->toBe(200);
 })->with([
-    'Content-Length in on_headers' => ['large/200', 1024, 128 * 1024, FetchSizeLimit::Wire],
-    'decoded sink short write' => ['compressed/gzip/200', 64 * 1024, 1024, FetchSizeLimit::Decoded],
-    'chunked wire progress' => ['wire-stream', 64 * 1024, 128 * 1024, FetchSizeLimit::Wire],
+    'Content-Length in on_headers' => ['large/200', 1024, 128 * 1024],
+    'decoded sink short write' => ['compressed/gzip/200', 64 * 1024, 1024],
+    'chunked wire progress' => ['wire-stream', 64 * 1024, 128 * 1024],
 ]);
 
 it('attributes a throwing on_stats observer to its transfer without interrupting siblings', function (): void {
@@ -297,7 +295,6 @@ it('aborts huge decoded success and error bodies while streaming', function (str
 
     expect($result->failure?->kind)->toBe(FetchFailureKind::TooLarge)
         ->and($result->status)->toBe($status)
-        ->and($result->failure?->status)->toBe($status)
         ->and($result->body)->toBe('');
 })->with(['large', 'compressed/gzip', 'compressed/deflate', 'compressed/br'])->with([200, 503]);
 

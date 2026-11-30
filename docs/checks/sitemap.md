@@ -17,7 +17,7 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 
 **URLs checked per run**:
 
-- **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only.
+- **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only. Its OK result reads "Sitemap is valid. URLs were not requested (structure only)."
 - `100`, `500` or `1000` checks that many listed URLs per run.
 - **As many as fit** (`max`) checks URLs in batches of 100 while the run time allows. A new batch starts only while the remaining time is at least twice the last batch plus 10 seconds. Stopping there is planned, not an error.
 
@@ -29,7 +29,7 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 | Sitemap files per run       | 100                                       | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`, 1–50,000    |
 | Sitemap file data per run   | 100 MiB of XML                            | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB`, 1–4,096 |
 | Listed URL data per run     | 16 MiB                                    | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB`, 1–1,024 |
-| Download per sitemap file   | 50 MB                                     | Fixed                                        |
+| Size read per sitemap file  | 50 MB                                     | Fixed                                        |
 | Download of robots.txt      | 2 MiB                                     | Fixed                                        |
 | Index depth                 | 5                                         | Fixed                                        |
 | Run time                    | 300 seconds                               | Fixed                                        |
@@ -39,18 +39,18 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 
 To change an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. A value outside its range stops the configuration from loading. Higher limits cost run time and crawl worker memory: with the defaults, a crawl worker peaks at about 260 MiB on a 50 MB sitemap file with 50,000 URLs. Size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
 
-Sitemap file data counts the uncompressed XML, for `.xml.gz` files and compressed responses alike. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
+Sitemap file data counts the uncompressed XML, for `.xml.gz` files and compressed responses alike. A file larger than 50 MB, compressed or not, is not read. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
 
 ### Sitemap protocol limits
 
-A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file that lists more URLs, or a `.xml.gz` file that unpacks to more than 50 MB, is a sitemap issue, and the run is Failed.
+A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file that lists more than 50,000 URLs is a sitemap issue, and the run is Failed.
 
 ### When a run reaches a limit of Heptapod
 
-A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read · Heptapod's limit: 50,000 URLs per run".
+A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read · Heptapod's limit: 50,000 URLs per run". When an index stopped before all its entries were counted, the note says "of at least N sitemap files".
 
 - The note is no issue of the site. A sitemap whose only finding is the note is OK.
-- A download that stops at its limit is not read and proves nothing about the file. If that is the sitemap itself or robots.txt, the run says Not checked.
+- A file larger than the size read per file is not read and proves nothing about the file. If that is the sitemap itself or robots.txt, the run says Not checked.
 - Real issues in the files that were read still make the run Failed.
 - Findings on URLs and files that were not read stay open.
 
