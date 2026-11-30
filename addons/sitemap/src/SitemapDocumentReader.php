@@ -74,7 +74,6 @@ final readonly class SitemapDocumentReader
             $children = 0;
             $entryCount = 0;
             $locations = [];
-            $cutLocations = [];
             $rootClosed = false;
             $moved = $reader->read();
             while ($moved) {
@@ -122,8 +121,8 @@ final readonly class SitemapDocumentReader
                 if ($location === null) {
                     break;
                 }
-                if (is_array($location)) {
-                    $cutLocations[] = $location['cut'];
+                if ($location === false) {
+                    $locations[] = null;
                 } elseif (is_string($location)) {
                     $locations[$location] ??= $location;
                 } else {
@@ -151,7 +150,7 @@ final readonly class SitemapDocumentReader
                 return new SitemapXmlProblem(SitemapXmlReason::Syntax);
             }
 
-            return new SitemapDocument($itemName === 'sitemap', array_values($locations), $cutLocations);
+            return new SitemapDocument($itemName === 'sitemap', array_values($locations));
         } finally {
             libxml_clear_errors();
             libxml_use_internal_errors($previous);
@@ -161,11 +160,9 @@ final readonly class SitemapDocumentReader
     /**
      * Steps to the end of the entry the reader is on and returns its one direct location, the reason it has none, or null
      * when the document breaks off inside it. The location text is read node by node and kept up to MaxLocationBytes;
-     * a location longer than that comes back as its cut text.
-     *
-     * @return string|SitemapXmlReason|array{cut: string}|null
+     * a location longer than that comes back as false, without its text.
      */
-    private function entryLocation(XMLReader $reader, string $namespace): string|SitemapXmlReason|array|null
+    private function entryLocation(XMLReader $reader, string $namespace): string|SitemapXmlReason|false|null
     {
         if ($reader->isEmptyElement) {
             return SitemapXmlReason::MissingLocation;
@@ -204,8 +201,8 @@ final readonly class SitemapDocumentReader
             return $count > 1 ? SitemapXmlReason::DuplicateLocation : SitemapXmlReason::MissingLocation;
         }
         if ($truncated) {
-            // Kept as cut, never trimmed or parsed: past MaxLocationBytes it is an over-long URL, not a shorter URL hidden in its prefix.
-            return ['cut' => $url];
+            // Past MaxLocationBytes it is an over-long URL, never a shorter URL hidden in its prefix; its text is not kept.
+            return false;
         }
         $url = rtrim($url);
         if (filter_var($url, FILTER_VALIDATE_URL) === false || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {

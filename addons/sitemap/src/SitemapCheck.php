@@ -217,6 +217,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'invalid' => 'invalid_xml',
                 'credentials' => 'credentials',
                 'url_length' => 'url_length',
+                'long_location' => 'long_location',
                 'recursion_limit' => 'recursion_limit',
                 'url_limit' => 'url_limit',
                 'time_limit' => 'time_limit',
@@ -243,7 +244,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 }
             }
             $subject = match ($label) {
-                'invalid_xml', 'recursion_limit', 'url_limit' => 'sitemap.presentation.document_subject',
+                'invalid_xml', 'long_location', 'recursion_limit', 'url_limit' => 'sitemap.presentation.document_subject',
                 'time_limit' => 'sitemap.presentation.check_subject',
                 default => 'sitemap.presentation.url_subject',
             };
@@ -468,16 +469,14 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...$document->params($secrets)];
                     } else {
                         $entries = $document->locations;
-                        foreach ($document->cutLocations as $cut) {
-                            $discoveryComplete = false;
-                            $localIssues[] = ['url' => $this->cutLocationText($cut, $secrets), 'type' => 'sitemap.issue.url_length'];
-                        }
-                        if ($entries === [] && $document->cutLocations === []) {
+                        // Locations longer than the reader keeps: one issue on this file, never anything from their text.
+                        $longLocations = false;
+                        if ($entries === []) {
                             $discoveryComplete = false;
                             $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::NoEntries)->params()];
                         } elseif ($document->index) {
                             foreach ($entries as $entry) {
-                                if (strlen($entry) > 2048) {
+                                if ($entry === null || strlen($entry) > 2048) {
                                     if ($processedUrls >= $limits['max_urls']) {
                                         $discoveryComplete = false;
                                         $readingLimits['url_limit'] = true;
@@ -486,7 +485,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                         break;
                                     }
                                     $processedUrls++;
-                                    $localIssues[] = $this->issue($entry, 'sitemap.issue.url_length', $secrets, $legacyCheckUrl);
+                                    if ($entry === null) {
+                                        $longLocations = true;
+                                    } else {
+                                        $localIssues[] = $this->issue($entry, 'sitemap.issue.url_length', $secrets, $legacyCheckUrl);
+                                    }
                                     $discoveryComplete = false;
 
                                     continue;
@@ -517,6 +520,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                 $scheduled[$entry] = true;
                                 $queue[] = [$entry, $depth + 1];
                             }
+                            if ($longLocations) {
+                                $localIssues[] = $this->issue($url, 'sitemap.issue.long_location', $secrets, $legacyCheckUrl);
+                            }
                             $indexes[] = ['url' => $this->publicUrl($url, $secrets, $legacyCheckUrl), 'issues' => array_slice($localIssues, 0, self::MaxPerDocumentIssues)];
                         } else {
                             $allChecked = true;
@@ -534,6 +540,12 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                     $readingLimits['url_limit'] = true;
                                     $allChecked = false;
                                     break;
+                                }
+                                if ($entry === null) {
+                                    $processedUrls++;
+                                    $longLocations = true;
+
+                                    continue;
                                 }
                                 $publicEntryUrl = $this->publicUrl($entry, $secrets, $legacyCheckUrl);
                                 if (! isset($listedUrls[$publicEntryUrl])) {
@@ -561,6 +573,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                         $probeable[$urlKey] = true;
                                     }
                                 }
+                            }
+                            if ($longLocations) {
+                                $localIssues[] = $this->issue($url, 'sitemap.issue.long_location', $secrets, $legacyCheckUrl);
                             }
                             $documents[] = ['url' => $url, 'urlCount' => count($entries), 'keys' => $keys, 'allChecked' => $allChecked, 'issues' => $localIssues];
                         }
@@ -898,18 +913,6 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
     private function issue(string $url, string $type, array $secrets, ?string $legacyCheckUrl = null): array
     {
         return ['url' => $this->publicUrl($url, $secrets, $legacyCheckUrl), 'type' => $type];
-    }
-
-    /**
-     * A location cut at the reading bound is plain text, never parsed as a URI: credentials and secrets removed, length bounded.
-     *
-     * @param  list<string>  $secrets
-     */
-    private function cutLocationText(string $cut, array $secrets): string
-    {
-        $text = SecretRedactor::redact(preg_replace('~^([a-z][a-z0-9+.-]*://)[^/?#@]*@~i', '$1', $cut) ?? $cut, $secrets);
-
-        return mb_strcut($text, 0, 2048, 'UTF-8').'…';
     }
 
     /** @param list<string> $secrets */

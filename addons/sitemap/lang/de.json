@@ -164,5 +164,8 @@
     "sitemap.not_checked.robots_too_large": "Nicht geprüft: robots.txt ist größer als 2 MiB, Heptapods Grenze zum Lesen",
     "sitemap.coverage.read_at_least_one": "{{urls}} URLs aus {{read}} von mindestens {{formattedCount}} Sitemap-Datei gelesen; der Rest wurde nicht gelesen",
     "sitemap.coverage.read_at_least_other": "{{urls}} URLs aus {{read}} von mindestens {{formattedCount}} Sitemap-Dateien gelesen; der Rest wurde nicht gelesen",
-    "sitemap.succeeded_structure_only": "Sitemap ist gültig. URLs wurden nicht abgefragt (nur Struktur)."
+    "sitemap.succeeded_structure_only": "Sitemap ist gültig. URLs wurden nicht abgefragt (nur Struktur).",
+    "sitemap.issue.long_location": "Enthält eine URL mit mehr als 8.192 Zeichen.",
+    "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}enthält eine URL mit mehr als 8.192 Zeichen",
+    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}enthalten URLs mit mehr als 8.192 Zeichen"
 }

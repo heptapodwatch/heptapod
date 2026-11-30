@@ -906,7 +906,8 @@ it('freezes comparison at its ceiling without events or incidents and retains cu
 
 it('rejects oversized locations per entry without fetching or storing unbounded URLs', function (bool $index): void {
     $secret = 'ReflectedToken42';
-    $long = 'http://fixtures.test/'.strtolower($secret).'/'.str_repeat('x', 50000);
+    // Over the URL length limit, under the reader's bound: the URL is kept, hashed and redacted.
+    $long = 'http://fixtures.test/'.strtolower($secret).'/'.str_repeat('x', 5000);
     $context = sitemapContext(['speed' => 'fastest']);
     Site::findOrFail($context->siteId)->update(['crawler_headers' => [['name' => 'X-Crawler-Key', 'value' => $secret]]]);
     $fake = (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use ($long, $index): FetchResult {
@@ -927,8 +928,7 @@ it('rejects oversized locations per entry without fetching or storing unbounded 
     $snapshot = json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR);
     expect($snapshot['issues'][0]['type'])->toBe('sitemap.issue.url_length');
     expect(strlen($snapshot['issues'][0]['url']))->toBeLessThanOrEqual(2124);
-    // Cut at the reading bound: plain text, never a parsed URL.
-    expect($snapshot['issues'][0]['url'])->toEndWith('…');
+    expect($snapshot['issues'][0]['url'])->toContain('#sha256=');
 })->with([false, true]);
 
 it('bounds rejected index references by the URL processing limit', function (): void {
@@ -1910,8 +1910,7 @@ it('reads a location node by node, joining its text pieces and bounding a huge o
     $run = runSitemap(sitemapContext(['speed' => 'fastest']));
 
     expect(array_map(static fn (array $entry): string => $entry['request']->method.' '.$entry['request']->url, $fake->requests))->toBe(['GET http://fixtures.test/sitemap.xml', 'HEAD http://fixtures.test/abc'])
-        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
-        ->and(strlen($run->evidence['issues'][0]['url']))->toBeLessThanOrEqual(2124);
+        ->and($run->evidence['issues'])->toEqual([['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.long_location']]);
 });
 
 it('says the total is unknown when the URL data limit stops an index before all its files were counted', function (): void {
@@ -1925,30 +1924,38 @@ it('says the total is unknown when the URL data limit stops an index before all 
         ->and($run->evidence['reading_limit']['limits'])->toEqual([['reason' => 'url_bytes_limit', 'limit' => 200]]);
 });
 
-it('reports a location cut at the reading bound as an over-long URL and never requests its prefix', function (): void {
+it('reports locations longer than the reader keeps once per sitemap file, without storing their text', function (bool $index): void {
+    $marker = 'cutmarker';
+    $locations = ['https://[bad'.$marker.str_repeat('x', 9000), 'http://fixtures.test/a'.str_repeat(' ', 9000).$marker, 'http://fixtures.test/ok'];
     $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
-        ? new FetchResult(200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://fixtures.test/a'.str_repeat(' ', 9000).'junk</loc></url></urlset>')
+        ? new FetchResult(200, sitemapXml($locations, $index))
+        : new FetchResult(200, $index ? sitemapXml(['http://fixtures.test/page']) : ''));
+    app()->instance(OutboundHttp::class, $fake);
+    $context = sitemapContext(['speed' => 'fastest']);
+
+    // The second run compares against the first run's stored issue.
+    foreach ([runSitemap($context), runSitemap($context)] as $run) {
+        expect($run->result)->toBe(RunResult::Failed)
+            ->and($run->evidence['issues'])->toEqual([['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.long_location']]);
+    }
+    expect(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->not->toContain('http://fixtures.test/a')
+        ->and(json_encode([CheckRun::query()->pluck('evidence'), DB::table('sitemap_snapshots')->get(), DB::table('sitemap_findings')->get()], JSON_THROW_ON_ERROR))
+        ->not->toContain($marker)->not->toContain('[bad');
+    $presentation = app(CheckRunPresentations::class)->forRun(Check::findOrFail($context->checkId), CheckRun::query()->latest('id')->firstOrFail());
+    expect(CheckHeadline::format($presentation, 'en'))->toBe('1 sitemap contains a URL longer than 8,192 characters.')
+        ->and(CheckHeadline::format($presentation, 'de'))->toBe('1 Sitemap enthält eine URL mit mehr als 8.192 Zeichen.');
+})->with(['page list' => false, 'index' => true]);
+
+it('counts a location longer than the reader keeps against the URL limit', function (): void {
+    config(['sitemap.max_urls' => 1]);
+    $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
+        ? new FetchResult(200, sitemapXml(['http://fixtures.test/'.str_repeat('x', 9000), 'http://fixtures.test/a']))
         : new FetchResult(200));
     app()->instance(OutboundHttp::class, $fake);
 
     $run = runSitemap(sitemapContext(['speed' => 'fastest']));
 
-    expect($run->result)->toBe(RunResult::Failed)
-        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
-        ->and(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->toBe(['http://fixtures.test/sitemap.xml']);
+    expect($run->evidence['reading_limit']['urls_read'])->toBe(1)
+        ->and($run->evidence['reading_limit']['limits'])->toEqual([['reason' => 'url_limit', 'limit' => 1]])
+        ->and($fake->requests)->toHaveCount(1);
 });
-
-it('names a cut location with a malformed authority as plain text without parsing it', function (bool $index): void {
-    $cut = 'https://[bad'.str_repeat('x', 9000);
-    $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
-        ? new FetchResult(200, sitemapXml([$cut, 'http://fixtures.test/ok'], $index))
-        : new FetchResult(200, $index ? sitemapXml(['http://fixtures.test/page']) : ''));
-    app()->instance(OutboundHttp::class, $fake);
-
-    $run = runSitemap(sitemapContext(['speed' => 'fastest']));
-
-    expect($run->result)->toBe(RunResult::Failed)
-        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
-        ->and($run->evidence['issues'][0]['url'])->toBe(substr($cut, 0, 2048).'…')
-        ->and(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->not->toContain(substr($cut, 0, 2048));
-})->with(['page list' => false, 'index' => true]);
