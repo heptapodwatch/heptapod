@@ -987,6 +987,7 @@ namespace Http {
 export type AutomatedCheckBlockReason = 'bot_protection' | 'rate_limited';
 export type ConnectionFailureReason = 'connect_failed' | 'reset';
 export type FetchFailureKind = 'timeout' | 'too_large' | 'tls' | 'dns' | 'connect' | 'redirect_blocked' | 'too_many_redirects' | 'private_target' | 'http_status' | 'invalid_request';
+export type FetchSizeLimit = 'wire' | 'decoded';
 export type RedirectPolicy = 'off' | 'operator' | 'untrusted';
 }
 namespace Mail {

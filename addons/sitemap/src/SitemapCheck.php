@@ -28,6 +28,7 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
+use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\RedirectPolicy;
@@ -318,7 +319,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $queue = [[$checkUrl, 0]];
         $scheduled = [$checkUrl => true];
         $urlIssues = [];
+        // Two observations clear different findings: an answer at a URL (document fetch or reachability probe) and an XML verdict on a document.
+        /** @var array<string, true> $checkedUrls */
         $checkedUrls = [];
+        /** @var array<string, true> $validatedDocuments */
+        $validatedDocuments = [];
         $listedUrls = [$this->publicUrl($checkUrl, $secrets, $legacyCheckUrl) => true];
         $discoveryComplete = true;
         $processedUrls = 0;
@@ -436,8 +441,13 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             }
                         }
                     }
+                } elseif ($response->failure?->kind === FetchFailureKind::TooLarge && $response->failure->sizeLimit === FetchSizeLimit::Decoded) {
+                    // More than the protocol's 50 MB of decoded XML arrived: a proven defect.
+                    $validatedDocuments[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = true;
+                    $discoveryComplete = false;
+                    $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::TooLarge)->params()];
                 } elseif ($response->failure?->kind === FetchFailureKind::TooLarge) {
-                    // The transfer stopped at the file cutoff, compressed or not: the file was not read, which proves nothing about it.
+                    // The wire limit stopped the transfer before the decoded size was known: the file was not read, which proves nothing about it.
                     unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
                     $discoveryComplete = false;
                     $readingLimits['file_bytes_limit'] = true;
@@ -456,6 +466,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                     $discoveryComplete = false;
                     $readingLimits['xml_bytes_limit'] = true;
                 } else {
+                    $validatedDocuments[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = true;
                     $document = is_string($xml) ? $this->documents->parse($xml) : $xml;
                     $totalXmlBytes += is_string($xml) ? strlen($xml) : 0;
                     unset($xml);
@@ -473,6 +484,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                     if ($processedUrls >= $limits['max_urls']) {
                                         $discoveryComplete = false;
                                         $readingLimits['url_limit'] = true;
+                                        // The rest of this index was not counted.
+                                        $totalUnknown = true;
                                         break;
                                     }
                                     $processedUrls++;
@@ -497,6 +510,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                                     if ($totalUrlBytes + strlen($publicEntryUrl) > $limits['max_total_url_bytes']) {
                                         $discoveryComplete = false;
                                         $readingLimits['url_bytes_limit'] = true;
+                                        // The rest of this index was not counted.
+                                        $totalUnknown = true;
                                         break;
                                     }
                                     $totalUrlBytes += strlen($publicEntryUrl);
@@ -671,7 +686,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         if (($limited || ! $discoveryComplete || $notVerifiable !== []) && $baseline !== null && ! $timedOut) {
             // A configured cap is comparable, but cannot clear findings on unobserved URLs.
             foreach ($baseline['issues'] as $issue) {
-                if (! isset($checkedUrls[$issue['url']]) && ($limited || ! $discoveryComplete || isset($notVerifiable[$issue['url']]))) {
+                $observed = $issue['type'] === 'sitemap.issue.invalid' ? $validatedDocuments : $checkedUrls;
+                if (! isset($observed[$issue['url']]) && ($limited || ! $discoveryComplete || isset($notVerifiable[$issue['url']]))) {
                     $comparisonIssues[] = $issue;
                     if (isset($rateLimitedUrls[$issue['url']]) || isset($notVerifiable[$issue['url']])) {
                         $issues[] = $issue;
@@ -773,6 +789,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $result = $client->fetch($this->request($context, $method, $url, $maxBytes, $operator));
         if ($result?->failure?->kind === FetchFailureKind::InvalidRequest && ($operator || $result->failure->headerName !== null || $result->failure->headerPosition !== null)) {
             throw new FetchException($result->failure);
+        }
+
+        if ($result?->failure?->kind === FetchFailureKind::TooLarge && $result->failure->status !== null && ($result->failure->status < 200 || $result->failure->status > 299)) {
+            // An error status stays the answer even when its body was too large to read.
+            $result = new FetchResult($result->failure->status, failure: new FetchFailure(FetchFailureKind::HttpStatus, $result->failure->status));
         }
 
         return $result instanceof FetchResult ? $this->classifyResponse($result) : null;

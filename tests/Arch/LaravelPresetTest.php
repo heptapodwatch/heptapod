@@ -12,6 +12,7 @@ use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\Http\AutomatedCheckBlockReason;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailureKind;
+use Heptapod\Contracts\Http\FetchSizeLimit;
 use Heptapod\Contracts\Http\PaginationRequest;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Http\TargetResolutionException;
@@ -48,7 +49,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
     // Addons need these wire/schema enums in Contracts, not the core-only Enums namespace.
     expect('Heptapod')
         ->not->toBeEnums()
-        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, DomainRegistrationSource::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsView::class, InstanceFeature::class]),
+        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, DomainRegistrationSource::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, FetchSizeLimit::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsView::class, InstanceFeature::class]),
 
     expect('Heptapod\Enums')
         ->toBeEnums()
