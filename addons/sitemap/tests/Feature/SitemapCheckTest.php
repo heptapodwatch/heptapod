@@ -927,7 +927,8 @@ it('rejects oversized locations per entry without fetching or storing unbounded 
     $snapshot = json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR);
     expect($snapshot['issues'][0]['type'])->toBe('sitemap.issue.url_length');
     expect(strlen($snapshot['issues'][0]['url']))->toBeLessThanOrEqual(2124);
-    expect($snapshot['issues'][0]['url'])->toContain('#sha256=');
+    // Cut at the reading bound: plain text, never a parsed URL.
+    expect($snapshot['issues'][0]['url'])->toEndWith('…');
 })->with([false, true]);
 
 it('bounds rejected index references by the URL processing limit', function (): void {
@@ -1936,3 +1937,18 @@ it('reports a location cut at the reading bound as an over-long URL and never re
         ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
         ->and(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->toBe(['http://fixtures.test/sitemap.xml']);
 });
+
+it('names a cut location with a malformed authority as plain text without parsing it', function (bool $index): void {
+    $cut = 'https://[bad'.str_repeat('x', 9000);
+    $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => $request->url === 'http://fixtures.test/sitemap.xml'
+        ? new FetchResult(200, sitemapXml([$cut, 'http://fixtures.test/ok'], $index))
+        : new FetchResult(200, $index ? sitemapXml(['http://fixtures.test/page']) : ''));
+    app()->instance(OutboundHttp::class, $fake);
+
+    $run = runSitemap(sitemapContext(['speed' => 'fastest']));
+
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.url_length'])
+        ->and($run->evidence['issues'][0]['url'])->toBe(substr($cut, 0, 2048).'…')
+        ->and(array_map(static fn (array $entry): string => $entry['request']->url, $fake->requests))->not->toContain(substr($cut, 0, 2048));
+})->with(['page list' => false, 'index' => true]);

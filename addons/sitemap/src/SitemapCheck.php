@@ -468,7 +468,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...$document->params($secrets)];
                     } else {
                         $entries = $document->locations;
-                        if ($entries === []) {
+                        foreach ($document->cutLocations as $cut) {
+                            $discoveryComplete = false;
+                            $localIssues[] = ['url' => $this->cutLocationText($cut, $secrets), 'type' => 'sitemap.issue.url_length'];
+                        }
+                        if ($entries === [] && $document->cutLocations === []) {
                             $discoveryComplete = false;
                             $localIssues[] = [...$this->issue($url, 'sitemap.issue.invalid', $secrets, $legacyCheckUrl), ...new SitemapXmlProblem(SitemapXmlReason::NoEntries)->params()];
                         } elseif ($document->index) {
@@ -894,6 +898,18 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
     private function issue(string $url, string $type, array $secrets, ?string $legacyCheckUrl = null): array
     {
         return ['url' => $this->publicUrl($url, $secrets, $legacyCheckUrl), 'type' => $type];
+    }
+
+    /**
+     * A location cut at the reading bound is plain text, never parsed as a URI: credentials and secrets removed, length bounded.
+     *
+     * @param  list<string>  $secrets
+     */
+    private function cutLocationText(string $cut, array $secrets): string
+    {
+        $text = SecretRedactor::redact(preg_replace('~^([a-z][a-z0-9+.-]*://)[^/?#@]*@~i', '$1', $cut) ?? $cut, $secrets);
+
+        return mb_strcut($text, 0, 2048, 'UTF-8').'…';
     }
 
     /** @param list<string> $secrets */
