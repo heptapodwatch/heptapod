@@ -150,5 +150,17 @@
     "sitemap.xml.duplicate_loc": "A sitemap entry contains more than one <loc> element (line :xml_line).",
     "sitemap.xml.invalid_loc": "A sitemap <loc> is not a valid HTTP(S) URL (line :xml_line).",
     "sitemap.xml.no_entries": "The sitemap contains no URL entries.",
-    "sitemap.xml.gzip": "The sitemap gzip file could not be decompressed or is truncated."
+    "sitemap.xml.gzip": "The sitemap gzip file could not be decompressed or is truncated.",
+    "sitemap.coverage.url_limit_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap file; the rest was not read (Heptapod's limit of {{limit}} URLs per run)",
+    "sitemap.coverage.url_limit_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap files; the rest was not read (Heptapod's limit of {{limit}} URLs per run)",
+    "sitemap.coverage.url_bytes_limit_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap file; the rest was not read (Heptapod's limit of {{limit}} MiB of URLs per run)",
+    "sitemap.coverage.url_bytes_limit_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap files; the rest was not read (Heptapod's limit of {{limit}} MiB of URLs per run)",
+    "sitemap.coverage.xml_bytes_limit_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap file; the rest was not read (Heptapod's limit of {{limit}} MiB of sitemap files per run)",
+    "sitemap.coverage.xml_bytes_limit_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap files; the rest was not read (Heptapod's limit of {{limit}} MiB of sitemap files per run)",
+    "sitemap.coverage.sitemap_limit_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap file; further sitemap files were not read (Heptapod's limit of {{limit}} sitemap files per run)",
+    "sitemap.coverage.sitemap_limit_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap files; further sitemap files were not read (Heptapod's limit of {{limit}} sitemap files per run)",
+    "sitemap.coverage.depth_limit_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap file; deeper nested sitemap files were not read (Heptapod's limit of {{limit}} index levels)",
+    "sitemap.coverage.depth_limit_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} sitemap files; deeper nested sitemap files were not read (Heptapod's limit of {{limit}} index levels)",
+    "sitemap.xml.too_large": "The sitemap is larger than 50 MB uncompressed, the maximum of the sitemap protocol.",
+    "sitemap.xml.too_many_entries": "The sitemap lists more than 50,000 entries, the maximum of the sitemap protocol (line :xml_line)."
 }

@@ -150,5 +150,17 @@
     "sitemap.xml.duplicate_loc": "Ein Sitemap-Eintrag enthält mehr als ein <loc>-Element (Zeile :xml_line).",
     "sitemap.xml.invalid_loc": "Ein <loc>-Element der Sitemap enthält keine gültige HTTP(S)-URL (Zeile :xml_line).",
     "sitemap.xml.no_entries": "Die Sitemap enthält keine URL-Einträge.",
-    "sitemap.xml.gzip": "Die Gzip-Datei der Sitemap konnte nicht entpackt werden oder ist abgeschnitten."
+    "sitemap.xml.gzip": "Die Gzip-Datei der Sitemap konnte nicht entpackt werden oder ist abgeschnitten.",
+    "sitemap.coverage.url_limit_one": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Datei gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} URLs pro Durchlauf)",
+    "sitemap.coverage.url_limit_other": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Dateien gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} URLs pro Durchlauf)",
+    "sitemap.coverage.url_bytes_limit_one": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Datei gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} MiB an URLs pro Durchlauf)",
+    "sitemap.coverage.url_bytes_limit_other": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Dateien gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} MiB an URLs pro Durchlauf)",
+    "sitemap.coverage.xml_bytes_limit_one": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Datei gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} MiB an Sitemap-Dateien pro Durchlauf)",
+    "sitemap.coverage.xml_bytes_limit_other": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Dateien gelesen; der Rest wurde nicht gelesen (Heptapods Grenze von {{limit}} MiB an Sitemap-Dateien pro Durchlauf)",
+    "sitemap.coverage.sitemap_limit_one": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Datei gelesen; weitere Sitemap-Dateien wurden nicht gelesen (Heptapods Grenze von {{limit}} Sitemap-Dateien pro Durchlauf)",
+    "sitemap.coverage.sitemap_limit_other": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Dateien gelesen; weitere Sitemap-Dateien wurden nicht gelesen (Heptapods Grenze von {{limit}} Sitemap-Dateien pro Durchlauf)",
+    "sitemap.coverage.depth_limit_one": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Datei gelesen; tiefer verschachtelte Sitemap-Dateien wurden nicht gelesen (Heptapods Grenze von {{limit}} Index-Ebenen)",
+    "sitemap.coverage.depth_limit_other": "{{urls}} URLs aus {{read}} von {{formattedCount}} Sitemap-Dateien gelesen; tiefer verschachtelte Sitemap-Dateien wurden nicht gelesen (Heptapods Grenze von {{limit}} Index-Ebenen)",
+    "sitemap.xml.too_large": "Die Sitemap ist unkomprimiert größer als 50 MB, das Maximum des Sitemap-Protokolls.",
+    "sitemap.xml.too_many_entries": "Die Sitemap enthält mehr als 50.000 Einträge, das Maximum des Sitemap-Protokolls (Zeile :xml_line)."
 }

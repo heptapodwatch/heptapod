@@ -52,6 +52,7 @@ it.each([
             not_verifiable: [],
             issues_pagination: null,
             not_verifiable_pagination: null,
+            reading_limit: null,
         };
 
         render(
