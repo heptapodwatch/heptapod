@@ -501,7 +501,15 @@ else
 fi
 # Horizon's job index and supervisor records outlive the package; nothing writes them since the old app and worker
 # are gone. Leftover keys only cost Redis memory, so a failed cleanup warns instead of failing the upgrade.
-if removed_keys=$(dc exec -T redis sh -ec 'redis-cli --scan --pattern "heptapod_horizon:*" | xargs -r -n 500 redis-cli unlink | awk "{ n += \$1 } END { print n + 0 }"'); then
+# The scan runs inside Redis: key names such as Horizon's closure metrics contain spaces.
+horizon_cleanup='local cursor, removed = "0", 0
+repeat
+    local page = redis.call("SCAN", cursor, "MATCH", ARGV[1], "COUNT", 1000)
+    cursor = page[1]
+    for _, key in ipairs(page[2]) do removed = removed + redis.call("UNLINK", key) end
+until cursor == "0"
+return removed'
+if removed_keys=$(dc exec -T redis redis-cli eval "$horizon_cleanup" 0 'heptapod_horizon:*') && [ -n "$removed_keys" ] && [ -z "$(printf '%s' "$removed_keys" | tr -d '0-9')" ]; then
     echo "Removed $removed_keys Horizon Redis keys."
 else
     echo 'WARNING: could not remove the Horizon Redis keys (heptapod_horizon:*); they are unused and only take memory.' >&2

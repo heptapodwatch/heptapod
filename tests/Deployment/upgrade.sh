@@ -99,14 +99,15 @@ cp .env.prod before.env
 before_horizon=$(dc ps -q horizon)
 [ -n "$before_horizon" ]
 # Horizon's job index and supervisor records as an old release leaves them.
-dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors master:legacy; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
+# Horizon names closure job metrics after the closure, so a key can contain spaces.
+dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors "job:Closure (routes/console.php:12)"; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
 [ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 4 ]
 before=$(dc ps -q redis)
 before_reverb=$(dc ps -q reverb)
 before_gotenberg=$(dc ps -q gotenberg)
 [ -n "$before" ] && [ -n "$before_reverb" ] && [ -n "$before_gotenberg" ]
 # Record live: the daemon keeps only a small global history shared with other stacks.
-docker events --filter type=container --filter "container=$before" --filter "container=$before_horizon" --format '{{json .}}' > events.jsonl &
+docker events --filter type=container --filter "container=$before" --format '{{json .}}' > events.jsonl &
 events=$!
 sleep 1
 sed 's/deployment-recreation-test: before/deployment-recreation-test: after/; /# Releases up to v0.11.1/,$d' test.yaml > changed.yaml
@@ -126,6 +127,11 @@ cat > "$fresh/bin/docker" <<'SH'
 set -eu
 schema() { "$REAL_DOCKER" compose --env-file .env.prod exec -T postgres sh -ec 'psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$PREVIEW_FIXTURE/schema.sql" > "$PREVIEW_FIXTURE/$1"; }
 case "$*" in
+    'stop --time 1275 '*)
+        status=0
+        "$REAL_DOCKER" "$@" || status=$?
+        printf 'stop=%s exit=%s\n' "$status" "$("$REAL_DOCKER" inspect --format '{{.State.ExitCode}}' "$4")" > "$PREVIEW_FIXTURE/legacy-stop"
+        exit "$status" ;;
     *'run --rm --no-deps -T -e RUN_MIGRATIONS=0 app php artisan heptapod:notifications:migration-preview')
         cp "$PREVIEW_FIXTURE/$PREVIEW_STATE/phase" "$PREVIEW_FIXTURE/preview-phase"
         schema schema-before
@@ -222,6 +228,10 @@ dc ps --format json | jq -s -e '(map(.Service) | sort) == ["app", "dispatcher", 
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=horizon)" ]
 [ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 0 ]
 grep -Eqx 'Removed [1-9][0-9]* Horizon Redis keys.' upgrade.log
+grep -q '^Stopping the legacy horizon worker container' upgrade.log
+# A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
+grep -qx 'stop=0 exit=0' legacy-stop
+printf 'PASS: legacy horizon worker %s drained 20 s after SIGTERM and exited 0; HORIZON_MEMORY_LIMIT renamed; Horizon Redis keys removed\n' "$before_horizon"
 dc exec -T app test ! -f /app/storage/framework/down
 curl -fsS http://localhost:8384/up >/dev/null
 dc exec -T app sh -ec 'find /backups -name "*.zip" | grep -q .'
@@ -230,9 +240,5 @@ kill "$events"
 wait "$events" || [ "$?" = 143 ]
 events=
 cat events.jsonl
-jq -s -e --arg id "$before" 'any(.[]; .Actor.ID == $id and .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
-grep -q '^Stopping the legacy horizon worker container' upgrade.log
-# A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
-jq -s -e --arg id "$before_horizon" 'any(.[]; .Actor.ID == $id and .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
-printf 'PASS: legacy horizon worker %s drained 20 s after SIGTERM and exited 0; HORIZON_MEMORY_LIMIT renamed; Horizon Redis keys removed\n' "$before_horizon"
+jq -s -e 'any(.[]; .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
 printf 'PASS: retired Gotenberg container %s removed; all services healthy; Redis recreated %s -> %s; Reverb recreated %s -> %s; old process exited 0; replacement healthy; backup exists; maintenance disabled; environment including Reverb credentials unchanged\n' "$before_gotenberg" "$before" "$after" "$before_reverb" "$after_reverb"
