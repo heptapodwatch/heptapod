@@ -86,14 +86,15 @@ services:
             retries: 3
             start_period: 30s
 
-    horizon:
+    worker:
         <<: *app
-        mem_limit: ${HORIZON_MEMORY_LIMIT:-1990m}
-        memswap_limit: ${HORIZON_MEMORY_LIMIT:-1990m}
+        mem_limit: ${WORKER_MEMORY_LIMIT:-1640m}
+        memswap_limit: ${WORKER_MEMORY_LIMIT:-1640m}
         environment:
             <<: *app-environment
             HEPTAPOD_ROLE: worker
-        stop_grace_period: 1245s
+        # Each queue worker drains for up to 1245 s (supervisord stopwaitsecs); supervisord itself needs the rest.
+        stop_grace_period: 1275s
 
     dispatcher:
         <<: *app

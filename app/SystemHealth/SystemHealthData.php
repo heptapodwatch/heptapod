@@ -12,15 +12,16 @@ final class SystemHealthData extends Data
 {
     /** @param array<string, HealthMetric> $queues
      * @param  array<string, HealthMetric>  $browserServices
-     * @param  list<array{name: string, status: string, workers: int}>  $workers
+     * @param  array<string, HealthMetric>  $workerPools  live worker processes by pool
      * @param  list<string>  $deliveryPrivateHosts
      * @param  list<SystemIssueData>  $systemIssues
      * @param  array{evaluated_at: string|null, failed_at: string|null, error: string|null}  $systemIssueEvaluation
      */
     public function __construct(
         public readonly array $queues,
-        public readonly HealthMetric $horizon,
-        public readonly array $workers,
+        /** Live worker processes of all pools; Down when a pool has none, Warn when one has fewer than configured. */
+        public readonly HealthMetric $workers,
+        public readonly array $workerPools,
         public readonly HealthMetric $workerMemory,
         public readonly HealthMetric $dispatcher,
         public readonly HealthMetric $scheduler,

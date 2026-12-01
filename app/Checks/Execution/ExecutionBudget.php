@@ -21,11 +21,16 @@ final class ExecutionBudget
     /** Worker bookkeeping must not consume the addon's network/execution deadline. */
     public const int BookkeepingGrace = 15;
 
-    public const int HorizonTimeout = self::MaximumTimeout + 2 * self::BookkeepingGrace;
+    /** The queue:work --timeout of the long-job pools. */
+    public const int WorkerTimeout = self::MaximumTimeout + 2 * self::BookkeepingGrace;
 
-    public const int RetryAfter = self::HorizonTimeout + self::Grace;
+    public const int RetryAfter = self::WorkerTimeout + self::Grace;
 
-    public const int StopGrace = self::HorizonTimeout + self::BookkeepingGrace;
+    /** Drain time supervisord gives each queue worker after SIGTERM (stopwaitsecs). */
+    public const int StopGrace = self::WorkerTimeout + self::BookkeepingGrace;
+
+    /** Container stop grace of the worker service: the workers' drain plus supervisord's own shutdown. */
+    public const int ContainerStopGrace = self::StopGrace + self::Grace;
 
     public static function queuedLease(int $timeout, string $queue): int
     {

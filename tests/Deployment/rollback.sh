@@ -33,7 +33,7 @@ services:
             SESSION_SECURE_COOKIE: 'false'
             HEPTAPOD_UPDATE_CHECK_ENABLED: 'false'
         healthcheck: *fast-health
-    horizon:
+    worker:
         healthcheck: *fast-health
     dispatcher:
         healthcheck: *fast-health
@@ -60,7 +60,7 @@ cleanup() {
         cleanup_prepare=$(cat "$lifecycle_state/prepare-container")
         if docker ps --format '{{.Names}}' | grep -qxF "$cleanup_prepare"; then docker stop --time 1245 "$cleanup_prepare"; fi
     fi
-    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app horizon dispatcher scheduler > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
+    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app worker dispatcher scheduler > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
     if docker container inspect "$COMPOSE_PROJECT_NAME-retention-guard" >/dev/null 2>&1; then docker rm "$COMPOSE_PROJECT_NAME-retention-guard"; fi
     if [ -f "$lifecycle_state/rollback.env" ]; then
         cleanup_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
@@ -233,7 +233,7 @@ SH
 chmod +x "$fresh/fail-extract-bin/docker"
 run_fail extracted-restore-failure env PATH="$fresh/fail-extract-bin:$PATH" ./scripts/rollback.sh --restore-backup "$current_backup"
 grep -q 'holds\|hold decrypted data' "$evidence/extracted-restore-failure.log"
-[ -z "$(dc ps -q app reverb horizon scheduler dispatcher)" ]
+[ -z "$(dc ps -q app reverb worker scheduler dispatcher)" ]
 temp_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
 docker volume ls --filter "name=$temp_volume" --format '{{.Name}}' > "$evidence/temporary-volume-after-failure.log"
 grep -qxF "$temp_volume" "$evidence/temporary-volume-after-failure.log"

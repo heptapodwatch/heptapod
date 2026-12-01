@@ -12,4 +12,4 @@ dd bs=1 count="$length" status=none > /dev/null
 printf 'RESULT 2\nOK'
 echo 'Fatal worker startup: draining supervisord for container restart' >&2
 : > /tmp/heptapod/fatal
-exec supervisorctl -c /app/docker/prod/supervisord.conf shutdown
+exec supervisorctl -c "$(dirname -- "$0")/supervisord.conf" shutdown

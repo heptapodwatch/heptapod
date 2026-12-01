@@ -1,7 +1,7 @@
 # Retain facts, never messages. Native JSON framing keeps message text separate
 # from normalized exception metadata; ambiguous legacy LineFormatter records fail closed.
 def integer_or_null: if type == "number" and floor == . and . >= 0 then . else null end;
-def service: if IN("app", "horizon", "dispatcher", "scheduler", "reverb") then . else null end;
+def service: if IN("app", "worker", "dispatcher", "scheduler", "reverb") then . else null end;
 def container: if type == "string" and test("^[a-f0-9]{64}$") then . else null end;
 def boolean_or_null: if type == "boolean" then . else null end;
 def timestamp:
@@ -11,6 +11,8 @@ def timestamp:
 def base: {timestamp: $at, container: $id, service: $service, stream: $mode};
 def job_class:
     if IN("Heptapod\\Jobs\\BroadcastLiveSignal", "Heptapod\\Jobs\\DispatchNotifications", "Heptapod\\Jobs\\RunBackupNow", "Heptapod\\Jobs\\RunCheck", "Heptapod\\Jobs\\SendNotification", "Heptapod\\Jobs\\TerminateLiveConnections") then . else null end;
+def job_uuid: if type == "string" and test("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$") then . else null end;
+def queue_name: if IN("checks-fast", "checks-crawl", "checks-browser", "notifications", "icons", "reports", "broadcasts") then . else null end;
 def message_key:
     if type != "string" then null
     elif test("^Allowed memory size of [0-9]+ bytes exhausted \\(tried to allocate [0-9]+ bytes\\)$") then "php.memory_exhausted"
@@ -31,27 +33,34 @@ def json_record($utc):
         (if ($exception.class | type) == "string" and ($exception.class | test("^[A-Za-z_][A-Za-z0-9_\\\\]{0,255}$")) and $location != null and ($location.file | contains("..") | not) then
             {exceptionClass: $exception.class, file: $location.file, line: ($location.line | tonumber)} else {} end) +
         ({jobClass: ($context.job_class | job_class),
-          jobUuid: (if ($context.job_uuid | type) == "string" and ($context.job_uuid | test("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")) then $context.job_uuid else null end),
-          queue: (if $context.queue | IN("checks-fast", "checks-crawl", "checks-browser", "notifications", "reports", "broadcasts") then $context.queue else null end),
+          jobUuid: ($context.job_uuid | job_uuid),
+          queue: ($context.queue | queue_name),
           attempt: (if ($context.attempt | integer_or_null) != null and $context.attempt > 0 then $context.attempt else null end)} |
             with_entries(select(.value != null))) as $facts |
         if ($facts | length) == 0 then null else base + {timestamp:$utc, datetime:($log.datetime | timestamp), level:$log.level, level_name:$log.level_name, channel:"production"} + $facts end
     end;
+def supervised_process: if type == "string" and test("^([a-z][a-z-]*-[0-9]+|dispatcher|scheduler|fatal-exit)$") then . else null end;
+# queue:work --json writes one line per job event; supervisord logs its own process lifecycle on stdout.
 def console_record($utc):
-    if test("^   INFO  (Horizon started successfully\\.|Shutting down\\.|Sending TERM signal to processes\\.|No processes to terminate\\.) *$") then
-        base + {timestamp:$utc, lifecycle:(if contains("started") then "start" else "terminate" end)}
-    else (try capture("^ +(?<jobAt>[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}) (?<jobClass>Heptapod\\\\Jobs\\\\[A-Za-z0-9_]+) +\\.+ +((?<duration>[0-9]+(\\.[0-9]+)?)ms )?(?<state>RUNNING|DONE|FAIL) *$") catch null) as $job |
-        if $job != null and ($job.jobClass | job_class) != null then
-            base + {timestamp:$utc, jobClass:$job.jobClass, lifecycle:$job.state,
-                durationMilliseconds:(if $job.duration == null then null else ($job.duration | tonumber) end)} else null end
+    (try fromjson catch null) as $event |
+    if ($event | type) == "object" then
+        if ($event.job | job_class) != null and ($event.status | IN("starting", "success", "failed", "released_after_exception")) then
+            base + {timestamp:$utc, jobClass:$event.job, lifecycle:({starting:"RUNNING", success:"DONE"}[$event.status] // "FAIL"),
+                durationMilliseconds:(if ($event.duration | type) == "number" and $event.duration >= 0 then $event.duration * 1000 else null end)} +
+                ({queue: ($event.queue | queue_name), jobUuid: ($event.uuid | job_uuid)} | with_entries(select(.value != null)))
+        else null end
+    else (try capture("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:,]+ [A-Z]+ (?<event>spawned|exited|stopped|gave up): '?(?<process>[a-z0-9-]+)'?(?<rest>.*)$") catch null) as $supervisor |
+        if $supervisor != null and ($supervisor.process | supervised_process) != null then
+            base + {timestamp:$utc, process:$supervisor.process,
+                lifecycle:({spawned:"start", exited:"terminate", stopped:"terminate", "gave up":"fatal"}[$supervisor.event])} +
+                ((try ($supervisor.rest | capture("^ \\(exit status (?<code>[0-9]+);") | {exitCode: (.code | tonumber)}) catch null) // {})
+        else null end
     end;
 def diagnostic_record:
     (try capture("^(?<at>[0-9TZ:.+-]+) (?<text>.*)$") catch null) as $line |
     if $line == null or ($line.at | timestamp) == null then null
     else ($line.at | timestamp) as $utc | $line.text as $text |
-        if $mode == "stderr" or ($mode == "stdout" and $service == "horizon") then
-            ($text | json_record($utc)) //
-            (if $mode == "stdout" then $text | console_record($utc) else null end)
+        if $mode == "stderr" then $text | json_record($utc)
         elif $mode == "stdout" then $text | console_record($utc)
         else null end
     end;

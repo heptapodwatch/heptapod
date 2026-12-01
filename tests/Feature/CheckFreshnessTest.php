@@ -66,7 +66,6 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
-use Laravel\Horizon\Horizon;
 
 require_once __DIR__.'/../Support/SystemIssueRecipients.php';
 
@@ -74,11 +73,9 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-21T12:00:00Z'));
     $prefix = 'check-freshness-test:'.Str::uuid().':';
     config(['mail.default' => 'smtp', 'queue.default' => 'redis', 'database.redis.options.prefix' => $prefix,
-        'cache.prefix' => $prefix, 'horizon.prefix' => $prefix.'horizon:']);
-    Horizon::use(config('horizon.use'));
+        'cache.prefix' => $prefix]);
     Redis::purge('default');
     Redis::purge('cache');
-    Redis::purge('horizon');
     Cache::purge('redis');
 });
 

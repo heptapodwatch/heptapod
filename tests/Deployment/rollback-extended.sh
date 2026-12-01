@@ -11,7 +11,7 @@ cat > "$fresh/bin/docker" <<'SH'
 #!/bin/sh
 set -eu
 case "$*" in
-    *'up -d --wait --wait-timeout 300 horizon scheduler dispatcher')
+    *'up -d --wait --wait-timeout 300 worker scheduler dispatcher')
         if [ "${OPS_PAUSE_WRITERS:-0}" = 1 ]; then
             touch "$OPS_FIXTURE_ROOT/writers-starting"
             while [ ! -f "$OPS_FIXTURE_ROOT/release-writers" ]; do sleep 0.1; done
@@ -45,7 +45,7 @@ wait_for_marker() {
         sleep 0.2
     done
 }
-# Step 10 failure: observe real Horizon/dispatcher while the failed scheduler holds the health wait.
+# Step 10 failure: observe the real worker and dispatcher while the failed scheduler holds the health wait.
 cat > writer-failure.yaml <<'YAML'
 services:
     scheduler:
@@ -61,7 +61,7 @@ mv writer.env .env.prod
 OPS_PAUSE_WRITERS=1 PATH="$fresh/bin:$PATH" setsid ./scripts/upgrade.sh > "$evidence/writer-failure.log" 2>&1 &
 upgrade_pid=$!
 wait_for_marker "$fresh/writers-starting"
-# Seed only after the old Horizon is drained; this job must stay pending throughout maintenance.
+# Seed only after the old worker is drained; this job must stay pending throughout maintenance.
 dc exec -T app php -r '
 require "vendor/autoload.php";
 $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
@@ -84,7 +84,7 @@ sleep 7
 [ "$(sql -Atc 'select count(*) from checks where claim_token is not null')" = "$claims_before" ]
 heartbeat_after=$(sql -Atc 'select max(last_seen_at) from dispatcher_heartbeats')
 [ "$heartbeat_after" != "$heartbeat_before" ]
-dc exec -T horizon php artisan horizon:status > "$evidence/horizon-maintenance-status.log"
+dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$evidence/worker-maintenance-status.log"
 dc exec -T app php -r '
 require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $payload=file_get_contents("/app/storage/app/ops-sentinel-payload");
@@ -111,7 +111,7 @@ Illuminate\Support\Facades\DB::table("checks")->update(["enabled"=>false]);
 sed 's/:writer-failure.yaml//' .env.prod > fixed.env
 mv fixed.env .env.prod
 run_ok writer-fix-forward ./scripts/upgrade.sh --resume
-echo 'PASS case 4: failing writer health wait leaves maintenance on, zero new claims/attempts, fresh dispatcher heartbeat, Horizon running but synthetic job pending'
+echo 'PASS case 4: failing writer health wait leaves maintenance on, zero new claims/attempts, fresh dispatcher heartbeat, worker running but synthetic job pending'
 # A 200-second migration outlives the old web health start budget; it is supervised separately.
 image_b=$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")
 cat > release-layer/migrations/2099_01_01_000003_long.php <<'PHP'

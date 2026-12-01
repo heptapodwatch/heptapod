@@ -3,6 +3,7 @@
 namespace Heptapod\SystemHealth;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Models\DispatcherHeartbeat;
 use Illuminate\Http\Client\ConnectionException;
@@ -12,56 +13,28 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
-use Laravel\Horizon\Contracts\MasterSupervisorRepository;
-use Laravel\Horizon\Contracts\SupervisorRepository;
-use Laravel\Horizon\ProvisioningPlan;
-use Laravel\Horizon\SupervisorOptions;
 
 final readonly class ReadSystemHealth
 {
-    public function __construct(private MasterSupervisorRepository $masters, private SupervisorRepository $supervisors, private CheckDataMaintenanceRecord $checkDataMaintenance, private MailTransportRecord $mailTransport, private DatabaseGrowth $databaseGrowth) {}
+    public function __construct(private CheckDataMaintenanceRecord $checkDataMaintenance, private MailTransportRecord $mailTransport, private DatabaseGrowth $databaseGrowth) {}
 
     public function __invoke(): SystemHealthData
     {
         $queues = [];
-        /** @var array<string, array<string, SupervisorOptions>> $plans */
-        $plans = ProvisioningPlan::get('system-health')->parsed;
-        // Horizon's CLI-only --environment override is unsupported by this health reading.
-        /** @var string $horizonEnvironment */
-        $horizonEnvironment = config('horizon.env') ?? app()->environment();
-        foreach ($plans as $environment => $options) {
-            if (! Str::is($environment, $horizonEnvironment)) {
-                continue;
-            }
-            foreach ($options as $supervisor) {
-                foreach (explode(',', $supervisor->queue) as $queue) {
-                    $key = $supervisor->connection.':'.$queue;
-                    if (isset($queues[$key])) {
-                        continue;
-                    }
-                    $depth = Queue::connection($supervisor->connection)->size($queue);
-                    $queues[$key] = new HealthMetric($depth >= config()->integer('heptapod.health.queue_down_depth') ? HealthStatus::Down : ($depth >= config()->integer('heptapod.health.queue_warn_depth') ? HealthStatus::Warn : HealthStatus::Ok), $depth);
-                }
-            }
-            break;
-        }
-        /** @var array<object{name: string, status: string, processes: array<string, int>}> $supervisors */
-        $supervisors = $this->supervisors->all();
-        $workers = [];
+        $workerPools = [];
         $runningWorkers = 0;
-        foreach ($supervisors as $supervisor) {
-            /** @var array<string, int> $processes */
-            $processes = $supervisor->processes;
-            $count = array_sum($processes);
-            $workers[] = ['name' => $supervisor->name, 'status' => $supervisor->status, 'workers' => $count];
-            if ($supervisor->status === 'running') {
-                $runningWorkers += $count;
+        $live = WorkerHeartbeat::live();
+        foreach (WorkerPool::all() as $pool) {
+            foreach ($pool->queues as $queue) {
+                $depth = Queue::connection($pool->connection)->size($queue);
+                $queues[$pool->connection.':'.$queue] = new HealthMetric($depth >= config()->integer('heptapod.health.queue_down_depth') ? HealthStatus::Down : ($depth >= config()->integer('heptapod.health.queue_warn_depth') ? HealthStatus::Warn : HealthStatus::Ok), $depth);
             }
+            $running = $live[$pool->name] ?? 0;
+            $runningWorkers += $running;
+            $workerPools[$pool->name] = new HealthMetric($running === 0 ? HealthStatus::Down : ($running < $pool->processes ? HealthStatus::Warn : HealthStatus::Ok), $running);
         }
-        /** @var array<object{name: string, status: string, processes: array<string, int>}> $masters */
-        $masters = $this->masters->all();
-        $masterRunning = collect($masters)->contains(fn (object $master): bool => $master->status === 'running');
+        $poolStates = array_map(static fn (HealthMetric $metric): HealthStatus => $metric->status, $workerPools);
+        $workersStatus = in_array(HealthStatus::Down, $poolStates, true) || $poolStates === [] ? HealthStatus::Down : (in_array(HealthStatus::Warn, $poolStates, true) ? HealthStatus::Warn : HealthStatus::Ok);
         /** @var array<string, string|null> $urls */
         $urls = config()->array('heptapod.health.browser_urls');
         $browserServices = $this->browserHealth($urls);
@@ -81,8 +54,8 @@ final readonly class ReadSystemHealth
 
         return new SystemHealthData(
             $queues,
-            new HealthMetric($masterRunning && $runningWorkers > 0 ? HealthStatus::Ok : HealthStatus::Down, $runningWorkers),
-            $workers,
+            new HealthMetric($workersStatus, $runningWorkers),
+            $workerPools,
             $this->workerMemory(),
             $this->age($dispatcherAt, 'dispatcher'),
             $this->age($schedulerAt === null ? null : CarbonImmutable::parse($schedulerAt), 'scheduler'),

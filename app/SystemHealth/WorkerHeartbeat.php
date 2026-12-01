@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Heptapod\SystemHealth;
+
+use Carbon\CarbonImmutable;
+use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Support\Facades\Redis;
+
+/**
+ * Liveness of the pool workers: a Redis sorted set with one member per worker process ({pool}:{host}:{pid}), scored
+ * by the time it counts as live until. A waiting worker loops every few seconds; a busy one is live until its job's
+ * timeout, so a 20-minute crawl is not reported dead.
+ */
+final class WorkerHeartbeat
+{
+    public const string Key = 'heptapod:health:workers';
+
+    /** Seconds a waiting worker stays live after its last loop. */
+    public const int LoopSeconds = 90;
+
+    /** Looping is dispatched with until(): this listener must return nothing, or a false return would pause the worker. */
+    public function looping(Looping $event): void
+    {
+        $name = $event->workerOptions?->name;
+        if (is_string($name) && isset(WorkerPool::all()[$name])) {
+            $this->beat($name, self::LoopSeconds);
+        }
+    }
+
+    public function processing(JobProcessing $event): void
+    {
+        $pool = $this->poolOf($event->connectionName, $event->job->getQueue());
+        if ($pool !== null) {
+            $this->beat($pool->name, ($event->job->timeout() ?? $pool->timeout) + ExecutionBudget::Grace);
+        }
+    }
+
+    public function stopping(WorkerStopping $event): void
+    {
+        $name = $event->workerOptions?->name;
+        if (is_string($name) && isset(WorkerPool::all()[$name])) {
+            Redis::connection('cache')->command('zrem', [self::Key, self::member($name)]);
+        }
+    }
+
+    /** @return array<string, int> live worker processes by pool name */
+    public static function live(): array
+    {
+        $redis = Redis::connection('cache');
+        $redis->command('zremrangebyscore', [self::Key, '-inf', '('.CarbonImmutable::now()->getTimestamp()]);
+        /** @var list<string> $members */
+        $members = $redis->command('zrange', [self::Key, 0, -1]);
+        $live = [];
+        foreach ($members as $member) {
+            $pool = strstr($member, ':', true);
+            if ($pool !== false) {
+                $live[$pool] = ($live[$pool] ?? 0) + 1;
+            }
+        }
+
+        return $live;
+    }
+
+    private function beat(string $pool, int $seconds): void
+    {
+        Redis::connection('cache')->command('zadd', [self::Key, CarbonImmutable::now()->addSeconds($seconds)->getTimestamp(), self::member($pool)]);
+    }
+
+    private static function member(string $pool): string
+    {
+        return $pool.':'.gethostname().':'.getmypid();
+    }
+
+    private function poolOf(string $connection, ?string $queue): ?WorkerPool
+    {
+        foreach (WorkerPool::all() as $pool) {
+            if ($pool->connection === $connection && in_array($queue, $pool->queues, true)) {
+                return $pool;
+            }
+        }
+
+        return null;
+    }
+}

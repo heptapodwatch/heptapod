@@ -21,7 +21,7 @@ services:
         environment:
             SERVER_NAME: http://localhost:8080
             SESSION_SECURE_COOKIE: 'false'
-    horizon:
+    worker:
         pull_policy: never
     dispatcher:
         pull_policy: never

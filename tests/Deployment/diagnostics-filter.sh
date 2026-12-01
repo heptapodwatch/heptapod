@@ -5,7 +5,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 fresh=$(mktemp -d)
 trap 'rm -rf "$fresh"' EXIT
 id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-filter() { jq -Rnc --arg mode "$1" --arg at 2026-10-07T00:00:00Z --arg since 2026-10-06T00:00:00Z --arg id "$id" --arg service "${3:-horizon}" --arg peak "${2:-unsupported}" -f "$root/scripts/diagnostics-filter.jq"; }
+filter() { jq -Rnc --arg mode "$1" --arg at 2026-10-07T00:00:00Z --arg since 2026-10-06T00:00:00Z --arg id "$id" --arg service "${3:-worker}" --arg peak "${2:-unsupported}" -f "$root/scripts/diagnostics-filter.jq"; }
 cat <<'LOG' | filter stderr > "$fresh/safe.jsonl"
 2026-10-07T02:00:00.123+02:00 {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","message":"Allowed memory size of 123 bytes exhausted (tried to allocate 456 bytes)","context":{}}
 2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","message":"Maximum execution time of 30 seconds exceeded","context":{}}
@@ -22,24 +22,29 @@ jq -s -e 'length == 4 and all(.[]; .timestamp == "2026-10-07T00:00:00Z" and .str
 ! grep -Eq 'SENTINEL|Authorization|https?://|stacktrace|password|SQL|/home/' "$fresh/safe.jsonl"
 [ -z "$(filter stderr < /dev/null)" ]
 cat <<'LOG' | filter stdout > "$fresh/stdout.jsonl"
-2026-10-07T00:00:00Z    INFO  Horizon started successfully.
-2026-10-07T00:00:00Z   2026-10-07 00:00:00 Heptapod\Jobs\RunCheck ........ 42.00ms DONE
-2026-10-07T00:00:00Z   2026-10-07 00:00:00 SENTINEL_DISPLAY_NAME ....... RUNNING
+2026-10-07T00:00:00Z 2026-10-07 00:00:00,001 INFO spawned: 'checks-fast-0' with pid 15
+2026-10-07T00:00:00Z 2026-10-07 00:00:00,002 INFO exited: checks-heavy-0 (exit status 12; expected)
+2026-10-07T00:00:00Z 2026-10-07 00:00:00,003 INFO gave up: SENTINEL_PROCESS entered FATAL state, too many start retries too quickly
+2026-10-07T00:00:00Z {"level":"info","id":"7","uuid":"11111111-2222-3333-4444-555555555555","connection":"redis","queue":"checks-crawl","job":"Heptapod\\Jobs\\RunCheck","status":"success","result":"deleted","attempts":1,"timestamp":"2026-10-07T00:00:00.000000+00:00","duration":0.042}
+2026-10-07T00:00:00Z {"level":"warning","id":"8","connection":"redis","queue":"SENTINEL_QUEUE","job":"Heptapod\\Jobs\\RunCheck","status":"failed","exception":"RuntimeException","message":"SENTINEL_JOB_MESSAGE","timestamp":"2026-10-07T00:00:00.000000+00:00","duration":1}
+2026-10-07T00:00:00Z {"level":"info","job":"SENTINEL_DISPLAY_NAME","status":"starting"}
 2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","message":"SENTINEL_RELAY","context":{"exception":{"class":"RuntimeException","file":"/app/app/Fixture.php:7"}}}
 LOG
-jq -s -e 'any(.[]; .lifecycle=="start") and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="DONE" and .durationMilliseconds==42) and any(.[]; .exceptionClass=="RuntimeException" and .stream=="stdout")' "$fresh/stdout.jsonl" >/dev/null
+jq -s -e 'any(.[]; .process=="checks-fast-0" and .lifecycle=="start") and any(.[]; .process=="checks-heavy-0" and .lifecycle=="terminate" and .exitCode==12)
+    and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="DONE" and .durationMilliseconds==42 and .queue=="checks-crawl")
+    and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="FAIL" and .queue==null) and all(.[]; .exceptionClass==null) and any(.[]; .suppressedCount==3)' "$fresh/stdout.jsonl" >/dev/null
 ! grep -q SENTINEL "$fresh/stdout.jsonl"
 printf '%s\n' '2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","context":{"exception":{"class":"RuntimeException","file":"/app/app/Fixture.php:7"}}}' | filter stdout unsupported app | jq -e '.exceptionClass==null and .suppressedCount==1' >/dev/null
 printf '%s\n' '2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":200,"level_name":"INFO","context":{"job_class":"Heptapod\\Jobs\\RunCheck","job_uuid":"11111111-2222-3333-4444-555555555555","queue":"checks-fast","attempt":2,"payload":"SENTINEL_JOB_PAYLOAD"}}' | filter stderr | jq -e '.jobClass=="Heptapod\\Jobs\\RunCheck" and .jobUuid=="11111111-2222-3333-4444-555555555555" and .queue=="checks-fast" and .attempt==2 and .payload==null' >/dev/null
 # Synthetic metadata tests parser semantics, not real OOM evidence.
-printf '{"id":"%s","service":"horizon","image":"sha256:%s","state":{"ExitCode":137},"restarts":2,"memory":123}\n' "$id" "$id" | filter state > "$fresh/state.jsonl"
+printf '{"id":"%s","service":"worker","image":"sha256:%s","state":{"ExitCode":137},"restarts":2,"memory":123}\n' "$id" "$id" | filter state > "$fresh/state.jsonl"
 jq -e '.exitCode == 137 and .oomKilled == null and .signal == null and .memoryPeakBytes == null and .memoryPeakStatus == "unsupported" and .restartCount == 2 and .memoryLimitBytes == 123' "$fresh/state.jsonl" >/dev/null
-printf '{"id":"%s","service":"horizon","image":"sha256:%s","state":{"ExitCode":0},"restarts":0,"memory":123}\n' "$id" "$id" > "$fresh/metadata.json"
+printf '{"id":"%s","service":"worker","image":"sha256:%s","state":{"ExitCode":0},"restarts":0,"memory":123}\n' "$id" "$id" > "$fresh/metadata.json"
 filter state 456 < "$fresh/metadata.json" | jq -e '.memoryPeakBytes == 456 and .memoryPeakStatus == "available"' >/dev/null
 filter state stopped < "$fresh/metadata.json" | jq -e '.memoryPeakBytes == null and .memoryPeakStatus == "stopped"' >/dev/null
 filter state probe_failed < "$fresh/metadata.json" | jq -e '.memoryPeakBytes == null and .memoryPeakStatus == "probe_failed"' >/dev/null
 filter state SENTINEL_COUNTER < "$fresh/metadata.json" | jq -e '.memoryPeakBytes == null and .memoryPeakStatus == "invalid_counter"' >/dev/null
-printf '{"time":1791331200,"Action":"die","Actor":{"ID":"%s","Attributes":{"com.docker.compose.service":"horizon","exitCode":"137","token":"SENTINEL_EVENT"}}}\n' "$id" | filter events | jq -e '.exitCode == 137 and .oomKilled == null and .signal == null' >/dev/null
+printf '{"time":1791331200,"Action":"die","Actor":{"ID":"%s","Attributes":{"com.docker.compose.service":"worker","exitCode":"137","token":"SENTINEL_EVENT"}}}\n' "$id" | filter events | jq -e '.exitCode == 137 and .oomKilled == null and .signal == null' >/dev/null
 host_filter() { jq -nc --arg mode host --arg at 2026-10-07T00:00:00Z --arg since 2026-10-06T00:00:00Z --arg id '' --arg service '' "$@" -f "$root/scripts/diagnostics-filter.jq"; }
 host_filter --arg load1 1.25 --arg load5 2 --arg load15 0 --arg memoryTotal 1024 --arg memoryAvailable 512 --arg swapTotal 0 --arg swapFree 0 > "$fresh/host.json"
 jq -e '.hostPressure == {load1:1.25,load5:2,load15:0,memoryTotalBytes:1048576,memoryAvailableBytes:524288,swapTotalBytes:0,swapFreeBytes:0,unavailable:{}}' "$fresh/host.json" >/dev/null

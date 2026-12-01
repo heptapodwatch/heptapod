@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 final readonly class ReconcileQueuedWork
 {
     /** Hard worker kill limit + Redis retry_after + grace margin: no earlier worker can still be alive once reconciliation expires a row. */
-    public const int StaleTimeout = ExecutionBudget::HorizonTimeout + ExecutionBudget::RetryAfter + ExecutionBudget::Grace;
+    public const int StaleTimeout = ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter + ExecutionBudget::Grace;
 
     public function __construct(private FailRequestedBackup $failRequestedBackup) {}
 

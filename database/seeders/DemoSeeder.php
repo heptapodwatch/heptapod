@@ -56,7 +56,7 @@ final class DemoSeeder extends Seeder
     {
         $lastEventId = DB::table('events')->max('id') ?? 0;
         $this->seedScenario($scenario);
-        // Seeded history is fixture data, not alerts to deliver; dev stacks run without Horizon, so it would read as notifications_stalled.
+        // Seeded history is fixture data, not alerts to deliver; dev stacks run without the worker service, so it would read as notifications_stalled.
         DB::table('events')->where('id', '>', $lastEventId)->whereNull('notification_routed_at')->update(['notification_routed_at' => now()]);
     }
 

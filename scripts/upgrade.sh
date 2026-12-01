@@ -270,7 +270,7 @@ upgrade_exit() {
             echo 'Upgrade aborted before maintenance; old stack untouched.' >&2 ;;
         freezing|frozen|pinned)
             if cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod && sync . &&
-                dc start horizon scheduler && dc start dispatcher && write_phase resumed && dc exec -T app php artisan up; then
+                legacy_container=$(legacy_worker_container "$(cat "$previous/project")") && if [ -n "$legacy_container" ]; then docker start "$legacy_container"; else dc start worker; fi && dc start scheduler && dc start dispatcher && write_phase resumed && dc exec -T app php artisan up; then
                 rm -f "$state/phase"
                 echo 'Upgrade aborted before any data change; old version resumed.' >&2
             else
@@ -282,7 +282,7 @@ upgrade_exit() {
                 fi
             fi ;;
         preparing|swapping|starting-writers)
-            if ! dc stop horizon dispatcher scheduler; then echo 'WARNING: could not stop all writers; inspect the Docker error above.' >&2; fi
+            if ! stop_writers; then echo 'WARNING: could not stop all writers; inspect the Docker error above.' >&2; fi
             recovery_commands ;;
         releasing)
             recovery_commands ;;
@@ -290,6 +290,9 @@ upgrade_exit() {
     exit "$status"
 }
 trap upgrade_exit EXIT
+stop_writers() {
+    dc stop worker dispatcher scheduler && stop_legacy_worker "$(cat "$previous/project")"
+}
 # shellcheck source=scripts/worker-memory-preflight.sh
 . "$release_dir/scripts/worker-memory-preflight.sh"
 trap 'exit 130' INT
@@ -387,6 +390,18 @@ if [ "$resume" = false ]; then
         docker tag "$old_lighthouse" "$rollback_repository/lighthouse:previous"
         printf '%s\n' "$old_lighthouse" > "$previous/lighthouse-image"
     fi
+    # Releases before the worker rename read HORIZON_MEMORY_LIMIT. Rename the operator's value once, before the
+    # snapshot: a rollback runs the old image with this release's Compose model, which reads WORKER_MEMORY_LIMIT.
+    horizon_limits=$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || [ "$?" = 1 ])
+    if [ "$horizon_limits" -gt 0 ]; then
+        if [ "$horizon_limits" -gt 1 ] || grep -q '^WORKER_MEMORY_LIMIT=' .env.prod; then
+            echo 'Ambiguous worker memory cap in .env.prod: keep a single WORKER_MEMORY_LIMIT line and remove HORIZON_MEMORY_LIMIT, then run the upgrade again.' >&2
+            exit 1
+        fi
+        sed -i 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' .env.prod
+        sync .env.prod
+        echo "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: $(grep '^WORKER_MEMORY_LIMIT=' .env.prod)"
+    fi
     cp .env.prod "$previous/.env.prod"
     printf '%s\n' "$browser" > "$previous/browser"
     printf '%s\n' "$release_sha" > "$previous/checkout-sha"
@@ -433,7 +448,7 @@ if [ "$resume" = false ]; then
     if [ -n "$candidate_lighthouse" ]; then docker image inspect --format '{{.Id}}' "$candidate_lighthouse" >> "$state/obsolete-images"; fi
     printf 'APP_IMAGE=%s\nLIGHTHOUSE_IMAGE=%s\nBUILD=%s\nBUILD_CACHE_KEEP=%s\nRELEASE_SHA=%s\nRELEASE_VERSION=%s\n' "$candidate_app" "$candidate_lighthouse" "$build" "${build_cache_keep:-5GB}" "$release_sha" "$release_version" > "$state/candidate.env"
     write_phase candidate-ready
-    # The candidate's worker budget check under the configured Horizon cap, before maintenance and migrations.
+    # The candidate's worker budget check under the configured worker cap, before maintenance and migrations.
     (APP_IMAGE=$candidate_app; export APP_IMAGE; require_worker_memory) || exit 1
     # Read-only report against the old schema; RUN_MIGRATIONS=0 keeps the entrypoint from migrating first.
     (APP_IMAGE=$candidate_app; export APP_IMAGE; dc run --rm --no-deps -T -e RUN_MIGRATIONS=0 app php artisan heptapod:notifications:migration-preview) > "$state/notification-migration-preview.txt" || preview_status=$?
@@ -444,7 +459,7 @@ if [ "$resume" = false ]; then
     # Record this before down: even a failed maintenance command needs an explicit resume.
     write_phase freezing
     dc exec -T app php artisan down
-    dc stop horizon dispatcher scheduler
+    stop_writers
     backup_name="pre-upgrade-$release_sha-$(date -u +%Y%m%dT%H%M%SZ).zip"
     if [ "$backup_disk" != backups ] || [ "$backup_root" != /backups ]; then
         echo 'WARNING: lifecycle recovery backup is written locally to /backups/upgrade-lifecycle, not the configured backup disk/path. Scheduled/manual backup policy is unchanged.' >&2
@@ -468,7 +483,7 @@ else
         exit 1
     fi
     resume_run -ec 'export HEPTAPOD_ROLE=web; exec sh /app/docker/prod/entrypoint.sh php artisan down'
-    dc stop horizon dispatcher scheduler
+    stop_writers
 fi
 # Supervised preparation has no web healthcheck deadline. Mark before starting candidate code.
 write_phase preparing
@@ -484,8 +499,15 @@ if [ "$browser" = true ]; then
 else
     dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis
 fi
+# Horizon's job index and supervisor records outlive the package; nothing writes them since the old app and worker
+# are gone. Leftover keys only cost Redis memory, so a failed cleanup warns instead of failing the upgrade.
+if removed_keys=$(dc exec -T redis sh -ec 'redis-cli --scan --pattern "heptapod_horizon:*" | xargs -r -n 500 redis-cli unlink | awk "{ n += \$1 } END { print n + 0 }"'); then
+    echo "Removed $removed_keys Horizon Redis keys."
+else
+    echo 'WARNING: could not remove the Horizon Redis keys (heptapod_horizon:*); they are unused and only take memory.' >&2
+fi
 write_phase starting-writers
-dc up -d --wait --wait-timeout 300 horizon scheduler dispatcher
+dc up -d --wait --wait-timeout 300 worker scheduler dispatcher
 printf 'releasing\n' > "$state/release-intent.tmp"
 persist_lifecycle_file "$state/release-intent"
 write_phase releasing

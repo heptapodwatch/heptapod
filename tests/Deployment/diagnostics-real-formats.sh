@@ -53,7 +53,7 @@ PHP
 chmod 644 "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFormatFixture.php" "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFixtureJob.php"
 dc cp "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFormatFixture.php" app:/app/app/DiagnosticsFormatFixture.php
 dc cp "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFixtureJob.php" app:/app/app/Jobs/DiagnosticsFixtureJob.php
-dc cp "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFixtureJob.php" horizon:/app/app/Jobs/DiagnosticsFixtureJob.php
+dc cp "$DIAGNOSTICS_EVIDENCE_DIR/DiagnosticsFixtureJob.php" worker:/app/app/Jobs/DiagnosticsFixtureJob.php
 dc exec -T app php /app/app/DiagnosticsFormatFixture.php > "$DIAGNOSTICS_EVIDENCE_DIR/exception.stdout" 2> "$DIAGNOSTICS_EVIDENCE_DIR/exception.stderr"
 status=0
 dc exec -T app php -d memory_limit=64M /app/app/DiagnosticsFormatFixture.php memory-runtime > "$DIAGNOSTICS_EVIDENCE_DIR/memory.stdout" 2> "$DIAGNOSTICS_EVIDENCE_DIR/memory.stderr" || status=$?
@@ -75,9 +75,10 @@ jq -s -e 'all(.[]; .exceptionClass==null)' "$DIAGNOSTICS_EVIDENCE_DIR/forged.saf
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 dc exec -T app php artisan tinker --execute 'Heptapod\Jobs\DiagnosticsFixtureJob::dispatch();'
 sleep 6
-dc logs --no-log-prefix --no-color --timestamps --since "$since" horizon > "$DIAGNOSTICS_EVIDENCE_DIR/worker.stdout" 2> "$DIAGNOSTICS_EVIDENCE_DIR/worker.stderr"
-jq -Rnc --arg mode stdout --arg service horizon --arg at "$since" --arg since "$since" --arg id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -f "$root/scripts/diagnostics-filter.jq" < "$DIAGNOSTICS_EVIDENCE_DIR/worker.stdout" > "$DIAGNOSTICS_EVIDENCE_DIR/worker.safe.jsonl"
-jq -s -e 'any(.[]; .exceptionClass=="RuntimeException" and .file=="/app/app/Jobs/DiagnosticsFixtureJob.php" and .stream=="stdout")' "$DIAGNOSTICS_EVIDENCE_DIR/worker.safe.jsonl" >/dev/null
+dc logs --no-log-prefix --no-color --timestamps --since "$since" worker > "$DIAGNOSTICS_EVIDENCE_DIR/worker.stdout" 2> "$DIAGNOSTICS_EVIDENCE_DIR/worker.stderr"
+# supervisord passes each queue worker's stderr through, so its JSON log records arrive on the container's stderr.
+jq -Rnc --arg mode stderr --arg service worker --arg at "$since" --arg since "$since" --arg id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -f "$root/scripts/diagnostics-filter.jq" < "$DIAGNOSTICS_EVIDENCE_DIR/worker.stderr" > "$DIAGNOSTICS_EVIDENCE_DIR/worker.safe.jsonl"
+jq -s -e 'any(.[]; .exceptionClass=="RuntimeException" and .file=="/app/app/Jobs/DiagnosticsFixtureJob.php" and .stream=="stderr")' "$DIAGNOSTICS_EVIDENCE_DIR/worker.safe.jsonl" >/dev/null
 jq -Rnc --arg mode stdout --arg service app --arg at "$since" --arg since "$since" --arg id aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -f "$root/scripts/diagnostics-filter.jq" < "$DIAGNOSTICS_EVIDENCE_DIR/worker.stdout" | jq -s -e 'all(.[]; .exceptionClass==null)' >/dev/null
 ! grep -E 'SENTINEL|https?://|Authorization|stacktrace' "$DIAGNOSTICS_EVIDENCE_DIR"/*.safe.jsonl
-echo 'PASS: actual production JsonFormatter exception/memory fatal, forged message variants, null rollback, real Horizon stdout relay and wrong-service negative; secrets absent'
+echo 'PASS: actual production JsonFormatter exception/memory fatal, forged message variants, null rollback, real queue worker stderr and wrong-service negative; secrets absent'

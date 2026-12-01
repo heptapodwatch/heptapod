@@ -147,7 +147,7 @@ jq -nc --arg mode host --arg at "$at" --arg since "$since" --arg id '' --arg ser
 ids=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$project" 2>/dev/null) || { echo 'Cannot list diagnostics containers' >&2; exit 1; }
 for id in $ids; do
     service=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$id" 2>/dev/null) || { echo 'Cannot inspect diagnostics container' >&2; exit 1; }
-    case "$service" in app|horizon|dispatcher|scheduler|reverb) ;; *) continue ;; esac
+    case "$service" in app|worker|dispatcher|scheduler|reverb) ;; *) continue ;; esac
     peak=stopped
     running=$(docker inspect --format '{{.State.Running}}' "$id" 2>/dev/null) || { echo 'Cannot inspect diagnostics container state' >&2; exit 1; }
     if [ "$running" = true ]; then
@@ -156,8 +156,7 @@ for id in $ids; do
     # Go templates select metadata before JSON filtering; never emit Config.Env.
     docker inspect --format '{"id":{{json .Id}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"image":{{json .Image}},"state":{{json .State}},"restarts":{{json .RestartCount}},"memory":{{json .HostConfig.Memory}}}' "$id" 2>/dev/null |
         jq -Rnc --arg mode state --arg at "$at" --arg id "$id" --arg service "$service" --arg since "$since" --arg peak "$peak" -f "$filter" 2>/dev/null | append_state
-    # Keep stream identity: stdout contributes fixed engine/lifecycle facts and
-    # Horizon's proven relayed exception descriptors, never general output.
+    # Keep stream identity: stdout contributes fixed engine/lifecycle facts, never general output.
     # Neither raw stream is stored.
     for stream in stderr stdout; do
         if ! {

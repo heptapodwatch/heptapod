@@ -30,7 +30,6 @@ it('keeps a manual crawl behind two long crawls queued and visible after the old
     Redis::purge('default');
     Redis::purge('cache');
     $queue = Queue::connection('redis');
-    expect(config()->integer('horizon.defaults.checks-heavy.minProcesses'))->toBe(config()->integer('horizon.defaults.checks-heavy.maxProcesses'));
     $checks = Check::factory()->count(3)->create(['type' => CheckKey::BrokenLinks,
         'config' => app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->definition()->configSchema->validateConfig(['max_depth' => 0, 'max_pages' => 1, 'respect_robots' => false]),
         'next_run_at' => now()->addHour()]);

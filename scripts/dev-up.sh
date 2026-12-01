@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Brings up this checkout's Compose stack, rebuilds its local database and seeds one demo scenario.
 # Non-stopped scenarios then run the real scheduler and dispatcher, so heartbeats stay current for a review.
-# Horizon never runs here: queued check jobs wait in Redis and no check runs over HTTP.
+# The worker service never runs here: queued check jobs wait in Redis and no check runs over HTTP.
 # Every run resets the database and its configured queues, so re-running a scenario converges to the same state.
 # Host values (Docker context, ports) come from the environment and .env, never from this file.
 # Refuses when a dev-image service would run an image not built from the current dev inputs (scripts/dev-image-hash.sh).
@@ -73,7 +73,7 @@ docker compose up -d --wait --wait-timeout 300 app reverb mailpit
 require_checkout_source
 
 # Workers would claim checks or jobs while fixtures are being written.
-docker compose stop -t 30 horizon dispatcher scheduler
+docker compose stop -t 30 worker dispatcher scheduler
 
 # Scoped reset: queues are cleared before the database; caches are forgotten by their own keys only.
 clear_owned_queues
@@ -160,8 +160,8 @@ echo "counts: $(jq -c .counts <<<"$state")"
 heartbeat_line dispatcher "$(jq -r .dispatcherSeenAt <<<"$state")" "$(jq -r .dispatcherOkSeconds <<<"$state")" "$(jq -r .dispatcherWarnSeconds <<<"$state")"
 heartbeat_line scheduler "$(jq -r .schedulerSeenAt <<<"$state")" "$(jq -r .schedulerOkSeconds <<<"$state")" "$(jq -r .schedulerWarnSeconds <<<"$state")"
 if [ "$scenario" = stopped ]; then
-    echo 'services: scheduler and dispatcher not started (stopped by design); heartbeats are stale fixture values; Horizon off'
+    echo 'services: scheduler and dispatcher not started (stopped by design); heartbeats are stale fixture values; workers off'
 else
-    echo "services: scheduler and dispatcher running live; update check effectively off; no heartbeat URL; Horizon off"
-    echo "checks scheduled from $(jq -r .checkDueFrom <<<"$state"); fixture state stable until then; Horizon off"
+    echo "services: scheduler and dispatcher running live; update check effectively off; no heartbeat URL; workers off"
+    echo "checks scheduled from $(jq -r .checkDueFrom <<<"$state"); fixture state stable until then; workers off"
 fi

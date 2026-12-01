@@ -507,7 +507,7 @@ it('surfaces a catch-up aborted by a deadlock as a failed dispatch and emits it 
         Queue::fake();
         $dispatch = static fn () => (new DispatchNotifications)->handle(app(PlanNotificationEvent::class), app(EmitIncidentReminders::class),
             app(EmitNotificationDigests::class), app(EmitMaintenanceCatchUps::class));
-        // The job fails (the delivery queue runs it once, so Horizon records the failure); nothing of the catch-up is kept.
+        // The job fails (the delivery queue runs it once, so the worker records the failure); nothing of the catch-up is kept.
         // Inside RefreshDatabase's outer transaction Laravel rethrows the 40P01 as a DeadlockException; at the top level a
         // worker sees the QueryException. Either way the job ends with the error, never swallowed.
         expect($dispatch)->toThrow(DeadlockException::class, '40P01');

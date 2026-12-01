@@ -4,29 +4,26 @@ declare(strict_types=1);
 
 namespace Heptapod\Console\Commands;
 
+use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\WorkerMemoryBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\File;
 
-#[Description('Refuse a Horizon worker container whose memory cap is below the budget of its worker topology')]
-#[Signature('heptapod:worker-memory {--extra-processes=0 : Other long-running processes sharing this container}')]
+#[Description('Refuse a worker container whose memory cap is below the budget of its worker pools, and render its supervisord programs')]
+#[Signature('heptapod:worker-memory
+    {--all-in-one : The dispatcher and scheduler run in this container too}
+    {--programs= : Write the supervisord programs of this container to this file}')]
 final class CheckWorkerMemoryCommand extends Command
 {
     public function handle(): int
     {
-        /** @var array<string, array<string, mixed>> $defaults */
-        $defaults = config()->array('horizon.defaults');
-        /** @var array<string, array<string, array<string, mixed>>> $environments */
-        $environments = config()->array('horizon.environments');
-        $environment = config('horizon.env');
-        $supervisors = WorkerMemoryBudget::effectiveSupervisors($defaults, $environments, is_string($environment) ? $environment : config()->string('app.env'));
-        $extra = filter_var($this->option('extra-processes'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-        if ($extra === false) {
-            throw new \InvalidArgumentException('--extra-processes must be a nonnegative integer.');
-        }
+        $pools = WorkerPool::all();
+        $allInOne = $this->option('all-in-one');
         $crawlLimit = config()->integer('heptapod.worker_memory.crawl_php_limit_mib');
-        $required = WorkerMemoryBudget::requiredMiB($supervisors, $crawlLimit, $extra);
+        $required = WorkerMemoryBudget::requiredMiB($pools, $crawlLimit, $allInOne ? 2 : 0);
         $path = config()->string('heptapod.health.worker_cgroup_path').'/memory.max';
         $limit = is_file($path) ? file_get_contents($path) : false;
         if ($limit === false) {
@@ -35,21 +32,60 @@ final class CheckWorkerMemoryCommand extends Command
             return self::FAILURE;
         }
         $limit = trim($limit);
+        $crawlWorkers = WorkerMemoryBudget::queueWorkers($pools, 'checks-crawl');
+        $fastWorkers = WorkerMemoryBudget::queueWorkers($pools, 'checks-fast');
         if ($limit === 'max') {
             $this->warn("Worker memory is not capped; the budget for this topology is {$required} MiB.");
+        } else {
+            $capMiB = intdiv((int) $limit, 1024 * 1024);
+            if ($capMiB < $required) {
+                $this->error("WORKER_MEMORY_LIMIT is {$capMiB}m; HEPTAPOD_FAST_CONCURRENCY={$fastWorkers}, HEPTAPOD_CRAWL_CONCURRENCY={$crawlWorkers} with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB={$crawlLimit} needs at least {$required}m. Set WORKER_MEMORY_LIMIT={$required}m or more in .env.prod.");
 
-            return self::SUCCESS;
+                return self::FAILURE;
+            }
+            $this->info("Worker memory cap {$capMiB} MiB covers the {$required} MiB budget (HEPTAPOD_FAST_CONCURRENCY={$fastWorkers}, HEPTAPOD_CRAWL_CONCURRENCY={$crawlWorkers}, HEPTAPOD_CRAWL_MEMORY_LIMIT_MB={$crawlLimit}).");
         }
-        $capMiB = intdiv((int) $limit, 1024 * 1024);
-        $crawlWorkers = WorkerMemoryBudget::queueWorkers($supervisors, 'checks-crawl');
-        $fastWorkers = WorkerMemoryBudget::queueWorkers($supervisors, 'checks-fast');
-        if ($capMiB < $required) {
-            $this->error("HORIZON_MEMORY_LIMIT is {$capMiB}m; HEPTAPOD_FAST_CONCURRENCY={$fastWorkers}, HEPTAPOD_CRAWL_CONCURRENCY={$crawlWorkers} with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB={$crawlLimit} needs at least {$required}m. Set HORIZON_MEMORY_LIMIT={$required}m or more in .env.prod.");
-
-            return self::FAILURE;
+        $programs = $this->option('programs');
+        if (is_string($programs) && $programs !== '') {
+            File::put($programs, $this->supervisorPrograms($pools, $allInOne));
         }
-        $this->info("Worker memory cap {$capMiB} MiB covers the {$required} MiB budget (HEPTAPOD_FAST_CONCURRENCY={$fastWorkers}, HEPTAPOD_CRAWL_CONCURRENCY={$crawlWorkers}, HEPTAPOD_CRAWL_MEMORY_LIMIT_MB={$crawlLimit}).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * One supervisord program per pool, all in one group: supervisord drains a group's processes in parallel but
+     * stops separate groups one after another, which would multiply the drain time.
+     *
+     * @param  array<string, WorkerPool>  $pools
+     */
+    private function supervisorPrograms(array $pools, bool $allInOne): string
+    {
+        $artisan = base_path('artisan');
+        $workerIni = 'environment=PHP_INI_SCAN_DIR="%(ENV_HEPTAPOD_WORKER_PHP_INI_SCAN_DIR)s"';
+        $sections = [];
+        foreach ($pools as $pool) {
+            $command = implode(' ', [...($pool->nice > 0 ? ['nice', '-n', (string) $pool->nice] : []), 'php', $artisan, ...$pool->workArguments()]);
+            $sections[$pool->name] = [
+                "command={$command}",
+                'process_name=%(program_name)s-%(process_num)d',
+                "numprocs={$pool->processes}",
+                $workerIni,
+                'stopwaitsecs='.ExecutionBudget::StopGrace,
+            ];
+        }
+        if ($allInOne) {
+            // Stop waits match the dispatcher and scheduler services' stop_grace_period in compose.prod.yaml.
+            $sections['dispatcher'] = ["command=php {$artisan} heptapod:dispatch", 'stopwaitsecs=15'];
+            $sections['scheduler'] = ["command=php {$artisan} schedule:work", $workerIni, 'stopwaitsecs=150'];
+        }
+        $common = ['autorestart=true', 'startsecs=5', 'startretries=3', 'stopasgroup=true', 'killasgroup=true',
+            'stdout_logfile=/dev/stdout', 'stdout_logfile_maxbytes=0', 'stderr_logfile=/dev/stderr', 'stderr_logfile_maxbytes=0'];
+        $conf = "; Rendered by php artisan heptapod:worker-memory from config/workers.php.\n";
+        foreach ($sections as $name => $lines) {
+            $conf .= "\n[program:{$name}]\n".implode("\n", [...$lines, ...$common])."\n";
+        }
+
+        return $conf."\n[group:workers]\nprograms=".implode(',', array_keys($sections))."\n";
     }
 }

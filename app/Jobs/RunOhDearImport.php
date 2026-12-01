@@ -35,7 +35,7 @@ use Illuminate\Support\Traits\Localizable;
 use Throwable;
 
 /** Imports one Oh Dear account for a queued import run. The payload carries only the run id, never the token. */
-#[Timeout(ExecutionBudget::HorizonTimeout)]
+#[Timeout(ExecutionBudget::WorkerTimeout)]
 #[Tries(1)]
 final class RunOhDearImport implements ShouldQueue
 {

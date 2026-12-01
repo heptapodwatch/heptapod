@@ -139,7 +139,7 @@ return [
         'mail_delivery' => $featureEnabled('HEPTAPOD_MAIL_DELIVERY_ENABLED', false),
     ],
     'browser' => ['enabled' => $browserEnabled],
-    // Crawl worker PHP memory_limit; the worker container budget (HORIZON_MEMORY_LIMIT) is derived from it.
+    // Crawl worker PHP memory_limit; the worker container budget (WORKER_MEMORY_LIMIT) is derived from it.
     'worker_memory' => ['crawl_php_limit_mib' => $crawlPhpLimitMiB],
     'maintenance' => ['horizon_days' => 30],
     'uptime' => [

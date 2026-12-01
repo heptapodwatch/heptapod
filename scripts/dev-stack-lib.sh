@@ -134,15 +134,14 @@ $add = function ($connection, $queue) use (&$pairs, $literal): void {
 };
 $default = $literal(config("queue.default"));
 $add($default, config("queue.connections.$default.queue"));
-$supervisors = collect(Laravel\Horizon\ProvisioningPlan::get("dev-reset")->parsed)
-    ->first(fn ($plan, $environment) => Illuminate\Support\Str::is($environment, config("app.env")));
-if (empty($supervisors)) {
-    throw new InvalidArgumentException("Queue reset requires an effective Horizon plan.");
+$pools = Heptapod\Checks\Execution\WorkerPool::all();
+if ($pools === []) {
+    throw new InvalidArgumentException("Queue reset requires the worker pools of config/workers.php.");
 }
-foreach ($supervisors as $supervisor) {
-    $connection = $literal($supervisor->connection);
+foreach ($pools as $pool) {
+    $connection = $literal($pool->connection);
     $add($connection, config("queue.connections.$connection.queue"));
-    foreach (explode(",", $supervisor->queue) as $queueName) {
+    foreach ($pool->queues as $queueName) {
         $add($connection, $queueName);
     }
 }
@@ -298,7 +297,7 @@ require_running_worker_config() {
 }
 
 # Producers and consumers must already be stopped. Laravel clears only these literal queue keys,
-# including delayed/reserved/notify, never a Redis database or a cache/Horizon prefix.
+# including delayed/reserved/notify, never a Redis database or a cache prefix.
 clear_owned_queues() {
     local probe failed connection queue
     probe=$(probe_service_config app running) || die 'app: running queue configuration probe failed; refusing'

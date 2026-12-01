@@ -82,7 +82,7 @@ services:
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: reverb
         networks: [backend]
-    horizon:
+    worker:
         healthcheck: *image-health
         env_file: !reset []
         image: ${APP_IMAGE}
@@ -123,7 +123,7 @@ services:
             HEPTAPOD_ROLE: scheduler
     all-in-one-worker:
         extends:
-            service: horizon
+            service: worker
         profiles: [worker-recovery]
         stop_grace_period: 1275s
         restart: unless-stopped

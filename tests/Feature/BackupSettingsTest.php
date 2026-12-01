@@ -103,7 +103,7 @@ it('does not leave a manual backup stuck in queued after a dispatch failure or a
 
     // A lost queued job is kept while a worker could still be alive, then expires past the hard cutoff and unblocks future backups.
     $this->travel(6)->minutes();
-    DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(ExecutionBudget::HorizonTimeout + ExecutionBudget::RetryAfter - 1)]);
+    DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter - 1)]);
     $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertConflict();
     expect(DB::table('backup_runs')->where('id', $second)->value('state'))->toBe('queued');
 

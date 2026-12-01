@@ -1,7 +1,8 @@
 #!/bin/sh
 # PHP fragments expand in the container.
 # shellcheck disable=SC2016
-# Recreate the real Redis service and remove the retired Gotenberg container through the production upgrade entry point.
+# Recreate the real Redis service and remove the retired Gotenberg container through the production upgrade entry point;
+# drain the pre-rename horizon worker with its grace, rename its memory key and delete Horizon's Redis keys.
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 : "${APP_IMAGE:?Set APP_IMAGE to the app image under test}"
@@ -40,6 +41,13 @@ services:
         profiles: [browser]
         networks: !override [browser]
         volumes: !reset []
+    # Releases up to v0.26.0 ran the queue workers as the horizon service. The stand-in takes 20 seconds to drain after
+    # SIGTERM, longer than the 10 seconds up --remove-orphans would give it.
+    horizon:
+        extends: { file: compose.prod.yaml, service: redis }
+        entrypoint: ['sh', '-c', 'trap "sleep 20; exit 0" TERM; while :; do sleep 1; done']
+        volumes: !reset []
+        healthcheck: { disable: true }
 YAML
 cd "$fresh"
 dc() { docker compose --env-file .env.prod "$@"; }
@@ -84,15 +92,21 @@ else
     publish_fixture_release upgrade
     ./scripts/install.sh --domain monitor.example.com
 fi
-sed '/^REVERB_/d; /^BROADCAST_CONNECTION=/d' .env.prod > legacy.env
+sed '/^REVERB_/d; /^BROADCAST_CONNECTION=/d; s/^WORKER_MEMORY_LIMIT=/HORIZON_MEMORY_LIMIT=/' .env.prod > legacy.env
 mv legacy.env .env.prod
+grep -q '^HORIZON_MEMORY_LIMIT=' .env.prod
 cp .env.prod before.env
+before_horizon=$(dc ps -q horizon)
+[ -n "$before_horizon" ]
+# Horizon's job index and supervisor records as an old release leaves them.
+dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors master:legacy; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
+[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 4 ]
 before=$(dc ps -q redis)
 before_reverb=$(dc ps -q reverb)
 before_gotenberg=$(dc ps -q gotenberg)
 [ -n "$before" ] && [ -n "$before_reverb" ] && [ -n "$before_gotenberg" ]
 # Record live: the daemon keeps only a small global history shared with other stacks.
-docker events --filter type=container --filter "container=$before" --format '{{json .}}' > events.jsonl &
+docker events --filter type=container --filter "container=$before" --filter "container=$before_horizon" --format '{{json .}}' > events.jsonl &
 events=$!
 sleep 1
 sed 's/deployment-recreation-test: before/deployment-recreation-test: after/; /# Releases up to v0.11.1/,$d' test.yaml > changed.yaml
@@ -169,11 +183,15 @@ maintenance_line=$(grep -n 'maintenance mode' upgrade.log | head -n 1 | cut -d: 
 printf 'PASS: notification preview ran in phase candidate-ready before maintenance; migrations count and public tables unchanged (%s)\n' "$(head -n 1 schema-after)"
 if [ -n "$legacy_app" ]; then
     # The legacy fixture upgrades to another release, so only the image pins may differ.
-    grep -Ev '^(APP|LIGHTHOUSE)_IMAGE=' before.env > before-unpinned.env
+    grep -Ev '^(APP|LIGHTHOUSE)_IMAGE=' before.env | sed 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' > before-unpinned.env
     grep -Ev '^(APP|LIGHTHOUSE)_IMAGE=' .env.prod | head -c "$(wc -c < before-unpinned.env | tr -d ' ')" | cmp before-unpinned.env -
 else
-    head -c "$(wc -c < before.env | tr -d ' ')" .env.prod | cmp before.env -
+    sed 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' before.env > renamed.env
+    head -c "$(wc -c < renamed.env | tr -d ' ')" .env.prod | cmp renamed.env -
 fi
+# The operator's worker cap moved to the new key once; nothing else in .env.prod changed.
+[ "$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || true)" = 0 ]
+grep -q "^Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: $(grep '^WORKER_MEMORY_LIMIT=' .env.prod)$" upgrade.log
 for key in REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET; do
     value=$(sed -n "s/^$key=//p" .env.prod)
     [ "${#value}" = 64 ]
@@ -200,7 +218,10 @@ after_reverb=$(dc ps -q reverb)
 dc exec -T reverb sh /app/docker/prod/healthcheck.sh
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=gotenberg)" ]
 if docker inspect "$before_gotenberg" >/dev/null 2>&1; then echo "Retired Gotenberg container $before_gotenberg survived the upgrade" >&2; exit 1; fi
-dc ps --format json | jq -s -e '(map(.Service) | sort) == ["app", "dispatcher", "horizon", "lighthouse", "lighthouse-proxy", "postgres", "redis", "reverb", "scheduler"] and all(.[]; .Health == "healthy")' >/dev/null
+dc ps --format json | jq -s -e '(map(.Service) | sort) == ["app", "dispatcher", "lighthouse", "lighthouse-proxy", "postgres", "redis", "reverb", "scheduler", "worker"] and all(.[]; .Health == "healthy")' >/dev/null
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=horizon)" ]
+[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 0 ]
+grep -Eqx 'Removed [1-9][0-9]* Horizon Redis keys.' upgrade.log
 dc exec -T app test ! -f /app/storage/framework/down
 curl -fsS http://localhost:8384/up >/dev/null
 dc exec -T app sh -ec 'find /backups -name "*.zip" | grep -q .'
@@ -209,5 +230,9 @@ kill "$events"
 wait "$events" || [ "$?" = 143 ]
 events=
 cat events.jsonl
-jq -s -e 'any(.[]; .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
+jq -s -e --arg id "$before" 'any(.[]; .Actor.ID == $id and .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
+grep -q '^Stopping the legacy horizon worker container' upgrade.log
+# A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
+jq -s -e --arg id "$before_horizon" 'any(.[]; .Actor.ID == $id and .Action == "die" and .Actor.Attributes.exitCode == "0")' events.jsonl
+printf 'PASS: legacy horizon worker %s drained 20 s after SIGTERM and exited 0; HORIZON_MEMORY_LIMIT renamed; Horizon Redis keys removed\n' "$before_horizon"
 printf 'PASS: retired Gotenberg container %s removed; all services healthy; Redis recreated %s -> %s; Reverb recreated %s -> %s; old process exited 0; replacement healthy; backup exists; maintenance disabled; environment including Reverb credentials unchanged\n' "$before_gotenberg" "$before" "$after" "$before_reverb" "$after_reverb"

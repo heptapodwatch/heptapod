@@ -10,16 +10,16 @@ esac
 case "${HEPTAPOD_ROLE:-web}" in
     web) ;;
     worker)
-        # Fail before Horizon starts when the container cap is below the worker topology's memory budget.
-        php artisan heptapod:worker-memory
-        set -- php artisan horizon ;;
+        # Fail before supervisord starts when the container cap is below the worker pools' memory budget.
+        php artisan heptapod:worker-memory --programs=/tmp/heptapod/workers.conf
+        set -- sh /app/docker/prod/supervisord.sh ;;
     dispatcher) set -- php artisan heptapod:dispatch ;;
     scheduler) set -- php artisan schedule:work ;;
     reverb) set -- php artisan reverb:start --host=0.0.0.0 --port=8080 ;;
     all-in-one-worker)
-        # Supervisord, the dispatcher and the scheduler share this container; they count against the budget.
-        php artisan heptapod:worker-memory --extra-processes=3
-        set -- sh /app/docker/prod/all-in-one-worker.sh ;;
+        # The dispatcher and scheduler share this container; they count against the budget.
+        php artisan heptapod:worker-memory --all-in-one --programs=/tmp/heptapod/workers.conf
+        set -- sh /app/docker/prod/supervisord.sh ;;
     *) echo "Unknown HEPTAPOD_ROLE: $HEPTAPOD_ROLE" >&2; exit 1 ;;
 esac
 if [ "${RUN_MIGRATIONS:-0}" = 1 ]; then

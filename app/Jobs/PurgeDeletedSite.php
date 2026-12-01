@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
  * pending deletion every five minutes, so a lost or failed slice resumes; a lost queued slice frees its uniqueness after
  * UniqueFor, shorter than that sweep.
  */
-#[Timeout(ExecutionBudget::HorizonTimeout)]
+#[Timeout(ExecutionBudget::WorkerTimeout)]
 #[Tries(1)]
 #[UniqueFor(240)]
 final class PurgeDeletedSite implements ShouldBeUniqueUntilProcessing, ShouldQueue

@@ -43,8 +43,8 @@ if [ "$1" = compose ]; then
     case " $* " in *" exec "*) cat > /dev/null ;; esac
     case "$*" in
         *'php artisan backup:run'*) [ "${FAIL_BACKUP:-false}" = false ] || exit 42 ;;
-        *'run --rm --no-deps -T --entrypoint sh horizon'*'heptapod:worker-memory'*)
-            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'HORIZON_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1990m.' >&2; exit 1; } ;;
+        *'run --rm --no-deps -T --entrypoint sh worker'*'heptapod:worker-memory'*)
+            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'WORKER_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1640m.' >&2; exit 1; } ;;
         *'printf "HEPTAPOD_STORAGE_DISK='*)
             if [ "${STUB_MISSING_BACKUP:-false}" = true ]; then echo 'OPS missing recorded archive' >&2; exit 42; fi
             printf 'HEPTAPOD_STORAGE_DISK=local\nBACKUP_DISK=backups\nBACKUP_PATH=/backups\nRECORDED_BACKUP_SHA256=%064d\n' 3 ;;
@@ -271,7 +271,7 @@ awk '
     /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/ || $0 !~ / -e BACKUP_COMPRESSION_LEVEL=1 /) exit 1; backup=1 }
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
-    /up -d --wait --wait-timeout 300 horizon scheduler dispatcher/ { if (!up) exit 1; writers=1 }
+    /up -d --wait --wait-timeout 300 worker scheduler dispatcher/ { if (!up) exit 1; writers=1 }
     END { if (!writers) exit 1 }
 ' all-operations.log
 cp .env.prod failure-before.env
@@ -279,13 +279,13 @@ cp .env.prod failure-before.env
 : > docker-operations.log
 # An undersized worker cap refuses with the candidate image before maintenance, backup or migrations.
 if STUB_WORKER_MEMORY_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > worker-memory.log 2>&1; then cat worker-memory.log >&2; exit 1; fi
-grep -q 'HORIZON_MEMORY_LIMIT is 832m' worker-memory.log
+grep -q 'WORKER_MEMORY_LIMIT is 832m' worker-memory.log
 grep -q 'Worker memory preflight did not pass' worker-memory.log
 grep -q 'heptapod:worker-memory' docker-operations.log
 if grep -q 'php artisan down\|backup:run\|RUN_MIGRATIONS=1' docker-operations.log; then echo 'Worker memory refusal reached maintenance' >&2; exit 1; fi
 cmp failure-before.env .env.prod
 [ ! -f "$lifecycle_state/phase" ]
-printf 'PASS: undersized HORIZON_MEMORY_LIMIT refuses before php artisan down, backup and migrations\n'
+printf 'PASS: undersized WORKER_MEMORY_LIMIT refuses before php artisan down, backup and migrations\n'
 # Configured caps above host RAM minus the reserve refuse before maintenance too. MemTotal is faked; the real host is not read.
 printf 'MemTotal:        3145728 kB\n' > small-host.meminfo
 : > all-operations.log
