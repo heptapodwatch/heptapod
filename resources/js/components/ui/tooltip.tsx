@@ -29,14 +29,18 @@ type RadixTriggerHandlers = Pick<
   "onPointerMove" | "onPointerLeave" | "onPointerDown" | "onFocus" | "onBlur" | "onClick"
 >
 
+type Replay = (handlers: RadixTriggerHandlers) => void
+
 type LazyTooltip = {
   rootProps: Omit<React.ComponentProps<typeof TooltipPrimitive.Root>, "children">
   mounted: boolean
   trigger: React.RefObject<HTMLElement | null>
+  /** Radix's trigger ref while Radix is mounted: it follows every element the trigger renders. */
+  radixRef: React.RefObject<React.Ref<HTMLElement> | undefined>
   radixHandlers: React.RefObject<RadixTriggerHandlers | null>
-  /** The event that mounted Radix, replayed into its handlers once they exist. */
-  activation: React.RefObject<((handlers: RadixTriggerHandlers) => void) | null>
-  activate: (replay: (handlers: RadixTriggerHandlers) => void) => void
+  /** The events that arrived before Radix mounted, replayed into its handlers in order once they exist. */
+  pending: React.RefObject<Replay[]>
+  activate: (replay: Replay) => void
   radixTrigger: { state: string; describedBy?: string }
   setRadixTrigger: (attributes: { state: string; describedBy?: string }) => void
 }
@@ -73,8 +77,9 @@ function Tooltip({
   const [activated, setActivated] = React.useState(false)
   const [radixTrigger, setRadixTrigger] = React.useState<LazyTooltip["radixTrigger"]>({ state: "closed" })
   const trigger = React.useRef<HTMLElement | null>(null)
+  const radixRef = React.useRef<React.Ref<HTMLElement> | undefined>(undefined)
   const radixHandlers = React.useRef<RadixTriggerHandlers | null>(null)
-  const activation = React.useRef<LazyTooltip["activation"]["current"]>(null)
+  const pending = React.useRef<Replay[]>([])
   // Once mounted, Radix stays mounted: the trigger forwards to its handlers from then on.
   if (!activated && (rootProps.open === true || rootProps.defaultOpen === true)) {
     setActivated(true)
@@ -83,10 +88,11 @@ function Tooltip({
     rootProps,
     mounted: activated,
     trigger,
+    radixRef,
     radixHandlers,
-    activation,
+    pending,
     activate: (replay) => {
-      activation.current = replay
+      pending.current.push(replay)
       setActivated(true)
     },
     radixTrigger,
@@ -108,13 +114,14 @@ function TooltipTrigger({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
   const tooltip = useLazyTooltip("TooltipTrigger")
-  const { trigger } = tooltip
+  const { trigger, radixRef } = tooltip
   const triggerRef = React.useCallback(
     (node: HTMLButtonElement | null) => {
       trigger.current = node
       assignRef(ref, node)
+      assignRef(radixRef.current, node)
     },
-    [ref, trigger]
+    [ref, trigger, radixRef]
   )
   const radix = () => tooltip.radixHandlers.current
   const Comp = asChild ? Slot.Root : "button"
@@ -130,10 +137,20 @@ function TooltipTrigger({
         const handlers = radix()
         if (handlers) {
           handlers.onPointerMove?.(event)
-        } else {
-          // Synchronously, so the open delay starts at this move as with an eager tooltip. Focus is not flushed: it can
-          // arrive from a .focus() call inside a React effect, where flushSync is not allowed.
+        } else if (event.pointerType !== "touch" && !event.defaultPrevented) {
+          // Synchronously, so the open delay starts at this move as with an eager tooltip. Radix ignores touch moves and
+          // prevented events, so those mount nothing.
           flushSync(() => tooltip.activate((handlers) => handlers.onPointerMove?.(event)))
+        }
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        const handlers = radix()
+        if (handlers) {
+          handlers.onPointerDown?.(event)
+        } else if (!event.defaultPrevented) {
+          // Replayed before the focus that follows the press, so Radix keeps that focus from opening the tooltip.
+          tooltip.activate((handlers) => handlers.onPointerDown?.(event))
         }
       }}
       onFocus={(event) => {
@@ -141,7 +158,8 @@ function TooltipTrigger({
         const handlers = radix()
         if (handlers) {
           handlers.onFocus?.(event)
-        } else {
+        } else if (!event.defaultPrevented) {
+          // Not flushed: focus can arrive from a .focus() call inside a React effect, where flushSync is not allowed.
           tooltip.activate((handlers) => handlers.onFocus?.(event))
         }
       }}
@@ -152,12 +170,8 @@ function TooltipTrigger({
       onBlur={(event) => {
         onBlur?.(event)
         // A focus that left before Radix mounted opens nothing.
-        tooltip.activation.current = null
+        tooltip.pending.current = []
         radix()?.onBlur?.(event)
-      }}
-      onPointerDown={(event) => {
-        onPointerDown?.(event)
-        radix()?.onPointerDown?.(event)
       }}
       onClick={(event) => {
         onClick?.(event)
@@ -179,17 +193,24 @@ function RadixTriggerBridge({
   "aria-describedby"?: string
 }) {
   const tooltip = useLazyTooltip("TooltipContent")
-  const { trigger, setRadixTrigger } = tooltip
+  const { trigger, radixRef, radixHandlers, pending, setRadixTrigger } = tooltip
   React.useLayoutEffect(() => {
+    radixRef.current = ref
     assignRef(ref, trigger.current)
-    return () => assignRef(ref, null)
-  }, [ref, trigger])
+    return () => {
+      radixRef.current = undefined
+      assignRef(ref, null)
+    }
+  }, [ref, radixRef, trigger])
   React.useLayoutEffect(() => {
-    tooltip.radixHandlers.current = handlers
-    const replay = tooltip.activation.current
-    tooltip.activation.current = null
-    replay?.(handlers)
+    radixHandlers.current = handlers
+    const replays = pending.current
+    pending.current = []
+    replays.forEach((replay) => replay(handlers))
   })
+  React.useLayoutEffect(() => () => {
+    radixHandlers.current = null
+  }, [radixHandlers])
   React.useLayoutEffect(() => {
     setRadixTrigger({ state: state ?? "closed", describedBy })
   }, [state, describedBy, setRadixTrigger])
