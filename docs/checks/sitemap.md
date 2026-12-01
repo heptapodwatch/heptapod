@@ -17,24 +17,42 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 
 **URLs checked per run**:
 
-- **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only.
+- **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only. Its OK result reads "Sitemap is valid. URLs were not requested (structure only)."
 - `100`, `500` or `1000` checks that many listed URLs per run.
 - **As many as fit** (`max`) checks URLs in batches of 100 while the run time allows. A new batch starts only while the remaining time is at least twice the last batch plus 10 seconds. Stopping there is planned, not an error.
 
 ## Limits
 
-| Limit                       | Value                                     |
-| --------------------------- | ----------------------------------------- |
-| Listed URLs                 | 10,000                                    |
-| Sitemap documents           | 100                                       |
-| Index depth                 | 5                                         |
-| Size per XML document       | 2 MiB                                     |
-| Run time                    | 300 seconds                               |
-| Time per request            | 10 seconds, within the remaining run time |
-| Requests in flight per host | 4                                         |
-| Gap between request starts  | 110 ms plus the additional delay          |
+| Limit                       | Default                                   | Change it with                               |
+| --------------------------- | ----------------------------------------- | -------------------------------------------- |
+| URLs read per run           | 50,000                                    | `HEPTAPOD_SITEMAP_MAX_URLS`, 1–1,000,000     |
+| Sitemap files per run       | 100                                       | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`, 1–50,000    |
+| Sitemap file data per run   | 100 MiB of XML                            | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB`, 1–4,096 |
+| Listed URL data per run     | 16 MiB                                    | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB`, 1–1,024 |
+| Size read per sitemap file  | 50 MB                                     | Fixed                                        |
+| Download of robots.txt      | 2 MiB                                     | Fixed                                        |
+| Index depth                 | 5                                         | Fixed                                        |
+| Run time                    | 300 seconds                               | Fixed                                        |
+| Time per request            | 10 seconds, within the remaining run time | Fixed                                        |
+| Requests in flight per host | 4                                         | Fixed                                        |
+| Gap between request starts  | 110 ms plus the additional delay          | Fixed                                        |
 
-These limits are fixed. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
+To change an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. A value outside its range stops the configuration from loading. Higher limits cost run time and crawl worker memory: with the defaults, a crawl worker peaks at about 260 MiB on a 50 MB sitemap file with 50,000 URLs. Size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
+
+Sitemap file data counts the uncompressed XML, for `.xml.gz` files and compressed responses alike. A file larger than 50 MB, compressed or not, is not read. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
+
+### Sitemap protocol limits
+
+A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file that lists more than 50,000 URLs is a sitemap issue, and the run is Failed.
+
+### When a run reaches a limit of Heptapod
+
+A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read · Heptapod's limit: 50,000 URLs per run". When an index stopped before all its entries were counted, the note says "of at least N sitemap files".
+
+- The note is no issue of the site. A sitemap whose only finding is the note is OK.
+- A file larger than the size read per file is not read and proves nothing about the file. If that is the sitemap itself or robots.txt, the run says Not checked.
+- Real issues in the files that were read still make the run Failed.
+- Findings on URLs and files that were not read stay open.
 
 ## How runs cover the sitemap
 
@@ -58,4 +76,4 @@ A run that reaches the 300-second limit is a Check error with its checked and to
 
 - It opens, escalates and resolves nothing and sends no change events.
 - The earlier findings stay as they were.
-- Discovery limits and the per-run window are not errors: they can produce a Failed result, and earlier findings on unchecked URLs stay open.
+- Heptapod's limits and the per-run window are not errors: earlier findings on unchecked URLs stay open.

@@ -21,4 +21,5 @@ enum SitemapXmlReason: string
     case InvalidLocation = 'invalid_loc';
     case NoEntries = 'no_entries';
     case Gzip = 'gzip';
+    case TooManyEntries = 'too_many_entries';
 }

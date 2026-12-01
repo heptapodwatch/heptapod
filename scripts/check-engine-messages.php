@@ -12,7 +12,6 @@ use Heptapod\Addons\Lighthouse\LighthouseAuditFailed;
 use Heptapod\Addons\Lighthouse\LighthouseBusyException;
 use Heptapod\Addons\Lighthouse\LighthouseScopeReleaseFailed;
 use Heptapod\Addons\Lighthouse\LighthouseServiceUnavailable;
-use Heptapod\Addons\Sitemap\SitemapSizeExceeded;
 use Heptapod\Checks\Execution\ManualRunRefused;
 use Heptapod\Contracts\EngineFailure;
 use Heptapod\Contracts\EngineMessage;
@@ -97,7 +96,6 @@ $notEngineText = [
     ImportAccessRevoked::class => 'Oh Dear import control flow (its starter lost access), caught in RunOhDearImport; not a run',
     ApiProblem::class => 'HTTP problem response, not a run',
     ExpectedRefusal::class => 'expected web/Inertia HTTP refusal carrying a translated catalog key, not a check run',
-    SitemapSizeExceeded::class => 'caught inside SitemapCheck; recorded as a catalog issue',
     CrawlArtifactTooLarge::class => 'caught inside CrawlEvaluation; recorded as a catalog resource-cap cause',
     CrawlStartRedirectOffSite::class => 'caught inside CrawlEvaluation; recorded as a catalog cause with its untrusted target',
     CrawlStartRedirectOriginChanged::class => 'caught inside CrawlEvaluation; recorded as a catalog cause with its untrusted target',

@@ -150,5 +150,22 @@
     "sitemap.xml.duplicate_loc": "A sitemap entry contains more than one <loc> element (line :xml_line).",
     "sitemap.xml.invalid_loc": "A sitemap <loc> is not a valid HTTP(S) URL (line :xml_line).",
     "sitemap.xml.no_entries": "The sitemap contains no URL entries.",
-    "sitemap.xml.gzip": "The sitemap gzip file could not be decompressed or is truncated."
+    "sitemap.xml.gzip": "The sitemap gzip file could not be decompressed or is truncated.",
+    "sitemap.xml.too_many_entries": "The sitemap lists more than 50,000 entries, the maximum of the sitemap protocol (line :xml_line).",
+    "sitemap.coverage.read_one": "Read {{urls}} URLs from {{read}} of {{formattedCount}} known sitemap file; the rest was not read",
+    "sitemap.coverage.read_other": "Read {{urls}} URLs from {{read}} of {{formattedCount}} known sitemap files; the rest was not read",
+    "sitemap.coverage.url_limit": "Heptapod's limit: {{limit}} URLs per run",
+    "sitemap.coverage.url_bytes_limit": "Heptapod's limit: {{limit}} MiB of URLs per run",
+    "sitemap.coverage.xml_bytes_limit": "Heptapod's limit: {{limit}} MiB of sitemap files per run",
+    "sitemap.coverage.sitemap_limit": "Heptapod's limit: {{limit}} sitemap files per run",
+    "sitemap.coverage.depth_limit": "Heptapod's limit: {{limit}} sitemap index levels",
+    "sitemap.coverage.file_bytes_limit": "Heptapod's limit: {{limit}} MB per sitemap file; a larger download was stopped",
+    "sitemap.not_checked.too_large": "Not checked: the sitemap is larger than Heptapod reads per file (50 MB)",
+    "sitemap.not_checked.robots_too_large": "Not checked: robots.txt is larger than 2 MiB, Heptapod's limit for reading it",
+    "sitemap.coverage.read_at_least_one": "Read {{urls}} URLs from {{read}} of at least {{formattedCount}} sitemap file; the rest was not read",
+    "sitemap.coverage.read_at_least_other": "Read {{urls}} URLs from {{read}} of at least {{formattedCount}} sitemap files; the rest was not read",
+    "sitemap.succeeded_structure_only": "Sitemap is valid. URLs were not requested (structure only).",
+    "sitemap.issue.long_location": "Contains a URL longer than 8 KB.",
+    "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}contains a URL longer than 8 KB",
+    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}contain URLs longer than 8 KB"
 }

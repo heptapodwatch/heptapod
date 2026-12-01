@@ -2163,11 +2163,13 @@
             "dist": {
                 "type": "path",
                 "url": "addons/sitemap",
-                "reference": "cd3ad11426dcae8d5f3698757944ccf3aca9f76f"
+                "reference": "fff32f52f8650ffc2cdba1054b435a5baf874b3e"
             },
             "require": {
                 "ext-dom": "*",
                 "ext-libxml": "^8.5",
+                "ext-xml": "*",
+                "ext-xmlreader": "*",
                 "ext-zlib": "*",
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
@@ -2175,7 +2177,6 @@
                 "league/uri": "^7.8",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
-                "spatie/crawler": "^9.4.2",
                 "spatie/laravel-data": "^4.23",
                 "spatie/typescript-transformer": "^3.3"
             },

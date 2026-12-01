@@ -9,7 +9,7 @@ use Heptapod\Contracts\Http\FetchFailureKind;
 /** Complete reason counts survive the retained issue-list cap. */
 final class SitemapIssueCounts
 {
-    public const array Types = ['sitemap.issue.recursion_limit', 'sitemap.issue.url_limit', 'sitemap.issue.time_limit', 'sitemap.issue.size_limit', 'sitemap.issue.invalid', 'sitemap.issue.invalid_url', 'sitemap.issue.unreachable', 'sitemap.issue.blocked', 'sitemap.issue.credentials', 'sitemap.issue.url_length'];
+    public const array Types = ['sitemap.issue.recursion_limit', 'sitemap.issue.url_limit', 'sitemap.issue.time_limit', 'sitemap.issue.size_limit', 'sitemap.issue.invalid', 'sitemap.issue.invalid_url', 'sitemap.issue.unreachable', 'sitemap.issue.blocked', 'sitemap.issue.credentials', 'sitemap.issue.url_length', 'sitemap.issue.long_location'];
 
     /** XML diagnostics describe the observation, never the finding's identity.
      * @param  array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}  $issue
