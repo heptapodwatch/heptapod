@@ -1,6 +1,7 @@
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { cn } from "@/lib/utils"
-import { Tooltip as TooltipPrimitive } from "radix-ui"
+import { Slot, Tooltip as TooltipPrimitive } from "radix-ui"
 import type { SiteState } from "@/types/monitoring"
 
 /**
@@ -22,16 +23,177 @@ function TooltipProvider({
   )
 }
 
+/** The trigger handlers Radix opens and closes the tooltip with. */
+type RadixTriggerHandlers = Pick<
+  React.ComponentProps<"button">,
+  "onPointerMove" | "onPointerLeave" | "onPointerDown" | "onFocus" | "onBlur" | "onClick"
+>
+
+type LazyTooltip = {
+  rootProps: Omit<React.ComponentProps<typeof TooltipPrimitive.Root>, "children">
+  mounted: boolean
+  trigger: React.RefObject<HTMLElement | null>
+  radixHandlers: React.RefObject<RadixTriggerHandlers | null>
+  /** The event that mounted Radix, replayed into its handlers once they exist. */
+  activation: React.RefObject<((handlers: RadixTriggerHandlers) => void) | null>
+  activate: (replay: (handlers: RadixTriggerHandlers) => void) => void
+  radixTrigger: { state: string; describedBy?: string }
+  setRadixTrigger: (attributes: { state: string; describedBy?: string }) => void
+}
+
+function assignRef<T>(ref: React.Ref<T> | undefined, node: T | null) {
+  if (typeof ref === "function") {
+    ref(node)
+  } else if (ref) {
+    ref.current = node
+  }
+}
+
+const LazyTooltipContext = React.createContext<LazyTooltip | null>(null)
+
+function useLazyTooltip(component: string): LazyTooltip {
+  const tooltip = React.useContext(LazyTooltipContext)
+  if (tooltip === null) {
+    throw new Error(`${component} must be used within Tooltip`)
+  }
+  return tooltip
+}
+
+/**
+ * Mounts Radix lazily: a list page holds hundreds of tooltips, and an eager Radix tooltip is ~13 fibers with effects per
+ * trigger. Until the first pointer move or focus (the events Radix opens on), or `open`/`defaultOpen`, the trigger is a
+ * plain Slot and the content renders nothing. Then TooltipContent mounts the Radix root with a Radix trigger that renders
+ * no DOM of its own: it anchors on the real trigger element and hands its handlers and attributes to it, so the trigger
+ * element is never remounted and keeps its focus, state and DOM.
+ */
 function Tooltip({
-  ...props
+  children,
+  ...rootProps
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const [activated, setActivated] = React.useState(false)
+  const [radixTrigger, setRadixTrigger] = React.useState<LazyTooltip["radixTrigger"]>({ state: "closed" })
+  const trigger = React.useRef<HTMLElement | null>(null)
+  const radixHandlers = React.useRef<RadixTriggerHandlers | null>(null)
+  const activation = React.useRef<LazyTooltip["activation"]["current"]>(null)
+  // Once mounted, Radix stays mounted: the trigger forwards to its handlers from then on.
+  if (!activated && (rootProps.open === true || rootProps.defaultOpen === true)) {
+    setActivated(true)
+  }
+  const tooltip: LazyTooltip = {
+    rootProps,
+    mounted: activated,
+    trigger,
+    radixHandlers,
+    activation,
+    activate: (replay) => {
+      activation.current = replay
+      setActivated(true)
+    },
+    radixTrigger,
+    setRadixTrigger,
+  }
+  return <LazyTooltipContext value={tooltip}>{children}</LazyTooltipContext>
 }
 
 function TooltipTrigger({
+  asChild,
+  ref,
+  onPointerMove,
+  onPointerLeave,
+  onPointerDown,
+  onFocus,
+  onBlur,
+  onClick,
+  "aria-describedby": describedBy,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  const tooltip = useLazyTooltip("TooltipTrigger")
+  const { trigger } = tooltip
+  const triggerRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      trigger.current = node
+      assignRef(ref, node)
+    },
+    [ref, trigger]
+  )
+  const radix = () => tooltip.radixHandlers.current
+  const Comp = asChild ? Slot.Root : "button"
+  return (
+    <Comp
+      data-state={tooltip.radixTrigger.state}
+      data-slot="tooltip-trigger"
+      {...props}
+      aria-describedby={[describedBy, tooltip.radixTrigger.describedBy].filter(Boolean).join(" ") || undefined}
+      ref={triggerRef}
+      onPointerMove={(event) => {
+        onPointerMove?.(event)
+        const handlers = radix()
+        if (handlers) {
+          handlers.onPointerMove?.(event)
+        } else {
+          // Synchronously, so the open delay starts at this move as with an eager tooltip. Focus is not flushed: it can
+          // arrive from a .focus() call inside a React effect, where flushSync is not allowed.
+          flushSync(() => tooltip.activate((handlers) => handlers.onPointerMove?.(event)))
+        }
+      }}
+      onFocus={(event) => {
+        onFocus?.(event)
+        const handlers = radix()
+        if (handlers) {
+          handlers.onFocus?.(event)
+        } else {
+          tooltip.activate((handlers) => handlers.onFocus?.(event))
+        }
+      }}
+      onPointerLeave={(event) => {
+        onPointerLeave?.(event)
+        radix()?.onPointerLeave?.(event)
+      }}
+      onBlur={(event) => {
+        onBlur?.(event)
+        // A focus that left before Radix mounted opens nothing.
+        tooltip.activation.current = null
+        radix()?.onBlur?.(event)
+      }}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        radix()?.onPointerDown?.(event)
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        radix()?.onClick?.(event)
+      }}
+    />
+  )
+}
+
+/** Rendered by the Radix trigger in place of an element: anchors Radix on the real trigger and bridges to it. */
+function RadixTriggerBridge({
+  ref,
+  "data-state": state,
+  "aria-describedby": describedBy,
+  ...handlers
+}: RadixTriggerHandlers & {
+  ref?: React.Ref<HTMLElement>
+  "data-state"?: string
+  "aria-describedby"?: string
+}) {
+  const tooltip = useLazyTooltip("TooltipContent")
+  const { trigger, setRadixTrigger } = tooltip
+  React.useLayoutEffect(() => {
+    assignRef(ref, trigger.current)
+    return () => assignRef(ref, null)
+  }, [ref, trigger])
+  React.useLayoutEffect(() => {
+    tooltip.radixHandlers.current = handlers
+    const replay = tooltip.activation.current
+    tooltip.activation.current = null
+    replay?.(handlers)
+  })
+  React.useLayoutEffect(() => {
+    setRadixTrigger({ state: state ?? "closed", describedBy })
+  }, [state, describedBy, setRadixTrigger])
+  return null
 }
 
 export type TooltipDetailsProps = {
@@ -95,17 +257,26 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  const tooltip = useLazyTooltip("TooltipContent")
+  if (!tooltip.mounted) {
+    return null
+  }
   return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        asChild
-        sideOffset={sideOffset}
-        collisionPadding={collisionPadding}
-        {...props}
-      >
-        <TooltipPanel className={className}>{children}</TooltipPanel>
-      </TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
+    <TooltipPrimitive.Root data-slot="tooltip" {...tooltip.rootProps}>
+      <TooltipPrimitive.Trigger asChild>
+        <RadixTriggerBridge />
+      </TooltipPrimitive.Trigger>
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          asChild
+          sideOffset={sideOffset}
+          collisionPadding={collisionPadding}
+          {...props}
+        >
+          <TooltipPanel className={className}>{children}</TooltipPanel>
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
   )
 }
 
