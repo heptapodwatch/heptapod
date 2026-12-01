@@ -401,6 +401,11 @@ if [ "$resume" = false ]; then
         sed -i 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' .env.prod
         sync .env.prod
         echo "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: $(grep '^WORKER_MEMORY_LIMIT=' .env.prod)"
+    elif ! grep -q '^WORKER_MEMORY_LIMIT=' .env.prod && [ -n "$(legacy_worker_container "$project")" ]; then
+        # Without either key the Horizon release ran at its 1990m default; this release's default is lower.
+        printf '\nWORKER_MEMORY_LIMIT=1990m\n' >> .env.prod
+        sync .env.prod
+        echo 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.'
     fi
     cp .env.prod "$previous/.env.prod"
     printf '%s\n' "$browser" > "$previous/browser"

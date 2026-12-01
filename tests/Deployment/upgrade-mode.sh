@@ -31,6 +31,7 @@ case "$*" in
     'ps -q') [ -z "${STUB_BIND_SOURCE:-}" ] || echo bind-container ;;
     'inspect --format {{range .Mounts}}'*) printf '%s\n' "${STUB_BIND_SOURCE:-}" ;;
     'inspect --format {{.Image}} '*) printf 'sha256:%064d\n' 2 ;;
+    'ps -aq --filter '*'com.docker.compose.service=horizon') [ "${STUB_LEGACY_HORIZON:-false}" = false ] || echo legacy-horizon ;;
 esac
 if [ "$1" = compose ]; then
     shift
@@ -274,6 +275,17 @@ awk '
     /up -d --wait --wait-timeout 300 worker scheduler dispatcher/ { if (!up) exit 1; writers=1 }
     END { if (!writers) exit 1 }
 ' all-operations.log
+# An install of a Horizon release without either memory key ran at that release's 1990m default; the upgrade keeps it.
+cp .env.prod with-cap.env
+sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod
+env -u COMPOSE_FILE ./scripts/upgrade.sh > no-cap.log 2>&1 || { cat no-cap.log >&2; exit 1; }
+if grep -q '^WORKER_MEMORY_LIMIT=' .env.prod || grep -q 'No worker memory cap' no-cap.log; then echo 'Cap written without a legacy horizon worker' >&2; exit 1; fi
+STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-cap.log 2>&1 || { cat legacy-cap.log >&2; exit 1; }
+[ "$(grep -c '^WORKER_MEMORY_LIMIT=' .env.prod)" = 1 ] && grep -qx 'WORKER_MEMORY_LIMIT=1990m' .env.prod
+grep -qx 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.' legacy-cap.log
+grep -qx 'WORKER_MEMORY_LIMIT=1990m' "$lifecycle_state/previous/.env.prod"
+mv with-cap.env .env.prod
+printf 'PASS: an upgrade from a Horizon release without a memory key writes WORKER_MEMORY_LIMIT=1990m into .env.prod and the rollback snapshot; otherwise nothing\n'
 cp .env.prod failure-before.env
 : > all-operations.log
 : > docker-operations.log
