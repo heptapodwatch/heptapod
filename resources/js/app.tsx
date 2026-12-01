@@ -194,15 +194,14 @@ void i18nReady.then(() =>
                     `./Pages/${name}.tsx`,
                     `./Pages/${name}.jsx`,
                 ],
-                import.meta.glob<ResolvedComponent>(
-                    [
-                        './pages/**/*.{tsx,jsx}',
-                        './Pages/**/*.{tsx,jsx}',
-                        '!**/*.test.tsx',
-                    ],
-                    { import: 'default' },
-                ),
-            ),
+                import.meta.glob<
+                    { default: ResolvedComponent } | ResolvedComponent
+                >([
+                    './pages/**/*.{tsx,jsx}',
+                    './Pages/**/*.{tsx,jsx}',
+                    '!**/*.test.tsx',
+                ]),
+            ).then((module) => ('default' in module ? module.default : module)),
         layout: (name) => {
             switch (true) {
                 case name.startsWith('auth/'):
