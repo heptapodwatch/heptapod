@@ -54,6 +54,10 @@ export default defineConfig(({ command }) => ({
         strictPort: true,
         origin: '',
         allowedHosts: ['vite', 'app', 'heptapod-app', 'host.docker.internal'],
+        // The Inertia plugin warms pages only for its own glob; app.tsx resolves pages itself.
+        warmup: {
+            clientFiles: ['resources/js/pages/**/*.tsx', '!**/*.test.tsx'],
+        },
         watch: {
             ignored: [
                 '**/.worktrees/**',

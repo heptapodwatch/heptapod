@@ -156,16 +156,18 @@ type TimezoneComboboxProps = {
 export function TimezoneCombobox(props: TimezoneComboboxProps) {
     const { t } = useTranslation();
     const { id, value, timezones, pinned, defaultZone } = props;
-    const [offsetBucket, setOffsetBucket] = useState(currentOffsetBucket);
+    const [open, setOpen] = useState(false);
     const options = useMemo(() => {
-        // Re-evaluate offsets when the picker opens in a new 15-minute bucket.
-        void offsetBucket;
+        // Closed, only the trigger's option is built; the full list (one Intl offset per zone) is built on each open.
         // A stored legacy zone stays selectable even when the list omits it.
-        const withValue =
-            value && !timezones.includes(value)
-                ? [value, ...timezones]
-                : timezones;
-        const zones = timezoneOptions(withValue, pinned);
+        const listed = !open
+            ? value
+                ? [value]
+                : []
+            : value && !timezones.includes(value)
+              ? [value, ...timezones]
+              : timezones;
+        const zones = timezoneOptions(listed, pinned);
         return defaultZone === undefined
             ? zones
             : [
@@ -180,15 +182,13 @@ export function TimezoneCombobox(props: TimezoneComboboxProps) {
                   },
                   ...zones,
               ];
-    }, [timezones, pinned, value, defaultZone, t, offsetBucket]);
+    }, [timezones, pinned, value, defaultZone, t, open]);
     return (
         <Combobox
             id={id}
             options={options}
             value={value ?? emptySelectValue}
-            onOpenChange={(open) => {
-                if (open) setOffsetBucket(currentOffsetBucket());
-            }}
+            onOpenChange={setOpen}
             onValueChange={(next) => {
                 if (props.defaultZone === undefined) props.onValueChange(next);
                 else

@@ -1,5 +1,6 @@
 import { createInertiaApp, router } from '@inertiajs/react';
 import { configureEcho } from '@laravel/echo-react';
+import type { ComponentType } from 'react';
 import i18n from 'i18next';
 import { toast } from 'sonner';
 import { i18nReady } from '@/lib/i18n';
@@ -180,6 +181,16 @@ configureEcho(
 void i18nReady.then(() =>
     createInertiaApp({
         title: (title) => (title ? `${title} - ${appName}` : appName),
+        // Own resolver instead of the Vite plugin's page glob, which would bundle the colocated *.test.tsx files as pages.
+        resolve: async (name) => {
+            const pages = import.meta.glob<{ default: ComponentType }>([
+                './pages/**/*.tsx',
+                '!./pages/**/*.test.tsx',
+            ]);
+            const page = pages[`./pages/${name}.tsx`];
+            if (!page) throw new Error(`Page not found: ${name}`);
+            return (await page()).default;
+        },
         layout: (name) => {
             switch (true) {
                 case name.startsWith('auth/'):
