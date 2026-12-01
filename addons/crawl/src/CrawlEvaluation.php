@@ -89,6 +89,7 @@ final readonly class CrawlEvaluation
         // A finding not seen again is retained only while this crawl has no evidence about its source page: it did not read the page, which may still exist.
         $sourceUnread = static fn (string $page): bool => ! isset($readPages[$page]) && (! $artifact->discovery_complete || isset($discovered[$page]));
         $previousInternalAccepted = false;
+        $merged = [];
         $retainedMixedFindings = false;
         if ($previous !== null) {
             $previousIds = array_fill_keys($previous['finding_ids'], true);
@@ -199,6 +200,8 @@ final readonly class CrawlEvaluation
             array_filter($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding)))));
         $rateLimited = $rateLimitedCount > 0;
         // A reported rate-limited URL was not verified, so the run is incomplete; an ignored one does not count.
+        // For recovery only an internal one or a retained confirmed failure counts: other external targets hide no unread page.
+        $incomplete = $overflow || $artifact->truncated || array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding) && ($finding->internal || isset($merged[$finding->crawled_url])));
         $artifact->truncated = $visible->truncated = $artifact->truncated || $rateLimited;
         $result = $mixed ? ($metrics->mixed_content > 0 ? RunResult::Failed : RunResult::Succeeded) : ($brokenInternal > 0 ? RunResult::Failed : (count($broken) > 0 || $uncheckedCount > 0 || $rateLimited ? RunResult::Warning : RunResult::Succeeded));
 
@@ -229,9 +232,9 @@ final readonly class CrawlEvaluation
             $params = ['count' => $notVerifiableCount];
         }
 
-        $verifiedNothing = ($artifact->truncated || $overflow) && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
+        $verifiedNothing = $incomplete && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
 
-        $confirmedIncompleteFailure = $artifact->truncated && ! $artifact->time_limit_reached && ! $overflow && $result === RunResult::Failed && ! $verifiedNothing;
+        $confirmedIncompleteFailure = $incomplete && ! $artifact->time_limit_reached && ! $overflow && $result === RunResult::Failed && ! $verifiedNothing;
         /** @var array<string, mixed> $row */
         $row = $artifact->privateStorage();
         $row['evaluated_finding_ids'] = $identities;
@@ -246,7 +249,7 @@ final readonly class CrawlEvaluation
         }
 
         return new CheckOutcome($result, $summary, $params, $metrics, new CrawlEvidence(array_slice($identities, 0, 10), count($identities) > 10, $uncheckedCount, $artifact->discovery_complete, $artifact->truncated, $pageCap, count($observedPages), count($artifact->observed_urls), count($artifact->discovered_urls), $capReached, $artifact->time_limit_reached, $artifact->resource_cap_reached, $overflow, [...$artifact->notes, ...(! $mixed && $whitelist->ignoredInvalid ? [new CheckRunPresentationPartData('broken_links.whitelist_entry_ignored_invalid')] : [])], $notVerifiableCount,
-            count($externalUnverified), $this->sharedReason($externalUnverified), count($externalRefused), $this->sharedReason($externalRefused), $notVerifiableReasons), $events, incomplete: $artifact->truncated || $overflow, confirmedIncompleteFailure: $confirmedIncompleteFailure, verifiedNothing: $verifiedNothing);
+            count($externalUnverified), $this->sharedReason($externalUnverified), count($externalRefused), $this->sharedReason($externalRefused), $notVerifiableReasons), $events, incomplete: $incomplete, confirmedIncompleteFailure: $confirmedIncompleteFailure, verifiedNothing: $verifiedNothing);
     }
 
     private function storageLimitOutcome(bool $mixed, CrawlArtifactTooLarge $exception): CheckOutcome

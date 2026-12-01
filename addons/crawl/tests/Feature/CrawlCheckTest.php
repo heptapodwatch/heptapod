@@ -2228,6 +2228,35 @@ it('carries a previous broken link only while this crawl has not read its source
     'other linking page not read again' => [['carry-root' => ['carry-broken', 'carry-source'], 'carry-source' => ['carry-broken']], ['carry-root' => []], null],
 ]);
 
+it('resolves a findings incident when the only incompleteness is rate-limited external links without a confirmed failure', function (array $first, array $second, bool $resolves): void {
+    $url = static fn (string $name): string => $name === 'external' ? 'https://external.fixtures.test/rl-external' : 'https://fixtures.test/rl-'.$name;
+    $check = crawlCheck(url: $url('root'), config: ['respect_robots' => false, 'types' => ['link']]);
+    $check->update(['failure_threshold' => 1]);
+    foreach ([$first, $second] as $run => $links) {
+        DB::table('crawl_collections')->delete();
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            $url('root') => new FetchResult(200, implode('', array_map(static fn (string $name): string => '<a href="'.$url($name).'">Link</a>', $links)), ['Content-Type' => ['text/html']]),
+            $url('fixed') => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+            $url('external') => $run === 0 ? new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)) : new FetchResult(429),
+            $url('page') => new FetchResult(429),
+            default => throw new LogicException('Unexpected request '.$request->url),
+        }));
+        recordCrawl(crawlContext($check));
+        if ($run === 0) {
+            expect(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe(1);
+        }
+    }
+    $run = CheckRun::query()->where('check_id', $check->id)->latest('id')->first();
+    expect($run->summary)->toBe('broken_links.incomplete_rate_limited_urls')
+        ->and($run->evidence['crawl_truncated'])->toBeTrue()
+        ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe($resolves ? 0 : 1)
+        ->and(Event::query()->where('type', 'incident.resolved')->count())->toBe($resolves ? 1 : 0);
+})->with([
+    'fixed link and rate-limited external link' => [['fixed'], ['external'], true],
+    'confirmed broken external link now rate-limited' => [['fixed', 'external'], ['external'], false],
+    'rate-limited internal page' => [['fixed'], ['page'], false],
+]);
+
 it('keeps an open finding baseline and incident when discovery exceeds the comparison limit', function (CheckKey $key, bool $external): void {
     $root = 'https://fixtures.test/overflow-root';
     $child = $external ? 'https://external.fixtures.test/overflow-old' : 'https://fixtures.test/overflow-old';
