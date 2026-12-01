@@ -1,5 +1,10 @@
-import { createInertiaApp, router } from '@inertiajs/react';
+import {
+    createInertiaApp,
+    router,
+    type ResolvedComponent,
+} from '@inertiajs/react';
 import { configureEcho } from '@laravel/echo-react';
+import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import i18n from 'i18next';
 import { toast } from 'sonner';
 import { i18nReady } from '@/lib/i18n';
@@ -180,6 +185,23 @@ configureEcho(
 void i18nReady.then(() =>
     createInertiaApp({
         title: (title) => (title ? `${title} - ${appName}` : appName),
+        // The Inertia Vite plugin's resolver with its lookup order, minus the colocated *.test.tsx files it would bundle as pages.
+        resolve: (name) =>
+            resolvePageComponent(
+                [
+                    `./pages/${name}.tsx`,
+                    `./pages/${name}.jsx`,
+                    `./Pages/${name}.tsx`,
+                    `./Pages/${name}.jsx`,
+                ],
+                import.meta.glob<
+                    { default: ResolvedComponent } | ResolvedComponent
+                >([
+                    './pages/**/*.{tsx,jsx}',
+                    './Pages/**/*.{tsx,jsx}',
+                    '!**/*.test.tsx',
+                ]),
+            ).then((module) => ('default' in module ? module.default : module)),
         layout: (name) => {
             switch (true) {
                 case name.startsWith('auth/'):
