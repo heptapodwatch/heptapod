@@ -111,6 +111,8 @@ export default defineConfig(({ command }) => ({
             'docs/openapi.json',
             // Invalid JSON is the application-health parser's error fixture.
             'docker/fixtures/site/health/malformed.json',
+            // Crawl fixture pages are byte-exact test inputs.
+            'docker/fixtures/site/**/*.html',
             // Generated output is checked by regeneration, not formatting.
             'resources/js/actions/**',
             'resources/js/routes/**',
