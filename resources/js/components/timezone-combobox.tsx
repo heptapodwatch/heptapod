@@ -156,17 +156,19 @@ type TimezoneComboboxProps = {
 export function TimezoneCombobox(props: TimezoneComboboxProps) {
     const { t } = useTranslation();
     const { id, value, timezones, pinned, defaultZone } = props;
-    const [open, setOpen] = useState(false);
+    // Null until the first open: only the trigger's option is built. Once opened, the full list (one Intl offset per
+    // zone) stays built, so the closing popup keeps its options, and is rebuilt when an open starts a new 15-minute bucket.
+    const [offsetBucket, setOffsetBucket] = useState<number | null>(null);
     const options = useMemo(() => {
-        // Closed, only the trigger's option is built; the full list (one Intl offset per zone) is built on each open.
         // A stored legacy zone stays selectable even when the list omits it.
-        const listed = !open
-            ? value
-                ? [value]
-                : []
-            : value && !timezones.includes(value)
-              ? [value, ...timezones]
-              : timezones;
+        const listed =
+            offsetBucket === null
+                ? value
+                    ? [value]
+                    : []
+                : value && !timezones.includes(value)
+                  ? [value, ...timezones]
+                  : timezones;
         const zones = timezoneOptions(listed, pinned);
         return defaultZone === undefined
             ? zones
@@ -182,13 +184,15 @@ export function TimezoneCombobox(props: TimezoneComboboxProps) {
                   },
                   ...zones,
               ];
-    }, [timezones, pinned, value, defaultZone, t, open]);
+    }, [timezones, pinned, value, defaultZone, t, offsetBucket]);
     return (
         <Combobox
             id={id}
             options={options}
             value={value ?? emptySelectValue}
-            onOpenChange={setOpen}
+            onOpenChange={(open) => {
+                if (open) setOffsetBucket(currentOffsetBucket());
+            }}
             onValueChange={(next) => {
                 if (props.defaultZone === undefined) props.onValueChange(next);
                 else
