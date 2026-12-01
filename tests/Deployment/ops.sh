@@ -229,7 +229,13 @@ wait_worker_health() {
     echo 'Consolidated worker failed health' >&2; exit 1
 }
 wait_worker_health
-docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status | tee "$upgrade_root/all-in-one.status"
+# Healthy already counts STARTING; wait until every process has passed startsecs.
+for attempt in $(seq 1 90); do
+    docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/all-in-one.status" || true
+    if awk '$2 != "RUNNING" {failed=1} END {exit(failed || NR == 0)}' "$upgrade_root/all-in-one.status"; then break; fi
+    sleep 1
+done
+cat "$upgrade_root/all-in-one.status"
 for program in checks-fast-0 checks-fast-1 checks-heavy-0 checks-browser-0 delivery-0 icons-reports-0 broadcasts-0 dispatcher scheduler; do
     grep -q "^workers:$program  *RUNNING" "$upgrade_root/all-in-one.status"
 done

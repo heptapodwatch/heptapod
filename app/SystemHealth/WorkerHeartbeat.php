@@ -13,7 +13,7 @@ use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\Facades\Redis;
 
 /**
- * Liveness of the pool workers: a Redis sorted set with one member per worker process ({pool}:{host}:{pid}), scored
+ * Which pool workers are alive: a Redis sorted set with one member per worker process (pool, host and process ID), scored
  * by the time it counts as live until. A waiting worker loops every few seconds; a busy one is live until its job's
  * timeout, so a 20-minute crawl is not reported dead.
  */
@@ -36,7 +36,7 @@ final class WorkerHeartbeat
     public function processing(JobProcessing $event): void
     {
         $pool = $this->poolOf($event->connectionName, $event->job->getQueue());
-        if ($pool !== null) {
+        if ($pool instanceof WorkerPool) {
             $this->beat($pool->name, ($event->job->timeout() ?? $pool->timeout) + ExecutionBudget::Grace);
         }
     }
@@ -45,7 +45,7 @@ final class WorkerHeartbeat
     {
         $name = $event->workerOptions?->name;
         if (is_string($name) && isset(WorkerPool::all()[$name])) {
-            Redis::connection('cache')->command('zrem', [self::Key, self::member($name)]);
+            Redis::connection('cache')->command('zrem', [self::Key, $this->member($name)]);
         }
     }
 
@@ -69,10 +69,10 @@ final class WorkerHeartbeat
 
     private function beat(string $pool, int $seconds): void
     {
-        Redis::connection('cache')->command('zadd', [self::Key, CarbonImmutable::now()->addSeconds($seconds)->getTimestamp(), self::member($pool)]);
+        Redis::connection('cache')->command('zadd', [self::Key, CarbonImmutable::now()->addSeconds($seconds)->getTimestamp(), $this->member($pool)]);
     }
 
-    private static function member(string $pool): string
+    private function member(string $pool): string
     {
         return $pool.':'.gethostname().':'.getmypid();
     }

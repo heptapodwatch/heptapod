@@ -131,8 +131,8 @@ services:
         networks: [backend, browser]
         cap_drop: [ALL]
         security_opt: [no-new-privileges:true]
-        mem_limit: 2200m
-        memswap_limit: 2200m
+        mem_limit: 1800m
+        memswap_limit: 1800m
         environment:
             HEPTAPOD_ROLE: all-in-one-worker
             REDIS_MAX_RETRIES: '0'
