@@ -660,7 +660,7 @@
     "Browser queue": "Browser-Warteschlange",
     "Fast queue": "Schnelle Warteschlange",
     "Not ready to run": "Derzeit nicht startbereit",
-    "Requested recently": "Kürzlich angefordert",
+    "Queue full": "Warteschlange voll",
     "Last result": "Letztes Ergebnis",
     "Not configured": "Nicht eingerichtet",
     "Why": "Grund",

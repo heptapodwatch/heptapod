@@ -10,7 +10,7 @@ const skipReason: Record<string, string> = {
     fast_only: 'Skipped: fast checks only',
     unavailable: 'Unavailable',
     busy: 'Not ready to run',
-    rate_limited: 'Requested recently',
+    queue_full: 'Queue full',
 };
 
 /**

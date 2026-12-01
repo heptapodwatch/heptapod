@@ -45,10 +45,10 @@ Control probes send no telemetry or instance data. Operators can configure or tu
 
 ## Run checks by hand
 
-- **Run check** on a check page queues one run. A fast check accepts one manual request every 30 seconds, a crawl or browser check one every five minutes.
+- **Run check** on a check page queues one run. While a run of that check is queued or running, it does not queue another. At most two manual crawl runs and one manual browser run are queued or running at a time.
 - **Run all checks…** on the site's **Overview** queues every enabled check after a confirmation. The confirmation lists each check with its queue and maximum run time, because it sends requests to the site.
 - **Only fast checks** skips crawl and browser checks.
-- Run all reports each check as queued or skipped with a reason: busy, rate-limited, unavailable or fast checks only. A busy check does not stop the others.
+- Run all reports each check as queued or skipped with a reason: busy, queue full, unavailable or fast checks only. A busy check does not stop the others.
 - A manual run does not move the check's schedule.
 
 ## Cancel a run

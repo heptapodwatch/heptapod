@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
@@ -12,15 +13,17 @@ use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Client;
+use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\FakeOutboundHttp;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
 });
 
-it('queues an authorized check once and reports repeated requests inline', function (): void {
+it('queues an authorized check once and answers repeated requests with the run in flight', function (): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');
     $check = Check::factory()->create();
@@ -29,19 +32,39 @@ it('queues an authorized check once and reports repeated requests inline', funct
     $this->actingAs($user)->post($path)->assertRedirect("/sites/{$check->site_id}/checks/{$check->id}");
     expect($check->refresh()->claim_token)->not->toBeNull();
     $claim = $check->claim_token;
+    $attempt = CheckRunAttempt::query()->where('check_id', $check->id)->sole();
     $this->from("/sites/{$check->site_id}/checks/{$check->id}")->post($path)
         ->assertRedirect("/sites/{$check->site_id}/checks/{$check->id}")
-        ->assertSessionHasErrors(['check' => __('api.run_unavailable')]);
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('requested_run_attempt_id', $attempt->id);
     $admin = User::factory()->create();
     $admin->assignRole('Admin');
-    $this->actingAs($admin)->post($path)
-        ->assertRedirect("/sites/{$check->site_id}/checks/{$check->id}")
-        ->assertSessionHasErrors(['check' => __('api.run_unavailable')]);
+    $incident = Incident::factory()->for($check->site)->for($check)->create(['resolved_at' => null]);
+    $this->actingAs($admin)->post($path.'?incident='.$incident->id)
+        ->assertRedirect("/incidents/{$incident->id}")
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('requested_run_attempt_id', $attempt->id);
     expect($check->refresh()->claim_token)->toBe($claim)
         ->and(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(1);
 });
 
-it('rate limits manual requests for 30 seconds after a completed run', function (): void {
+it('admits one manual browser run and answers a duplicate of it with that run, not with a full queue', function (): void {
+    Queue::fake();
+    $user = User::factory()->create();
+    $user->assignRole('Owner');
+    [$first, $second] = Check::factory()->count(2)->create(['type' => CheckKey::Lighthouse])->all();
+    $path = static fn (Check $check): string => "/sites/{$check->site_id}/checks/{$check->id}/run";
+
+    $this->actingAs($user)->post($path($first))->assertRedirect()->assertSessionHasNoErrors();
+    $attempt = CheckRunAttempt::query()->sole();
+    $this->postJson($path($second))->assertTooManyRequests()->assertJsonPath('code', 'queue_admission_limited');
+    $this->post($path($first))->assertRedirect("/sites/{$first->site_id}/checks/{$first->id}")
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('requested_run_attempt_id', $attempt->id);
+    expect(CheckRunAttempt::query()->sole()->id)->toBe($attempt->id);
+});
+
+it('accepts a manual request right after a completed run', function (): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');
     $check = Check::factory()->create();
@@ -58,11 +81,6 @@ it('rate limits manual requests for 30 seconds after a completed run', function 
     expect($http->requests)->toHaveCount(1)
         ->and($check->refresh()->claim_token)->toBeNull()
         ->and(CheckRunAttempt::query()->where('check_id', $check->id)->sole()->phase)->toBe(RunPhase::Done);
-    $this->post($path)->assertTooManyRequests()->assertHeader('Retry-After', '30');
-    expect(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(1)
-        ->and($check->refresh()->claim_token)->toBeNull();
-
-    $this->travel(31)->seconds();
     $this->post($path)->assertRedirect($target)->assertSessionHasNoErrors();
     expect(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(2)
         ->and($check->refresh()->claim_token)->not->toBeNull();

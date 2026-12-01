@@ -43,9 +43,7 @@
     "errors.503.description": "Heptapod ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.",
     "errors.503.action": "Heptapod ist vorübergehend nicht verfügbar. Warten Sie einen Moment und versuchen Sie es erneut.",
     "errors.network": "Heptapod konnte nicht erreicht werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
-    "errors.check_cooldown": "Diese Prüfung lief erst vor Kurzem. Sie können sie um :time (:wait) erneut starten.",
     "errors.check_queue_busy": "Es laufen bereits zu viele manuelle Prüfungen. Versuchen Sie es :wait erneut.",
-    "errors.check_cooldown_reason": "Erneut ausführbar um :time · :wait",
     "errors.check_cooldown_wait_seconds_one": "in {{count}} Sek.",
     "errors.check_cooldown_wait_seconds_other": "in {{count}} Sek.",
     "errors.check_cooldown_wait_minutes_one": "in {{count}} Min.",
@@ -76,7 +74,6 @@
     "errors.logo_load_failed": "Die Vorschau des gespeicherten Logos konnte nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
     "errors.chart_load_failed": "Das Diagramm konnte nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
     "errors.run_poll_failed": "Der Status des Prüflaufs konnte nach der Wiederverbindung nicht geprüft werden. Aktualisieren Sie die Seite.",
-    "errors.run_all_cooldown": "Abkühlzeit bis :time",
     "errors.mail_canary.too_large": "Die Canary-Meldung ist größer als 8 KB. Senden Sie nur die dokumentierten Felder.",
     "errors.mail_canary.invalid": "Die Canary-Meldung entspricht nicht dem Relay-Vertrag. Prüfen Sie die Felder und ihre Formate.",
     "errors.mail_canary.too_many": "Zu viele Canary-Meldungen. Versuchen Sie es nach der Wartezeit erneut."

@@ -10,7 +10,6 @@ use Heptapod\Checks\DatabaseClock;
 use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
-use Heptapod\Checks\Execution\ManualRunRefused;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\NoResultFreshness;
 use Heptapod\Contracts\CheckKey;
@@ -145,20 +144,6 @@ it('replaces a running claim whose database-clock lease expired', function (int 
     Bus::assertDispatchedTimes(RunCheck::class, 2);
 })->with([-700, 0, 700]);
 
-it('records the manual request at the database-clock instant', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $uptime = Check::factory()->create(['next_run_at' => $db->addDay()]);
-    $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'next_run_at' => $db->addDay()]);
-
-    app(ClaimService::class)->runNow($check->id, RunOrigin::Manual);
-
-    $requestedAt = $check->refresh()->last_manual_requested_at;
-    expect($requestedAt)->not->toBeNull();
-    expect(CarbonImmutable::parse($requestedAt)->equalTo($db))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
-})->with([-700, 0, 700]);
-
 it('queues a manual request with a database-clock lease', function (int $offset): void {
     Bus::fake([RunCheck::class]);
     $db = OffsetDatabaseClock::use($offset);
@@ -189,23 +174,6 @@ it('persists the running lease at the database-clock instant before recording th
 
     expect($leases)->toHaveCount(1);
     expect($leases[0]?->equalTo($db->addSeconds(ExecutionBudget::runningLease(60))))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
-})->with([-700, 0, 700]);
-
-it('refuses an immediate second manual run for exactly thirty seconds', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $uptime = Check::factory()->create(['next_run_at' => $db->addDay()]);
-    $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'next_run_at' => $db->addDay()]);
-    $attempt = app(ClaimService::class)->runNow($check->id, RunOrigin::Manual);
-    expect($attempt)->toBeInstanceOf(CheckRunAttempt::class);
-    new RunCheck($check->id, $attempt->claim_token, 60, 'checks-fast')->handle(app(CheckExecutor::class));
-
-    expect(fn () => app(ClaimService::class)->runNow($check->id, RunOrigin::Manual))
-        ->toThrow(function (ManualRunRefused $exception): void {
-            expect($exception->reason)->toBe('cooldown');
-            expect($exception->retryAfterSeconds)->toBe(30);
-        });
     Bus::assertDispatchedTimes(RunCheck::class, 1);
 })->with([-700, 0, 700]);
 

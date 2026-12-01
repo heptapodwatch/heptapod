@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Exceptions;
 
-use Carbon\CarbonImmutable;
-use Heptapod\Models\User;
 use Illuminate\Contracts\Debug\ShouldntReport;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -62,27 +60,15 @@ final class ExpectedRefusal extends RuntimeException implements HttpExceptionInt
             : [];
     }
 
-    /**
-     * Format a human-friendly retry time in the viewer's timezone ("14:07" + "in 4 min" / "in 25 sec").
-     *
-     * @return array{time: string, wait: string}
-     */
-    public static function cooldownParts(int $retryAfterSeconds, ?User $user = null): array
+    /** The wait before a retry as a phrase ("in 4 min" / "in 25 sec"). */
+    public static function retryWait(int $retryAfterSeconds): string
     {
         $seconds = max(1, $retryAfterSeconds);
-        $timezone = User::viewerTimezone($user);
-        $at = CarbonImmutable::now('UTC')->addSeconds($seconds)->setTimezone($timezone);
-
         if ($seconds < 60) {
-            $wait = trans_choice('errors.wait_seconds', $seconds, ['count' => $seconds]);
-        } else {
-            $minutes = (int) ceil($seconds / 60);
-            $wait = trans_choice('errors.wait_minutes', $minutes, ['count' => $minutes]);
+            return trans_choice('errors.wait_seconds', $seconds, ['count' => $seconds]);
         }
+        $minutes = (int) ceil($seconds / 60);
 
-        return [
-            'time' => $at->format('H:i'),
-            'wait' => $wait,
-        ];
+        return trans_choice('errors.wait_minutes', $minutes, ['count' => $minutes]);
     }
 }

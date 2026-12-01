@@ -4440,7 +4440,7 @@
         },
         "/checks/{check}/request-run": {
             "post": {
-                "description": "Queues a run of the check now and returns the check (Oh Dear format). To follow the exact run, use createCheckRun instead.\n\nToken abilities: `checks:run` or `checks:write`.",
+                "description": "Queues a run of the check now and returns the check (Oh Dear format). While a run of the check is queued or running, a request returns the same 200 check body without starting or counting a run. To follow the exact run, use createCheckRun instead.\n\nToken abilities: `checks:run` or `checks:write`.",
                 "operationId": "requestCheckRun",
                 "parameters": [
                     {
@@ -4653,8 +4653,8 @@
                                                     "properties": {
                                                         "code": {
                                                             "enum": [
-                                                                "cooldown",
-                                                                "queue_admission_limited"
+                                                                "queue_admission_limited",
+                                                                "manual_run_budget"
                                                             ],
                                                             "type": "string"
                                                         }
@@ -4667,7 +4667,7 @@
                                 }
                             }
                         },
-                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.\n- `cooldown`: A manual run was requested too recently; details.retry_after_seconds and Retry-After say when to retry.\n- `queue_admission_limited`: The manual-run queue is full; retry after Retry-After.",
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.\n- `queue_admission_limited`: The manual-run queue is full; retry after Retry-After.\n- `manual_run_budget`: Per-user (10/min) or per-token (5/min) manual-run budget used up; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"
@@ -4693,7 +4693,7 @@
         },
         "/checks/{check}/runs": {
             "post": {
-                "description": "Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs are limited to 10 per minute per user and 5 per token, with a cooldown per check. Send an `Idempotency-Key` so a retry does not request a second run.\n\nToken abilities: `checks:run` or `checks:write`.",
+                "description": "Requests a manual run and returns a receipt to poll (`Location`, `Retry-After`). Manual runs started through this endpoint and requestCheckRun are limited to 10 per minute per user and 5 per token. While a run of the check is queued or running, a request returns the receipt of that run and does not count. Send an `Idempotency-Key` so a retry does not request a second run.\n\nToken abilities: `checks:run` or `checks:write`.",
                 "operationId": "createCheckRun",
                 "parameters": [
                     {
@@ -4910,7 +4910,6 @@
                                                     "properties": {
                                                         "code": {
                                                             "enum": [
-                                                                "cooldown",
                                                                 "queue_admission_limited",
                                                                 "manual_run_budget"
                                                             ],
@@ -4925,7 +4924,7 @@
                                 }
                             }
                         },
-                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.\n- `cooldown`: A manual run was requested too recently; details.retry_after_seconds and Retry-After say when to retry.\n- `queue_admission_limited`: The manual-run queue is full; retry after Retry-After.\n- `manual_run_budget`: Per-user (10/min) or per-token (5/min) manual-run budget used up; retry after Retry-After.",
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.\n- `queue_admission_limited`: The manual-run queue is full; retry after Retry-After.\n- `manual_run_budget`: Per-user (10/min) or per-token (5/min) manual-run budget used up; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"

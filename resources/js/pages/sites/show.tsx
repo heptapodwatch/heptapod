@@ -14,7 +14,6 @@ import { SiteRunningStrip } from '@/components/site-running-strip';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
 import { IncidentBanner } from '@/components/incident-banner';
-import { CooldownReason, useCooldown } from '@/components/cooldown-reason';
 import {
     CheckRunStatusRow,
     RunCheckReason,
@@ -133,9 +132,6 @@ export default function SiteShow(page: SitePage) {
     const canManage = isCheck ? page.can_run : page.can_manage;
     const openUptime = isCheck ? null : page.open_uptime_incident;
     const uptimeCheck = site.checks.find((check) => check.key === 'uptime');
-    const cooldownUntil = isCheck ? (page.cooldown_until ?? null) : null;
-    const { active: inCooldown, remainingSeconds: cooldownSeconds } =
-        useCooldown(cooldownUntil);
     const runNoteId = useId();
     // Mail delivery is passive: there is nothing to run, only Turn on while it is off.
     const canShowRunAction =
@@ -150,11 +146,6 @@ export default function SiteShow(page: SitePage) {
     const runStandingNote =
         isCheck && page.check.enabled && activeRun ? (
             <RunCheckReason run={activeRun} />
-        ) : isCheck && page.check.enabled && !activeRun && inCooldown ? (
-            <CooldownReason
-                until={cooldownUntil}
-                remainingSeconds={cooldownSeconds}
-            />
         ) : null;
     const runActionNote: ActionNoteDescriptor | undefined = canProduceRunNote
         ? {
@@ -172,7 +163,6 @@ export default function SiteShow(page: SitePage) {
                 pending ||
                 enablePending ||
                 (page.check.enabled && activeRun !== null) ||
-                (page.check.enabled && inCooldown) ||
                 (page.check.enabled && page.check.unavailable_reason !== null)
             }
             onClick={() => {

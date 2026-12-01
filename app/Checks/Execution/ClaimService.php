@@ -39,29 +39,10 @@ final readonly class ClaimService
 
     private const string GapRecoveryCacheKey = 'heptapod:dispatcher:gap_recovery';
 
-    private const int FastCooldownSeconds = 30;
-
-    private const int HeavyCooldownSeconds = 300;
-
     /** Outstanding manual attempts per heavy queue, so manual work cannot crowd out scheduled monitoring. */
     private const array ManualHeavyOutstanding = ['checks-crawl' => 2, 'checks-browser' => 1];
 
     public function __construct(private CheckRegistry $registry, private ResultRecorder $recorder, private DatabaseClock $clock) {}
-
-    /** UTC instant when this check's manual cooldown expires, or null if it can run now. */
-    public function cooldownUntil(Check $check): ?CarbonImmutable
-    {
-        if ($check->last_manual_requested_at === null) {
-            return null;
-        }
-        $queue = in_array($check->type, $this->registry->keys(), true)
-            ? $this->registry->get($check->type)->definition()->queue
-            : 'checks-fast';
-        $cooldown = $queue === 'checks-fast' ? self::FastCooldownSeconds : self::HeavyCooldownSeconds;
-        $until = $check->last_manual_requested_at->addSeconds($cooldown);
-
-        return $until->isAfter($this->clock->now()) ? $until : null;
-    }
 
     public function dispatchDue(int $limit = 100): int
     {
@@ -174,6 +155,32 @@ final readonly class ClaimService
         return $hasMore ? $state['cutoff'] : null;
     }
 
+    /**
+     * The attempt of this check's queued or running run, read under the check's row lock (callers hold a transaction): a
+     * concurrent request for the same check waits here until the first one commits, then finds the run it started.
+     */
+    public function inFlightAttempt(int $checkId): ?CheckRunAttempt
+    {
+        $query = Check::query()->whereKey($checkId);
+        $query->getQuery()->lockForUpdate();
+        $check = $query->first();
+        if (! $check instanceof Check || $check->claim_token === null) {
+            return null;
+        }
+        $at = $this->clock->now();
+        if ($check->lease_expires_at === null || $check->lease_expires_at < $at) {
+            if (! $this->queuedJobStillExists($check)) {
+                return null;
+            }
+            $this->extendQueuedLease($check, $at);
+        }
+
+        $attempt = CheckRunAttempt::query()->where('claim_token', $check->claim_token);
+        $attempt->getQuery()->whereIn('phase', [RunPhase::Queued->value, RunPhase::Running->value]);
+
+        return $attempt->first();
+    }
+
     /** Manual requests share scheduled ownership, enablement and pause rules.
      * @param  list<array{name: string, value: string}>  $headers
      *
@@ -202,21 +209,10 @@ final readonly class ClaimService
             if (! $check instanceof Check) {
                 return null;
             }
-            if ($queue !== null) {
-                $cooldown = $queue === 'checks-fast' ? self::FastCooldownSeconds : self::HeavyCooldownSeconds;
-                /** @var int|float|string|null $elapsed */
-                $elapsed = DB::scalar('SELECT EXTRACT(EPOCH FROM ?::timestamptz - last_manual_requested_at) FROM checks WHERE id = ?', [$atText, $checkId]);
-                if ($elapsed !== null && (float) $elapsed < $cooldown) {
-                    throw new ManualRunRefused('cooldown', max(1, (int) ceil($cooldown - (float) $elapsed)));
-                }
-            }
             if ($this->queuedJobStillExists($check)) {
                 $this->extendQueuedLease($check, $at);
 
                 return null;
-            }
-            if ($queue !== null) {
-                DB::update('UPDATE checks SET last_manual_requested_at = ? WHERE id = ?', [$atText, $checkId]);
             }
 
             return $this->claim($check, $at, $headers, $actorUserId, true, $origin, $actorTokenId);

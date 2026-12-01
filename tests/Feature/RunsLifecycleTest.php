@@ -175,8 +175,9 @@ it('requires confirmation for run all, keeps cadence and cancels queued heavy wo
     $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->component('runs/index')->where('runs.0.note', 'Cancelled'));
     $this->post("/sites/{$site->id}/checks/{$fast->id}/cancel")->assertSessionHasErrors('check');
     $third = Check::factory()->for($site)->create(['type' => CheckKey::CertificateHealth]);
-    $this->post("/sites/{$site->id}/run-all", ['confirmed' => true])->assertSessionHas('run_all', fn (array $result): bool => $result['queued'] === 1
-        && $result['results'][0] === ['check_id' => $fast->id, 'status' => 'skipped', 'reason' => 'busy']
+    // The cancelled heavy check runs again at once; the fast one is still queued.
+    $this->post("/sites/{$site->id}/run-all", ['confirmed' => true])->assertSessionHas('run_all', fn (array $result): bool => $result['results'][0] === ['check_id' => $fast->id, 'status' => 'skipped', 'reason' => 'busy']
+        && $result['results'][1] === ['check_id' => $heavy->id, 'status' => 'queued', 'reason' => null]
         && $result['results'][2] === ['check_id' => $third->id, 'status' => 'queued', 'reason' => null]);
 });
 

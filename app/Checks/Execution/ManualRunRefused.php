@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 final class ManualRunRefused extends \RuntimeException
 {
-    /** @param 'cooldown'|'queue_admission_limited'|'manual_run_budget' $reason */
+    /** @param 'queue_admission_limited'|'manual_run_budget' $reason */
     public function __construct(public readonly string $reason, public readonly int $retryAfterSeconds)
     {
         parent::__construct($reason);

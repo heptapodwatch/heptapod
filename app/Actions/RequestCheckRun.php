@@ -45,14 +45,22 @@ final readonly class RequestCheckRun
         $claim = fn (): CheckRunAttempt => $this->claims->runNow($check->id, $origin, $headers, $actor?->id, $actorTokenId)
             ?? throw ValidationException::withMessages(['check' => __('api.run_unavailable')]);
 
-        if ($origin !== RunOrigin::Manual || ! $actor instanceof User || $actorTokenId === null) {
+        if ($origin !== RunOrigin::Manual) {
             return $claim();
         }
 
-        return DB::transaction(function () use ($actor, $actorTokenId, $claim): CheckRunAttempt {
-            // Budgets are per user and per token. One user lock serializes check through consumption, so parallel
-            // distinct-key requests and token rotation cannot overshoot. Released at commit.
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['manual-runs:user:'.$actor->id]);
+        // A request for a check whose run is in flight gets that run, before any admission or budget refusal: it starts nothing.
+        return DB::transaction(function () use ($check, $actor, $actorTokenId, $claim): CheckRunAttempt {
+            $budgeted = $actor instanceof User && $actorTokenId !== null;
+            if ($budgeted) {
+                // Budgets are per user and per token. One user lock serializes check through consumption, so parallel
+                // distinct-key requests and token rotation cannot overshoot. Released at commit.
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['manual-runs:user:'.$actor->id]);
+            }
+            $inFlight = $this->claims->inFlightAttempt($check->id);
+            if ($inFlight instanceof CheckRunAttempt || ! $budgeted) {
+                return $inFlight ?? $claim();
+            }
             $budgets = ['manual-runs:user:'.$actor->id => self::ApiUserRunsPerMinute, 'manual-runs:token:'.$actorTokenId => self::ApiTokenRunsPerMinute];
             foreach ($budgets as $key => $limit) {
                 if (RateLimiter::tooManyAttempts($key, $limit)) {

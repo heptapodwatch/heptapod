@@ -42,19 +42,15 @@ export function useCooldown(until: string | null): {
 }
 
 /**
- * One-line cooldown explanation rendered directly below a disabled control ("Can run again at 14:07 · in 4 min").
+ * One-line backup cooldown explanation rendered directly below the disabled control ("Can run again at 14:07 · in 4 min").
  * Takes `remainingSeconds` from the caller's `useCooldown(until)` so each deadline owns only one timer.
  */
 export function CooldownReason({
     until,
     remainingSeconds,
-    messageKey = 'errors.check_cooldown_reason',
 }: {
     until: string | null;
     remainingSeconds: number;
-    messageKey?:
-        | 'errors.check_cooldown_reason'
-        | 'errors.backup.cooldown_reason';
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -72,7 +68,7 @@ export function CooldownReason({
 
     return (
         <p role="status" className="text-xs text-muted-foreground">
-            {t(messageKey, {
+            {t('errors.backup.cooldown_reason', {
                 time: format.time(until),
                 wait,
             })}

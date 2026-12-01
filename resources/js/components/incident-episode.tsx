@@ -42,7 +42,6 @@ import { PageHeader } from '@/components/page-header';
 import { SectionHeading } from '@/components/section-heading';
 import { PageHeaderAction } from '@/components/page-header-actions';
 import { PendingChanges } from '@/components/pending-changes';
-import { CooldownReason, useCooldown } from '@/components/cooldown-reason';
 import {
     CheckRunStatusRow,
     RunCheckReason,
@@ -147,19 +146,9 @@ export function IncidentEpisode({
         check.unavailable_reason === null &&
         page.header.state !== 'paused';
     const activeRun = useCheckRun(check?.id ?? 0, check?.run);
-    const cooldownUntil = page.cooldown_until ?? null;
-    const { active: inCooldown, remainingSeconds: cooldownSeconds } =
-        useCooldown(cooldownUntil);
     const runNoteId = useId();
     const runStandingNote =
-        canShowRun && activeRun ? (
-            <RunCheckReason run={activeRun} />
-        ) : canShowRun && !activeRun && inCooldown ? (
-            <CooldownReason
-                until={cooldownUntil}
-                remainingSeconds={cooldownSeconds}
-            />
-        ) : null;
+        canShowRun && activeRun ? <RunCheckReason run={activeRun} /> : null;
     const runActionNote: ActionNoteDescriptor | undefined = canShowRun
         ? {
               id: runNoteId,
@@ -490,7 +479,6 @@ export function IncidentEpisode({
                             disabled={
                                 runPending ||
                                 activeRun !== null ||
-                                inCooldown ||
                                 check.unavailable_reason !== null
                             }
                             onClick={() => {
