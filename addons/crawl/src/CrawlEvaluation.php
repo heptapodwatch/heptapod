@@ -83,6 +83,11 @@ final readonly class CrawlEvaluation
         $previous = $this->store->baselineForEvaluation($context->checkId);
         $visible = clone $artifact;
         $discovered = array_fill_keys($artifact->discovered_urls, true);
+        // Mixed content scans nofollow pages; broken links does not read their links.
+        $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
+        $readPages = array_fill_keys($observedPages, true);
+        // A finding not seen again is retained only while this crawl has no evidence about its source page: it did not read the page, which may still exist.
+        $sourceUnread = static fn (string $page): bool => ! isset($readPages[$page]) && (! $artifact->discovery_complete || isset($discovered[$page]));
         $previousInternalAccepted = false;
         $retainedMixedFindings = false;
         if ($previous !== null) {
@@ -111,10 +116,15 @@ final readonly class CrawlEvaluation
                     $acceptedIds[$id] = true;
                     $previousInternalAccepted = $previousInternalAccepted || $finding->internal;
                 }
-                if ($finding->broken() && (($artifact->time_limit_reached && ! isset($brokenUrls[$finding->crawled_url])) || ((! $artifact->discovery_complete || isset($discovered[$finding->crawled_url])) && (! isset($knownUrls[$finding->crawled_url]) || isset($unconfirmedUrls[$finding->crawled_url])) && (! in_array($finding->crawled_url, $artifact->observed_urls, true) || isset($unconfirmedUrls[$finding->crawled_url]))))) {
+                $url = $finding->crawled_url;
+                $unchecked = ! isset($knownUrls[$url]) && ! in_array($url, $artifact->observed_urls, true);
+                // An unchecked link that is still discovered stays; one no longer discovered stays only while its source page is unread.
+                // Only the start page has no source page; a link on several pages records only the first one.
+                if ($finding->broken() && (($artifact->time_limit_reached && ! isset($brokenUrls[$url]))
+                    || ((! $artifact->discovery_complete || isset($discovered[$url])) && (isset($unconfirmedUrls[$url]) || ($unchecked && (isset($discovered[$url]) || $sourceUnread($finding->found_on_url ?? $url))))))) {
                     $finding->carried_forward = true;
                     // Provenance describes this crawl only; a link it did not observe has no current observation.
-                    $finding->current_error_message = $unconfirmedUrls[$finding->crawled_url] ?? null;
+                    $finding->current_error_message = $unconfirmedUrls[$url] ?? null;
                     $artifact->urls[] = $finding;
                     $retained[spl_object_id($finding)] = true;
                 }
@@ -134,7 +144,7 @@ final readonly class CrawlEvaluation
                 if ($accepted) {
                     $acceptedIds[$this->findingIdentity($finding)] = true;
                 }
-                if (! isset($knownMixed[$finding->identity()]) && ($artifact->time_limit_reached || (! in_array($finding->source_url, $artifact->observed_pages, true) && (! $artifact->discovery_complete || isset($discovered[$finding->source_url]))))) {
+                if (! isset($knownMixed[$finding->identity()]) && ($artifact->time_limit_reached || $sourceUnread($finding->source_url))) {
                     $finding->carried_forward = true;
                     $artifact->mixed_content[] = $finding;
                     $retainedMixedFindings = true;
@@ -218,8 +228,6 @@ final readonly class CrawlEvaluation
             $summary = 'mixed_content.readable_only';
             $params = ['count' => $notVerifiableCount];
         }
-
-        $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
 
         $verifiedNothing = ($artifact->truncated || $overflow) && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
 
