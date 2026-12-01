@@ -517,10 +517,7 @@ function SchemaFieldGrid({
                                                             onChange(
                                                                 field.name,
                                                                 rows.map(
-                                                                    (
-                                                                        item,
-                                                                        i,
-                                                                    ) =>
+                                                                    (item, i) =>
                                                                         i ===
                                                                         index
                                                                             ? {
@@ -564,10 +561,7 @@ function SchemaFieldGrid({
                                                             onChange(
                                                                 field.name,
                                                                 rows.map(
-                                                                    (
-                                                                        item,
-                                                                        i,
-                                                                    ) =>
+                                                                    (item, i) =>
                                                                         i ===
                                                                         index
                                                                             ? {
@@ -631,10 +625,7 @@ function SchemaFieldGrid({
                                                             onChange(
                                                                 field.name,
                                                                 rows.map(
-                                                                    (
-                                                                        item,
-                                                                        i,
-                                                                    ) =>
+                                                                    (item, i) =>
                                                                         i ===
                                                                         index
                                                                             ? {
