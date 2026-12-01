@@ -28,11 +28,13 @@ cat <<'LOG' | filter stdout > "$fresh/stdout.jsonl"
 2026-10-07T00:00:00Z {"level":"info","id":"7","uuid":"11111111-2222-3333-4444-555555555555","connection":"redis","queue":"checks-crawl","job":"Heptapod\\Jobs\\RunCheck","status":"success","result":"deleted","attempts":1,"timestamp":"2026-10-07T00:00:00.000000+00:00","duration":0.042}
 2026-10-07T00:00:00Z {"level":"warning","id":"8","connection":"redis","queue":"SENTINEL_QUEUE","job":"Heptapod\\Jobs\\RunCheck","status":"failed","exception":"RuntimeException","message":"SENTINEL_JOB_MESSAGE","timestamp":"2026-10-07T00:00:00.000000+00:00","duration":1}
 2026-10-07T00:00:00Z {"level":"info","job":"SENTINEL_DISPLAY_NAME","status":"starting"}
+2026-10-07T00:00:00Z {"level":"warning","connection":"redis","queue":"checks-fast","status":"stopped","reason":"memory","exit_code":12,"jobs_processed":1,"memory":246.5}
+2026-10-07T00:00:00Z {"level":"warning","status":"stopped","reason":"SENTINEL_REASON","exit_code":1}
 2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","message":"SENTINEL_RELAY","context":{"exception":{"class":"RuntimeException","file":"/app/app/Fixture.php:7"}}}
 LOG
 jq -s -e 'any(.[]; .process=="checks-fast-0" and .lifecycle=="start") and any(.[]; .process=="checks-heavy-0" and .lifecycle=="terminate" and .exitCode==12)
     and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="DONE" and .durationMilliseconds==42 and .queue=="checks-crawl")
-    and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="FAIL" and .queue==null) and all(.[]; .exceptionClass==null) and any(.[]; .suppressedCount==3)' "$fresh/stdout.jsonl" >/dev/null
+    and any(.[]; .jobClass=="Heptapod\\Jobs\\RunCheck" and .lifecycle=="FAIL" and .queue==null) and any(.[]; .lifecycle=="stop" and .reason=="memory" and .exitCode==12) and all(.[]; .exceptionClass==null) and any(.[]; .suppressedCount==4)' "$fresh/stdout.jsonl" >/dev/null
 ! grep -q SENTINEL "$fresh/stdout.jsonl"
 printf '%s\n' '2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":400,"level_name":"ERROR","context":{"exception":{"class":"RuntimeException","file":"/app/app/Fixture.php:7"}}}' | filter stdout unsupported app | jq -e '.exceptionClass==null and .suppressedCount==1' >/dev/null
 printf '%s\n' '2026-10-07T00:00:00Z {"datetime":"2026-10-07T00:00:00+00:00","channel":"production","level":200,"level_name":"INFO","context":{"job_class":"Heptapod\\Jobs\\RunCheck","job_uuid":"11111111-2222-3333-4444-555555555555","queue":"checks-fast","attempt":2,"payload":"SENTINEL_JOB_PAYLOAD"}}' | filter stderr | jq -e '.jobClass=="Heptapod\\Jobs\\RunCheck" and .jobUuid=="11111111-2222-3333-4444-555555555555" and .queue=="checks-fast" and .attempt==2 and .payload==null' >/dev/null

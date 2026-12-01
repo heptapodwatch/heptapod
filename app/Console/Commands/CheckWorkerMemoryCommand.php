@@ -72,6 +72,8 @@ final class CheckWorkerMemoryCommand extends Command
                 "numprocs={$pool->processes}",
                 $workerIni,
                 'stopwaitsecs='.ExecutionBudget::StopGrace,
+                // queue:work exits 12 after a job left it above --memory; supervisord restarts it like any exit.
+                'exitcodes=0,12',
             ];
         }
         if ($allInOne) {

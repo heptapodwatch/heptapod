@@ -48,6 +48,8 @@ def console_record($utc):
             base + {timestamp:$utc, jobClass:$event.job, lifecycle:({starting:"RUNNING", success:"DONE"}[$event.status] // "FAIL"),
                 durationMilliseconds:(if ($event.duration | type) == "number" and $event.duration >= 0 then $event.duration * 1000 else null end)} +
                 ({queue: ($event.queue | queue_name), jobUuid: ($event.uuid | job_uuid)} | with_entries(select(.value != null)))
+        elif $event.status == "stopped" and ($event.reason | IN("interrupted", "lost_connection", "max_jobs", "memory", "max_time", "empty", "empty_for", "restart_signal", "timed_out")) then
+            base + {timestamp:$utc, lifecycle:"stop", reason:$event.reason, exitCode:($event.exit_code | integer_or_null)}
         else null end
     else (try capture("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:,]+ [A-Z]+ (?<event>spawned|exited|stopped|gave up): '?(?<process>[a-z0-9-]+)'?(?<rest>.*)$") catch null) as $supervisor |
         if $supervisor != null and ($supervisor.process | supervised_process) != null then
