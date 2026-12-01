@@ -150,6 +150,8 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 'reclassified_finding_ids' => ($values['reclassified_finding_ids'] ?? null) === null ? null : json_encode($values['reclassified_finding_ids'], JSON_THROW_ON_ERROR),
                 'classification_policy_version' => $values['classification_policy_version'],
             ]);
+            // Plain OK links (100-399 without a label) are no finding and no reader returns them; run totals come from the artifact.
+            $values['urls'] = array_filter($values['urls'], static fn (array $url): bool => $url['status_code'] === null || $url['status_code'] >= 400 || $url['error_message'] !== null);
             foreach (['urls' => 'crawl_findings', 'mixed_content' => 'mixed_content_findings'] as $key => $table) {
                 foreach (array_chunk($values[$key], 1000) as $batch) {
                     DB::table($table)->insert(array_map(static fn (array $row): array => [...$row, 'snapshot_id' => $id], $batch));

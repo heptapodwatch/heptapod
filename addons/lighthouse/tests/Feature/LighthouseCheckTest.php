@@ -43,7 +43,7 @@ it('records real mobile and desktop reports through a seam swap after registry r
         ->and($run->metrics['time_to_interactive_in_ms'])->toEqual($interactive)
         ->and($run->metrics['first_contentful_paint_in_ms'])->toBeGreaterThan(0);
     $stored = DB::table('lighthouse_reports')->sole();
-    expect(json_decode(gzdecode(base64_decode($stored->compressed_report, true)), flags: JSON_THROW_ON_ERROR))->toEqual((object) $raw);
+    expect($stored->compressed_report)->toBeNull();
     $sdk = SdkReport::fromResponse([...$run->metrics, 'id' => $stored->id, 'created_at' => $stored->created_at]);
     expect($sdk->accessibilityScore)->toBe(96)->and($sdk->timeToInteractiveInMs)->toBe($interactive);
     expect(DB::table('lighthouse_baselines')->where('check_id', $check->id)->value('run_id'))->toBe($run->id);
@@ -145,9 +145,8 @@ it('round trips open settings and ordered encrypted headers but sends one native
     $run = runLighthouse($check);
 
     expect($run->result)->toBe(RunResult::Succeeded);
-    $json = gzdecode(base64_decode(DB::table('lighthouse_reports')->value('compressed_report'), true));
-    expect($json)->not->toContain('final-secret', 'first-secret', 'site-secret', 'site-only-secret', 'unknown-returned-header')->toContain('[redacted]');
-    expect(json_encode([$run->metrics, $run->evidence, Event::query()->pluck('payload')]))->not->toContain('final-secret', 'site-only-secret');
+    expect(json_encode([DB::table('lighthouse_reports')->get(), $run->metrics, $run->evidence, Event::query()->pluck('payload')]))
+        ->not->toContain('final-secret', 'first-secret', 'site-secret', 'site-only-secret', 'unknown-returned-header');
 });
 
 it('keeps absent metrics null and preserves an available zero PWA score', function (): void {

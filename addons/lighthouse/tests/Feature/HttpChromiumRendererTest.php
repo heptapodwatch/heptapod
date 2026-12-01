@@ -13,7 +13,6 @@ use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\CheckRun;
 use Heptapod\Testing\FakeOutboundHttp;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
@@ -115,32 +114,6 @@ it('rejects oversized decoded chunked responses before the response tail is down
         expect($server->isRunning())->toBeFalse();
     }
 })->with(['chunked', 'error', 'gzip']);
-
-it('archives object and list identity while redacting numeric and mixed-case secrets without rewriting masks', function (): void {
-    $original = json_decode(file_get_contents(__DIR__.'/../Fixtures/mobile.json'), flags: JSON_THROW_ON_ERROR);
-    $original->configSettings->extraHeaders = (object) ['123456' => '123456', 'X-Key' => 'AbCdSeCrEt', 'X-Mask' => 'dact'];
-    $original->archiveProbe = (object) [
-        '123456' => '123456', 'ABCDSECRET' => 'aBcDsEcReT',
-        'numeric' => 123456, 'children' => (object) [], 'list' => [], 'mask' => '[redacted]',
-    ];
-    lighthouseHttp(json_encode($original, JSON_THROW_ON_ERROR), options: [
-        'desktop' => false, 'cpuSlowdownMultiplier' => 4, 'extraHeaders' => (object) ['123456' => '123456', 'X-Key' => 'AbCdSeCrEt', 'X-Mask' => 'dact'],
-    ]);
-    $check = lighthouseCheck(['http_client_headers' => [
-        ['name' => '123456', 'value' => '123456'], ['name' => 'X-Key', 'value' => 'AbCdSeCrEt'], ['name' => 'X-Mask', 'value' => 'dact'],
-    ]]);
-
-    expect(runLighthouse($check)->result)->toBe(RunResult::Succeeded);
-    $json = gzdecode(base64_decode(DB::table('lighthouse_reports')->value('compressed_report'), true));
-    expect($json)->not->toContain('123456');
-    expect(strtolower($json))->not->toContain('abcdsecret');
-    $expected = clone $original;
-    $expected->configSettings->extraHeaders = (object) ['[redacted]' => '[redacted]', 'X-Key' => '[redacted]', 'X-Mask' => '[redacted]'];
-    $expected->archiveProbe = (object) [
-        '[redacted]' => '[redacted]', 'numeric' => '[redacted]', 'children' => (object) [], 'list' => [], 'mask' => '[redacted]',
-    ];
-    expect(json_decode($json, flags: JSON_THROW_ON_ERROR))->toEqual($expected);
-});
 
 it('retries only internal busy responses with fresh scopes and the original shortened deadline', function (): void {
     Sleep::fake();

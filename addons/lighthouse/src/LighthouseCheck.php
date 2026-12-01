@@ -318,7 +318,6 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         $context->runProgress?->report(1, 3, 'lighthouse');
         $context->runControl?->assertActive();
         $json = json_encode((object) $report->raw, JSON_THROW_ON_ERROR);
-        $archive = json_decode($json, flags: JSON_THROW_ON_ERROR);
         /** @var array<string, mixed> $raw */
         $raw = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         if (isset($raw['runtimeError']) || strlen($json) > 8 * 1024 * 1024) {
@@ -390,51 +389,13 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         $evidence = new LighthouseEvidence($issues, $drops, device_emulation: $desktop ? 'desktop' : 'mobile', load_timed_out: $loadTimedOut);
         /** @var array<string, mixed> $metricValues */
         $metricValues = $metrics->toArray();
-        $secrets = [];
-        foreach ([...$context->crawlerHeaders, ...$checkHeaders] as $header) {
-            if ($header['value'] !== '') {
-                $secrets[] = $header['value'];
-            }
-        }
-        if ($archive instanceof \stdClass && ($archive->configSettings ?? null) instanceof \stdClass && ($archive->configSettings->extraHeaders ?? null) instanceof \stdClass) {
-            foreach (array_keys(get_object_vars($archive->configSettings->extraHeaders)) as $name) {
-                $archive->configSettings->extraHeaders->{$name} = '[redacted]';
-            }
-        }
-        $scrubbed = $this->redactArchive($archive, $secrets);
-        $this->store->stage($context, 'report', [[
-            'json_report' => json_encode($scrubbed, JSON_THROW_ON_ERROR),
-            'metrics' => $metricValues, 'evidence' => $evidence->toArray(),
-        ]]);
+        $this->store->stage($context, 'report', [['metrics' => $metricValues, 'evidence' => $evidence->toArray()]]);
         $thresholdWarning = $issues !== [] || $drops !== [];
         $warning = $thresholdWarning || $loadTimedOut;
         $summary = $thresholdWarning ? 'lighthouse.warning' : ($loadTimedOut ? 'lighthouse.load_timed_out' : 'lighthouse.succeeded');
 
         return new CheckOutcome($warning ? RunResult::Warning : RunResult::Succeeded,
             $summary, [], $metrics, $evidence, $events);
-    }
-
-    /** @param list<string> $secrets */
-    private function redactArchive(mixed $value, array $secrets): mixed
-    {
-        if ($value instanceof \stdClass) {
-            $scrubbed = new \stdClass;
-            foreach (get_object_vars($value) as $name => $child) {
-                $scrubbed->{SecretRedactor::redact((string) $name, $secrets)} = $this->redactArchive($child, $secrets);
-            }
-
-            return $scrubbed;
-        }
-        if (is_array($value)) {
-            return array_map(fn (mixed $child): mixed => $this->redactArchive($child, $secrets), $value);
-        }
-        if (! is_scalar($value) && $value !== null) {
-            throw new \UnexpectedValueException('Lighthouse archive contains a non-JSON value.');
-        }
-        $text = (string) $value;
-        $scrubbed = SecretRedactor::redact($text, $secrets);
-
-        return $scrubbed === $text ? $value : $scrubbed;
     }
 
     public function persistence(): RunPersistence

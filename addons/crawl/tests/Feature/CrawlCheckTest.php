@@ -64,6 +64,7 @@ use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -195,6 +196,17 @@ function recordCrawl(CheckContext $context): void
     $check = Check::findOrFail($context->checkId);
     $outcome = app(CheckRegistry::class)->get($check->type)->execute($context);
     expect(app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome))->accepted)->toBeTrue();
+}
+
+/** Every link of the site's latest collected crawl; crawl_findings keeps only the findings, not the links that answered OK.
+ * @return Collection<int, object{crawled_url: string, status_code: int|null, error_message: string|null}>
+ */
+function collectedLinks(Check $check): Collection
+{
+    /** @var array{urls: list<array{crawled_url: string, status_code: int|null, error_message: string|null}>} $artifact */
+    $artifact = json_decode(DB::table('crawl_collections')->where('site_id', $check->site_id)->value('artifact'), true, flags: JSON_THROW_ON_ERROR);
+
+    return collect($artifact['urls'])->map(static fn (array $url): object => (object) $url);
 }
 
 it('collects real HTTP findings and shares one accepted artifact with the derived check', function (): void {
@@ -339,6 +351,39 @@ it('moves existing exclusions into crawl scope without losing patterns or other 
     ]);
 });
 
+it('stores only finding rows while the detail, findings API and export return every finding', function (): void {
+    $root = 'https://fixtures.test/stored-findings';
+    $links = ['ok' => $root.'/ok', 'image' => $root.'/ok.png', 'missing' => $root.'/missing', 'refused' => 'https://external.example/refused', 'late' => 'https://late.example/'];
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link', 'image'], 'check_include_external_links' => true]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        $root => new FetchResult(200, '<a href="'.$links['ok'].'">OK</a><img src="'.$links['image'].'"><a href="'.$links['missing'].'">Missing</a><a href="'.$links['refused'].'">Refused</a><a href="'.$links['late'].'">Late</a>', ['Content-Type' => ['text/html']]),
+        $links['ok'] => new FetchResult(200, '<p>OK</p>', ['Content-Type' => ['text/html']]),
+        $links['image'] => new FetchResult(200),
+        $links['missing'] => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+        $links['refused'] => new FetchResult(403, failure: new FetchFailure(FetchFailureKind::HttpStatus, 403)),
+        $links['late'] => new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)),
+    }));
+    recordCrawl(crawlContext($check));
+    $run = CheckRun::query()->where('check_id', $check->id)->sole();
+    $expected = [$links['refused'] => 'not_verifiable', $links['late'] => 'unchecked', $links['missing'] => 'broken'];
+    ksort($expected);
+
+    expect(collectedLinks($check)->pluck('crawled_url')->all())->toContain($links['ok'], $links['image'])
+        ->and($run->metrics['total'])->toBe(collectedLinks($check)->count())
+        ->and(DB::table('crawl_findings')->orderBy('crawled_url')->pluck('crawled_url')->all())->toBe(array_keys($expected));
+    $history = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id);
+    expect(collect($history->findings)->pluck('url')->sort()->values()->all())->toBe([$links['missing'], $links['late']])
+        ->and(array_column($history->not_verifiable, 'url'))->toBe([$links['refused']]);
+    $export = DB::transaction(fn (): array => iterator_to_array(app(CrawlPersistence::class)->exportFindings(CheckKey::BrokenLinks, $check->id, $run->reference()), false));
+    expect(collect($export)->mapWithKeys(static fn (array $row): array => [$row['url'] => $row['status']->value])->sortKeys()->all())->toBe($expected);
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $api = $this->withToken($owner->createToken('findings', ['*'])->plainTextToken)->getJson('/api/findings?'.http_build_query([
+        'check_id' => $check->id, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
+    ]))->assertOk();
+    expect(collect($api->json('rows'))->mapWithKeys(static fn (array $row): array => [$row['url'] => $row['status']])->sortKeys()->all())->toBe($expected);
+});
+
 it('counts HTML link targets as pages and checks assets within a separate status budget', function (): void {
     $root = 'https://fixtures.test/page-budget';
     $child = 'https://fixtures.test/page-budget/child';
@@ -363,7 +408,7 @@ it('checks discovered resources in concurrent batches through the guarded HTTP s
     $peak = (int) (new Client)->get('http://fixtures.test/crawl-addon/parallel-status/peak')->getBody()->getContents();
     expect($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
         ->and($peak)->toBe(5)
-        ->and(DB::table('crawl_findings')->count())->toBe(11);
+        ->and(collectedLinks($check))->toHaveCount(11);
 });
 
 it('applies robots to status-only resources with a forced-URL exception', function (bool $forced): void {
@@ -381,7 +426,7 @@ it('applies robots to status-only resources with a forced-URL exception', functi
     app()->instance(OutboundHttp::class, $fake);
     recordCrawl(crawlContext($check));
     expect($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
-        ->and(in_array($blocked, DB::table('crawl_findings')->pluck('crawled_url')->all(), true))->toBe($forced)
+        ->and(in_array($blocked, collectedLinks($check)->pluck('crawled_url')->all(), true))->toBe($forced)
         ->and($fake->requests)->toHaveCount($forced ? 4 : 3);
 })->with([false, true]);
 
@@ -623,12 +668,9 @@ it('suppresses a legacy email-protection finding retained by an incomplete crawl
         ->respondWith(crawlHttpRequest('https://example.com/legacy-b', siteHost: 'example.com'), new FetchResult(200));
     app()->instance(OutboundHttp::class, $fake);
     recordCrawl(crawlContext($check));
-    $legacy = (array) DB::table('crawl_findings')->where('crawled_url', $root)->sole();
-    unset($legacy['id']);
-    $legacy['crawled_url'] = $legacyUrl;
-    $legacy['relative_crawled_url'] = '/cdn-cgi/l/email-protection?key=1';
-    $legacy['status_code'] = 404;
-    DB::table('crawl_findings')->insert($legacy);
+    DB::table('crawl_findings')->insert(['snapshot_id' => DB::table('crawl_snapshots')->where('check_id', $check->id)->value('id'), 'crawled_url' => $legacyUrl,
+        'relative_crawled_url' => '/cdn-cgi/l/email-protection?key=1', 'status_code' => 404, 'found_on_url' => $root, 'relative_found_on_url' => '/legacy-protection',
+        'type' => 'link', 'internal' => true]);
     DB::table('crawl_collections')->delete();
     config(['heptapod.crawl.max_status_urls' => 1]);
     recordCrawl(crawlContext($check));
@@ -1320,7 +1362,7 @@ it('checks an oversized external resource by HEAD without aborting collection', 
     app()->instance(OutboundHttp::class, $fake);
     recordCrawl(crawlContext($check));
     expect($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
-        ->and(DB::table('crawl_findings')->where('crawled_url', $external)->value('status_code'))->toBe(200)
+        ->and(collectedLinks($check)->firstWhere('crawled_url', $external)->status_code)->toBe(200)
         ->and($fake->requests)->toHaveCount(3);
 });
 
@@ -1355,8 +1397,8 @@ it('isolates oversized pages and malformed URLs in real-shaped fixture collectio
         ->and($check->latest_run_result)->toBe(CheckResult::Failed, $diagnostic)
         ->and($findings->where('crawled_url', 'https://fixtures.test/crawl-addon/oversized-page')->first()->status_code)->toBe(200)
         ->and($findings->where('crawled_url', 'https://fixtures.test/crawl-addon/oversized-page')->first()->error_message)->toBe('page too large (links not extracted)')
-        ->and($findings->where('crawled_url', 'https://fixtures.test/crawl-addon/oversized-asset')->first()->status_code)->toBe(200)
-        ->and($findings->where('crawled_url', 'https://fixtures.test/crawl-addon/valid-child')->first()->status_code)->toBe(200)
+        ->and(collectedLinks($check)->firstWhere('crawled_url', 'https://fixtures.test/crawl-addon/oversized-asset')->status_code)->toBe(200)
+        ->and(collectedLinks($check)->firstWhere('crawled_url', 'https://fixtures.test/crawl-addon/valid-child')->status_code)->toBe(200)
         ->and($findings->where('crawled_url', 'https://fixtures.test/crawl-addon/after-cap')->count())->toBe(0)
         ->and($findings->where('crawled_url', 'https://xn--bcher-kva.example/')->count())->toBe(0)
         ->and($findings->where('error_message', 'invalid URL')->where('status_code', null)->pluck('crawled_url')->all())->toContain('http://LOUD NOISE: Notes from a Demo…')
@@ -1373,8 +1415,8 @@ it('status-checks browser-encoded spaces, matches the whitelist and rejects malf
     $url = 'http://fixtures.test/section/Some%20Title%20_%201996/';
     $check = crawlCheck(url: 'https://fixtures.test/crawl-addon/browser-urls', config: ['respect_robots' => false, 'types' => ['link'], 'whitelisted_urls' => [$whitelist]]);
     recordCrawl(crawlContext($check));
-    expect(DB::table('crawl_findings')->where('crawled_url', $url)->value('status_code'))->toBe(200)
-        ->and(DB::table('crawl_findings')->where('crawled_url', $url)->value('error_message'))->toBeNull()
+    expect(collectedLinks($check)->firstWhere('crawled_url', $url)->status_code)->toBe(200)
+        ->and(collectedLinks($check)->firstWhere('crawled_url', $url)->error_message)->toBeNull()
         ->and(DB::table('crawl_findings')->where('crawled_url', 'http://fixtures.test/section/Missing%20Title/')->value('status_code'))->toBe(404)
         ->and(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['finding_ids'])->toHaveCount(1)
         ->and(DB::table('crawl_findings')->where('error_message', 'invalid URL')->pluck('crawled_url')->all())->toContain('http://SOME WORDS: Invalid');
@@ -1495,7 +1537,7 @@ it('keeps child transport and redirect failures as per-URL findings', function (
             FetchFailureKind::TooManyRedirects => 'too_many_redirects',
             default => 'request_failed',
         })
-        ->and(DB::table('crawl_findings')->where('crawled_url', $healthy)->value('status_code'))->toBe(200);
+        ->and(collectedLinks($check)->firstWhere('crawled_url', $healthy)->status_code)->toBe(200);
 })->with([FetchFailureKind::Timeout, FetchFailureKind::Tls, FetchFailureKind::TooManyRedirects, FetchFailureKind::InvalidRequest, FetchFailureKind::Connect]);
 
 it('marks a timed-out or disconnected child unchecked without resolving its prior broken status', function (FetchFailureKind $kind): void {
@@ -1825,9 +1867,9 @@ it('checks public external status without inspecting it or spending the internal
     ClosedGuardedHttp::run(['fixtures.test' => [['8.8.8.8']], 'external.fixtures.test' => [['1.1.1.1']]], $transport, function () use ($check, $context, $mixed, $mixedContext, $b, $external, &$sent, $transport): void {
         recordCrawl($context);
         expect($check->refresh()->latest_run_result)->toBe(CheckResult::Warning)
-            ->and(DB::table('crawl_findings')->where('crawled_url', $b)->value('status_code'))->toBe(200)
+            ->and(collectedLinks($check)->firstWhere('crawled_url', $b)->status_code)->toBe(200)
             ->and(DB::table('crawl_findings')->where('crawled_url', $external)->value('status_code'))->toBe(404)
-            ->and(DB::table('crawl_findings')->where('crawled_url', 'https://fixtures.test/not-from-site')->exists())->toBeFalse();
+            ->and(collectedLinks($check)->firstWhere('crawled_url', 'https://fixtures.test/not-from-site'))->toBeNull();
         recordCrawl($mixedContext);
         expect($mixed->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
             ->and($sent)->toHaveCount(5)
@@ -1855,7 +1897,7 @@ it('strips site headers on a guarded public redirect without crawling the extern
     ClosedGuardedHttp::run(['fixtures.test' => [['8.8.8.8']], 'external.fixtures.test' => [['1.1.1.1']]], $transport, function () use ($check, $context, $root, $hop, $target, &$sent, $transport): void {
         recordCrawl($context);
         expect($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
-            ->and(DB::table('crawl_findings')->where('crawled_url', $hop)->value('status_code'))->toBe(200)
+            ->and(collectedLinks($check)->firstWhere('crawled_url', $hop)->status_code)->toBe(200)
             ->and(array_map(static fn (RequestInterface $request): string => (string) $request->getUri(), $sent))->toBe([$root, $hop, $target])
             ->and($sent[0]->getHeaderLine('X-Crawler-Secret'))->toBe('private-token')
             ->and($sent[2]->hasHeader('X-Crawler-Secret'))->toBeFalse()
@@ -1917,7 +1959,8 @@ it('keeps partial findings and prior broken links without change events when cra
             ->and($baseline['artifact']->discovery_complete)->toBeFalse()
             ->and($baseline['finding_ids'])->toContain(...$priorIds)
             ->and(DB::table('crawl_findings')->where('snapshot_id', DB::table('crawl_snapshots')->where('run_id', $context->runId)->value('id'))->where('error_message', 'invalid URL')->count())->toBe(1)
-            ->and(DB::table('crawl_findings')->where('snapshot_id', DB::table('crawl_snapshots')->where('run_id', $context->runId)->value('id'))->where('crawled_url', $old)->pluck('status_code')->all())->toContain(200, 404)
+            ->and(DB::table('crawl_findings')->where('snapshot_id', DB::table('crawl_snapshots')->where('run_id', $context->runId)->value('id'))->where('crawled_url', $old)->pluck('status_code')->all())->toBe([404])
+            ->and(collectedLinks($check)->firstWhere('crawled_url', $old)->status_code)->toBe(200)
             ->and(CheckRun::query()->where('check_id', $check->id)->orderByDesc('id')->first()->evidence['time_limit_reached'])->toBeTrue()
             ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe(1)
             ->and(Event::query()->whereIn('type', ['incident.resolved', 'broken_links.new_broken_found'])->count())->toBe(0)
@@ -2206,9 +2249,9 @@ it('keeps the baseline when carried rows exceed the comparison ceiling', functio
     $memoryBefore = memory_get_usage(true);
     memory_reset_peak_usage();
     if ($key === CheckKey::BrokenLinks) {
-        $sample = $rows['urls'][1];
+        $sample = $rows['urls'][0];
         $ids = [hash('sha256', $sample['crawled_url'])];
-        for ($index = 2; $index < 25000; $index++) {
+        for ($index = 1; $index < 25000; $index++) {
             $finding = $sample;
             $finding['crawled_url'] = 'https://fixtures.test/carried-'.$index;
             $finding['relative_crawled_url'] = '/carried-'.$index;
@@ -2734,7 +2777,9 @@ function crawlConclusiveRetry(FetchResult $first, array $answers, string $link, 
     }));
     recordCrawl(crawlContext($check));
 
-    return [$retries, DB::table('crawl_findings')->where('crawled_url', $link)->first(['status_code', 'error_message'])];
+    $observed = collectedLinks($check)->firstWhere('crawled_url', $link);
+
+    return [$retries, (object) ['status_code' => $observed->status_code, 'error_message' => $observed->error_message]];
 }
 
 it('lets a retry replace the main-pass observation only when it is conclusive', function (FetchResult $first, array $answers, int $retries, ?int $status, ?string $label, string $link = 'https://elsewhere.example/page', string $tag = 'a'): void {
