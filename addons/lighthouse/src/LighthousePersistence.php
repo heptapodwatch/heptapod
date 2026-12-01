@@ -28,19 +28,10 @@ final readonly class LighthousePersistence implements RunPersistence
         if ($dataset !== 'report' || count($rows) !== 1) {
             throw new \InvalidArgumentException('Lighthouse persistence requires one report row.');
         }
-        /** @var array{json_report: string, metrics: array<string, mixed>, evidence: array<string, mixed>} $row */
-        $row = Validator::make($rows[0], [
-            'json_report' => ['required', 'string', 'json', 'max:8388608'],
-            'metrics' => ['required', 'array'], 'evidence' => ['required', 'array'],
-        ])->validate();
-        $compressed = gzencode($row['json_report']);
-        if ($compressed === false) {
-            throw new \RuntimeException('Lighthouse report compression failed.');
-        }
+        /** @var array{metrics: array<string, mixed>, evidence: array<string, mixed>} $row */
+        $row = Validator::make($rows[0], ['metrics' => ['required', 'array'], 'evidence' => ['required', 'array']])->validate();
         StagedSnapshots::stage('lighthouse_reports', $context, [
             'site_id' => $context->siteId, 'check_id' => $context->checkId,
-            // Base64 keeps compressed bytes portable through Laravel's PostgreSQL bindings.
-            'compressed_report' => base64_encode($compressed),
             'metrics' => json_encode($row['metrics'], JSON_THROW_ON_ERROR),
             'evidence' => json_encode($row['evidence'], JSON_THROW_ON_ERROR),
             'created_at' => now()->format('Y-m-d H:i:s.uP'),
