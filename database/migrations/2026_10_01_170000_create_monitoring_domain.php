@@ -1,6 +1,7 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Heptapod\Checks\History\CheckDataMaintenance;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -105,12 +106,12 @@ return new class extends Migration
             ALTER SEQUENCE check_runs_id_seq OWNED BY check_runs.id;
             CREATE INDEX check_runs_check_ended ON check_runs (check_id, ended_at, id);
             SQL);
-        $month = CarbonImmutable::now('UTC')->startOfMonth();
-        foreach ([-1, 0, 1] as $offset) {
-            $start = $month->addMonths($offset);
-            $end = $start->addMonth();
-            $name = 'check_runs_'.$start->format('Y_m');
-            DB::statement("CREATE TABLE {$name} PARTITION OF check_runs FOR VALUES FROM ('{$start->toIso8601String()}') TO ('{$end->toIso8601String()}')");
+        // Daily partitions for the whole raw retention window and the days heptapod:maintain-check-data keeps ahead, so a fresh
+        // install stores runs before its first maintenance and accepts retained history (the demo seeders write 30 days back).
+        $today = CarbonImmutable::now('UTC')->startOfDay();
+        for ($offset = -config()->integer('monitoring.raw_retention_days'); $offset <= CheckDataMaintenance::PartitionDaysAhead; $offset++) {
+            $start = $today->addDays($offset);
+            DB::statement('CREATE TABLE check_runs_'.$start->format('Y_m_d')." PARTITION OF check_runs FOR VALUES FROM ('{$start->toIso8601String()}') TO ('{$start->addDay()->toIso8601String()}')");
         }
         Schema::create('check_snoozes', function (Blueprint $table): void {
             $table->id();

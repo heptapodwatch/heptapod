@@ -22,6 +22,12 @@ final readonly class CheckDataMaintenance
      */
     private const int RunsPerRollupStatement = 5000;
 
+    /**
+     * Daily run partitions exist from yesterday to this many days ahead. Inserts outside every partition fail, so maintenance
+     * may fail for this long before results are lost; maintenance_failed opens after two failed runs or three hours.
+     */
+    public const int PartitionDaysAhead = 7;
+
     public function __construct(private AddonHistoryRetention $addonHistory, private AttemptHistoryProjection $history, private CheckDataMaintenanceRecord $record, private HistoryRetention $retention) {}
 
     /** @return list<array{partition: string, missing_buckets: int, command: string}> */
@@ -56,6 +62,25 @@ final readonly class CheckDataMaintenance
     /** @return list<array{partition: string, missing_buckets: int, command: string}> */
     private function maintainLocked(CarbonImmutable $at, ?CarbonImmutable $from, ?CarbonImmutable $until, RetentionPolicy $policy): array
     {
+        // First, so that no later step's failure keeps the partitions new runs need from being created.
+        $partitions = $this->partitions();
+        $today = $at->utc()->startOfDay();
+        $required = [];
+        for ($day = $today->subDay(); $day->lessThanOrEqualTo($today->addDays(self::PartitionDaysAhead)); $day = $day->addDay()) {
+            // Daily partitions start where existing ones (monthly ones of earlier releases) end; those expire on their own.
+            if (! array_any($partitions, static fn (array $partition): bool => $partition['start']->lessThanOrEqualTo($day) && $partition['end']->greaterThan($day))) {
+                $required[] = $name = 'check_runs_'.$day->format('Y_m_d');
+                DB::statement("CREATE TABLE IF NOT EXISTS {$name} PARTITION OF check_runs FOR VALUES FROM ('{$day->toIso8601String()}') TO ('{$day->addDay()->toIso8601String()}')");
+            }
+        }
+        if ($required !== []) {
+            $partitions = $this->partitions();
+            $missing = array_diff($required, array_column($partitions, 'name'));
+            if ($missing !== []) {
+                throw new RuntimeException('Required tables are not check_runs partitions: '.implode(', ', $missing));
+            }
+        }
+
         do {
             $deletedAttempts = DB::transaction(function () use ($at, $policy): int {
                 // Backfill and retention acquire overlapping attempt rows in ascending ID order.
@@ -73,46 +98,30 @@ final readonly class CheckDataMaintenance
                 )
                 SQL, [$at->utc()->subDays(2)->format('Y-m-d H:i:s.uP')]);
         } while ($deletedResponseBuckets === 10000);
-        $month = $at->utc()->startOfMonth();
-        $requiredPartitions = [];
-        foreach ([-1, 0, 1, 2] as $offset) {
-            $start = $month->addMonths($offset);
-            $end = $start->addMonth();
-            $name = 'check_runs_'.$start->format('Y_m');
-            $requiredPartitions[$name] = true;
-            DB::statement("CREATE TABLE IF NOT EXISTS {$name} PARTITION OF check_runs FOR VALUES FROM ('{$start->toIso8601String()}') TO ('{$end->toIso8601String()}')");
-        }
 
-        /** @var int $retentionDays */
-        $retentionDays = config('monitoring.raw_retention_days');
+        $retentionDays = $policy->rawDays;
         $cutoff = $at->utc()->subDays($retentionDays);
-        $partitions = $this->partitions();
         $closed = [];
         $expired = [];
         foreach ($partitions as $partition) {
-            unset($requiredPartitions[$partition['name']]);
             if ($partition['end']->lessThanOrEqualTo($cutoff)) {
                 $expired[] = $partition;
             } elseif ($partition['end']->addMinutes(10)->lessThanOrEqualTo($at)) {
                 $closed[] = $partition;
             }
         }
-        if ($requiredPartitions !== []) {
-            throw new RuntimeException('Required tables are not check_runs partitions: '.implode(', ', array_keys($requiredPartitions)));
-        }
 
-        // Accepted attempts arrive within the 390-second lease budget. A closed month is proven final after that margin and
-        // proven again later, so an outage or a later edit is still rolled up. The closed, unexpired months end within the
-        // raw retention, so they are at most K = intdiv(retention days, 28) + 1 consecutive months with distinct month
-        // numbers mod K. A run proves the one whose month number matches the hour mod K, so hourly runs prove every closed
-        // month at least once in any K consecutive hours, however months close or expire. Every month about to be dropped
-        // is rolled up here too. Each rollup statement commits on its own, so a failure keeps earlier buckets; it must not
-        // stop retention below.
+        // Accepted attempts arrive within the 390-second lease budget. A closed partition is proven final after that margin
+        // and proven again later, so an outage or a later edit is still rolled up. Every partition ends at a UTC midnight, and
+        // the closed, unexpired ones end within the last R = retention days, so they have distinct end-day numbers mod R. A
+        // run proves the one whose end-day number matches the hour mod R, so hourly runs prove every closed partition at least
+        // once in any R consecutive hours, daily or monthly, however partitions close or expire, at one partition per run.
+        // Every partition about to be dropped is rolled up here too. Each rollup statement commits on its own, so a failure
+        // keeps earlier buckets; it must not stop retention below.
         $rollupFailure = null;
         try {
-            $rotationMonths = intdiv($retentionDays, 28) + 1;
-            $rotation = array_filter($closed, static fn (array $partition): bool => ($partition['start']->year * 12 + $partition['start']->month) % $rotationMonths
-                === intdiv($at->getTimestamp(), 3600) % $rotationMonths);
+            $rotation = array_filter($closed, static fn (array $partition): bool => intdiv($partition['end']->getTimestamp(), 86400) % $retentionDays
+                === intdiv($at->getTimestamp(), 3600) % $retentionDays);
             foreach ([...$expired, ...$rotation] as $partition) {
                 if ($this->unfinalisedBuckets($partition['start'], $partition['end']) > 0) {
                     foreach (['hourly' => 'hour', 'daily' => 'day'] as $period => $unit) {
@@ -146,7 +155,7 @@ final readonly class CheckDataMaintenance
 
                 continue;
             }
-            // An expired month receives no more runs, so its checks can be read before the lock.
+            // An expired partition receives no more runs, so its checks can be read before the lock.
             /** @var list<object{check_id: int}> $affectedChecks */
             $affectedChecks = DB::select('SELECT DISTINCT check_id FROM '.$partition['qualified_name'].' ORDER BY check_id');
             DB::transaction(function () use ($partition, $affectedChecks): void {
@@ -157,11 +166,11 @@ final readonly class CheckDataMaintenance
             });
             $dropped[$partition['name']] = true;
         }
-        // Addon history goes with its raw month: up to the last month boundary on or before the cutoff, never past a raw
-        // month that is still retained. Pruning only after the drops means a failed drop keeps its month's addon history; a
-        // failed prune is repeated by every later run.
+        // Addon history goes with its raw partition: up to the last day boundary on or before the cutoff, never past a raw
+        // partition that is still retained. Pruning only after the drops means a failed drop keeps its partition's addon
+        // history; a failed prune is repeated by every later run.
         $retained = array_values(array_filter($partitions, static fn (array $partition): bool => ! isset($dropped[$partition['name']])));
-        $this->addonHistory->prune($cutoff->startOfMonth()->min($retained[0]['start']));
+        $this->addonHistory->prune($cutoff->startOfDay()->min($retained[0]['start']));
 
         $retention = $this->retention->pruneHourly($at, $policy);
         Log::info('Hourly rollup retention completed.', $retention);
@@ -200,15 +209,19 @@ final readonly class CheckDataMaintenance
             SQL);
         $result = [];
         foreach ($partitions as $partition) {
-            if (preg_match('/^check_runs_\d{4}_\d{2}$/D', $partition->name) !== 1
-                || preg_match("/^FOR VALUES FROM \\('([^']+)'\\) TO \\('([^']+)'\\)$/D", $partition->bounds, $bounds) !== 1) {
+            if (preg_match("/^FOR VALUES FROM \\('([^']+)'\\) TO \\('([^']+)'\\)$/D", $partition->bounds, $bounds) !== 1) {
                 throw new RuntimeException('Unexpected check_runs partition: '.$partition->name);
             }
             $start = CarbonImmutable::parse($bounds[1], 'UTC')->utc();
             $end = CarbonImmutable::parse($bounds[2], 'UTC')->utc();
-            if ($start->startOfMonth()->notEqualTo($start) || $start->addMonth()->notEqualTo($end)
-                || $partition->name !== 'check_runs_'.$start->format('Y_m')) {
-                throw new RuntimeException('Non-monthly check_runs partition: '.$partition->name);
+            // Daily partitions, or the monthly ones earlier releases created; nothing else.
+            $expectedName = match (true) {
+                $start->startOfDay()->equalTo($start) && $start->addDay()->equalTo($end) => 'check_runs_'.$start->format('Y_m_d'),
+                $start->startOfMonth()->equalTo($start) && $start->addMonth()->equalTo($end) => 'check_runs_'.$start->format('Y_m'),
+                default => null,
+            };
+            if ($partition->name !== $expectedName) {
+                throw new RuntimeException('Unexpected check_runs partition: '.$partition->name);
             }
             $result[] = ['name' => $partition->name, 'qualified_name' => $partition->qualified_name, 'start' => $start, 'end' => $end];
         }

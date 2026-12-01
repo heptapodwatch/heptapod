@@ -77,8 +77,8 @@ enum DatabaseDataClass: string
     public function enforcedDays(RetentionPolicy $policy): ?int
     {
         return match ($this) {
-            // Raw results leave with their whole monthly partition, so a row stays up to one month past the setting.
-            self::CheckResults => $policy->rawDays + 31,
+            // Raw results leave with their whole daily partition, so a row stays up to one day past the setting.
+            self::CheckResults => $policy->rawDays + 1,
             self::Attempts => $policy->attemptDays,
             self::HourlyRollups => $policy->hourlyDeletionEnabled ? $policy->hourlyDays : null,
             self::DailyRollups, self::History, self::Other => null,

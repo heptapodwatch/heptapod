@@ -58,6 +58,10 @@ abstract class TestCase extends BaseTestCase
             }
             foreach (self::CheckRunPartitionEpochMonths as $month) {
                 $start = CarbonImmutable::parse($month.'-01T00:00:00Z');
+                // Daily partitions the migration created inside an epoch month are still empty; the whole month replaces them.
+                foreach (DB::select("SELECT inhrelid::regclass::text AS name FROM pg_inherits WHERE inhparent = 'check_runs'::regclass AND inhrelid::regclass::text LIKE ?", [str_replace('_', '\\_', 'check_runs_'.$start->format('Y_m').'_').'%']) as $day) {
+                    DB::statement('DROP TABLE '.$day->name);
+                }
                 DB::statement('CREATE TABLE IF NOT EXISTS check_runs_'.$start->format('Y_m')." PARTITION OF check_runs FOR VALUES FROM ('{$start->toIso8601String()}') TO ('{$start->addMonth()->toIso8601String()}')");
             }
         });
