@@ -96,7 +96,7 @@ Only people who can change the check's settings can ignore or restore links. The
 
 To raise an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. Larger budgets cost crawl time and memory; size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
 
-A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident about findings. It can resolve an incident that only ever had check errors, if it checked at least one link and its result is OK or Warning. It clears only findings it checked again and keeps the rest.
+A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl never resolves an incident about findings. It can resolve an incident that only ever had check errors, if it checked at least one link and its result is OK or Warning. It clears findings it checked again and broken links that are gone from the page they were found on. It keeps the rest.
 
 - A page or resource limit still opens or escalates an incident for confirmed failures and reports new findings.
 - A time limit or the comparison limit opens nothing, escalates nothing and sends no change events. It keeps every earlier finding, even links it saw fixed, and records `time_limit_reached` or the comparison flag in the run evidence.
