@@ -59,6 +59,18 @@ const countCarriers = (props: ShellProp[], delta: 1 | -1) => {
     carrierListeners.forEach((listener) => listener());
 };
 
+// Shell prop refreshes a reload claimed but never delivered (it stopped first). The prop's next owner, a page reload or
+// the shell, takes them, so a claimed refresh is handed on, never dropped.
+const owed = new Set<ShellProp>();
+const owedListeners = new Set<() => void>();
+const handBack = (props: ShellProp[]) => {
+    if (props.length === 0) return;
+    props.forEach((prop) => owed.add(prop));
+    owedListeners.forEach((listener) => listener());
+};
+const isShellProp = (prop: string): prop is ShellProp =>
+    Object.hasOwn(shellProps, prop);
+
 /** Keeps one shell prop (the sidebar's health, Running now) live on pages whose own reload does not carry it. */
 export function useShellLiveReload(prop: ShellProp) {
     const pageCarriesProp = useSyncExternalStore(
@@ -186,6 +198,7 @@ function useLiveReloadFor(
         // What the next reload asks for: the page's props, and the carried shell props a signal changed.
         let pageDirty = false;
         const shellDirty = new Set<ShellProp>();
+        let inFlightShell: ShellProp[] = [];
         const reload = () => {
             timer = undefined;
             if (!mounted || !isCurrentPage() || missingHandled.current) return;
@@ -205,6 +218,7 @@ function useLiveReloadFor(
             // An empty `only` would reload every prop.
             if (requested.length === 0) return;
             inFlight = true;
+            inFlightShell = requested.filter(isShellProp);
             reloadPage({
                 only: requested,
                 onNetworkError: () => {
@@ -213,6 +227,7 @@ function useLiveReloadFor(
                 },
                 onFinish: () => {
                     inFlight = false;
+                    inFlightShell = [];
                     if (mounted && dirty) schedule.current(false, []);
                 },
             });
@@ -244,6 +259,16 @@ function useLiveReloadFor(
               })
             : () => {};
         if (enabled) countCarriers(carried, 1);
+        // The shell props this reload owns: those it carries, or the shell's own.
+        const owns = [...carried, ...only.filter(isShellProp)];
+        const takeOwed = () => {
+            const taken = owns.filter((prop) => owed.delete(prop));
+            if (taken.length > 0) schedule.current(false, taken);
+        };
+        if (enabled) {
+            owedListeners.add(takeOwed);
+            takeOwed();
+        }
         // A foreground visit owns navigation. Its redirect must win over stale reloads.
         const removeStart = router.on('start', ({ detail }) => {
             if (detail.visit.async) return;
@@ -263,10 +288,17 @@ function useLiveReloadFor(
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
+            const undelivered = [
+                ...shellDirty,
+                ...(pageDirty ? latest.current.only.filter(isShellProp) : []),
+                ...inFlightShell,
+            ];
             mounted = false;
             suspended.current = true;
             unsubscribe();
+            owedListeners.delete(takeOwed);
             if (enabled) countCarriers(carried, -1);
+            handBack([...new Set(undelivered)]);
             window.clearTimeout(timer);
             cancelReloads.current.forEach((cancel) => cancel());
             removeStart();

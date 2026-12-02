@@ -31,6 +31,13 @@ afterEach(() => {
     reload.mockReset();
 });
 
+// A reload still in flight at unmount is handed on to the next owner of its shell props: finish it first.
+const reloadedProps = () => reload.mock.calls.map(([options]) => options.only);
+const finishLastReload = () =>
+    act(() => {
+        reload.mock.calls.at(-1)?.[0].onFinish();
+    });
+
 it('reloads after the first subscription only when a change since render is reported, and after every reconnect', async () => {
     // A fresh store: the tab's first connection is the case under test.
     vi.resetModules();
@@ -64,6 +71,7 @@ it('reloads after the first subscription only when a change since render is repo
     });
     settle();
     expect(reload).toHaveBeenCalledTimes(2);
+    finishLastReload();
     unmount();
 });
 
@@ -101,6 +109,7 @@ it('shows stale data after a partial reload fails and retries on the next poll',
         reload.mock.calls[1]?.[0].onFinish();
     });
     expect(result.current).toBe(false);
+    finishLastReload();
     unmount();
     unmountState();
 });
@@ -117,6 +126,7 @@ it('starts a reload during a continuous stream of changes', () => {
         });
     }
     expect(reload).toHaveBeenCalledTimes(1);
+    finishLastReload();
     unmount();
 });
 
@@ -154,18 +164,14 @@ it('reloads the shell health with the page in one request per signal, and alone 
         ['overallHealth'],
     ]);
 
+    finishLastReload();
     page.unmount();
     signal(7);
     expect(reloadedProps().at(-1)).toEqual(['overallHealth']);
     expect(reload).toHaveBeenCalledTimes(3);
+    finishLastReload();
     shell.unmount();
 });
-
-const reloadedProps = () => reload.mock.calls.map(([options]) => options.only);
-const finishLastReload = () =>
-    act(() => {
-        reload.mock.calls.at(-1)?.[0].onFinish();
-    });
 
 it('reloads Running now with the run board in one request, and alone for a signal only Running now takes', () => {
     const run = (topic: string, origin: 'manual' | 'scheduled') =>
@@ -215,6 +221,7 @@ it('reloads Running now with the run board in one request, and alone for a signa
         ['current'],
         ['runningNow'],
     ]);
+    finishLastReload();
     board.unmount();
     shell.unmount();
 });
@@ -234,6 +241,41 @@ it('polls only the carried shell props while the stream is lost on a page that o
         vi.advanceTimersByTime(16_000);
     });
     expect(reloadedProps()).toEqual([['overallHealth']]);
+    finishLastReload();
     activity.unmount();
+    shell.unmount();
+});
+
+it('hands a Running now refresh the page claimed but did not deliver back to the shell when the page stops carrying it', () => {
+    const importSignal = (topic: string) =>
+        act(() => {
+            receiveLiveSignal({ topic, ids: {}, at: '' });
+        });
+    const shell = renderHook(() => useShellLiveReload('runningNow'));
+    const importPage = renderHook(
+        ({ active }) =>
+            useLiveReload(
+                ['import.progress', 'import.changed'],
+                ['importRun'],
+                undefined,
+                active,
+            ),
+        { initialProps: { active: true } },
+    );
+
+    importSignal('import.progress');
+    act(() => {
+        vi.advanceTimersByTime(1_000);
+    });
+    // While that reload is in flight the import finishes: Running now changes, and the response ends the run.
+    importSignal('import.changed');
+    importPage.rerender({ active: false });
+    act(() => {
+        vi.advanceTimersByTime(1_000);
+    });
+
+    expect(reloadedProps()).toEqual([['importRun'], ['runningNow']]);
+    finishLastReload();
+    importPage.unmount();
     shell.unmount();
 });
