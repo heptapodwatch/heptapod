@@ -109,6 +109,9 @@ it('uses non-overlapping UTC hour boundaries for Kolkata hours and local days', 
 it('keeps Berlin DST days at their real UTC duration including both repeated autumn hours', function (string $start, string $end, int $hours): void {
     $from = CarbonImmutable::parse($start, 'UTC');
     $until = CarbonImmutable::parse($end, 'UTC');
+    // Maintenance creates daily partitions from the day before its run, so this run covers the whole window.
+    $this->travelTo($from);
+    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
     $this->travelTo($until->addDay());
     $instance = app(InstanceSettings::class);
     $instance->timezone = 'Europe/Berlin';

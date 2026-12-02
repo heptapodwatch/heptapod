@@ -82,7 +82,11 @@ it('records one catalog sample per UTC day with the last 24 hours of intake and 
 
 it('levels the projection off at the enforced retention windows and fits it against the free disk', function (): void {
     $this->disk->samples['/fixture/postgres'] = ['free' => 10_000_000, 'total' => 50_000_000];
-    // 1000 B per check result at 100 a day for 30 + 31 days; 1000 B per attempt at 100 a day for 7 days; 100 B per hourly rollup at 24 a day for 92 days.
+    // Only daily check result partitions: the test database's monthly epoch partitions are gone.
+    foreach (DB::select("SELECT inhrelid::regclass::text AS name FROM pg_inherits WHERE inhparent = 'check_runs'::regclass AND inhrelid::regclass::text ~ '^check_runs_[0-9]{4}_[0-9]{2}$'") as $monthly) {
+        DB::statement('DROP TABLE '.$monthly->name);
+    }
+    // 1000 B per check result at 100 a day for 30 + 1 days; 1000 B per attempt at 100 a day for 7 days; 100 B per hourly rollup at 24 a day for 92 days.
     $tables = ['check_runs' => ['bytes' => 1_000_000, 'rows' => 1000], 'check_run_attempts' => ['bytes' => 100_000, 'rows' => 100],
         'check_run_rollups_hourly' => ['bytes' => 24_000, 'rows' => 240], 'sites' => ['bytes' => 500_000, 'rows' => 10]];
     foreach (range(6, 0) as $daysAgo) {
@@ -93,13 +97,13 @@ it('levels the projection off at the enforced retention windows and fits it agai
     $growth = $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
 
     expect($growth)->toMatchArray(['measured' => true, 'sampleCount' => 7,
-        'in30DaysBytes' => 10_000_000 + 3_000_000 + 600_000 + 72_000,
-        'in90DaysBytes' => 10_000_000 + 5_100_000 + 600_000 + 196_800,
-        'in365DaysBytes' => 15_896_800, 'plateauBytes' => 15_896_800, 'plateauOn' => '2026-12-27', 'monthlyGrowthBytes' => null])
+        'in30DaysBytes' => 10_000_000 + 2_100_000 + 600_000 + 72_000,
+        'in90DaysBytes' => 10_000_000 + 2_100_000 + 600_000 + 196_800,
+        'in365DaysBytes' => 12_896_800, 'plateauBytes' => 12_896_800, 'plateauOn' => '2026-12-27', 'monthlyGrowthBytes' => null])
         ->and($growth['projection'])->toBe([['date' => '2026-10-06', 'bytes' => 10_000_000], ['date' => '2026-10-12', 'bytes' => 10_000_000 + 600_000 + 600_000 + 14_400],
-            ['date' => '2026-11-26', 'bytes' => 10_000_000 + 5_100_000 + 600_000 + 122_400], ['date' => '2026-12-27', 'bytes' => 15_896_800], ['date' => '2027-10-06', 'bytes' => 15_896_800]])
-        ->and($growth['disk'])->toBe(['path' => '/fixture/postgres', 'failure' => null, 'freeBytes' => 10_000_000, 'fillsOn' => null, 'spareBytes' => 10_000_000 - 5_896_800])
-        ->and($growth['classes'][0])->toBe(['dataClass' => 'check_results', 'bytes' => 1_000_000, 'in365DaysBytes' => 6_100_000, 'retentionDays' => 30,
+            ['date' => '2026-10-27', 'bytes' => 10_000_000 + 2_100_000 + 600_000 + 50_400], ['date' => '2026-12-27', 'bytes' => 12_896_800], ['date' => '2027-10-06', 'bytes' => 12_896_800]])
+        ->and($growth['disk'])->toBe(['path' => '/fixture/postgres', 'failure' => null, 'freeBytes' => 10_000_000, 'fillsOn' => null, 'spareBytes' => 10_000_000 - 2_896_800])
+        ->and($growth['classes'][0])->toBe(['dataClass' => 'check_results', 'bytes' => 1_000_000, 'in365DaysBytes' => 3_100_000, 'retentionDays' => 30,
             'retentionEnforced' => true, 'retentionVariable' => 'MONITORING_RAW_RETENTION_DAYS'])
         // Other is the rest of the database, so the classes add up to the measured total.
         ->and($growth['classes'][5])->toMatchArray(['dataClass' => 'other', 'bytes' => 10_000_000 - 1_124_000, 'in365DaysBytes' => 10_000_000 - 1_124_000, 'retentionDays' => null]);
@@ -107,8 +111,13 @@ it('levels the projection off at the enforced retention windows and fits it agai
     // Without hourly deletion the configured 92 days are not enforced, so hourly rollups keep growing and nothing levels off.
     config(['monitoring.hourly_rollup_deletion_enabled' => false]);
     $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
-    expect($growth)->toMatchArray(['plateauBytes' => null, 'plateauOn' => null, 'monthlyGrowthBytes' => 72_000, 'in365DaysBytes' => 15_700_000 + 876_000])
+    expect($growth)->toMatchArray(['plateauBytes' => null, 'plateauOn' => null, 'monthlyGrowthBytes' => 72_000, 'in365DaysBytes' => 12_700_000 + 876_000])
         ->and($growth['classes'][2])->toMatchArray(['dataClass' => 'hourly_rollups', 'retentionDays' => 92, 'retentionEnforced' => false]);
+
+    // While a monthly partition of an earlier release remains, check results may stay a month past the setting: 30 + 31 days.
+    DB::statement("CREATE TABLE check_runs_2027_06 PARTITION OF check_runs FOR VALUES FROM ('2027-06-01T00:00:00Z') TO ('2027-07-01T00:00:00Z')");
+    $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    expect($growth['classes'][0])->toMatchArray(['dataClass' => 'check_results', 'in365DaysBytes' => 6_100_000, 'retentionDays' => 30]);
 });
 
 it('estimates unbounded growth from the current intake before a week of samples and finds the day the disk fills', function (): void {

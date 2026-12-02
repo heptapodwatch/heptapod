@@ -2,6 +2,7 @@
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\DeleteSite;
+use Heptapod\Checks\History\CheckDataMaintenance;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\RunReference;
@@ -42,25 +43,25 @@ it('creates every core model factory on Postgres and retains required relationsh
     expect(Check::factory()->create(['type' => CheckKey::Performance])->failure_threshold)->toBe(1);
 });
 
-it('creates monthly partitions with composite primary key and routes sequence allocated runs', function (): void {
-    $partitions = DB::select("SELECT child.relname FROM pg_inherits JOIN pg_class parent ON inhparent = parent.oid JOIN pg_class child ON inhrelid = child.oid WHERE parent.relname = 'check_runs'");
-    $month = CarbonImmutable::now('UTC')->startOfMonth();
-    $migrated = array_map(fn (int $offset): string => 'check_runs_'.$month->addMonths($offset)->format('Y_m'), [-1, 0, 1]);
+it('creates daily partitions for the retention window up to the horizon with composite primary key and routes sequence allocated runs', function (): void {
     $epoch = array_map(fn (string $epochMonth): string => 'check_runs_'.str_replace('-', '_', $epochMonth), TestCase::CheckRunPartitionEpochMonths);
-    $names = array_column($partitions, 'relname');
-    expect($names)->toContain(...$migrated)
-        ->and(array_values(array_diff($names, $migrated, $epoch)))->toBe([]);
+    $today = CarbonImmutable::now('UTC')->startOfDay();
     $pk = DB::selectOne("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'check_runs'::regclass AND contype = 'p'");
     expect($pk->definition)->toBe('PRIMARY KEY (id, ended_at)');
     $runs = [];
-    foreach ([-1, 0, 1] as $offset) {
-        $ended = $month->addMonths($offset)->addDay();
+    $migrated = [];
+    for ($offset = -config()->integer('monitoring.raw_retention_days'); $offset <= CheckDataMaintenance::PartitionDaysAhead; $offset++) {
+        $ended = $today->addDays($offset)->addHours(12);
         $run = CheckRun::factory()->create(['started_at' => $ended->subSecond(), 'ended_at' => $ended]);
         $runs[] = $run->id;
         $table = DB::selectOne('SELECT tableoid::regclass::text AS name FROM check_runs WHERE id = ? AND ended_at = ?', [$run->id, $ended]);
-        expect($table->name)->toBe('check_runs_'.$ended->format('Y_m'));
+        // The test suite replaces the migrated days inside its epoch months with the whole month.
+        expect($table->name)->toBeIn(['check_runs_'.$ended->format('Y_m_d'), ...array_intersect($epoch, ['check_runs_'.$ended->format('Y_m')])]);
+        $migrated[] = $table->name;
     }
-    expect(array_unique($runs))->toHaveCount(3);
+    expect(array_unique($runs))->toHaveCount(config()->integer('monitoring.raw_retention_days') + CheckDataMaintenance::PartitionDaysAhead + 1);
+    $names = array_column(DB::select("SELECT inhrelid::regclass::text AS name FROM pg_inherits WHERE inhparent = 'check_runs'::regclass"), 'name');
+    expect(array_values(array_diff($names, $migrated, $epoch)))->toBe([]);
 });
 
 it('scopes run updates and deletes by physical identity even if an explicit import duplicates an id', function (): void {
