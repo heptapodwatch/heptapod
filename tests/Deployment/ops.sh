@@ -258,7 +258,20 @@ docker exec "$worker" cat /app/docker/prod/supervisord.conf > "$upgrade_root/sup
 docker exec "$worker" cat /tmp/heptapod/workers.conf > "$upgrade_root/workers.conf"
 docker exec "$worker" cat /app/docker/prod/supervisord.sh > "$upgrade_root/wrapper.sh"
 docker exec "$worker" test ! -f /tmp/heptapod/fatal
+# Idle workers stop within seconds; if this one is still running after 30 s, record what supervisord waits for.
+(
+    sleep 30
+    if [ "$(docker inspect --format '{{.State.Status}}' "$worker" 2>/dev/null)" = running ]; then
+        echo 'STOP DIAGNOSTICS: still running 30 s after docker stop' >&2
+        docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status >&2 || true
+        docker exec "$worker" ps -eo pid,ppid,pgid,stat,etime,wchan:20,args >&2 || true
+        docker logs --tail 80 "$worker" >&2 || true
+    fi
+) &
+stop_diagnostics=$!
 docker stop -t 375 "$worker"
+kill "$stop_diagnostics" 2>/dev/null || true
+wait "$stop_diagnostics" || true
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
 echo 'PASS: Compose init plus image tini forwards graceful stop without fatal marker'
 standalone="$COMPOSE_PROJECT_NAME-standalone"
