@@ -258,7 +258,20 @@ docker exec "$worker" cat /app/docker/prod/supervisord.conf > "$upgrade_root/sup
 docker exec "$worker" cat /tmp/heptapod/workers.conf > "$upgrade_root/workers.conf"
 docker exec "$worker" cat /app/docker/prod/supervisord.sh > "$upgrade_root/wrapper.sh"
 docker exec "$worker" test ! -f /tmp/heptapod/fatal
+# Idle workers stop within seconds; if this one is still running after 30 s, record what supervisord waits for.
+(
+    sleep 30
+    if [ "$(docker inspect --format '{{.State.Status}}' "$worker" 2>/dev/null)" = running ]; then
+        echo 'STOP DIAGNOSTICS: still running 30 s after docker stop' >&2
+        docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status >&2 || true
+        docker exec "$worker" ps -eo pid,ppid,pgid,stat,etime,wchan:20,args >&2 || true
+        docker logs --tail 80 "$worker" >&2 || true
+    fi
+) &
+stop_diagnostics=$!
 docker stop -t 375 "$worker"
+kill "$stop_diagnostics" 2>/dev/null || true
+wait "$stop_diagnostics" || true
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
 echo 'PASS: Compose init plus image tini forwards graceful stop without fatal marker'
 standalone="$COMPOSE_PROJECT_NAME-standalone"
@@ -331,6 +344,41 @@ elapsed=$(($(date +%s) - started))
 [ "$elapsed" -ge 10 ] && [ "$elapsed" -lt 18 ]
 docker rm "$worker"
 printf 'PASS: two 10-second drains stop concurrently in %s seconds, not 20\n' "$elapsed"
+# supervisord loses a TERM that reaches a program between fork and exec. The stand-in queue worker ignores TERM for its
+# first 12 seconds, as if that TERM had been lost; supervisord would wait its 40-second stopwaitsecs for it.
+cat > "$upgrade_root/lost-term.conf" <<'CONF'
+[program:lost-term]
+command=php -r 'pcntl_signal(SIGTERM, SIG_IGN); sleep(12); pcntl_signal(SIGTERM, SIG_DFL); sleep(1000);' -- artisan queue:work
+startsecs=0
+stopwaitsecs=40
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+CONF
+stop_lost_term() {
+    # shellcheck disable=SC2046
+    run_standalone $(fixture_programs "$upgrade_root/lost-term.conf") "$@" "$APP_IMAGE"
+    for attempt in $(seq 1 30); do
+        if docker logs "$standalone" 2>&1 | grep -q "spawned: 'lost-term'"; then break; fi
+        sleep 0.2
+    done
+    started=$(date +%s)
+    docker stop -t 90 "$standalone" > /dev/null
+    elapsed=$(($(date +%s) - started))
+    docker logs "$standalone" > "$upgrade_root/lost-term.log" 2>&1
+    docker rm "$standalone" > /dev/null
+}
+sed 's/start_resender; //' "$upgrade_root/wrapper.sh" > "$upgrade_root/no-resend-wrapper.sh"
+grep -q "^trap 'interrupted=1; kill -TERM" "$upgrade_root/no-resend-wrapper.sh"
+stop_lost_term -v "$upgrade_root/no-resend-wrapper.sh:/app/docker/prod/supervisord.sh:ro,z"
+grep -q "killing 'lost-term' .* with SIGKILL" "$upgrade_root/lost-term.log"
+[ "$elapsed" -ge 40 ]
+printf 'RED reproduced: a lost TERM keeps supervisord waiting %s seconds for an idle queue worker\n' "$elapsed"
+stop_lost_term
+grep -q 'stopped: lost-term (terminated by SIGTERM)' "$upgrade_root/lost-term.log"
+[ "$elapsed" -lt 25 ]
+printf 'PASS: the wrapper repeats TERM to queue workers; the stand-in stops in %s seconds\n' "$elapsed"
 # Pause only the test trap so the real supervisor exits before wait resumes.
 sed "s/|| true' TERM INT/|| true; sleep 3' TERM INT/" "$upgrade_root/wrapper.sh" > "$upgrade_root/race-wrapper.sh"
 sed 's|^command=.*|command=sleep 3600|' "$upgrade_root/workers.conf" > "$upgrade_root/race.conf"
