@@ -1,6 +1,10 @@
-import type { ReloadOptions } from '@inertiajs/core';
+import {
+    partialReloadRequestsProp,
+    type ActiveVisit,
+    type ReloadOptions,
+} from '@inertiajs/core';
 import { router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 import {
     markLiveDataStale,
     onLiveSignal,
@@ -22,12 +26,9 @@ type LiveReloadOptions = {
 };
 
 type ShellProp = 'overallHealth' | 'runningNow';
+type VisitProps = Pick<ActiveVisit, 'only' | 'except'>;
 
-/**
- * The shell's live props and the signals that change them. A page reload that listens to one of a prop's topics carries
- * that prop for all of its topics, so a signal costs one request; the shell reloads a prop alone only while no mounted
- * page reload carries it.
- */
+/** The shell's live props and the signals that change them. */
 const shellProps: Record<
     ShellProp,
     { topics: string[]; accepts: (signal: LiveSignal) => boolean }
@@ -44,74 +45,138 @@ const shellProps: Record<
         accepts: (signal) => !signal.run || signal.run.origin === 'manual',
     },
 };
-const carriers = new Map<ShellProp, number>();
-const carrierListeners = new Set<() => void>();
-const subscribeCarriers = (listener: () => void) => {
-    carrierListeners.add(listener);
-    return () => {
-        carrierListeners.delete(listener);
-    };
+
+/*
+ * Shell prop state lives here, outside React, so a page remount cannot claim, requeue or cancel it. A signal marks a prop
+ * pending; any visit that started after it and succeeds with the prop delivers it, usually the page's own reload, which
+ * adds pending props to its `only`. Only when no visit in flight or due will carry it does the shell reload it itself.
+ */
+let changes = 0;
+const changedAt = new Map<ShellProp, number>();
+const deliveredAt = new Map<ShellProp, number>();
+const visits = new Map<
+    string,
+    { visit: VisitProps; startedAt: number; succeeded: boolean }
+>();
+let pageReloadsDue = 0;
+const wakeListeners = new Set<() => void>();
+const wake = () => wakeListeners.forEach((listener) => listener());
+const isPending = (prop: ShellProp) =>
+    (changedAt.get(prop) ?? 0) > (deliveredAt.get(prop) ?? 0);
+const carries = (visit: VisitProps, prop: ShellProp) =>
+    (visit.only.length === 0 && visit.except.length === 0) ||
+    partialReloadRequestsProp(visit, prop);
+const isRefreshing = (prop: ShellProp) =>
+    [...visits.values()].some(({ visit }) => carries(visit, prop));
+const markChanged = (prop: ShellProp) => {
+    changedAt.set(prop, ++changes);
+    wake();
 };
-const countCarriers = (props: ShellProp[], delta: 1 | -1) => {
-    props.forEach((prop) =>
-        carriers.set(prop, (carriers.get(prop) ?? 0) + delta),
-    );
-    carrierListeners.forEach((listener) => listener());
+// Installed by the first shell, so modules that import this one need no router at load.
+let tracksVisits = false;
+const trackVisits = () => {
+    if (tracksVisits) return;
+    tracksVisits = true;
+    router.on('start', ({ detail }) => {
+        if (detail.visit.prefetch) return;
+        visits.set(detail.visit.id, {
+            visit: detail.visit,
+            startedAt: changes,
+            succeeded: false,
+        });
+    });
+    router.on('success', ({ detail }) => {
+        const entry = detail.visitId ? visits.get(detail.visitId) : undefined;
+        if (entry) entry.succeeded = true;
+    });
+    router.on('finish', ({ detail }) => {
+        const entry = visits.get(detail.visit.id);
+        if (!entry) return;
+        visits.delete(detail.visit.id);
+        if (entry.succeeded) {
+            (Object.keys(shellProps) as ShellProp[])
+                .filter((prop) => carries(entry.visit, prop))
+                .forEach((prop) =>
+                    deliveredAt.set(
+                        prop,
+                        Math.max(deliveredAt.get(prop) ?? 0, entry.startedAt),
+                    ),
+                );
+        }
+        wake();
+    });
 };
 
-// Shell prop refreshes a reload claimed but never delivered (it stopped first). The prop's next owner, a page reload or
-// the shell, takes them, so a claimed refresh is handed on, never dropped.
-const owed = new Set<ShellProp>();
-const owedListeners = new Set<() => void>();
-const handBack = (props: ShellProp[]) => {
-    if (props.length === 0) return;
-    props.forEach((prop) => owed.add(prop));
-    owedListeners.forEach((listener) => listener());
-};
-const isShellProp = (prop: string): prop is ShellProp =>
-    Object.hasOwn(shellProps, prop);
-
-/** Keeps one shell prop (the sidebar's health, Running now) live on pages whose own reload does not carry it. */
+/** Keeps one shell prop (the sidebar's health, Running now) live on every page; see the shell prop state above. */
 export function useShellLiveReload(prop: ShellProp) {
-    const pageCarriesProp = useSyncExternalStore(
-        subscribeCarriers,
-        () => (carriers.get(prop) ?? 0) > 0,
-    );
-    useLiveReloadFor(
-        [],
-        shellProps[prop].topics,
-        [prop],
-        shellProps[prop].accepts,
-        !pageCarriesProp,
-    );
+    const status = useStreamState('status');
+    const reconnected = useStreamState('reconnected');
+    const dataReloadFailed = useStreamState('dataReloadFailed');
+    const lastReconnect = useRef(reconnected);
+
+    useEffect(() => {
+        trackVisits();
+        let timer: number | undefined;
+        const fallback = () => {
+            timer = undefined;
+            if (
+                !isPending(prop) ||
+                document.hidden ||
+                pageReloadsDue > 0 ||
+                isRefreshing(prop)
+            )
+                return;
+            router.reload({
+                only: [prop],
+                onNetworkError: () => {
+                    markLiveDataStale();
+                    return false;
+                },
+            });
+        };
+        const arm = () => {
+            if (isPending(prop) && timer === undefined)
+                timer = window.setTimeout(fallback, 1_000);
+        };
+        wakeListeners.add(arm);
+        const unsubscribe = onLiveSignal((signal) => {
+            if (
+                shellProps[prop].topics.includes(signal.topic) &&
+                shellProps[prop].accepts(signal)
+            )
+                markChanged(prop);
+        });
+        document.addEventListener('visibilitychange', arm);
+        arm();
+        return () => {
+            wakeListeners.delete(arm);
+            unsubscribe();
+            document.removeEventListener('visibilitychange', arm);
+            window.clearTimeout(timer);
+        };
+    }, [prop]);
+
+    useEffect(() => {
+        if (reconnected > lastReconnect.current) markChanged(prop);
+        lastReconnect.current = reconnected;
+        if (status !== 'lost' && status !== 'offline' && !dataReloadFailed)
+            return;
+        const poll = window.setInterval(() => {
+            if (!document.hidden) markChanged(prop);
+        }, 15_000);
+        return () => window.clearInterval(poll);
+    }, [prop, status, reconnected, dataReloadFailed]);
 }
 
 /**
- * Reloads `only` after a signal of `topics` that passes `filter`. The reload also carries every shell prop the page
- * shares whose topics overlap `topics`, for all of that prop's signals: a signal only the shell prop takes reloads it alone.
+ * Reloads `only` after a signal of `topics` that passes `filter`. The reload also carries the shell props the page shares
+ * that are pending and not already on their way, so a signal costs one request.
  */
 export function useLiveReload(
     topics: string[],
     only: string[],
     filter?: (signal: LiveSignal) => boolean,
     enabled = true,
-    options: LiveReloadOptions = {},
-): (options?: ReloadOptions) => void {
-    const { props } = usePage();
-    const carried = (Object.keys(shellProps) as ShellProp[]).filter(
-        (prop) =>
-            (props as Record<string, unknown>)[prop] !== undefined &&
-            shellProps[prop].topics.some((topic) => topics.includes(topic)),
-    );
-    return useLiveReloadFor(carried, topics, only, filter, enabled, options);
-}
-
-function useLiveReloadFor(
-    carried: ShellProp[],
-    topics: string[],
-    only: string[],
-    filter: ((signal: LiveSignal) => boolean) | undefined,
-    enabled: boolean,
     {
         coalesceMs = 1_000,
         pollFallback = true,
@@ -119,7 +184,6 @@ function useLiveReloadFor(
     }: LiveReloadOptions = {},
 ): (options?: ReloadOptions) => void {
     const { url, props } = usePage();
-    const carriedKey = carried.join();
     const status = useStreamState('status');
     const reconnected = useStreamState('reconnected');
     const dataReloadFailed = useStreamState('dataReloadFailed');
@@ -128,9 +192,7 @@ function useLiveReloadFor(
     const suspended = useRef(false);
     const missingHandled = useRef(false);
     const cancelReloads = useRef(new Set<() => void>());
-    const schedule = useRef<
-        (pageProps: boolean, shell: readonly ShellProp[]) => void
-    >(() => {});
+    const schedule = useRef<(pageProps?: boolean) => void>(() => {});
     const lastReconnect = useRef(reconnected);
     const isCurrentPage = () => {
         const pageUrl = new URL(url, window.location.origin);
@@ -195,80 +257,77 @@ function useLiveReloadFor(
         let mounted = true;
         let inFlight = false;
         let dirty = false;
-        // What the next reload asks for: the page's props, and the carried shell props a signal changed.
         let pageDirty = false;
-        const shellDirty = new Set<ShellProp>();
-        let inFlightShell: ShellProp[] = [];
+        // Whether this page will reload (a timer, or deferred until the tab shows or a request finishes): the shell waits.
+        let due = false;
+        const updateDue = () => {
+            const next =
+                mounted && (timer !== undefined || (dirty && pageDirty));
+            if (next === due) return;
+            due = next;
+            pageReloadsDue += due ? 1 : -1;
+            wake();
+        };
         const reload = () => {
             timer = undefined;
-            if (!mounted || !isCurrentPage() || missingHandled.current) return;
-            if (document.hidden || suspended.current || inFlight) {
-                dirty = true;
+            if (!mounted || !isCurrentPage() || missingHandled.current) {
+                updateDue();
                 return;
             }
-            const requested = [
-                ...new Set([
-                    ...(pageDirty ? latest.current.only : []),
-                    ...shellDirty,
-                ]),
-            ];
+            if (document.hidden || suspended.current || inFlight) {
+                dirty = true;
+                updateDue();
+                return;
+            }
+            const pageProps = pageDirty;
             dirty = false;
             pageDirty = false;
-            shellDirty.clear();
-            // An empty `only` would reload every prop.
-            if (requested.length === 0) return;
+            updateDue();
+            if (!pageProps) return;
+            const shown = latest.current.props as Record<string, unknown>;
+            const pendingShellProps = (
+                Object.keys(shellProps) as ShellProp[]
+            ).filter(
+                (prop) =>
+                    shown[prop] !== undefined &&
+                    isPending(prop) &&
+                    !isRefreshing(prop),
+            );
             inFlight = true;
-            inFlightShell = requested.filter(isShellProp);
             reloadPage({
-                only: requested,
+                only: [
+                    ...new Set([...latest.current.only, ...pendingShellProps]),
+                ],
                 onNetworkError: () => {
                     markLiveDataStale();
                     return false;
                 },
                 onFinish: () => {
                     inFlight = false;
-                    inFlightShell = [];
-                    if (mounted && dirty) schedule.current(false, []);
+                    if (mounted && dirty) schedule.current(false);
                 },
             });
         };
-        schedule.current = (pageProps, shell) => {
+        schedule.current = (pageProps = true) => {
             if (!enabled || !mounted || missingHandled.current) return;
             if (pageProps) pageDirty = true;
-            shell.forEach((prop) => shellDirty.add(prop));
             if (document.hidden || suspended.current || inFlight) {
                 dirty = true;
-                return;
-            }
-            if (timer === undefined)
+            } else if (timer === undefined) {
                 timer = window.setTimeout(reload, coalesceMs);
+            }
+            updateDue();
         };
         const unsubscribe = enabled
             ? onLiveSignal((signal) => {
-                  const forPage =
+                  if (
                       latest.current.topics.includes(signal.topic) &&
-                      (!latest.current.filter || latest.current.filter(signal));
-                  const forShell = carried.filter(
-                      (prop) =>
-                          shellProps[prop].topics.includes(signal.topic) &&
-                          shellProps[prop].accepts(signal),
-                  );
-                  if (forPage || forShell.length > 0) {
-                      schedule.current(forPage, forShell);
+                      (!latest.current.filter || latest.current.filter(signal))
+                  ) {
+                      schedule.current();
                   }
               })
             : () => {};
-        if (enabled) countCarriers(carried, 1);
-        // The shell props this reload owns: those it carries, or the shell's own.
-        const owns = [...carried, ...only.filter(isShellProp)];
-        const takeOwed = () => {
-            const taken = owns.filter((prop) => owed.delete(prop));
-            if (taken.length > 0) schedule.current(false, taken);
-        };
-        if (enabled) {
-            owedListeners.add(takeOwed);
-            takeOwed();
-        }
         // A foreground visit owns navigation. Its redirect must win over stale reloads.
         const removeStart = router.on('start', ({ detail }) => {
             if (detail.visit.async) return;
@@ -276,59 +335,46 @@ function useLiveReloadFor(
             if (timer !== undefined) dirty = true;
             window.clearTimeout(timer);
             timer = undefined;
+            updateDue();
             cancelReloads.current.forEach((cancel) => cancel());
         });
         const removeFinish = router.on('finish', ({ detail }) => {
             if (detail.visit.async || !mounted || !isCurrentPage()) return;
             suspended.current = false;
-            if (dirty) schedule.current(false, []);
+            if (dirty) schedule.current(false);
         });
         const onVisible = () => {
-            if (!document.hidden) schedule.current(true, carried);
+            if (!document.hidden) schedule.current();
         };
         document.addEventListener('visibilitychange', onVisible);
+        // A request in flight finishes across a remount: Inertia applies it only while its page is current.
         return () => {
-            const undelivered = [
-                ...shellDirty,
-                ...(pageDirty ? latest.current.only.filter(isShellProp) : []),
-                ...inFlightShell,
-            ];
             mounted = false;
             suspended.current = true;
             unsubscribe();
-            owedListeners.delete(takeOwed);
-            if (enabled) countCarriers(carried, -1);
-            handBack([...new Set(undelivered)]);
             window.clearTimeout(timer);
-            cancelReloads.current.forEach((cancel) => cancel());
+            timer = undefined;
+            updateDue();
             removeStart();
             removeFinish();
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [enabled, carriedKey, coalesceMs, url]);
+    }, [enabled, coalesceMs, url]);
 
     useEffect(() => {
         if (!enabled) return;
         if (reconnected > lastReconnect.current) {
-            schedule.current(true, carried);
+            schedule.current();
         }
         lastReconnect.current = reconnected;
-        // A page that opts out of the fallback poll still polls the shell props it carries.
-        if (!pollFallback && carried.length === 0) return;
+        if (!pollFallback) return;
         if (status !== 'lost' && status !== 'offline' && !dataReloadFailed)
             return;
         const poll = window.setInterval(() => {
-            if (!document.hidden) schedule.current(pollFallback, carried);
+            if (!document.hidden) schedule.current();
         }, 15_000);
         return () => window.clearInterval(poll);
-    }, [
-        enabled,
-        status,
-        reconnected,
-        dataReloadFailed,
-        pollFallback,
-        carriedKey,
-    ]);
+    }, [enabled, status, reconnected, dataReloadFailed, pollFallback]);
 
     return reloadPage;
 }
