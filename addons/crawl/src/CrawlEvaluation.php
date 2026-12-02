@@ -85,9 +85,12 @@ final readonly class CrawlEvaluation
         $discovered = array_fill_keys($artifact->discovered_urls, true);
         // Mixed content scans nofollow pages; broken links does not read their links.
         $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
-        $readPages = array_fill_keys($observedPages, true);
+        $readPages = array_fill_keys(array_map(self::pageKey(...), $observedPages), true);
         // A finding not seen again is retained only while this crawl has no evidence about its source page: it did not read the page, which may still exist.
-        $sourceUnread = static fn (string $page): bool => ! isset($readPages[$page]) && (! $artifact->discovery_complete || isset($discovered[$page]));
+        // A redacted URL can stand for several pages. Complete discovery reads every page it matches; otherwise the match proves nothing.
+        $sourceUnread = static fn (string $page): bool => $artifact->discovery_complete
+            ? ! isset($readPages[self::pageKey($page)]) && isset($discovered[self::pageKey($page)])
+            : str_contains($page, '[redacted]') || ! isset($readPages[self::pageKey($page)]);
         $previousInternalAccepted = false;
         $merged = [];
         $retainedMixedFindings = false;
@@ -328,6 +331,12 @@ final readonly class CrawlEvaluation
             && (isset($notVerifiable[$id]) || (! isset($observed[$id]) && ! $complete))));
 
         return $carried === [] ? null : $carried;
+    }
+
+    /** An origin's empty path is the page `/`; other paths keep their trailing slash. */
+    private static function pageKey(string $url): string
+    {
+        return preg_replace('~^(https?://[^/?#]*)(?=[?#]|$)~i', '$1/', $url) ?? throw new \LogicException('Invalid page key pattern.');
     }
 
     private function findingIdentity(CrawlFinding|MixedContentFinding $finding): string
