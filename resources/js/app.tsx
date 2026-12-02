@@ -12,9 +12,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { reverbClient } from '@/lib/live-store';
-import AppLayout from '@/layouts/app-layout';
-import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+import { pageLayouts } from '@/layouts/page-layouts';
 
 const appName = 'Heptapod';
 let pendingNavigation: {
@@ -202,19 +200,7 @@ void i18nReady.then(() =>
                     '!**/*.test.tsx',
                 ]),
             ).then((module) => ('default' in module ? module.default : module)),
-        layout: (name) => {
-            switch (true) {
-                case name.startsWith('auth/'):
-                    return AuthLayout;
-                // System health and Updates & backups are Operations destinations, not settings.
-                case name === 'settings/system' || name === 'settings/updates':
-                    return AppLayout;
-                case name.startsWith('settings/'):
-                    return [AppLayout, SettingsLayout];
-                default:
-                    return AppLayout;
-            }
-        },
+        layout: pageLayouts,
         strictMode: true,
         defaults: {
             // A hovered link's page is fresh for 10 s; up to a minute a visit shows it at once while a hover refetches it.

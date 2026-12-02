@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import LoginLayout from '@/layouts/auth/login-layout';
+import { ViewerTimezoneProvider } from '@/hooks/use-viewer-timezone';
 import { store } from '@/routes/password/confirm';
 import {
     index as confirmOptions,
@@ -77,4 +78,4 @@ export default function ConfirmPassword() {
     );
 }
 
-ConfirmPassword.layout = [LoginLayout];
+ConfirmPassword.layout = [ViewerTimezoneProvider, LoginLayout];

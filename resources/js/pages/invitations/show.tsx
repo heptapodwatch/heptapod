@@ -13,6 +13,7 @@ import { TooltipHint } from '@/components/truncated-text';
 import { useFormat } from '@/hooks/use-format';
 import { browserTimezone } from '@/lib/date-time';
 import InvitationLayout from '@/layouts/auth/invitation-layout';
+import { ViewerTimezoneProvider } from '@/hooks/use-viewer-timezone';
 import { login } from '@/routes';
 import { TextLink } from '@/components/text-link';
 
@@ -274,4 +275,4 @@ export default function Invitation({
     );
 }
 
-Invitation.layout = [InvitationLayout];
+Invitation.layout = [ViewerTimezoneProvider, InvitationLayout];
