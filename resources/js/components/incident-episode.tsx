@@ -95,7 +95,7 @@ import { show as clientShow } from '@/routes/clients';
 import { index as maintenanceIndex } from '@/routes/maintenance';
 import {
     EntityLink,
-    rowTargetProps,
+    openRowTarget,
     rowTargetClass,
 } from '@/components/entity-link';
 import { cn } from '@/lib/utils';
@@ -1049,7 +1049,7 @@ export function IncidentEpisode({
                                             'flex items-start gap-3 text-sm',
                                             rowTargetClass,
                                         )}
-                                        {...rowTargetProps(
+                                        onClick={openRowTarget(
                                             incidentShow.url(related.id),
                                         )}
                                     >

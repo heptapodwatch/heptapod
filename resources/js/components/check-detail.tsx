@@ -29,10 +29,12 @@ const CronTasksDetail = lazy(() =>
     })),
 );
 // Lighthouse's timings and charts load with a check page, not with every site page.
-const LighthouseDetail = lazyChart(() =>
-    import('@/components/lighthouse-detail').then(
-        (module) => module.LighthouseDetail,
-    ),
+const LighthouseDetail = lazyChart(
+    () =>
+        import('@/components/lighthouse-detail').then(
+            (module) => module.LighthouseDetail,
+        ),
+    'lighthouse',
 );
 const MailDeliveryDetail = lazy(() =>
     import('@/components/mail-delivery-detail').then((module) => ({

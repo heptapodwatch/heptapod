@@ -78,7 +78,6 @@ export default defineConfig(({ command }) => ({
             'bootstrap/ssr/**',
             'tailwind.config.js',
             'resources/js/actions/**',
-            'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
             // Generated laravel-data types are checked by regeneration, not lint.
@@ -110,6 +109,14 @@ export default defineConfig(({ command }) => ({
             {
                 files: ['resources/js/components/link.tsx'],
                 rules: { 'no-restricted-imports': 'off' },
+            },
+            {
+                // Vendored shadcn primitives keep their upstream style; they are linted so the Link guard reaches them.
+                files: ['resources/js/components/ui/*'],
+                rules: {
+                    'no-unused-expressions': 'off',
+                    'typescript/restrict-template-expressions': 'off',
+                },
             },
         ],
     },

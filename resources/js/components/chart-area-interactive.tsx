@@ -33,10 +33,12 @@ const ranges: { key: Range; caption: string }[] = [
     },
 ];
 // The chart library loads with a plot, not with the card around it, so the card's layout never waits for it.
-const ResponseTimePlot = lazyChart(() =>
-    import('@/components/response-time-plot').then(
-        (module) => module.ResponseTimePlot,
-    ),
+const ResponseTimePlot = lazyChart(
+    () =>
+        import('@/components/response-time-plot').then(
+            (module) => module.ResponseTimePlot,
+        ),
+    'response-time',
 );
 const ResponsePhaseChart = lazyChart(() =>
     import('@/components/response-phase-chart').then(

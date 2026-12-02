@@ -1,4 +1,4 @@
-import { config, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { linkTextClass } from '@/components/text-link';
@@ -40,21 +40,9 @@ export function rowTargetClick(open: () => void) {
     };
 }
 
-let rowHover: number | undefined;
-
-/** A row target that opens `href`; resting the pointer on it prefetches the page like a hovered Link. */
-export function rowTargetProps(href: string) {
-    return {
-        onClick: rowTargetClick(() => router.visit(href)),
-        onMouseEnter: () => {
-            window.clearTimeout(rowHover);
-            rowHover = window.setTimeout(
-                () => router.prefetch(href, { method: 'get' }),
-                config.get('prefetch.hoverDelay'),
-            );
-        },
-        onMouseLeave: () => window.clearTimeout(rowHover),
-    };
+// The row body never prefetches: sweeping the pointer across a table would request one page per row. Its name link does.
+export function openRowTarget(href: string) {
+    return rowTargetClick(() => router.visit(href));
 }
 
 /**

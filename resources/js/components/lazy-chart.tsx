@@ -15,19 +15,32 @@ class ChartLoadError extends Error {
     }
 }
 
-const chartLoads = new Set<() => Promise<unknown>>();
+export type ChartName =
+    | 'response-time'
+    | 'monthly-uptime'
+    | 'performance'
+    | 'lighthouse';
+
+const chartLoads = new Map<ChartName, () => Promise<unknown>>();
 
 /**
- * Starts loading every plot of the loaded pages, so a page whose data was prefetched draws its plots on the first render
- * instead of a skeleton (pages/sites/show.tsx `preload`). A failed load surfaces where the plot renders, in LazyChart.
+ * Loads the named plots, so a page draws them on its first render instead of a skeleton (pages/sites/show.tsx `preload`).
+ * Settles once all are loaded or failed; a failed load surfaces where the plot renders, in LazyChart.
  */
-export function preloadCharts() {
-    for (const start of chartLoads) start().catch(() => undefined);
+export function preloadCharts(names: ChartName[]): Promise<void> {
+    return Promise.allSettled(
+        names.map((name) => {
+            const start = chartLoads.get(name);
+            if (!start) throw new Error(`Unknown chart ${name}`);
+            return start();
+        }),
+    ).then(() => undefined);
 }
 
 /** A plot component loaded on demand with the chart library; only a failed load is caught by LazyChart. */
 export function lazyChart<Props extends object>(
     load: () => Promise<ComponentType<Props>>,
+    name?: ChartName,
 ) {
     let loaded: ComponentType<Props> | undefined;
     let loading: Promise<ComponentType<Props>> | undefined;
@@ -38,7 +51,7 @@ export function lazyChart<Props extends object>(
                 throw new ChartLoadError(cause);
             },
         ));
-    chartLoads.add(start);
+    if (name) chartLoads.set(name, start);
     const Pending = lazy(() =>
         start().then((component) => ({ default: component })),
     );

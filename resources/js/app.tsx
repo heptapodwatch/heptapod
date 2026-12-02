@@ -18,9 +18,11 @@ const appName = 'Heptapod';
 
 type PageModule = {
     default: ResolvedComponent;
-    /** Starts loading the lazy chunks this page shows above the fold, given its props. */
-    preload?: (props: Record<string, unknown>) => void;
+    /** Loads the lazy chunks this page shows above the fold, given its props; settles when they are loaded or failed. */
+    preload?: (props: Record<string, unknown>) => Promise<void>;
 };
+// The first page renders as soon as its own code is there; later visits wait for their plots (see resolve).
+let booted = false;
 
 // The Inertia Vite plugin's resolver with its lookup order, minus the colocated *.test.tsx files it would bundle as pages.
 function pageModule(name: string): Promise<PageModule> {
@@ -221,11 +223,14 @@ configureEcho(
 void i18nReady.then(() =>
     createInertiaApp({
         title: (title) => (title ? `${title} - ${appName}` : appName),
-        resolve: (name, page) =>
-            pageModule(name).then((module) => {
-                if (page) module.preload?.(page.props);
-                return module.default;
-            }),
+        // A navigation swaps in the page once its above-the-fold plots are loaded, so they never pop in after it.
+        resolve: async (name, page) => {
+            const module = await pageModule(name);
+            const plots = page ? module.preload?.(page.props) : undefined;
+            if (booted) await plots;
+            booted = true;
+            return module.default;
+        },
         layout: pageLayouts,
         strictMode: true,
         defaults: {

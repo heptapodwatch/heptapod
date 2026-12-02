@@ -177,7 +177,7 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 
 A navigation shows the page's final above-the-fold content in one step: no skeleton, no data or plot popping in after it.
 - Content a page always shows comes in the page response. A deferred prop is only for a measured-expensive extra below the fold, with the measured server time in a code comment.
-- In-app links prefetch on hover through `Link` (`resources/js/components/link.tsx`) and row targets through `rowTargetProps`; never import `Link` from `@inertiajs/react` (lint). A GET with side effects opts out with `prefetch={false}`.
+- In-app links prefetch on hover through `Link` (`resources/js/components/link.tsx`); never import `Link` from `@inertiajs/react` (lint). A row body never prefetches, only its name link. A page whose response does outbound or expensive work (probes, remote storage) goes into `noHoverPrefetch` there.
 - A lazy chunk shown above the fold loads with the page: plots use `lazyChart` and the page's `preload` export (app.tsx calls it on prefetch and resolve).
 
 ### Sidebar footer

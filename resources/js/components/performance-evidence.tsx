@@ -5,10 +5,12 @@ import type { PerformancePoint } from '@/components/performance-plot';
 import { EvidenceFacts } from '@/components/evidence-facts';
 import { useFormat } from '@/hooks/use-format';
 
-const PerformancePlot = lazyChart(() =>
-    import('@/components/performance-plot').then(
-        (module) => module.PerformancePlot,
-    ),
+const PerformancePlot = lazyChart(
+    () =>
+        import('@/components/performance-plot').then(
+            (module) => module.PerformancePlot,
+        ),
+    'performance',
 );
 
 export function PerformanceEvidence({

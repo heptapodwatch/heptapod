@@ -6,7 +6,7 @@ import {
     type Ref,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { rowTargetClass, rowTargetProps } from '@/components/entity-link';
+import { openRowTarget, rowTargetClass } from '@/components/entity-link';
 import { FilterSelectTrigger } from '@/components/filter-bar';
 import { ListFooter } from '@/components/list-footer';
 import {
@@ -265,7 +265,7 @@ const ListTableRow = memo(function ListTableRow<Row>({
         <TableRow
             data-flip-key={`row:${rowKey(row)}`}
             className={cn(rowTargetClass, rowClassName?.(row))}
-            {...rowTargetProps(rowHref(row))}
+            onClick={openRowTarget(rowHref(row))}
             {...rowProps?.(row)}
         >
             {columns.map((column) => (
