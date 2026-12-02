@@ -8,7 +8,7 @@ import { RunningNowShell } from '@/components/running-now-shell';
 import { KeyboardShortcutsDialog } from '@/components/keyboard-shortcuts-dialog';
 import { CommandPalette } from '@/components/command-palette';
 import { StreamLostStrip } from '@/components/stream-lost-strip';
-import { useLiveReload } from '@/hooks/use-live';
+import { useShellHealthLive } from '@/hooks/use-live';
 import { useRef, useState, type ComponentProps } from 'react';
 import { usePage } from '@inertiajs/react';
 import { appSidebarNavigation, visibleNavigation } from '@/lib/navigation';
@@ -99,11 +99,7 @@ export default function AppSidebarLayout({
     );
 }
 
-/**
- * Keeps the shell's health (the mark's Down count, the sidebar badges) live on every page.
- * It reloads only the shared `overallHealth` prop, so page lists keep their own buffering.
- */
 function ShellHealthLive() {
-    useLiveReload(['state.changed'], ['overallHealth']);
+    useShellHealthLive();
     return null;
 }

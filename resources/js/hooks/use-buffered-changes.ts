@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { replaceEqualDeep } from '@/lib/replace-equal-deep';
 
 function countDifferences<T>(
     shown: T[],
@@ -212,19 +213,29 @@ function useBufferedRows<T, P>(
         ) {
             return;
         }
-        latest.current = rows;
+        // Rows equal to a shown row keep its object, so their memoized cells skip this update.
+        const shownByKey = new Map(
+            visible.map((row) => [getKey.current(row), row]),
+        );
+        const fresh = replaceEqualDeep(
+            visible,
+            rows.map((row) =>
+                replaceEqualDeep(shownByKey.get(getKey.current(row)), row),
+            ),
+        );
+        latest.current = fresh;
         latestPage.current = page;
         let base = visible;
         const accepts = ownRunAccepts.current;
         if (accepts) {
             const acceptedByKey = new Map(
-                rows.filter(accepts).map((row) => [getKey.current(row), row]),
+                fresh.filter(accepts).map((row) => [getKey.current(row), row]),
             );
             base = visible.map(
                 (row) => acceptedByKey.get(getKey.current(row)) ?? row,
             );
             let inserted = 0;
-            rows.forEach((row, index) => {
+            fresh.forEach((row, index) => {
                 const rowKey = getKey.current(row);
                 if (
                     acceptedByKey.has(rowKey) &&
@@ -235,7 +246,7 @@ function useBufferedRows<T, P>(
                 }
             });
             // In a bounded list each accepted new row pushes the oldest shown row out, as the server did.
-            const freshKeys = new Set(rows.map(getKey.current));
+            const freshKeys = new Set(fresh.map(getKey.current));
             base = base
                 .toReversed()
                 .filter((row) => {
@@ -249,7 +260,7 @@ function useBufferedRows<T, P>(
         }
         const differences = countDifferences(
             base,
-            rows,
+            fresh,
             getKey.current,
             contentKey,
         );
@@ -260,8 +271,8 @@ function useBufferedRows<T, P>(
             setVisible(base);
             setPendingCount(differences);
         } else {
-            visibleRef.current = rows;
-            setVisible(rows);
+            visibleRef.current = fresh;
+            setVisible(fresh);
             setShownPage(page);
             setPendingCount(0);
         }

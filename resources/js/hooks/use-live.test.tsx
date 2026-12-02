@@ -6,7 +6,7 @@ import {
     setStreamStatus,
     useStreamState,
 } from '@/lib/live-store';
-import { useLiveReload } from './use-live';
+import { useLiveReload, useShellHealthLive } from './use-live';
 
 const { reload } = vi.hoisted(() => ({ reload: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({
@@ -115,4 +115,45 @@ it('starts a reload during a continuous stream of changes', () => {
     }
     expect(reload).toHaveBeenCalledTimes(1);
     unmount();
+});
+
+it('reloads the shell health with the page in one request per signal, and alone where no page reload takes the signal', () => {
+    const reloadedProps = () =>
+        reload.mock.calls.map(([options]) => options.only);
+    const signal = (client: number) =>
+        act(() => {
+            receiveLiveSignal({
+                topic: 'state.changed',
+                ids: { client },
+                at: '',
+            });
+            vi.advanceTimersByTime(1_000);
+        });
+    const finish = () =>
+        act(() => {
+            reload.mock.calls.at(-1)?.[0].onFinish();
+        });
+    const shell = renderHook(() => useShellHealthLive());
+    const page = renderHook(() =>
+        useLiveReload(
+            ['state.changed'],
+            ['client'],
+            (signal) => signal.ids.client === 7,
+        ),
+    );
+
+    signal(7);
+    finish();
+    signal(8);
+    finish();
+    expect(reloadedProps()).toEqual([
+        ['client', 'overallHealth'],
+        ['overallHealth'],
+    ]);
+
+    page.unmount();
+    signal(7);
+    expect(reloadedProps().at(-1)).toEqual(['overallHealth']);
+    expect(reload).toHaveBeenCalledTimes(3);
+    shell.unmount();
 });

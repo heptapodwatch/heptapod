@@ -61,7 +61,6 @@ export default function SitesIndex({
             'needs_attention_total',
             'advisory_packages',
             'more_advisory_packages',
-            'overallHealth',
         ],
     );
     const page = usePage();
