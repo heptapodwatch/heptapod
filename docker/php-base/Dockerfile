@@ -1,4 +1,4 @@
-FROM dunglas/frankenphp:1.13.6-php8.5.13@sha256:17ff6554ba6de527d17aa5ec37e2a3bc3b182d7dbea9362f9a02eb5b4a1c4b95 AS runtime
+FROM dunglas/frankenphp:1.14.0-php8.5.13@sha256:b8e0919047838ea32771ef573d74df9a9128de1e908a999366e26c11bc6e7ba4 AS runtime
 
 COPY --chmod=0644 docker/php-extensions.txt /usr/local/etc/php/extensions.txt
 
