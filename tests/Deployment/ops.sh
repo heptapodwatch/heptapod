@@ -267,7 +267,10 @@ run_standalone() {
     docker run -d --name "$standalone" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1800m --memory-swap=1800m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$@"
 }
 # The consolidated role budgets its dispatcher and scheduler too; the worker service's 1640m does not fit this role.
-docker run --name "$standalone-undersized" --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1640m --memory-swap=1640m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > "$upgrade_root/undersized-worker.log" 2>&1 || true
+# Detached plus docker wait: an attached run waits for Podman's exit event, which a rate-limited journal can drop.
+docker run -d --name "$standalone-undersized" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1640m --memory-swap=1640m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > /dev/null
+docker wait "$standalone-undersized" > /dev/null
+docker logs "$standalone-undersized" > "$upgrade_root/undersized-worker.log" 2>&1
 cat "$upgrade_root/undersized-worker.log"
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$standalone-undersized")" = 1 ]
 grep -q 'WORKER_MEMORY_LIMIT is 1640m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1800m' "$upgrade_root/undersized-worker.log"
