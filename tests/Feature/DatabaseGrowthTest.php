@@ -82,6 +82,10 @@ it('records one catalog sample per UTC day with the last 24 hours of intake and 
 
 it('levels the projection off at the enforced retention windows and fits it against the free disk', function (): void {
     $this->disk->samples['/fixture/postgres'] = ['free' => 10_000_000, 'total' => 50_000_000];
+    // Only daily check result partitions: the test database's monthly epoch partitions are gone.
+    foreach (DB::select("SELECT inhrelid::regclass::text AS name FROM pg_inherits WHERE inhparent = 'check_runs'::regclass AND inhrelid::regclass::text ~ '^check_runs_[0-9]{4}_[0-9]{2}$'") as $monthly) {
+        DB::statement('DROP TABLE '.$monthly->name);
+    }
     // 1000 B per check result at 100 a day for 30 + 1 days; 1000 B per attempt at 100 a day for 7 days; 100 B per hourly rollup at 24 a day for 92 days.
     $tables = ['check_runs' => ['bytes' => 1_000_000, 'rows' => 1000], 'check_run_attempts' => ['bytes' => 100_000, 'rows' => 100],
         'check_run_rollups_hourly' => ['bytes' => 24_000, 'rows' => 240], 'sites' => ['bytes' => 500_000, 'rows' => 10]];
@@ -109,6 +113,11 @@ it('levels the projection off at the enforced retention windows and fits it agai
     $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
     expect($growth)->toMatchArray(['plateauBytes' => null, 'plateauOn' => null, 'monthlyGrowthBytes' => 72_000, 'in365DaysBytes' => 12_700_000 + 876_000])
         ->and($growth['classes'][2])->toMatchArray(['dataClass' => 'hourly_rollups', 'retentionDays' => 92, 'retentionEnforced' => false]);
+
+    // While a monthly partition of an earlier release remains, check results may stay a month past the setting: 30 + 31 days.
+    DB::statement("CREATE TABLE check_runs_2027_06 PARTITION OF check_runs FOR VALUES FROM ('2027-06-01T00:00:00Z') TO ('2027-07-01T00:00:00Z')");
+    $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    expect($growth['classes'][0])->toMatchArray(['dataClass' => 'check_results', 'in365DaysBytes' => 6_100_000, 'retentionDays' => 30]);
 });
 
 it('estimates unbounded growth from the current intake before a week of samples and finds the day the disk fills', function (): void {

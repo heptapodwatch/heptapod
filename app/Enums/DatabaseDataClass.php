@@ -73,12 +73,16 @@ enum DatabaseDataClass: string
         };
     }
 
-    /** The longest a row stays when maintenance actually deletes this class, or null when nothing deletes it yet. */
-    public function enforcedDays(RetentionPolicy $policy): ?int
+    /**
+     * The longest a row stays when maintenance actually deletes this class, or null when nothing deletes it yet.
+     *
+     * @param  bool  $monthlyRunPartitions  whether a monthly check_runs partition of an earlier release is still retained
+     */
+    public function enforcedDays(RetentionPolicy $policy, bool $monthlyRunPartitions): ?int
     {
         return match ($this) {
-            // Raw results leave with their whole daily partition, so a row stays up to one day past the setting.
-            self::CheckResults => $policy->rawDays + 1,
+            // Raw results leave with their whole partition: a day, or a month while monthly ones of earlier releases remain.
+            self::CheckResults => $policy->rawDays + ($monthlyRunPartitions ? 31 : 1),
             self::Attempts => $policy->attemptDays,
             self::HourlyRollups => $policy->hourlyDeletionEnabled ? $policy->hourlyDays : null,
             self::DailyRollups, self::History, self::Other => null,

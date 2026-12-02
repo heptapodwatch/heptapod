@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Heptapod\Checks\History;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Heptapod\SystemHealth\CheckDataMaintenanceRecord;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
@@ -27,6 +29,12 @@ final readonly class CheckDataMaintenance
      * may fail for this long before results are lost; maintenance_failed opens after two failed runs or three hours.
      */
     public const int PartitionDaysAhead = 7;
+
+    /**
+     * Longest wait for the partition change's lock on check_runs. A queued ACCESS EXCLUSIVE request blocks every later query on
+     * the table, so behind a long reader (a backup's pg_dump) the change gives up and the next hourly run retries it.
+     */
+    private const string PartitionLockTimeout = '3s';
 
     public function __construct(private AddonHistoryRetention $addonHistory, private AttemptHistoryProjection $history, private CheckDataMaintenanceRecord $record, private HistoryRetention $retention) {}
 
@@ -65,17 +73,23 @@ final readonly class CheckDataMaintenance
         // First, so that no later step's failure keeps the partitions new runs need from being created.
         $partitions = $this->partitions();
         $today = $at->utc()->startOfDay();
-        $required = [];
+        $created = [];
+        $partitionLockMissed = false;
         for ($day = $today->subDay(); $day->lessThanOrEqualTo($today->addDays(self::PartitionDaysAhead)); $day = $day->addDay()) {
             // Daily partitions start where existing ones (monthly ones of earlier releases) end; those expire on their own.
             if (! array_any($partitions, static fn (array $partition): bool => $partition['start']->lessThanOrEqualTo($day) && $partition['end']->greaterThan($day))) {
-                $required[] = $name = 'check_runs_'.$day->format('Y_m_d');
-                DB::statement("CREATE TABLE IF NOT EXISTS {$name} PARTITION OF check_runs FOR VALUES FROM ('{$day->toIso8601String()}') TO ('{$day->addDay()->toIso8601String()}')");
+                $name = 'check_runs_'.$day->format('Y_m_d');
+                if ($this->withPartitionLock(static fn (): bool => DB::statement("CREATE TABLE IF NOT EXISTS {$name} PARTITION OF check_runs FOR VALUES FROM ('{$day->toIso8601String()}') TO ('{$day->addDay()->toIso8601String()}')")) === null) {
+                    $partitionLockMissed = true;
+
+                    break;
+                }
+                $created[] = $name;
             }
         }
-        if ($required !== []) {
+        if ($created !== []) {
             $partitions = $this->partitions();
-            $missing = array_diff($required, array_column($partitions, 'name'));
+            $missing = array_diff($created, array_column($partitions, 'name'));
             if ($missing !== []) {
                 throw new RuntimeException('Required tables are not check_runs partitions: '.implode(', ', $missing));
             }
@@ -147,24 +161,30 @@ final readonly class CheckDataMaintenance
         $skipped = [];
         $dropped = [];
         foreach ($expired as $partition) {
-            // The proof that authorizes the drop runs here, after every rollup and backfill above.
-            $missing = $this->unfinalisedBuckets($partition['start'], $partition['end']);
-            if ($missing > 0) {
-                $skipped[] = ['partition' => $partition['name'], 'missing_buckets' => $missing,
-                    'command' => 'docker compose exec app php artisan heptapod:maintain-check-data --recompute-range='.$partition['start']->toIso8601String().','.$partition['end']->toIso8601String()];
-
-                continue;
-            }
             // An expired partition receives no more runs, so its checks can be read before the lock.
             /** @var list<object{check_id: int}> $affectedChecks */
             $affectedChecks = DB::select('SELECT DISTINCT check_id FROM '.$partition['qualified_name'].' ORDER BY check_id');
-            DB::transaction(function () use ($partition, $affectedChecks): void {
-                // Fence only the physical predecessor change and set-based projection repair.
+            $missing = $this->withPartitionLock(function () use ($partition, $affectedChecks): int {
+                // The lock fences the physical predecessor change and set-based projection repair. The proof that authorizes
+                // the drop runs under it, after every rollup and backfill above: an edit of a stored run marks its buckets
+                // unfinal in its own transaction (trigger check_runs_invalidate_rollups), so none slips in before the drop.
                 DB::statement('LOCK TABLE check_runs IN ACCESS EXCLUSIVE MODE');
-                DB::statement('DROP TABLE '.$partition['qualified_name']);
-                $this->history->repairAfterPruning(array_column($affectedChecks, 'check_id'), $partition['start'], $partition['end']);
+                $missing = $this->unfinalisedBuckets($partition['start'], $partition['end']);
+                if ($missing === 0) {
+                    DB::statement('DROP TABLE '.$partition['qualified_name']);
+                    $this->history->repairAfterPruning(array_column($affectedChecks, 'check_id'), $partition['start'], $partition['end']);
+                }
+
+                return $missing;
             });
-            $dropped[$partition['name']] = true;
+            if ($missing === null) {
+                $partitionLockMissed = true;
+            } elseif ($missing > 0) {
+                $skipped[] = ['partition' => $partition['name'], 'missing_buckets' => $missing,
+                    'command' => 'docker compose exec app php artisan heptapod:maintain-check-data --recompute-range='.$partition['start']->toIso8601String().','.$partition['end']->toIso8601String()];
+            } else {
+                $dropped[$partition['name']] = true;
+            }
         }
         // Addon history goes with its raw partition: up to the last day boundary on or before the cutoff, never past a raw
         // partition that is still retained. Pruning only after the drops means a failed drop keeps its partition's addon
@@ -178,8 +198,40 @@ final readonly class CheckDataMaintenance
         if ($rollupFailure instanceof Throwable) {
             throw $rollupFailure;
         }
+        if ($partitionLockMissed) {
+            throw new RuntimeException('Partition maintenance waited longer than '.self::PartitionLockTimeout.' for its lock on check_runs (a long query or a backup holds it); the next run retries.');
+        }
 
         return $skipped;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $change
+     * @return T|null null when the lock on check_runs was not granted within PartitionLockTimeout
+     */
+    private function withPartitionLock(Closure $change): mixed
+    {
+        try {
+            return DB::transaction(static function () use ($change): mixed {
+                DB::statement("SET LOCAL lock_timeout = '".self::PartitionLockTimeout."'");
+
+                return $change();
+            });
+        } catch (QueryException $exception) {
+            if ($exception->getCode() !== '55P03') {
+                throw $exception;
+            }
+
+            return null;
+        }
+    }
+
+    /** Whether a monthly partition of an earlier release is still retained; its rows stay up to a month past the retention. */
+    public function retainsMonthlyPartitions(): bool
+    {
+        return array_any($this->partitions(), static fn (array $partition): bool => $partition['start']->addDay()->notEqualTo($partition['end']));
     }
 
     /** @return list<array{partition: string, missing_buckets: int}> */

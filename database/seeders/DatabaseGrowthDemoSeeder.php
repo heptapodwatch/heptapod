@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\RecordDatabaseSize;
+use Heptapod\Checks\History\CheckDataMaintenance;
 use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Enums\DatabaseDataClass;
 use Illuminate\Database\Seeder;
@@ -32,12 +33,13 @@ final class DatabaseGrowthDemoSeeder extends Seeder
         /** @var array<string, array{bytes: int, rows: int}> $tables */
         $tables = json_decode($today->tables, true, flags: JSON_THROW_ON_ERROR);
         $policy = RetentionPolicy::fromConfig();
+        $monthlyRunPartitions = app(CheckDataMaintenance::class)->retainsMonthlyPartitions();
         $fillDays = [];
         $intake = [];
         foreach (DatabaseDataClass::cases() as $class) {
             $column = $class->intakeColumn();
             if ($column !== null) {
-                $fillDays[$class->value] = min(self::InstalledDaysAgo, $class->enforcedDays($policy) ?? self::InstalledDaysAgo);
+                $fillDays[$class->value] = min(self::InstalledDaysAgo, $class->enforcedDays($policy, $monthlyRunPartitions) ?? self::InstalledDaysAgo);
                 $intake[$class->value] = intdiv($tables[$column[0]]['rows'] ?? 0, $fillDays[$class->value]);
             }
         }

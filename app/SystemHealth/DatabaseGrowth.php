@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\SystemHealth;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Checks\History\CheckDataMaintenance;
 use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\DiskSpaceReader;
@@ -23,7 +24,7 @@ final readonly class DatabaseGrowth
 
     public const int HorizonDays = 365;
 
-    public function __construct(private CheckRegistry $registry, private DiskSpaceIssues $disks, private DiskSpaceReader $reader) {}
+    public function __construct(private CheckRegistry $registry, private DiskSpaceIssues $disks, private DiskSpaceReader $reader, private CheckDataMaintenance $maintenance) {}
 
     public function read(): ?DatabaseGrowthData
     {
@@ -40,6 +41,7 @@ final readonly class DatabaseGrowth
         $tables = json_decode($latest->tables, true, flags: JSON_THROW_ON_ERROR);
         $policy = RetentionPolicy::fromConfig();
         $classTables = $this->classTables(array_keys($tables));
+        $monthlyRunPartitions = $this->maintenance->retainsMonthlyPartitions();
 
         /** @var array<string, array{class: DatabaseDataClass, bytes: int, bytesPerDay: float, retentionDays: int|null}> $classes */
         $classes = [];
@@ -47,7 +49,7 @@ final readonly class DatabaseGrowth
             $bytes = $class === DatabaseDataClass::Other ? $this->otherBytes($latest->total_bytes, $tables, $classTables) : self::bytesOf($tables, $classTables[$class->value]);
             $classes[$class->value] = ['class' => $class, 'bytes' => $bytes,
                 'bytesPerDay' => $this->bytesPerDay($class, $bytes, $tables, $recent, $latestOn, $classTables),
-                'retentionDays' => $class->enforcedDays($policy)];
+                'retentionDays' => $class->enforcedDays($policy, $monthlyRunPartitions)];
         }
         $total = static fn (int $day): int => (int) round($latest->total_bytes + array_sum(array_map(static fn (array $class): float => self::size($class, $day) - $class['bytes'], $classes)));
 
