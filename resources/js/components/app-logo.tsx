@@ -1,4 +1,5 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HeptapodMark, type MarkUpdate } from '@/components/heptapod-mark';
@@ -80,7 +81,6 @@ export function BrandLink({
             <Link
                 {...props}
                 href={brand.href}
-                prefetch
                 aria-label={label}
                 className={cn('hp-brand-link rounded-md focus-ring', className)}
             >

@@ -6,7 +6,8 @@ import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import InputError, { fieldErrorProps } from '@/components/input-error';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { PresentationChanges } from '@/components/presentation-changes';
-import { Link, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { toast } from 'sonner';
 import {
     Fragment,
@@ -94,7 +95,7 @@ import { show as clientShow } from '@/routes/clients';
 import { index as maintenanceIndex } from '@/routes/maintenance';
 import {
     EntityLink,
-    openRowTarget,
+    rowTargetProps,
     rowTargetClass,
 } from '@/components/entity-link';
 import { cn } from '@/lib/utils';
@@ -272,10 +273,7 @@ export function IncidentEpisode({
     // CardAction holds buttons only (heptapod-ui-rules Cards): Open check is a ghost button beside Export.
     const openCheck = check && (
         <Button asChild variant="ghost">
-            <Link
-                href={checkShow.url({ site: page.site.id, check: check.id })}
-                prefetch
-            >
+            <Link href={checkShow.url({ site: page.site.id, check: check.id })}>
                 {t('Open check')}
                 <ArrowRight aria-hidden="true" />
             </Link>
@@ -1051,7 +1049,7 @@ export function IncidentEpisode({
                                             'flex items-start gap-3 text-sm',
                                             rowTargetClass,
                                         )}
-                                        onClick={openRowTarget(
+                                        {...rowTargetProps(
                                             incidentShow.url(related.id),
                                         )}
                                     >

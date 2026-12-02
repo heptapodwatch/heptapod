@@ -31,7 +31,7 @@ final readonly class HistoryReader
 
     public function __construct(private SitePolicy $policy, private RollupReader $history, private UptimeReader $uptimeReader) {}
 
-    /** @return array{uptime: list<UptimeBucketData>, uptime_percentage: ?float} */
+    /** @return list<UptimeBucketData> */
     public function read(User $user, ?int $siteId = null, ?int $checkId = null): array
     {
         // The validated 92-day hourly minimum preserves all 90 local days, including UTC+14 boundaries.
@@ -51,7 +51,6 @@ final readonly class HistoryReader
         $checkScopeSql = $checks->select('checks.id', 'checks.type', 'checks.interval_seconds')->toSql();
         $timezone = $user->resolvedTimezone();
         $until = CarbonImmutable::now('UTC');
-        $percentage = $this->uptimeReader->percentage($checkIds, $until->subDay(), $until);
         $localEnd = $until->setTimezone($timezone)->startOfDay();
         // Construct each local midnight independently so DST transitions (including skipped midnights) never drift.
         $dayStarts = [];
@@ -128,7 +127,7 @@ final readonly class HistoryReader
             $uptime[] = new UptimeBucketData($interval->date, $dailyUptime[$index], $succeeded, $warning, $failed, $errored, $status, $interval->incident_count, $interval->failed_seconds);
         }
 
-        return ['uptime' => $uptime, 'uptime_percentage' => $percentage];
+        return $uptime;
     }
 
     /**

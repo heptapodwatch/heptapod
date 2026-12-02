@@ -44,16 +44,6 @@ final readonly class RequestListPaging implements ListPaging
         return $paginator->withQueryString();
     }
 
-    public function withinRange(LengthAwarePaginator $page): LengthAwarePaginator
-    {
-        if ($page->currentPage() <= $page->lastPage()) {
-            return $page;
-        }
-
-        return new LengthAwarePaginator($page->getCollection(), $page->total(), $page->perPage(), $page->lastPage(),
-            ['path' => $page->path(), 'pageName' => $page->getPageName()])->withQueryString();
-    }
-
     /** `page` sizes with `per_page`; a list's own `<list>_page` with `<list>_per_page`. */
     private function sizeParameter(string $list, string $pageName): string
     {

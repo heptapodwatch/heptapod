@@ -1,4 +1,5 @@
-import { Link, router } from '@inertiajs/react';
+import { config, router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { linkTextClass } from '@/components/text-link';
 import {
@@ -39,8 +40,21 @@ export function rowTargetClick(open: () => void) {
     };
 }
 
-export function openRowTarget(href: string) {
-    return rowTargetClick(() => router.visit(href));
+let rowHover: number | undefined;
+
+/** A row target that opens `href`; resting the pointer on it prefetches the page like a hovered Link. */
+export function rowTargetProps(href: string) {
+    return {
+        onClick: rowTargetClick(() => router.visit(href)),
+        onMouseEnter: () => {
+            window.clearTimeout(rowHover);
+            rowHover = window.setTimeout(
+                () => router.prefetch(href, { method: 'get' }),
+                config.get('prefetch.hoverDelay'),
+            );
+        },
+        onMouseLeave: () => window.clearTimeout(rowHover),
+    };
 }
 
 /**
@@ -88,7 +102,7 @@ export function EntityLink({
         </span>
     );
     const element = href ? (
-        <Link href={href} prefetch aria-label={ariaLabel} className={outer}>
+        <Link href={href} aria-label={ariaLabel} className={outer}>
             {icon}
             {label}
         </Link>

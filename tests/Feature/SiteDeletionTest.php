@@ -114,7 +114,7 @@ it('pauses a site at once when its deletion is requested, shows it as deleting a
     $this->get('/sites/'.$site->id)->assertInertia(fn (Assert $page): Assert => $page->where('site.identity.deleting', true)
         ->where('site.identity.state', 'paused'));
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.identity.deleting', true)));
+        ->where('sites.0.identity.deleting', true));
 
     $this->post('/sites/'.$site->id.'/resume')->assertForbidden();
     expect($site->refresh()->paused_at)->not->toBeNull();

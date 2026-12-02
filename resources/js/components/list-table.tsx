@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import {
     memo,
     type KeyboardEventHandler,
@@ -6,7 +6,7 @@ import {
     type Ref,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { openRowTarget, rowTargetClass } from '@/components/entity-link';
+import { rowTargetClass, rowTargetProps } from '@/components/entity-link';
 import { FilterSelectTrigger } from '@/components/filter-bar';
 import { ListFooter } from '@/components/list-footer';
 import {
@@ -78,10 +78,9 @@ type ListRowProps<Row> = {
     rowKey: (row: Row) => string | number;
     rowHref: (row: Row) => string;
     rowClassName?: (row: Row) => string | undefined;
-    /** Attributes for both the table row and the card link (data attributes, a label, a prefetch on hover). */
+    /** Attributes for both the table row and the card link (data attributes, a label). */
     rowProps?: (row: Row) => Record<`data-${string}`, boolean> & {
         'aria-label'?: string;
-        onMouseEnter?: () => void;
     };
 };
 
@@ -266,7 +265,7 @@ const ListTableRow = memo(function ListTableRow<Row>({
         <TableRow
             data-flip-key={`row:${rowKey(row)}`}
             className={cn(rowTargetClass, rowClassName?.(row))}
-            onClick={openRowTarget(rowHref(row))}
+            {...rowTargetProps(rowHref(row))}
             {...rowProps?.(row)}
         >
             {columns.map((column) => (
@@ -304,7 +303,6 @@ const ListCard = memo(function ListCard<Row>({
         <li data-flip-key={`card:${rowKey(row)}`}>
             <Link
                 href={rowHref(row)}
-                prefetch
                 className={cn(
                     'flex min-w-0 flex-col gap-2',
                     listCardPadding,

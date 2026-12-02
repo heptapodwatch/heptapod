@@ -313,14 +313,10 @@ it('returns only requested props when polling a site overview', function (): voi
     $response->assertJsonPath('props.site.id', $site->id)->assertJsonMissingPath('props.history')->assertJsonMissingPath('props.events')->assertJsonMissingPath('props.response_time');
 });
 
-/** @return array<string, mixed> the deferred props a site page loads after its first render */
-function siteDeferredProps(string $path, string $props): array
+/** @return array<string, mixed> the props of a site page's first render */
+function sitePageProps(string $path): array
 {
-    $initial = test()->get($path)->assertOk();
-    expect($initial->inertiaProps())->not->toHaveKeys(explode(',', $props));
-
-    return test()->get($path, ['X-Inertia' => 'true', 'X-Inertia-Version' => $initial->inertiaPage()['version'],
-        'X-Inertia-Partial-Component' => 'sites/show', 'X-Inertia-Partial-Data' => $props])->assertOk()->json('props');
+    return test()->get($path)->assertOk()->inertiaProps();
 }
 
 it('serves the Performance tab\'s newest measured hourly average for the Response card', function (): void {
@@ -333,9 +329,9 @@ it('serves the Performance tab\'s newest measured hourly average for the Respons
     CheckRunRollupHourly::factory()->for($uptime)->create(['bucket_start' => $now->subHour(), 'metric_sums' => ['total_time_in_seconds' => 0.8], 'metric_counts' => ['total_time_in_seconds' => 2]]);
 
     $this->actingAs($owner);
-    expect(siteDeferredProps('/sites/'.$site->id, 'response_ms')['response_ms'])->toEqual(400);
+    expect(sitePageProps('/sites/'.$site->id)['response_ms'])->toEqual(400);
     $uptime->delete();
-    expect(siteDeferredProps('/sites/'.$site->id, 'response_ms')['response_ms'])->toBeNull();
+    expect(sitePageProps('/sites/'.$site->id)['response_ms'])->toBeNull();
 });
 
 it('serves the scheduled resume time for the Overview\'s Resume site action', function (): void {
@@ -358,11 +354,11 @@ it('counts the channels an outage of the site or a failure of a check would reac
     NotificationDestination::factory()->create();
 
     $this->actingAs($owner);
-    expect(siteDeferredProps('/sites/'.$site->id, 'alert_channels')['alert_channels'])->toBe(1)
-        ->and(siteDeferredProps('/sites/'.$site->id.'/checks/'.$certificate->id, 'alert_channels')['alert_channels'])->toBe(0)
-        ->and(siteDeferredProps('/sites/'.$site->id.'/checks/'.$uptime->id, 'alert_channels')['alert_channels'])->toBe(1);
+    expect(sitePageProps('/sites/'.$site->id)['alert_channels'])->toBe(1)
+        ->and(sitePageProps('/sites/'.$site->id.'/checks/'.$certificate->id)['alert_channels'])->toBe(0)
+        ->and(sitePageProps('/sites/'.$site->id.'/checks/'.$uptime->id)['alert_channels'])->toBe(1);
     $uptime->update(['enabled' => false]);
-    expect(siteDeferredProps('/sites/'.$site->id, 'alert_channels')['alert_channels'])->toBeNull();
+    expect(sitePageProps('/sites/'.$site->id)['alert_channels'])->toBeNull();
 });
 
 it('serves the Lighthouse tab\'s last successful scores for the launchpad card only with an enabled Lighthouse check', function (): void {
@@ -376,14 +372,14 @@ it('serves the Lighthouse tab\'s last successful scores for the launchpad card o
     $run = CheckRun::factory()->for($lighthouse)->create(['started_at' => now()->subHours(2), 'ended_at' => now()->subHour(), 'metrics' => $scores]);
 
     $this->actingAs($owner);
-    $card = siteDeferredProps('/sites/'.$site->id, 'lighthouse')['lighthouse'];
+    $card = sitePageProps('/sites/'.$site->id)['lighthouse'];
     expect($card['check_type'])->toBe('lighthouse')
         ->and($card['last_successful_at'])->toBe($run->ended_at->toIso8601String())
         ->and(array_intersect_key($card['last_successful_metrics'], $scores))->toEqual($scores)
         // The weekly score history belongs to the Lighthouse tab; the card never reads it.
         ->and($card)->not->toHaveKey('scores');
     $lighthouse->update(['enabled' => false]);
-    expect(siteDeferredProps('/sites/'.$site->id, 'lighthouse')['lighthouse'])->toBeNull();
+    expect(sitePageProps('/sites/'.$site->id)['lighthouse'])->toBeNull();
 });
 
 it('keeps counting a channel once it has been alerted about the open outage', function (): void {
@@ -407,7 +403,7 @@ it('keeps counting a channel once it has been alerted about the open outage', fu
     expect(Delivery::query()->where('state', DeliveryState::Sent)->count())->toBe(1);
 
     $this->actingAs($owner);
-    expect(siteDeferredProps('/sites/'.$uptime->site_id, 'alert_channels')['alert_channels'])->toBe(1);
+    expect(sitePageProps('/sites/'.$uptime->site_id)['alert_channels'])->toBe(1);
 });
 
 it('preserves nested public header names while masking their secrets in UI and API settings', function (CheckKey $key, string $field): void {

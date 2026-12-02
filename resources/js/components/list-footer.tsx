@@ -1,4 +1,5 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { SegmentedControl } from '@/components/segmented-control';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -169,7 +170,6 @@ export function ListFooter({
                     only={target.only}
                     preserveState={target.preserveState}
                     preserveScroll
-                    prefetch
                 >
                     {t(label)}
                 </Link>

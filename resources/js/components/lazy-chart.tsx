@@ -15,18 +15,38 @@ class ChartLoadError extends Error {
     }
 }
 
+const chartLoads = new Set<() => Promise<unknown>>();
+
+/**
+ * Starts loading every plot of the loaded pages, so a page whose data was prefetched draws its plots on the first render
+ * instead of a skeleton (pages/sites/show.tsx `preload`). A failed load surfaces where the plot renders, in LazyChart.
+ */
+export function preloadCharts() {
+    for (const start of chartLoads) start().catch(() => undefined);
+}
+
 /** A plot component loaded on demand with the chart library; only a failed load is caught by LazyChart. */
 export function lazyChart<Props extends object>(
     load: () => Promise<ComponentType<Props>>,
 ) {
-    return lazy(() =>
-        load().then(
-            (component) => ({ default: component }),
+    let loaded: ComponentType<Props> | undefined;
+    let loading: Promise<ComponentType<Props>> | undefined;
+    const start = () =>
+        (loading ??= load().then(
+            (component) => (loaded = component),
             (cause: unknown) => {
                 throw new ChartLoadError(cause);
             },
-        ),
+        ));
+    chartLoads.add(start);
+    const Pending = lazy(() =>
+        start().then((component) => ({ default: component })),
     );
+    // Once loaded (by an earlier render or preloadCharts), the plot renders directly: no suspended frame.
+    return function Chart(props: Props) {
+        const Plot = loaded ?? Pending;
+        return <Plot {...props} />;
+    };
 }
 
 class ChartLoadBoundary extends Component<

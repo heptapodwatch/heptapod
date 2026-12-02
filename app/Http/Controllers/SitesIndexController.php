@@ -13,7 +13,6 @@ use Heptapod\Data\Ui\SiteListSummaryData;
 use Heptapod\Data\Ui\SitesIndexPageData;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\SiteStatus;
-use Heptapod\Http\ListPageSize;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\DashboardSummaryReader;
@@ -83,16 +82,15 @@ final class SitesIndexController extends Controller
         ], ['sort' => ['sometimes', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1']], nested: 'filter');
         $sort = $filters->parameter('sort');
 
-        $perPage = ListPageSize::resolve($request, 'sites');
         $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
         $index = null;
-        $readIndex = static function () use ($reader, $user, $filters, $perPage, &$index): array {
-            return $index ??= $reader->index($user, $filters, $perPage);
+        $readIndex = static function () use ($reader, $user, &$index): array {
+            return $index ??= $reader->index($user);
         };
         $page = null;
         /** @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters} */
-        $read = static function () use ($reader, $user, $filters, $partial, $readIndex, &$page): array {
-            return $page ??= $partial ? $reader->page($user, $filters) : $readIndex();
+        $read = static function () use ($reader, $user, $filters, &$page): array {
+            return $page ??= $reader->page($user, $filters);
         };
         $attention = null;
         $readAttention = static function () use ($reader, $user, $partial, $readIndex, &$attention): array {
@@ -107,9 +105,8 @@ final class SitesIndexController extends Controller
         };
 
         return Inertia::render('sites/index', new SitesIndexPageData(
-            sites: Lazy::inertiaDeferred(static fn (): array => $reader->rowPayloads($read()['page']->getCollection(), includeHistory: false), 'list'),
-            // A second group so the rows render before the uptime and sparkline history arrives.
-            sites_history: Lazy::inertiaDeferred(static fn (): array => $reader->history($read()['page']->getCollection()), 'history'),
+            sites: Lazy::closure(static fn (): array => $reader->rowPayloads($read()['page']->getCollection(), includeHistory: false)),
+            sites_history: Lazy::closure(static fn (): array => $reader->history($read()['page']->getCollection())),
             sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
             // The filters the list was read with: a search that matched nothing lists its similar matches.
             filters: Lazy::closure(static fn (): array => $read()['filters']->data()),

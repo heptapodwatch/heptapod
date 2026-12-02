@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
 import type { ComponentProps, ReactNode } from 'react';

@@ -9,7 +9,6 @@ use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\SecurityAdvisoryPackageData;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\Lazy\ClosureLazy;
-use Spatie\LaravelData\Support\Lazy\InertiaDeferred;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /** Props of GET /sites. Every prop is a closure so partial reloads evaluate only the requested keys. */
@@ -18,16 +17,16 @@ final class SitesIndexPageData extends Data
 {
     /**
      * @param  ClosureLazy|array<string, ListFilterData>  $filters
-     * @param  InertiaDeferred|list<SiteRowData>  $sites  Rows without uptime and response; those arrive in $sites_history.
-     * @param  InertiaDeferred|list<SiteHistoryData>  $sites_history
+     * @param  ClosureLazy|list<SiteRowData>  $sites  Rows without uptime and response; those are in $sites_history.
+     * @param  ClosureLazy|list<SiteHistoryData>  $sites_history
      * @param  ClosureLazy|list<ClientData>  $clients
      * @param  ClosureLazy|list<TagData>  $tags
      * @param  ClosureLazy|list<SiteRowData>  $needs_attention
      * @param  ClosureLazy|list<SecurityAdvisoryPackageData>  $advisory_packages
      */
     public function __construct(
-        public readonly InertiaDeferred|array $sites,
-        public readonly InertiaDeferred|array $sites_history,
+        public readonly ClosureLazy|array $sites,
+        public readonly ClosureLazy|array $sites_history,
         public readonly ClosureLazy|PaginationData $sites_pagination,
         public readonly ClosureLazy|array $filters,
         public readonly string $sort,

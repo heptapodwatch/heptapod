@@ -25,7 +25,7 @@ import { calendarGroup } from '@/lib/upcoming-calendar';
 import { index as upcomingIndex } from '@/routes/upcoming';
 import {
     EntityLink,
-    openRowTarget,
+    rowTargetProps,
     rowTargetClass,
 } from '@/components/entity-link';
 
@@ -150,7 +150,7 @@ export default function Upcoming({
                                         <ListRow
                                             key={item.key}
                                             className={rowTargetClass}
-                                            onClick={openRowTarget(item.url)}
+                                            {...rowTargetProps(item.url)}
                                         >
                                             <div className="flex min-w-0 items-center gap-2">
                                                 <EntityLink

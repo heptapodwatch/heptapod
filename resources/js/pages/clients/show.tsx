@@ -5,7 +5,8 @@ import { SiteAvatar } from '@/components/site-avatar';
 import { PageHeader } from '@/components/page-header';
 import { StatTile } from '@/components/stat-tile';
 import { PageContainer } from '@/components/page-container';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { isCoalescedStateChange, useLiveReload } from '@/hooks/use-live';
 import {
     useBufferedChanges,
@@ -22,7 +23,7 @@ import { ClientMessagesList } from '@/components/client-messages-list';
 import { checkTypes } from '@/lib/check-types';
 import { incidentCauseState } from '@/lib/status';
 import { useFormat } from '@/hooks/use-format';
-import { create as siteCreate, show as siteShow } from '@/routes/sites';
+import { create as siteCreate } from '@/routes/sites';
 import {
     index as incidentsIndex,
     show as incidentShow,
@@ -153,11 +154,6 @@ export default function ClientDetail({
                             sites={bufferedSites.rows}
                             clients={[client]}
                             showClient={false}
-                            onPrefetch={(site) =>
-                                router.prefetch(siteShow.url(site.id), {
-                                    method: 'get',
-                                })
-                            }
                             empty={
                                 <ContentState
                                     state="empty"
@@ -203,7 +199,6 @@ export default function ClientDetail({
                                     cell: (incident) => (
                                         <TextLink
                                             href={incidentShow.url(incident.id)}
-                                            prefetch
                                             className="font-mono text-xs"
                                         >
                                             INC-{format.number(incident.id)}

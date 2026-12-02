@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
     horizontalNavigationClass,
@@ -59,7 +59,6 @@ export function SectionTabs({
             key={item.value}
             href={item.href}
             aria-current={item.value === value ? 'page' : undefined}
-            prefetch
             className={cn(
                 horizontalNavigationItemClass,
                 'focus-ring-inset transition-[color] duration-(--motion-press) ease-out hover:text-foreground',

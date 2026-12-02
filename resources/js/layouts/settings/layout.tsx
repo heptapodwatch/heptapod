@@ -1,6 +1,7 @@
 import { PageContainer } from '@/components/page-container';
 import { useTranslation } from 'react-i18next';
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import type { PropsWithChildren } from 'react';
 import { SectionTabs } from '@/components/section-tabs';
 import {
@@ -79,7 +80,6 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                                                             ? 'page'
                                                             : undefined
                                                     }
-                                                    prefetch
                                                 >
                                                     <item.icon aria-hidden />
                                                     <span>{t(item.title)}</span>

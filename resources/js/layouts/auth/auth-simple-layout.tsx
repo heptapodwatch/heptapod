@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useTranslation } from 'react-i18next';
 import AppLogo from '@/components/app-logo';
 import type { AuthLayoutProps } from '@/types';
@@ -16,7 +16,6 @@ export default function AuthSimpleLayout({
                     <div className="flex flex-col items-center gap-6">
                         <Link
                             href="/"
-                            prefetch
                             className="hp-brand-link rounded-sm [--brand-mark-h:28px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         >
                             <AppLogo />

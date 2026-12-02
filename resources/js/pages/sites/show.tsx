@@ -31,12 +31,18 @@ import {
     enable as checkEnable,
 } from '@/routes/sites/checks';
 import { show as incidentShow } from '@/routes/incidents';
+import { preloadCharts } from '@/components/lazy-chart';
 
 type SitePage =
     | Heptapod.Data.Ui.SiteOverviewPageData
     | Heptapod.Data.Ui.CheckTabPageData;
 
 const noRuns: Heptapod.Data.Ui.CheckRunData[] = [];
+
+/** A check tab opens with its plots: their chunks load with the page's data (app.tsx), not after it. */
+export function preload(page: SitePage) {
+    if ('check' in page) preloadCharts();
+}
 
 export default function SiteShow(page: SitePage) {
     const { t } = useTranslation();

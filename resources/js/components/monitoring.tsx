@@ -759,7 +759,6 @@ export function EventTimeline({
                                     {incidentId != null ? (
                                         <TextLink
                                             href={incidentShow.url(incidentId)}
-                                            prefetch
                                         >
                                             {message}
                                         </TextLink>

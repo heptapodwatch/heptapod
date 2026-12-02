@@ -91,6 +91,27 @@ export default defineConfig(({ command }) => ({
             denyWarnings: true,
             typeAware: true,
         },
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: '@inertiajs/react',
+                            importNames: ['Link'],
+                            message:
+                                'Use Link from @/components/link: it prefetches the page on hover.',
+                        },
+                    ],
+                },
+            ],
+        },
+        overrides: [
+            {
+                files: ['resources/js/components/link.tsx'],
+                rules: { 'no-restricted-imports': 'off' },
+            },
+        ],
     },
     fmt: {
         printWidth: 80,

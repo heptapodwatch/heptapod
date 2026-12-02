@@ -32,14 +32,4 @@ interface ListPaging
      * @return LengthAwarePaginator<int, TItem>
      */
     public function paginateList(array $items, string $list, ?string $pageName = null): LengthAwarePaginator;
-
-    /**
-     * The same last-page rule for a paginator built from a counted total without its rows (the Sites list's first render).
-     *
-     * @template TItem
-     *
-     * @param  LengthAwarePaginator<int, TItem>  $page
-     * @return LengthAwarePaginator<int, TItem>
-     */
-    public function withinRange(LengthAwarePaginator $page): LengthAwarePaginator;
 }

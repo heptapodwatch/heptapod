@@ -12,7 +12,8 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { MonitoringHealthNotices } from '@/components/monitoring-health-notices';
 import { PageContainer } from '@/components/page-container';
-import { Deferred, Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useLiveReload } from '@/hooks/use-live';
 import { useBufferedPage } from '@/hooks/use-buffered-changes';
 import { useFlip } from '@/hooks/use-flip';
@@ -26,7 +27,6 @@ import { listResponsePoints } from '@/components/monitoring';
 import { EmptyState } from '@/components/empty-state';
 import { SitesAttentionBand } from '@/components/sites-attention-band';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useFormat } from '@/hooks/use-format';
 import { SeverityBadge } from '@/components/security-advisory-list';
 import { index as sitesIndex, create as sitesCreate } from '@/routes/sites';
@@ -63,7 +63,6 @@ export default function SitesIndex({
             'more_advisory_packages',
         ],
     );
-    const page = usePage();
     const listRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
     const format = useFormat();
@@ -95,21 +94,6 @@ export default function SitesIndex({
     ) => {
         cancelPendingSearch();
         const current = { ...filterValues(draftFilters), ...changes };
-        // Inertia applies an async response whenever the path matches, so a first-load deferred group still in
-        // flight would answer for the old filters and overwrite this visit's rows and URL. Cancel those loads and
-        // request their props with this visit instead.
-        const pendingDeferred = Object.values({
-            ...page.initialDeferredProps,
-            ...page.deferredProps,
-        })
-            .flat()
-            .filter(
-                (prop) =>
-                    (page.props as Record<string, unknown>)[prop] === undefined,
-            );
-        if (pendingDeferred.length > 0) {
-            router.cancelAll({ prefetch: false, sync: false });
-        }
         router.get(
             sitesIndex.url(),
             {
@@ -121,14 +105,11 @@ export default function SitesIndex({
             {
                 ...searchOptions,
                 only: [
-                    ...new Set([
-                        'sites',
-                        'sites_history',
-                        'sites_pagination',
-                        'filters',
-                        'sort',
-                        ...pendingDeferred,
-                    ]),
+                    'sites',
+                    'sites_history',
+                    'sites_pagination',
+                    'filters',
+                    'sort',
                 ],
                 preserveState: true,
                 preserveScroll: true,
@@ -137,7 +118,7 @@ export default function SitesIndex({
     };
     const addSiteAction = can_create ? (
         <Button asChild>
-            <Link href={sitesCreate.url()} prefetch data-shortcut-create>
+            <Link href={sitesCreate.url()} data-shortcut-create>
                 <Plus />
                 {t('Add site')}
             </Link>
@@ -207,29 +188,16 @@ export default function SitesIndex({
                         }
                     />
                 </div>
-                <Deferred
-                    data="sites"
-                    fallback={
-                        <div aria-busy="true" className="space-y-3">
-                            {Array.from({ length: 5 }, (_, index) => (
-                                <Skeleton key={index} className="h-20 w-full" />
-                            ))}
-                        </div>
-                    }
-                >
-                    {sites && (
-                        <SitesList
-                            sites={sites}
-                            history={sites_history}
-                            clients={clients}
-                            pagination={sites_pagination}
-                            hasFilters={hasFilters}
-                            canCreate={can_create}
-                            sort={currentSort}
-                            onSort={(sort) => visit({}, sort)}
-                        />
-                    )}
-                </Deferred>
+                <SitesList
+                    sites={sites}
+                    history={sites_history}
+                    clients={clients}
+                    pagination={sites_pagination}
+                    hasFilters={hasFilters}
+                    canCreate={can_create}
+                    sort={currentSort}
+                    onSort={(sort) => visit({}, sort)}
+                />
             </PageContainer>
         </>
     );
@@ -246,7 +214,7 @@ function SitesList({
     onSort,
 }: {
     sites: Heptapod.Data.Ui.SiteRowData[];
-    history: Heptapod.Data.Ui.SiteHistoryData[] | undefined;
+    history: Heptapod.Data.Ui.SiteHistoryData[];
     clients: Heptapod.Data.Ui.ClientData[];
     pagination: Heptapod.Contracts.PaginationData;
     hasFilters: boolean;
@@ -258,7 +226,6 @@ function SitesList({
     const format = useFormat();
     // Merged before buffering, so a held row keeps the history it was shown with.
     const rows = useMemo(() => {
-        if (history === undefined) return sites;
         const byId = new Map(history.map((entry) => [entry.site_id, entry]));
         return sites.map((site) => {
             const entry = byId.get(site.id);
@@ -292,7 +259,6 @@ function SitesList({
                 ref={rowsRef}
                 sites={buffered.rows}
                 clients={clients}
-                historyLoading={history === undefined}
                 sort={sort}
                 onSort={onSort}
                 empty={

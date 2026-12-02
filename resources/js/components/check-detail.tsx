@@ -10,6 +10,7 @@ import { DnsComparison } from '@/components/dns-comparison';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApplicationHealthDetail } from '@/components/application-health-detail';
 import { ChartAreaInteractive } from '@/components/chart-area-interactive';
+import { lazyChart } from '@/components/lazy-chart';
 import { MonthlyUptime } from '@/components/monthly-uptime';
 import { PerformanceEvidence } from '@/components/performance-evidence';
 import { useCheckHeadline } from '@/hooks/use-check-headline';
@@ -27,11 +28,11 @@ const CronTasksDetail = lazy(() =>
         default: module.CronTasksDetail,
     })),
 );
-// Lighthouse's timings and charts load with a Lighthouse check only.
-const LighthouseDetail = lazy(() =>
-    import('@/components/lighthouse-detail').then((module) => ({
-        default: module.LighthouseDetail,
-    })),
+// Lighthouse's timings and charts load with a check page, not with every site page.
+const LighthouseDetail = lazyChart(() =>
+    import('@/components/lighthouse-detail').then(
+        (module) => module.LighthouseDetail,
+    ),
 );
 const MailDeliveryDetail = lazy(() =>
     import('@/components/mail-delivery-detail').then((module) => ({

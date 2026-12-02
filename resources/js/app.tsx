@@ -15,6 +15,44 @@ import { reverbClient } from '@/lib/live-store';
 import { pageLayouts } from '@/layouts/page-layouts';
 
 const appName = 'Heptapod';
+
+type PageModule = {
+    default: ResolvedComponent;
+    /** Starts loading the lazy chunks this page shows above the fold, given its props. */
+    preload?: (props: Record<string, unknown>) => void;
+};
+
+// The Inertia Vite plugin's resolver with its lookup order, minus the colocated *.test.tsx files it would bundle as pages.
+function pageModule(name: string): Promise<PageModule> {
+    return resolvePageComponent(
+        [
+            `./pages/${name}.tsx`,
+            `./pages/${name}.jsx`,
+            `./Pages/${name}.tsx`,
+            `./Pages/${name}.jsx`,
+        ],
+        import.meta.glob<PageModule>([
+            './pages/**/*.{tsx,jsx}',
+            './Pages/**/*.{tsx,jsx}',
+            '!**/*.test.tsx',
+        ]),
+    );
+}
+
+// A prefetch fetches only the page's JSON: load the page's code and the chunks it shows above the fold with it, so the
+// click renders the final page at once.
+router.on('prefetched', (event) => {
+    const { response } = event.detail;
+    if (response.headers['x-inertia'] === undefined) return;
+    const page = (
+        typeof response.data === 'string'
+            ? JSON.parse(response.data)
+            : response.data
+    ) as { component: string; props: Record<string, unknown> };
+    void pageModule(page.component).then((module) =>
+        module.preload?.(page.props),
+    );
+});
 let pendingNavigation: {
     url: string;
     id: string | undefined;
@@ -183,23 +221,11 @@ configureEcho(
 void i18nReady.then(() =>
     createInertiaApp({
         title: (title) => (title ? `${title} - ${appName}` : appName),
-        // The Inertia Vite plugin's resolver with its lookup order, minus the colocated *.test.tsx files it would bundle as pages.
-        resolve: (name) =>
-            resolvePageComponent(
-                [
-                    `./pages/${name}.tsx`,
-                    `./pages/${name}.jsx`,
-                    `./Pages/${name}.tsx`,
-                    `./Pages/${name}.jsx`,
-                ],
-                import.meta.glob<
-                    { default: ResolvedComponent } | ResolvedComponent
-                >([
-                    './pages/**/*.{tsx,jsx}',
-                    './Pages/**/*.{tsx,jsx}',
-                    '!**/*.test.tsx',
-                ]),
-            ).then((module) => ('default' in module ? module.default : module)),
+        resolve: (name, page) =>
+            pageModule(name).then((module) => {
+                if (page) module.preload?.(page.props);
+                return module.default;
+            }),
         layout: pageLayouts,
         strictMode: true,
         defaults: {

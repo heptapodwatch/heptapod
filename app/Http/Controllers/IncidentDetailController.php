@@ -76,7 +76,7 @@ final class IncidentDetailController extends Controller
             other_deliveries_pagination: Lazy::closure(static fn (): PaginationData => $getOtherDeliveries()['pagination']),
             evidence: Lazy::closure(static fn (): IncidentEvidenceData => $reader->evidence($getIncident())),
             alert_preview_available: Lazy::closure(static fn (): bool => Capability::Manage->allows($user) && app()->bound(AlertPreviewRenderer::class)),
-            maintenance: Lazy::closure(static fn (): ?MaintenanceSiteHeaderData => $details->maintenance($user, $getIncident()->site_id)),
+            maintenance: Lazy::closure(static fn (): ?MaintenanceSiteHeaderData => $details->maintenance($user, $site)),
             opened_during_maintenance: Lazy::closure(static fn (): bool => $getIncident()->opened_during_maintenance_window_id !== null),
             opening_presentation: Lazy::closure(static fn (): ?CheckRunPresentationData => $presentations->atOpening($getIncident())),
             // A resolved incident shows only episode-scoped evidence, never the check's current state.

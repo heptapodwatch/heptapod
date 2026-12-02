@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -98,7 +98,6 @@ export function NavMain({
                                                       })
                                                     : undefined
                                             }
-                                            prefetch
                                             onSuccess={() =>
                                                 setOpenMobile(false)
                                             }

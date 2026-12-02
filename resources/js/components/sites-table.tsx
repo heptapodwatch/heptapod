@@ -3,7 +3,6 @@ import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import { SiteAvatar } from '@/components/site-avatar';
 import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Skeleton } from '@/components/ui/skeleton';
 import { rowEmphasisClass } from '@/components/ui/table';
 import {
     SiteNameCell,
@@ -76,16 +75,9 @@ function SiteChecksCell({ site }: { site: SiteDto }) {
     );
 }
 
-function SiteResponseCell({
-    site,
-    loading,
-}: {
-    site: SiteDto;
-    loading: boolean;
-}) {
+function SiteResponseCell({ site }: { site: SiteDto }) {
     const { t } = useTranslation();
     const format = useFormat();
-    if (loading) return <Skeleton className="h-6 w-20" />;
     return (
         <>
             <div aria-hidden="true">
@@ -235,10 +227,8 @@ export function SitesTable({
     sites,
     clients,
     showClient = true,
-    historyLoading = false,
     sort,
     onSort,
-    onPrefetch,
     empty,
     count,
     pagination,
@@ -247,12 +237,9 @@ export function SitesTable({
     sites: SiteDto[];
     clients: Heptapod.Data.Ui.ClientData[];
     showClient?: boolean;
-    /** Uptime and response arrive after the rows; their cells hold a skeleton of the same size until then. */
-    historyLoading?: boolean;
     /** The server's current sort (`name`, `-client`, …); the matching header shows its direction. */
     sort?: string;
     onSort?: (sort: string) => void;
-    onPrefetch?: (site: SiteDto) => void;
     empty: ReactNode;
     count: ReactNode;
     pagination: Heptapod.Contracts.PaginationData;
@@ -383,31 +370,26 @@ export function SitesTable({
             header: t('24h'),
             title: t('24h response'),
             align: 'end',
-            cell: (site) => (
-                <SiteResponseCell site={site} loading={historyLoading} />
-            ),
+            cell: (site) => <SiteResponseCell site={site} />,
         },
         {
             id: 'uptime',
             header: t('Uptime 30d'),
             title: t('30-day uptime'),
             align: 'end',
-            cell: (site) =>
-                historyLoading ? (
-                    <Skeleton className="ml-auto h-4 w-14" />
-                ) : (
-                    <span
-                        className={cn(
-                            'text-xs',
-                            // "No uptime check" wraps, so its long German form never widens the column.
-                            !hasUptimeCheck(site) &&
-                                'block hyphens-auto whitespace-normal text-muted-foreground',
-                            site.uptime !== null && 'font-mono tabular-nums',
-                        )}
-                    >
-                        {percentage(site)}
-                    </span>
-                ),
+            cell: (site) => (
+                <span
+                    className={cn(
+                        'text-xs',
+                        // "No uptime check" wraps, so its long German form never widens the column.
+                        !hasUptimeCheck(site) &&
+                            'block hyphens-auto whitespace-normal text-muted-foreground',
+                        site.uptime !== null && 'font-mono tabular-nums',
+                    )}
+                >
+                    {percentage(site)}
+                </span>
+            ),
         },
         {
             id: 'checked_at',
@@ -499,21 +481,17 @@ export function SitesTable({
                     <span className="text-muted-foreground">
                         {t('30-day uptime')}
                     </span>
-                    {historyLoading ? (
-                        <Skeleton className="h-4 w-14" />
-                    ) : (
-                        <span
-                            className={
-                                !hasUptimeCheck(site)
-                                    ? 'text-muted-foreground'
-                                    : site.uptime === null
-                                      ? ''
-                                      : 'font-mono tabular-nums'
-                            }
-                        >
-                            {percentage(site)}
-                        </span>
-                    )}
+                    <span
+                        className={
+                            !hasUptimeCheck(site)
+                                ? 'text-muted-foreground'
+                                : site.uptime === null
+                                  ? ''
+                                  : 'font-mono tabular-nums'
+                        }
+                    >
+                        {percentage(site)}
+                    </span>
                 </span>
                 {shows('list_scores') && hasListScoreCheck(site) && (
                     <span className="flex w-full items-center justify-between gap-2 text-xs">
@@ -542,7 +520,6 @@ export function SitesTable({
             rowProps={(site) => ({
                 'data-site-row': true,
                 'aria-label': `${site.name}: ${t('Open site')}`,
-                onMouseEnter: () => onPrefetch?.(site),
             })}
             tableClassName="table-auto"
             columns={columns}

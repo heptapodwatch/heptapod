@@ -67,22 +67,22 @@ it('limits each page to the chosen size and pages through the rest', function ()
 
     $this->actingAs($owner)->get('/sites?per_page=10')->assertOk()
         ->assertInertia(fn ($page) => $page->where('sites_pagination.per_page', 10)->where('sites_pagination.last_page', 2)
-            ->loadDeferredProps(['list'], fn ($list) => $list->has('sites', 10)));
+            ->has('sites', 10));
     $this->get('/sites?per_page=10&page=2')->assertInertia(fn ($page) => $page
-        ->loadDeferredProps(['list'], fn ($list) => $list->has('sites', 2)));
+        ->has('sites', 2));
 });
 
-it('shows the last page for a page beyond the end, in page loads, deferred props and JSON alike', function (): void {
+it('shows the last page for a page beyond the end, in page loads and JSON alike', function (): void {
     config(['heptapod.health.browser_urls' => [], 'broadcasting.default' => 'log']);
     $owner = User::factory()->owner()->create();
     $client = Client::factory()->create();
     Site::factory()->count(12)->for($client)->create();
     $this->actingAs($owner);
 
-    // Sites counts its total in the first render and reads its rows in a deferred partial request.
+    // Sites reads the last page with its rows.
     $this->get('/sites?per_page=10&page=5')->assertOk()->assertInertia(fn ($page) => $page
         ->where('sites_pagination.current_page', 2)->where('sites_pagination.last_page', 2)
-        ->loadDeferredProps(['list'], fn ($list) => $list->has('sites', 2)));
+        ->has('sites', 2));
     // A client's sites page through their query; Previous points to the page before the one shown.
     $this->get('/clients/'.$client->id.'?per_page=10&page=3')->assertOk()->assertInertia(fn ($page) => $page
         ->has('sites', 2)->where('sites_pagination.current_page', 2)->where('sites_pagination.next_page_url', null)

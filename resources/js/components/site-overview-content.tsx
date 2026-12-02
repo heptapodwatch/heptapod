@@ -1,4 +1,4 @@
-import { Deferred, Link } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { ArrowRight } from 'lucide-react';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -239,7 +239,6 @@ function LaunchpadCard({
                                 site: siteId,
                                 check: check.id,
                             })}
-                            prefetch
                         >
                             {t('Open check')}
                             <ArrowRight aria-hidden="true" />
@@ -266,19 +265,9 @@ function ResponseCard({ page, check }: { page: Page; check: Check }) {
             <StatTile
                 label={t('Hourly average')}
                 value={
-                    <Deferred
-                        data="response_ms"
-                        fallback={
-                            <Skeleton
-                                aria-busy="true"
-                                className="h-[1.25em] w-24"
-                            />
-                        }
-                    >
-                        {page.response_ms == null
-                            ? '—'
-                            : `${format.milliseconds(page.response_ms)} ${t('ms')}`}
-                    </Deferred>
+                    page.response_ms === null
+                        ? '—'
+                        : `${format.milliseconds(page.response_ms)} ${t('ms')}`
                 }
             />
             {/* Peaks, not averages: the caption says so, and the summary replaces the decorative line for screen readers. */}
@@ -319,18 +308,11 @@ function MailDeliveryCard({ page, check }: { page: Page; check: Check }) {
             siteId={page.site.id}
             check={check}
         >
-            <Deferred
-                data="mail_delivery"
+            <Suspense
                 fallback={<Skeleton aria-busy="true" className="h-12 w-full" />}
             >
-                <Suspense
-                    fallback={
-                        <Skeleton aria-busy="true" className="h-12 w-full" />
-                    }
-                >
-                    <MailDeliveryLastMail mail={mail} />
-                </Suspense>
-            </Deferred>
+                <MailDeliveryLastMail mail={mail} />
+            </Suspense>
         </LaunchpadCard>
     );
 }
@@ -353,40 +335,26 @@ function LighthouseCard({
             siteId={page.site.id}
             check={lighthouse}
         >
-            <Deferred
-                data="lighthouse"
-                // The loaded layout with skeleton rings and time: the real labels wrap the same, so nothing below jumps.
-                fallback={
-                    <>
-                        <LighthouseScoreGrid
-                            metrics={null}
-                            className="grid-cols-2 gap-4 sm:grid-cols-4"
-                        />
-                        <Skeleton aria-busy="true" className="h-4 w-28" />
-                    </>
-                }
-            >
-                {metrics ? (
-                    <LighthouseScoreGrid
-                        metrics={metrics}
-                        className="grid-cols-2 gap-4 sm:grid-cols-4"
+            {metrics ? (
+                <LighthouseScoreGrid
+                    metrics={metrics}
+                    className="grid-cols-2 gap-4 sm:grid-cols-4"
+                />
+            ) : (
+                <p className="text-sm text-muted-foreground">
+                    {t('No evidence retained for this check.')}
+                </p>
+            )}
+            {history?.last_successful_at && (
+                <p className="text-xs text-muted-foreground">
+                    <MonitoringTime
+                        value={history.last_successful_at}
+                        mode="since"
+                        prefix={t('Checked')}
+                        className="font-mono"
                     />
-                ) : (
-                    <p className="text-sm text-muted-foreground">
-                        {t('No evidence retained for this check.')}
-                    </p>
-                )}
-                {history?.last_successful_at && (
-                    <p className="text-xs text-muted-foreground">
-                        <MonitoringTime
-                            value={history.last_successful_at}
-                            mode="since"
-                            prefix={t('Checked')}
-                            className="font-mono"
-                        />
-                    </p>
-                )}
-            </Deferred>
+                </p>
+            )}
         </LaunchpadCard>
     );
 }

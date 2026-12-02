@@ -63,13 +63,11 @@ it('shows no measured uptime before the first result', function (): void {
     $this->actingAs($owner);
 
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['history'], fn (Assert $history): Assert => $history
-            ->has('sites_history', 1)->where('sites_history.0.site_id', $site->id)->where('sites_history.0.uptime', null)));
+        ->has('sites_history', 1)->where('sites_history.0.site_id', $site->id)->where('sites_history.0.uptime', null));
     $this->get('/sites/'.$site->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('uptime_ranges', ['hours24' => null, 'days7' => null, 'days30' => null, 'days90' => null]));
     $history = app(HistoryReader::class)->read($owner, $site->id, $check->id);
-    expect($history['uptime_percentage'])->toBeNull();
-    expect(array_column($history['uptime'], 'uptime'))->toBe(array_fill(0, 90, null));
+    expect(array_column($history, 'uptime'))->toBe(array_fill(0, 90, null));
 });
 
 it('shows measured uptime after the first recorded success', function (): void {
@@ -87,13 +85,11 @@ it('shows measured uptime after the first recorded success', function (): void {
 
     expect($check->refresh()->first_result_at)->toEqual(CarbonImmutable::parse('2026-10-19T23:10:01Z'));
     $this->actingAs($owner)->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['history'], fn (Assert $history): Assert => $history
-            ->has('sites_history', 1)->where('sites_history.0.site_id', $site->id)->where('sites_history.0.uptime', 100)));
+        ->has('sites_history', 1)->where('sites_history.0.site_id', $site->id)->where('sites_history.0.uptime', 100));
     $this->get('/sites/'.$site->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('uptime_ranges', ['hours24' => 100, 'days7' => 100, 'days30' => 100, 'days90' => 100]));
     $history = app(HistoryReader::class)->read($owner, $site->id, $check->id);
-    expect($history['uptime_percentage'])->toBe(100.0);
-    expect($history['uptime'][89]->uptime)->toBe(100.0);
+    expect($history[89]->uptime)->toBe(100.0);
 });
 
 it('preserves the created-at uptime window when backfilling after real raw retention', function (): void {
@@ -397,11 +393,11 @@ it('keeps the complete oldest of 90 local history days in UTC plus 14 after prun
     retentionRollup($check, 'daily', '2026-07-21T00:00:00Z', '2026-07-23T00:10:00Z');
     retentionRollup($check, 'daily', '2026-07-22T00:00:00Z', '2026-07-24T00:10:00Z');
     $before = app(HistoryReader::class)->read($owner, $check->site_id, $check->id);
-    expect($before['uptime'])->toHaveCount(90);
-    expect($before['uptime'][0]->date)->toBe('2026-07-21T10:00:00+00:00');
-    expect($before['uptime'][0]->succeeded_count)->toBe(23);
-    expect($before['uptime'][0]->failed_count)->toBe(1);
-    expect($before['uptime'][0]->failed_seconds)->toBe(60);
+    expect($before)->toHaveCount(90);
+    expect($before[0]->date)->toBe('2026-07-21T10:00:00+00:00');
+    expect($before[0]->succeeded_count)->toBe(23);
+    expect($before[0]->failed_count)->toBe(1);
+    expect($before[0]->failed_seconds)->toBe(60);
     config(['monitoring.hourly_rollup_deletion_enabled' => true]);
 
     $this->artisan('heptapod:maintain-check-data')->assertSuccessful();

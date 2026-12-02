@@ -188,7 +188,6 @@ export function CheckTabLayout({
                                     href={incidentShow.url(
                                         page.check.open_incident_id,
                                     )}
-                                    prefetch
                                 >
                                     {t('Open incident')}
                                 </TextLink>

@@ -1,4 +1,5 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import {
     ChevronsUpDown,
     ExternalLink,
@@ -210,7 +211,6 @@ function SiteIdentity({
                     <TextLink
                         variant="secondary"
                         href={clientShow.url(client.id)}
-                        prefetch
                     >
                         {client.name}
                     </TextLink>
@@ -364,7 +364,6 @@ export function SiteSectionsLayout({
                     <Link
                         href={checkShow.url({ site: site.id, check: check.id })}
                         aria-current={active ? 'page' : undefined}
-                        prefetch
                         {...drawerLink(active, inDrawer)}
                     >
                         <RailDot
@@ -400,7 +399,6 @@ export function SiteSectionsLayout({
                             : siteSettings.url(site.id)
                     }
                     aria-current={value === section ? 'page' : undefined}
-                    prefetch
                     {...drawerLink(value === section, inDrawer)}
                 >
                     {section === 'overview' ? (
