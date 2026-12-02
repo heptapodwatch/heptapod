@@ -74,14 +74,18 @@ final class CheckWorkerMemoryCommand extends Command
                 'stopwaitsecs='.ExecutionBudget::StopGrace,
                 // queue:work exits 12 after a job left it above --memory; supervisord restarts it like any exit.
                 'exitcodes=0,12',
+                // SIGTERM goes to the worker alone: it finishes its job, whose subprocesses (a backup's pg_dump) must
+                // live on. Only the kill after stopwaitsecs takes the whole group.
+                'stopasgroup=false',
+                'killasgroup=true',
             ];
         }
         if ($allInOne) {
             // Stop waits match the dispatcher and scheduler services' stop_grace_period in compose.prod.yaml.
-            $sections['dispatcher'] = ["command=php {$artisan} heptapod:dispatch", 'stopwaitsecs=15'];
-            $sections['scheduler'] = ["command=php {$artisan} schedule:work", $workerIni, 'stopwaitsecs=150'];
+            $sections['dispatcher'] = ["command=php {$artisan} heptapod:dispatch", 'stopwaitsecs=15', 'stopasgroup=true', 'killasgroup=true'];
+            $sections['scheduler'] = ["command=php {$artisan} schedule:work", $workerIni, 'stopwaitsecs=150', 'stopasgroup=true', 'killasgroup=true'];
         }
-        $common = ['autorestart=true', 'startsecs=5', 'startretries=3', 'stopasgroup=true', 'killasgroup=true',
+        $common = ['autorestart=true', 'startsecs=5', 'startretries=3',
             'stdout_logfile=/dev/stdout', 'stdout_logfile_maxbytes=0', 'stderr_logfile=/dev/stderr', 'stderr_logfile_maxbytes=0'];
         $conf = "; Rendered by php artisan heptapod:worker-memory from config/workers.php.\n";
         foreach ($sections as $name => $lines) {

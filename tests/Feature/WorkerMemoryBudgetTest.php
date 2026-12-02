@@ -102,6 +102,10 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
         'program:icons-reports' => "nice -n 10 php {$artisan} queue:work redis --name=icons-reports --queue=icons,reports --memory=256 --timeout=1230 --tries=1 --sleep=3 --json x1",
         'program:broadcasts' => "php {$artisan} queue:work redis-broadcasts --name=broadcasts --queue=broadcasts --memory=128 --timeout=45 --tries=3 --sleep=0 --backoff=1,5,15 --json x1",
     ])->and(array_unique(array_column($programs, 'stopwaitsecs')))->toBe(['1245'])
+        // SIGTERM reaches the queue worker alone, so a running job's subprocess (a backup's pg_dump) survives the drain;
+        // only the kill after stopwaitsecs takes the whole process group.
+        ->and(array_unique(array_column($programs, 'stopasgroup')))->toBe(['false'])
+        ->and(array_unique(array_column($programs, 'killasgroup')))->toBe(['true'])
         ->and($programs['group:workers']['programs'])->toBe('checks-fast,checks-heavy,checks-browser,delivery,icons-reports,broadcasts');
 
     $this->artisan('heptapod:worker-memory', ['--all-in-one' => true, '--programs' => $path])->assertSuccessful();

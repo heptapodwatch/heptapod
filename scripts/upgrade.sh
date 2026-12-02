@@ -216,6 +216,15 @@ esac
 # shellcheck source=scripts/check-disk.sh
 . "$release_dir/scripts/check-disk.sh"
 if [ "$resume" = false ]; then require_deployment_disk "$required_kb"; fi
+# Releases up to v0.26.0 read HORIZON_MEMORY_LIMIT. Only one plain assignment of one of the two cap keys carries over
+# unambiguously; refuse anything else before .env.prod changes.
+cap_assignments() { grep -cE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env.prod || [ "$?" = 1 ]; }
+cap_lines=$(($(cap_assignments HORIZON_MEMORY_LIMIT) + $(cap_assignments WORKER_MEMORY_LIMIT)))
+plain_cap_lines=$(grep -cE '^(HORIZON|WORKER)_MEMORY_LIMIT=' .env.prod || [ "$?" = 1 ])
+if [ "$cap_lines" -gt 1 ] || [ "$plain_cap_lines" != "$cap_lines" ]; then
+    echo 'Ambiguous worker memory cap in .env.prod: keep a single WORKER_MEMORY_LIMIT=<size> line (no export, no HORIZON_MEMORY_LIMIT), then run the upgrade again.' >&2
+    exit 1
+fi
 if [ "$browser_mentions" = 0 ] && [ "$profile_mentions" = 0 ]; then
     # Legacy installations always ran Lighthouse. Preserve that behavior explicitly.
     umask 077
@@ -270,7 +279,7 @@ upgrade_exit() {
             echo 'Upgrade aborted before maintenance; old stack untouched.' >&2 ;;
         freezing|frozen|pinned)
             if cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod && sync . &&
-                legacy_container=$(legacy_worker_container "$(cat "$previous/project")") && if [ -n "$legacy_container" ]; then docker start "$legacy_container"; else dc start worker; fi && dc start scheduler && dc start dispatcher && write_phase resumed && dc exec -T app php artisan up; then
+                resume_workers && dc start scheduler && dc start dispatcher && write_phase resumed && dc exec -T app php artisan up; then
                 rm -f "$state/phase"
                 echo 'Upgrade aborted before any data change; old version resumed.' >&2
             else
@@ -292,6 +301,33 @@ upgrade_exit() {
 trap upgrade_exit EXIT
 stop_writers() {
     dc stop worker dispatcher scheduler && stop_legacy_worker "$(cat "$previous/project")"
+}
+# Restarts what stop_writers stopped: the legacy horizon service container(s) of a release before the rename, or worker.
+resume_workers() {
+    legacy_containers=$(legacy_worker_containers "$(cat "$previous/project")" service) || return 1
+    [ -n "$legacy_containers" ] || { dc start worker; return; }
+    for legacy_container in $legacy_containers; do docker start "$legacy_container" || return 1; done
+}
+# Deployment readiness of the new workers: every supervised process RUNNING, i.e. past startsecs. The container
+# healthcheck also accepts STARTING (a worker restarts after each memory or timeout exit), which would let a
+# crash-looping release through. During starting-writers maintenance is on, so no job makes a worker restart.
+require_workers_running() {
+    attempt=0
+    while [ "$attempt" -lt 60 ]; do
+        attempt=$((attempt + 1))
+        # supervisorctl exits nonzero while any process is not RUNNING; the states decide.
+        worker_states=$(dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status 2>&1) || true
+        if printf '%s\n' "$worker_states" | awk '$2 == "FATAL" { fatal = 1 } END { exit !fatal }'; then
+            printf 'Worker readiness failed: a worker pool is FATAL.\n%s\n' "$worker_states" >&2
+            return 1
+        fi
+        if printf '%s\n' "$worker_states" | awk 'NF && $2 != "RUNNING" { waiting = 1 } NF { seen = 1 } END { exit (waiting || !seen) }'; then
+            return 0
+        fi
+        sleep 1
+    done
+    printf 'Worker readiness failed: not every worker process reached RUNNING within 60 seconds.\n%s\n' "$worker_states" >&2
+    return 1
 }
 # shellcheck source=scripts/worker-memory-preflight.sh
 . "$release_dir/scripts/worker-memory-preflight.sh"
@@ -390,19 +426,19 @@ if [ "$resume" = false ]; then
         docker tag "$old_lighthouse" "$rollback_repository/lighthouse:previous"
         printf '%s\n' "$old_lighthouse" > "$previous/lighthouse-image"
     fi
-    # Releases before the worker rename read HORIZON_MEMORY_LIMIT. Rename the operator's value once, before the
+    # Releases before the worker rename read HORIZON_MEMORY_LIMIT. Carry the cap they ran with over once, before the
     # snapshot: a rollback runs the old image with this release's Compose model, which reads WORKER_MEMORY_LIMIT.
-    horizon_limits=$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || [ "$?" = 1 ])
-    if [ "$horizon_limits" -gt 0 ]; then
-        if [ "$horizon_limits" -gt 1 ] || grep -q '^WORKER_MEMORY_LIMIT=' .env.prod; then
-            echo 'Ambiguous worker memory cap in .env.prod: keep a single WORKER_MEMORY_LIMIT line and remove HORIZON_MEMORY_LIMIT, then run the upgrade again.' >&2
-            exit 1
-        fi
-        sed -i 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' .env.prod
+    # An empty or missing value meant their 1990m default; empty here would mean this release's lower default.
+    legacy_containers=$(legacy_worker_containers "$project")
+    if grep -q '^HORIZON_MEMORY_LIMIT=' .env.prod; then
+        case "$(sed -n 's/^HORIZON_MEMORY_LIMIT=//p' .env.prod)" in
+            ''|'""'|"''") sed -i 's/^HORIZON_MEMORY_LIMIT=.*$/WORKER_MEMORY_LIMIT=1990m/' .env.prod ;;
+            *) sed -i 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' .env.prod ;;
+        esac
         sync .env.prod
         echo "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: $(grep '^WORKER_MEMORY_LIMIT=' .env.prod)"
-    elif ! grep -q '^WORKER_MEMORY_LIMIT=' .env.prod && [ -n "$(legacy_worker_container "$project")" ]; then
-        # Without either key the Horizon release ran at its 1990m default; this release's default is lower.
+    elif [ -z "$(sed -n 's/^WORKER_MEMORY_LIMIT=//p' .env.prod | tr -d "\"'")" ] && [ -n "$legacy_containers" ]; then
+        sed -i '/^WORKER_MEMORY_LIMIT=/d' .env.prod
         printf '\nWORKER_MEMORY_LIMIT=1990m\n' >> .env.prod
         sync .env.prod
         echo 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.'
@@ -514,13 +550,21 @@ repeat
     for _, key in ipairs(page[2]) do removed = removed + redis.call("UNLINK", key) end
 until cursor == "0"
 return removed'
-if removed_keys=$(dc exec -T redis redis-cli eval "$horizon_cleanup" 0 'heptapod_horizon:*') && [ -n "$removed_keys" ] && [ -z "$(printf '%s' "$removed_keys" | tr -d '0-9')" ]; then
+# Horizon used the default Redis connection (REDIS_DB) with HORIZON_PREFIX; a REDIS_URL may point elsewhere.
+horizon_prefix=$(printf '%s\n' "$resolved" | sed -n 's/^HORIZON_PREFIX=//p')
+horizon_prefix=${horizon_prefix:-heptapod_horizon:}
+redis_db=$(printf '%s\n' "$resolved" | sed -n 's/^REDIS_DB=//p')
+redis_db=${redis_db:-0}
+if [ -n "$(printf '%s\n' "$resolved" | sed -n 's/^REDIS_URL=//p')" ] || ! printf '%s' "$redis_db" | grep -Eqx '[0-9]+' || ! printf '%s' "$horizon_prefix" | grep -Eqx '[A-Za-z0-9_:.-]+'; then
+    echo "WARNING: Horizon Redis cleanup skipped: REDIS_URL is set, or REDIS_DB or HORIZON_PREFIX is not a plain value. Delete the keys starting with the old HORIZON_PREFIX (default heptapod_horizon:) yourself; they are unused." >&2
+elif removed_keys=$(dc exec -T redis redis-cli -n "$redis_db" eval "$horizon_cleanup" 0 "$horizon_prefix*") && [ -n "$removed_keys" ] && [ -z "$(printf '%s' "$removed_keys" | tr -d '0-9')" ]; then
     echo "Removed $removed_keys Horizon Redis keys."
 else
-    echo 'WARNING: could not remove the Horizon Redis keys (heptapod_horizon:*); they are unused and only take memory.' >&2
+    echo "WARNING: could not remove the Horizon Redis keys ($horizon_prefix* in Redis DB $redis_db); they are unused and only take memory." >&2
 fi
 write_phase starting-writers
 dc up -d --wait --wait-timeout 300 worker scheduler dispatcher
+require_workers_running
 printf 'releasing\n' > "$state/release-intent.tmp"
 persist_lifecycle_file "$state/release-intent"
 write_phase releasing
