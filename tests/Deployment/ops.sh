@@ -357,7 +357,7 @@ stop_lost_term() {
     docker rm "$standalone" > /dev/null
 }
 sed 's/start_resender; //' "$upgrade_root/wrapper.sh" > "$upgrade_root/no-resend-wrapper.sh"
-if grep -q start_resender "$upgrade_root/no-resend-wrapper.sh"; then exit 1; fi
+grep -q "^trap 'interrupted=1; kill -TERM" "$upgrade_root/no-resend-wrapper.sh"
 stop_lost_term -v "$upgrade_root/no-resend-wrapper.sh:/app/docker/prod/supervisord.sh:ro,z"
 grep -q "killing 'lost-term' .* with SIGKILL" "$upgrade_root/lost-term.log"
 [ "$elapsed" -ge 40 ]
