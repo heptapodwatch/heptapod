@@ -14,7 +14,7 @@ use Symfony\Component\Process\Process;
 
 require_once __DIR__.'/../Pest.php';
 
-it('completes concurrent browser checks through real Horizon workers and the single-audit service', function (string $mode): void {
+it('completes concurrent browser checks through real queue workers and the single-audit service', function (string $mode): void {
     $checks = [];
     for ($index = 0; $index < 2; $index++) {
         $check = lighthouseCheck(['device_emulation' => 'desktop']);

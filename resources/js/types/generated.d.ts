@@ -2528,12 +2528,8 @@ readonly lastFailureDiagnosis: string | null,
 };
 export type SystemHealthData = {
 readonly queues: Record<string, Heptapod.SystemHealth.HealthMetric>,
-readonly horizon: Heptapod.SystemHealth.HealthMetric,
-readonly workers: {
-name: string,
-status: string,
-workers: number,
-}[],
+readonly workers: Heptapod.SystemHealth.HealthMetric,
+readonly workerPools: Record<string, Heptapod.SystemHealth.HealthMetric>,
 readonly workerMemory: Heptapod.SystemHealth.HealthMetric,
 readonly dispatcher: Heptapod.SystemHealth.HealthMetric,
 readonly scheduler: Heptapod.SystemHealth.HealthMetric,

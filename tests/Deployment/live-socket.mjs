@@ -323,7 +323,7 @@ try {
             `Expected sub-second commit-to-socket delivery with ±${clockSkewAllowanceMs} ms clock skew; got ${elapsed.toFixed(1)} ms`,
         );
         console.log(
-            `PASS: unsigned publishing and presence subscription denied; Laravel-authorized subscription received correlated post-commit signal in ${elapsed.toFixed(1)} ms (±${clockSkewAllowanceMs} ms clock skew) through the proxy and Horizon`,
+            `PASS: unsigned publishing and presence subscription denied; Laravel-authorized subscription received correlated post-commit signal in ${elapsed.toFixed(1)} ms (±${clockSkewAllowanceMs} ms clock skew) through the proxy and the broadcasts worker`,
         );
     }
     if (process.env.LIVE_SOCKET_REVOKE_PROOF === '1') {

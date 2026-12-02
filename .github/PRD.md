@@ -126,7 +126,7 @@ Built-in checks are Composer path packages in `addons/*`. Identifiers retain the
 
 Each check declares an identity, configuration schema, result shape and scheduling requirements. Optional type-specific interface components fit shared layouts. A generic result view keeps addons usable without custom presentation.
 
-The stack is Laravel 13 and PHP 8.5, Inertia 3, React 19, TypeScript and Tailwind 4. PostgreSQL stores monitoring data; Redis and Horizon serve queues. Docker Compose separates application, dispatcher, scheduler and worker roles. Browser-based services are optional and resource-limited. The deployment targets amd64 and arm64.
+The stack is Laravel 13 and PHP 8.5, Inertia 3, React 19, TypeScript and Tailwind 4. PostgreSQL stores monitoring data; Redis and supervised queue workers serve queues. Docker Compose separates application, dispatcher, scheduler and worker roles. Browser-based services are optional and resource-limited. The deployment targets amd64 and arm64.
 
 Operating requirements include persistent storage, encrypted secrets, backup and restore instructions, documented key rotation, upgrade checks and an optional external instance heartbeat. Capacity depends on check mix, frequency, retention and browser workload; deployment documentation owns measured sizing guidance.
 

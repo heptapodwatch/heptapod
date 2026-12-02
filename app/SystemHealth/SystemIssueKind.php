@@ -59,15 +59,15 @@ enum SystemIssueKind: string
             self::BackupFailed => 'Check the backup disk and its credentials, then start a backup in Settings › Updates.',
             self::BackupStale => 'Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.',
             self::SchedulerStale => 'Checks, maintenance and backups do not run. Restart the scheduler and dispatcher services.',
-            self::ChecksNotRunning => 'Checks are due but no results arrive. Check that the Horizon worker service exists and is running.',
+            self::ChecksNotRunning => 'Checks are due but no results arrive. Check that the worker service exists and is running.',
             self::MailLogOnly => ($details['mode'] ?? 'local') === 'mixed' ? 'Remove log and array members from the mail transport to guarantee real delivery attempts.' : 'Set MAIL_MAILER to an SMTP or API transport. Until then no email leaves this instance.',
             self::MailTransportDead => 'No email reaches anyone. Check the SMTP host, port and credentials. A recovery email follows when sending works again.',
-            self::NotificationsStalled => 'Alerts have waited more than ten minutes to be sent. Check that the Horizon worker service is running and read its log for errors.',
+            self::NotificationsStalled => 'Alerts have waited more than ten minutes to be sent. Check that the worker service is running and read its log for errors.',
             self::ChannelFailing => 'Every send to this channel has failed for a day. Check its settings and use Send test. Alerts that fail for 24 hours are given up.',
             self::MonitorOutage => ($details['mode'] ?? null) === 'dns'
                 ? 'system_issue.monitor_outage.dns.action'
                 : 'system_issue.monitor_outage.network.action',
-            self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the Horizon worker service is running and read its log for PurgeDeletedSite.',
+            self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
         };
     }
 

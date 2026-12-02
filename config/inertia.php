@@ -27,7 +27,7 @@ return [
     // Per-prop recording is expensive on history pages; developers can opt in in their own environment.
     'devtools' => [
         'enabled' => env('INERTIA_DEVTOOLS_ENABLED', false),
-        'except' => ['telescope*', 'horizon*', '_inertia/devtools*'],
+        'except' => ['telescope*', '_inertia/devtools*'],
         'storage' => [
             'path' => storage_path('inertia-devtools'),
             'ttl' => (int) env('INERTIA_DEVTOOLS_TTL_HOURS', 24),

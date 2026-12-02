@@ -228,22 +228,27 @@ services:
             timeout: 3s
             retries: 10
 
-    horizon:
+    worker:
         <<: *dev
-        cpus: ${HORIZON_CPUS:-2}
-        environment: *live
+        cpus: ${WORKER_CPUS:-2}
+        environment:
+            <<: *live
+            HEPTAPOD_ROLE: worker
+            HEPTAPOD_WORKER_PHP_INI_SCAN_DIR: /usr/local/etc/php/conf.d:/workspace/docker/prod/worker-ini
         networks: [default, lighthouse-browser, lighthouse-control]
-        command: ['php', 'artisan', 'horizon']
-        stop_grace_period: 1245s
+        # The production worker topology: the pools of config/workers.php under supervisord.
+        command:
+            [
+                'sh',
+                '-ec',
+                'mkdir -p /tmp/heptapod && php artisan heptapod:worker-memory --programs=/tmp/heptapod/workers.conf && exec sh docker/prod/supervisord.sh',
+            ]
+        stop_grace_period: 1275s
         depends_on:
             app:
                 condition: service_healthy
         healthcheck:
-            test:
-                [
-                    'CMD-SHELL',
-                    'kill -0 1 && php artisan db:show --database=pgsql >/dev/null',
-                ]
+            test: ['CMD', 'sh', 'docker/prod/healthcheck.sh']
             interval: 30s
             timeout: 10s
             retries: 3

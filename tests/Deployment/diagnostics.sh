@@ -20,7 +20,7 @@ services:
         pull_policy: never
         environment:
             SERVER_NAME: http://localhost:8080
-    horizon:
+    worker:
         image: alpine:latest
         pull_policy: never
         restart: 'no'
@@ -81,7 +81,7 @@ trap cleanup EXIT
 start_release_fixture "$fresh" "$APP_IMAGE"
 publish_fixture_release diagnostics
 ./scripts/install.sh --domain diagnostics.example.test --without-browser
-old=$(dc ps -q horizon)
+old=$(dc ps -q worker)
 [ -n "$old" ]
 ./scripts/retain-diagnostics.sh snapshot
 if [ -r /proc/loadavg ] && [ -r /proc/meminfo ]; then
@@ -110,7 +110,7 @@ sed 's/diagnostics-test-generation: before/diagnostics-test-generation: after/' 
 mv changed.yaml test.yaml
 sleep 2
 ./scripts/upgrade.sh
-new=$(dc ps -q horizon)
+new=$(dc ps -q worker)
 [ "$new" != "$old" ]
 [ -f "$HEPTAPOD_DIAGNOSTICS_DIR/diagnostics.jsonl" ] || { echo 'FAIL: upgrade recreation discarded old worker diagnostics' >&2; exit 1; }
 jq -s -e --arg old "$old" 'any(.[]; .container == $old and .exitCode == 137 and .oomKilled == false and .memoryPeakBytes == null and .memoryPeakStatus == "stopped") and any(.[]; .container == $old and .message_key == "php.memory_exhausted") and any(.[]; .container == $old and .exceptionClass == "RuntimeException" and .file == "/app/app/Fixture.php" and .line == 7) and any(.[]; .container == $old and .suppressedCount >= 3)' "$HEPTAPOD_DIAGNOSTICS_DIR/diagnostics.jsonl" >/dev/null || { echo 'FAIL: stopped worker facts missing after upgrade recreation' >&2; exit 1; }

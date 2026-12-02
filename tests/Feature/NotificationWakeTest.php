@@ -33,7 +33,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
 });
 
-/** Isolate real Redis queues and unique locks from other tests and Horizon. */
+/** Isolate real Redis queues and unique locks from other tests and running workers. */
 function notificationWakeQueue(): void
 {
     config([

@@ -9,19 +9,19 @@ use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\SystemHealth\PublishWorkerMemory;
 use Heptapod\SystemHealth\ReadSystemHealth;
 use Heptapod\SystemHealth\SystemHealthData;
+use Heptapod\SystemHealth\WorkerHeartbeat;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
-use Laravel\Horizon\Horizon;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-01T12:00:00Z'));
 });
 
-it('reports the worker cgroup memory headroom from the Horizon loop', function (): void {
+it('reports the worker cgroup memory headroom from the worker loop', function (): void {
     $directory = sys_get_temp_dir().'/worker-cgroup-'.Str::uuid();
     mkdir($directory);
     config(['heptapod.health.worker_cgroup_path' => $directory, 'heptapod.health.browser_urls' => []]);
@@ -113,23 +113,42 @@ it('derives browser health URLs for boolean environment spellings and unset serv
     'default service URL' => ['true', true, null, ['lighthouse' => 'http://lighthouse:3000/health']],
 ]);
 
-it('reads real Redis queue and Horizon state with operational thresholds and optional browser health', function (): void {
+it('reads real Redis queue depth and per-pool worker liveness with operational thresholds and optional browser health', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-01 12:00:00Z'));
-    config(['database.redis.options.prefix' => 'health_'.Str::uuid().':', 'horizon.prefix' => 'health_'.Str::uuid().':']);
-    Horizon::use(config('horizon.use'));
+    config(['database.redis.options.prefix' => 'health_'.Str::uuid().':']);
     Redis::purge('default');
     Redis::purge('cache');
-    Redis::purge('horizon');
-    config(['horizon.env' => 'workers', 'horizon.defaults' => ['worker-1' => ['connection' => 'redis', 'queue' => ['ignored-default']]], 'horizon.environments' => ['workers' => ['worker-1' => ['queue' => ['checks-fast']], 'worker-2' => ['connection' => 'redis', 'queue' => ['checks-fast']]], 'testing' => ['worker-1' => ['queue' => ['testing-only']]], 'production' => ['worker-1' => ['queue' => ['production-only']]]]]);
+    $pool = ['connection' => 'redis', 'processes' => 1, 'memory' => 128, 'tries' => 1, 'timeout' => 1230];
+    config(['workers.pools' => ['checks-fast' => [...$pool, 'queue' => ['checks-fast'], 'processes' => 2], 'delivery' => [...$pool, 'queue' => ['notifications']]]]);
+    $cgroup = sys_get_temp_dir().'/worker-cgroup-'.Str::uuid();
+    mkdir($cgroup);
+    file_put_contents($cgroup.'/memory.stat', "anon 300\nfile 1200\nkernel 100\n");
+    file_put_contents($cgroup.'/memory.max', '1000');
+    config(['heptapod.health.worker_cgroup_path' => $cgroup]);
+    Cache::store('redis')->forget(PublishWorkerMemory::Key.':throttle');
     Http::preventStrayRequests();
     Http::fake(['http://lighthouse.test/health' => Http::response('', 200)]);
     config(['heptapod.health.browser_urls' => ['lighthouse' => 'http://lighthouse.test/health']]);
-    $redis = Redis::connection('horizon');
     try {
-        $redis->zadd('masters', now()->timestamp, 'test-master');
-        $redis->hmset('master:test-master', ['name' => 'test-master', 'pid' => '1', 'status' => 'running', 'supervisors' => '["test-supervisor"]', 'environment' => 'workers']);
-        $redis->zadd('supervisors', now()->timestamp, 'test-supervisor');
-        $redis->hmset('supervisor:test-supervisor', ['name' => 'test-supervisor', 'master' => 'test-master', 'pid' => '2', 'status' => 'running', 'processes' => '{"redis:checks-fast":2}', 'options' => '{}']);
+        $data = app(ReadSystemHealth::class)();
+        expect($data->workers->status)->toBe(HealthStatus::Down)->and($data->workers->value)->toBe(0)
+            ->and($data->workerPools['checks-fast']->status)->toBe(HealthStatus::Down)->and($data->workerPools['delivery']->status)->toBe(HealthStatus::Down);
+
+        // A busy worker stays live until its job's timeout plus grace, so a long crawl is not reported dead.
+        dispatch(static function (): void {
+            $now = CarbonImmutable::now();
+            $observations = [];
+            foreach (['during' => $now, 'before deadline' => $now->addSeconds(1259), 'after deadline' => $now->addSeconds(1261)] as $moment => $at) {
+                CarbonImmutable::setTestNow($at);
+                $pool = app(ReadSystemHealth::class)()->workerPools['checks-fast'];
+                $observations[$moment] = $pool->value.' '.$pool->status->value;
+            }
+            CarbonImmutable::setTestNow($now);
+            Cache::store('array')->forever('worker-liveness', $observations);
+        })->onConnection('redis')->onQueue('checks-fast');
+        $this->artisan('queue:work', ['connection' => 'redis', '--name' => 'checks-fast', '--queue' => 'checks-fast', '--stop-when-empty' => true, '--memory' => 4096])->assertSuccessful();
+        expect(Cache::store('array')->get('worker-liveness'))->toBe(['during' => '1 warn', 'before deadline' => '1 warn', 'after deadline' => '0 down']);
+
         for ($i = 0; $i < 100; $i++) {
             Redis::connection('default')->rpush('queues:checks-fast', '{}');
         }
@@ -138,9 +157,10 @@ it('reads real Redis queue and Horizon state with operational thresholds and opt
         Cache::store('redis')->forever(config('heptapod.health.external_ping_cache_key'), '2026-10-01T11:59:00+00:00');
         DB::table('failed_jobs')->insert(['uuid' => Str::uuid(), 'connection' => 'redis', 'queue' => 'checks-fast', 'payload' => '{}', 'exception' => 'Old failure', 'failed_at' => now()->subDays(2)]);
         $data = app(ReadSystemHealth::class)();
-        expect(array_keys($data->queues))->toBe(['redis:checks-fast']);
+        expect(array_keys($data->queues))->toBe(['redis:checks-fast', 'redis:notifications']);
         expect($data->queues['redis:checks-fast']->status)->toBe(HealthStatus::Warn)->and($data->queues['redis:checks-fast']->value)->toBe(100)
-            ->and($data->horizon->status)->toBe(HealthStatus::Ok)->and($data->horizon->value)->toBe(2)
+            // The stopped worker left the set; its loop published the worker cgroup sample.
+            ->and($data->workerPools['checks-fast']->value)->toBe(0)->and($data->workerMemory->value)->toBe(40)
             ->and($data->dispatcher->status)->toBe(HealthStatus::Warn)->and($data->scheduler->status)->toBe(HealthStatus::Ok)
             ->and($data->browserServices['lighthouse']->status)->toBe(HealthStatus::Ok)
             ->and($data->databaseBytes)->toBeGreaterThan(0)->and($data->failedJobsTotal)->toBe(1)->and($data->recentFailedJobs->status)->toBe(HealthStatus::Ok)
@@ -154,15 +174,18 @@ it('reads real Redis queue and Horizon state with operational thresholds and opt
         expect($data->queues['redis:checks-fast']->status)->toBe(HealthStatus::Down)->and($data->scheduler->status)->toBe(HealthStatus::Warn)
             ->and($data->recentFailedJobs->status)->toBe(HealthStatus::Warn)->and($data->recentFailedJobs->value)->toBe(1);
         $this->travel(90)->seconds();
-        $redis->del('master:test-master', 'supervisor:test-supervisor');
         config(['heptapod.health.browser_urls' => ['lighthouse' => null]]);
         $data = app(ReadSystemHealth::class)();
-        expect($data->horizon->status)->toBe(HealthStatus::Down)->and($data->dispatcher->status)->toBe(HealthStatus::Down)->and($data->scheduler->status)->toBe(HealthStatus::Down)
+        expect($data->dispatcher->status)->toBe(HealthStatus::Down)->and($data->scheduler->status)->toBe(HealthStatus::Down)
             ->and($data->browserServices['lighthouse']->status)->toBe(HealthStatus::NotConfigured);
     } finally {
         Queue::connection('redis')->clear('checks-fast');
         Cache::store('redis')->forget(config('heptapod.health.scheduler_cache_key'));
         Cache::store('redis')->forget(config('heptapod.health.external_ping_cache_key'));
-        $redis->del('masters', 'supervisors', 'master:test-master', 'supervisor:test-supervisor');
+        Cache::store('redis')->forget(PublishWorkerMemory::Key);
+        Cache::store('redis')->forget(PublishWorkerMemory::Key.':throttle');
+        Redis::connection('cache')->command('del', [WorkerHeartbeat::Key]);
+        array_map(unlink(...), glob($cgroup.'/*') ?: []);
+        rmdir($cgroup);
     }
 });

@@ -82,7 +82,7 @@ services:
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: reverb
         networks: [backend]
-    horizon:
+    worker:
         healthcheck: *image-health
         env_file: !reset []
         image: ${APP_IMAGE}
@@ -123,7 +123,7 @@ services:
             HEPTAPOD_ROLE: scheduler
     all-in-one-worker:
         extends:
-            service: horizon
+            service: worker
         profiles: [worker-recovery]
         stop_grace_period: 1275s
         restart: unless-stopped
@@ -131,8 +131,12 @@ services:
         networks: [backend, browser]
         cap_drop: [ALL]
         security_opt: [no-new-privileges:true]
-        mem_limit: 2200m
-        memswap_limit: 2200m
+        mem_limit: 1800m
+        memswap_limit: 1800m
+        # compose.prod.yaml's json-file logging does not reach a service defined here. Podman's journald default
+        # drops lines when journald rate-limits, and the FATAL proof reads them back.
+        logging:
+            driver: json-file
         environment:
             HEPTAPOD_ROLE: all-in-one-worker
             REDIS_MAX_RETRIES: '0'

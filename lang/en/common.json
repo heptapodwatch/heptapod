@@ -687,7 +687,7 @@
     "causes.outbound.invalid_request": "Check request could not be sent",
     "causes.engine.execution_incomplete": "Check execution did not complete",
     "causes.engine.performance_recovery_margin_invalid": "Performance recovery margin must be an integer between 0 and 20.",
-    "causes.engine.worker_memory_exhausted": "Could not check: the worker was stopped (out of memory) at its :value MiB limit. Raise :setting (and HORIZON_MEMORY_LIMIT to the value the worker prints), or crawl fewer pages.",
+    "causes.engine.worker_memory_exhausted": "Could not check: the worker was stopped (out of memory) at its :value MiB limit. Raise :setting (and WORKER_MEMORY_LIMIT to the value the worker prints), or crawl fewer pages.",
     "causes.engine.result_invalid": "Could not check: the check result failed internal validation.",
     "causes.engine.config_invalid": "Could not check: the check configuration is invalid.",
     "causes.engine.addon_missing": "Check add-on is not installed",

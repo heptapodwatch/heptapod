@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Checks\Execution\WorkerPool;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Laravel\Horizon\ProvisioningPlan;
-use Laravel\Horizon\Supervisor;
+use Symfony\Component\Process\Process;
 
 require dirname(__DIR__, 4).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 4).'/bootstrap/app.php';
@@ -23,17 +23,20 @@ if ($argv[1] === 'cleanup') {
 }
 
 $checks = array_map(intval(...), array_slice($argv, 2));
-$supervisors = [];
-foreach (ProvisioningPlan::get('capacity')->parsed['*'] as $options) {
-    $queues = explode(',', $options->queue);
-    if (array_intersect($queues, ['checks-browser', 'checks-crawl']) === []) {
+// The production pools of config/workers.php, as supervisord runs them, without the idle wait between polls.
+$workers = [];
+foreach (WorkerPool::all() as $pool) {
+    if (array_intersect($pool->queues, ['checks-browser', 'checks-crawl']) === []) {
         continue;
     }
-    $options->sleep = 0.1;
-    $supervisor = new Supervisor($options);
-    $count = $argv[1] === 'parallel' && in_array('checks-browser', $queues, true) ? 2 : $options->maxProcesses;
-    $supervisor->scale($count);
-    $supervisors[] = $supervisor;
+    $count = $argv[1] === 'parallel' && in_array('checks-browser', $pool->queues, true) ? 2 : $pool->processes;
+    $arguments = [...array_filter($pool->workArguments(), static fn (string $argument): bool => ! str_starts_with($argument, '--sleep=')), '--sleep=0'];
+    for ($i = 0; $i < $count; $i++) {
+        $process = new Process([PHP_BINARY, base_path('artisan'), ...$arguments], base_path(), timeout: null);
+        $process->start();
+        $workers[] = $process;
+    }
+    echo json_encode(['queues' => implode(',', $pool->queues), 'workers' => $count], JSON_THROW_ON_ERROR).PHP_EOL;
 }
 $memoryPeak = 0;
 $workingMemoryPeak = 0;
@@ -43,10 +46,6 @@ pcntl_signal(SIGTERM, function () use (&$stop): void {
     $stop = true;
 });
 try {
-    foreach ($supervisors as $supervisor) {
-        $supervisor->processPools->each->monitor();
-        echo json_encode(['queues' => $supervisor->options->queue, 'workers' => $supervisor->totalProcessCount()], JSON_THROW_ON_ERROR).PHP_EOL;
-    }
     foreach ($checks as $id) {
         if (app(ClaimService::class)->runNow($id, RunOrigin::System) === null) {
             throw new RuntimeException('Fixture check could not be claimed.');
@@ -57,8 +56,10 @@ try {
         if (microtime(true) >= $until) {
             throw new RuntimeException('Capacity fixture exceeded its worker budget.');
         }
-        foreach ($supervisors as $supervisor) {
-            $supervisor->processPools->each->monitor();
+        foreach ($workers as $worker) {
+            if (! $worker->isRunning()) {
+                throw new RuntimeException('A capacity worker exited: '.$worker->getErrorOutput());
+            }
         }
         if ($argv[1] === 'combined') {
             $current = file_get_contents('/sys/fs/cgroup/memory.current');
@@ -72,16 +73,14 @@ try {
         usleep(10000);
     }
 } finally {
-    // Horizon sends SIGTERM to workers and lets in-flight jobs finish.
-    foreach ($supervisors as $supervisor) {
-        $supervisor->processPools->each(function ($pool): void {
-            $pool->processes()->each->terminate();
-        });
-    }
-    foreach ($supervisors as $supervisor) {
-        while ($supervisor->processPools->map->runningProcesses()->collapse()->isNotEmpty()) {
-            usleep(10000);
+    // Like supervisord: SIGTERM lets each worker finish its in-flight job.
+    foreach ($workers as $worker) {
+        if ($worker->isRunning()) {
+            $worker->signal(SIGTERM);
         }
+    }
+    foreach ($workers as $worker) {
+        $worker->wait();
     }
 }
 echo 'workers-stopped'.PHP_EOL;

@@ -687,7 +687,7 @@
     "causes.outbound.invalid_request": "Prüfanfrage konnte nicht gesendet werden",
     "causes.engine.execution_incomplete": "Prüfung wurde nicht abgeschlossen",
     "causes.engine.performance_recovery_margin_invalid": "Der Abstand für Entwarnung muss eine ganze Zahl zwischen 0 und 20 sein.",
-    "causes.engine.worker_memory_exhausted": "Prüfung nicht möglich: Der Hintergrundprozess wurde beendet (Speicher erschöpft) bei seinem Limit von :value MiB. Erhöhen Sie :setting (und HORIZON_MEMORY_LIMIT auf den vom Hintergrundprozess genannten Wert) oder prüfen Sie weniger Seiten.",
+    "causes.engine.worker_memory_exhausted": "Prüfung nicht möglich: Der Hintergrundprozess wurde beendet (Speicher erschöpft) bei seinem Limit von :value MiB. Erhöhen Sie :setting (und WORKER_MEMORY_LIMIT auf den vom Hintergrundprozess genannten Wert) oder prüfen Sie weniger Seiten.",
     "causes.engine.result_invalid": "Prüfung nicht möglich: Das Prüfergebnis hat die interne Validierung nicht bestanden.",
     "causes.engine.config_invalid": "Prüfung nicht möglich: Die Prüfungskonfiguration ist ungültig.",
     "causes.engine.addon_missing": "Prüf-Add-on ist nicht installiert",

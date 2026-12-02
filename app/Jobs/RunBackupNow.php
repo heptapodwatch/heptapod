@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Backup\Events\BackupHasFailed;
 use Throwable;
 
-#[Timeout(ExecutionBudget::HorizonTimeout)]
+#[Timeout(ExecutionBudget::WorkerTimeout)]
 #[Tries(1)]
 final class RunBackupNow implements ShouldQueue
 {

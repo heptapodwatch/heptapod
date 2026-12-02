@@ -133,6 +133,29 @@ print_artisan_up_command() {
     printf 'cd %s && COMPOSE_PROJECT_NAME=%s docker compose --env-file %s exec -T app php artisan up\n' "$(shell_quote "$PWD")" "$(shell_quote "$1")" "$(shell_quote "$PWD/.env.prod")" >&2
 }
 
+# Releases before the worker rename ran the queue workers as the Compose service horizon, which the current Compose
+# model no longer names. Prints the IDs of that service's containers in the Compose project given as first argument,
+# one per line: all of them, or with "service" only the service container (no retained docker compose run one-offs).
+legacy_worker_containers() {
+    if [ "${2:-all}" = service ]; then
+        docker ps -aq --filter "label=com.docker.compose.project=$1" --filter label=com.docker.compose.oneoff=False --filter label=com.docker.compose.service=horizon
+    else
+        docker ps -aq --filter "label=com.docker.compose.project=$1" --filter label=com.docker.compose.service=horizon
+    fi
+}
+
+# Stops each running legacy worker with the worker drain grace: up --remove-orphans would give it only 10 seconds and
+# kill a running crawl. A failed lookup or inspection fails, so no orphan removal follows an unknown state.
+stop_legacy_worker() {
+    legacy_containers=$(legacy_worker_containers "$1") || return 1
+    for legacy_container in $legacy_containers; do
+        legacy_running=$(docker inspect --format '{{.State.Running}}' "$legacy_container") || return 1
+        [ "$legacy_running" = true ] || continue
+        echo "Stopping the legacy horizon worker container $legacy_container; it drains running jobs for up to 1275 seconds."
+        docker stop --time 1275 "$legacy_container" || return 1
+    done
+}
+
 # A killed host CLI can leave its one-shot container writing. Never race it with recovery.
 guard_preparation_container() {
     guard_state=$1

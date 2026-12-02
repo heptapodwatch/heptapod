@@ -201,12 +201,12 @@ for memory in small default; do
     HEPTAPOD_HOST_MEMINFO="$PWD/$memory.meminfo" ./scripts/install.sh --domain monitor.example.com > profile.log 2>&1 || { cat profile.log >&2; exit 1; }
     case "$memory" in
         small)
-            grep -qx 'HORIZON_MEMORY_LIMIT=1670m' .env.prod
+            grep -qx 'WORKER_MEMORY_LIMIT=1320m' .env.prod
             grep -qx 'HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=512' .env.prod
             [ "$(grep -c '^Small memory profile:' profile.log)" = 1 ]
-            grep -q '^Small memory profile: this host has 3891 MiB RAM (below 6144 MiB), so crawls stop at 512 MiB; with more RAM set HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 and HORIZON_MEMORY_LIMIT=1990m in .env.prod.$' profile.log ;;
+            grep -q '^Small memory profile: this host has 3891 MiB RAM (below 6144 MiB), so crawls stop at 512 MiB; with more RAM set HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 and WORKER_MEMORY_LIMIT=1640m in .env.prod.$' profile.log ;;
         default)
-            grep -qx 'HORIZON_MEMORY_LIMIT=1990m' .env.prod
+            grep -qx 'WORKER_MEMORY_LIMIT=1640m' .env.prod
             grep -qx 'HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768' .env.prod
             if grep -q 'Small memory profile' profile.log; then echo 'Default host got the small profile notice' >&2; exit 1; fi ;;
     esac

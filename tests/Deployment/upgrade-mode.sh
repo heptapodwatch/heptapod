@@ -31,6 +31,12 @@ case "$*" in
     'ps -q') [ -z "${STUB_BIND_SOURCE:-}" ] || echo bind-container ;;
     'inspect --format {{range .Mounts}}'*) printf '%s\n' "${STUB_BIND_SOURCE:-}" ;;
     'inspect --format {{.Image}} '*) printf 'sha256:%064d\n' 2 ;;
+    'ps -aq --filter '*'com.docker.compose.service=horizon')
+        case "${STUB_LEGACY_HORIZON:-false}" in
+            true) echo legacy-horizon ;;
+            two) printf 'legacy-a\nlegacy-b\n' ;;
+        esac ;;
+    'inspect --format {{.State.Running}} legacy-'*) [ "${STUB_LEGACY_INSPECT_FAIL:-false}" = false ] || { echo 'Error: inspection failed' >&2; exit 1; }; echo true ;;
 esac
 if [ "$1" = compose ]; then
     shift
@@ -43,8 +49,8 @@ if [ "$1" = compose ]; then
     case " $* " in *" exec "*) cat > /dev/null ;; esac
     case "$*" in
         *'php artisan backup:run'*) [ "${FAIL_BACKUP:-false}" = false ] || exit 42 ;;
-        *'run --rm --no-deps -T --entrypoint sh horizon'*'heptapod:worker-memory'*)
-            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'HORIZON_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1990m.' >&2; exit 1; } ;;
+        *'run --rm --no-deps -T --entrypoint sh worker'*'heptapod:worker-memory'*)
+            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'WORKER_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1640m.' >&2; exit 1; } ;;
         *'printf "HEPTAPOD_STORAGE_DISK='*)
             if [ "${STUB_MISSING_BACKUP:-false}" = true ]; then echo 'OPS missing recorded archive' >&2; exit 42; fi
             printf 'HEPTAPOD_STORAGE_DISK=local\nBACKUP_DISK=backups\nBACKUP_PATH=/backups\nRECORDED_BACKUP_SHA256=%064d\n' 3 ;;
@@ -53,6 +59,14 @@ if [ "$1" = compose ]; then
         *'find /backups/upgrade-lifecycle'*) echo /backups/upgrade-lifecycle/Heptapod/stub-backup.zip ;;
         *'sha256sum '*) printf '%064d  /backups/upgrade-lifecycle/Heptapod/stub-backup.zip\n' 3 ;;
         *'php -- plan '*) printf '{"migrations":[],"archives":[]}\n' ;;
+        *'supervisorctl -c /app/docker/prod/supervisord.conf status')
+            # A crash-looping pool: STARTING on the first look, FATAL afterwards.
+            if [ "${STUB_WORKER_STATES:-running}" = fatal ]; then
+                calls=$(($(cat worker-status-calls 2>/dev/null || echo 0) + 1)); echo "$calls" > worker-status-calls
+                if [ "$calls" = 1 ]; then state=STARTING; else state=FATAL; fi
+                printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:delivery-0 %s Exited too quickly\n' "$state"; exit 3
+            fi
+            printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:delivery-0 RUNNING pid 10, uptime 0:00:05\n' ;;
     esac
 fi
 SH
@@ -271,21 +285,107 @@ awk '
     /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/ || $0 !~ / -e BACKUP_COMPRESSION_LEVEL=1 /) exit 1; backup=1 }
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
-    /up -d --wait --wait-timeout 300 horizon scheduler dispatcher/ { if (!up) exit 1; writers=1 }
+    /up -d --wait --wait-timeout 300 worker scheduler dispatcher/ { if (!up) exit 1; writers=1 }
     END { if (!writers) exit 1 }
 ' all-operations.log
+# An install of a Horizon release without either memory key ran at that release's 1990m default; the upgrade keeps it.
+cp .env.prod with-cap.env
+sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod
+env -u COMPOSE_FILE ./scripts/upgrade.sh > no-cap.log 2>&1 || { cat no-cap.log >&2; exit 1; }
+if grep -q '^WORKER_MEMORY_LIMIT=' .env.prod || grep -q 'No worker memory cap' no-cap.log; then echo 'Cap written without a legacy horizon worker' >&2; exit 1; fi
+STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-cap.log 2>&1 || { cat legacy-cap.log >&2; exit 1; }
+[ "$(grep -c '^WORKER_MEMORY_LIMIT=' .env.prod)" = 1 ] && grep -qx 'WORKER_MEMORY_LIMIT=1990m' .env.prod
+grep -qx 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.' legacy-cap.log
+grep -qx 'WORKER_MEMORY_LIMIT=1990m' "$lifecycle_state/previous/.env.prod"
+mv with-cap.env .env.prod
+printf 'PASS: an upgrade from a Horizon release without a memory key writes WORKER_MEMORY_LIMIT=1990m into .env.prod and the rollback snapshot; otherwise nothing\n'
+# case empty-legacy-cap: an empty HORIZON_MEMORY_LIMIT ran at the 1990m default; renaming it empty would give 1640m.
+cp .env.prod with-cap.env
+sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod
+printf 'HORIZON_MEMORY_LIMIT=\n' >> .env.prod
+STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > empty-cap.log 2>&1 || { cat empty-cap.log >&2; exit 1; }
+grep -qx 'Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=1990m' empty-cap.log
+grep -qx 'WORKER_MEMORY_LIMIT=1990m' .env.prod && ! grep -q '^HORIZON_MEMORY_LIMIT' .env.prod
+grep -qx 'WORKER_MEMORY_LIMIT=1990m' "$lifecycle_state/previous/.env.prod"
+mv with-cap.env .env.prod
+printf 'PASS: an empty HORIZON_MEMORY_LIMIT becomes WORKER_MEMORY_LIMIT=1990m in .env.prod and the rollback snapshot\n'
+# end case
+# case ambiguous-cap: ambiguous cap assignments refuse before any change to .env.prod (here: no Reverb keys yet).
+cp .env.prod with-cap.env
+for variant in duplicate export both; do
+    sed '/^WORKER_MEMORY_LIMIT=/d; /^REVERB_APP_/d' with-cap.env > .env.prod
+    case "$variant" in
+        duplicate) printf 'HORIZON_MEMORY_LIMIT=1990m\nHORIZON_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
+        export) printf 'export HORIZON_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
+        both) printf 'HORIZON_MEMORY_LIMIT=1990m\nWORKER_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
+    esac
+    cp .env.prod ambiguous-before.env
+    : > docker-operations.log
+    if STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > ambiguous-cap.log 2>&1; then cat ambiguous-cap.log >&2; echo "Ambiguous cap ($variant) was accepted" >&2; exit 1; fi
+    grep -q '^Ambiguous worker memory cap in .env.prod' ambiguous-cap.log
+    cmp ambiguous-before.env .env.prod
+    # The last completed upgrade's phase stays as it was: no new generation was recorded.
+    [ "$(cat "$lifecycle_state/phase")" = committed ]
+    if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
+done
+mv with-cap.env .env.prod
+printf 'PASS: duplicate, exported or doubled worker memory cap assignments refuse before any change to .env.prod\n'
+# end case
+# case legacy-inspect-failure: a failed inspection of the legacy horizon container stops the upgrade before any orphan removal.
+: > docker-operations.log
+if STUB_LEGACY_HORIZON=true STUB_LEGACY_INSPECT_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-inspect.log 2>&1; then cat legacy-inspect.log >&2; echo 'Failed legacy inspection was ignored' >&2; exit 1; fi
+if grep -q 'up -d --remove-orphans' docker-operations.log; then echo 'Orphans removed after a failed legacy inspection' >&2; exit 1; fi
+grep -q 'Error: inspection failed' legacy-inspect.log
+grep -q 'Upgrade aborted before any data change; old version resumed.' legacy-inspect.log
+printf 'PASS: a failed legacy horizon inspection stops the upgrade before orphan removal and resumes the old stack\n'
+# end case
+# case legacy-two-ids: each legacy horizon container is drained on its own before the orphan removal.
+: > all-operations.log
+STUB_LEGACY_HORIZON=two env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-two.log 2>&1 || { cat legacy-two.log >&2; exit 1; }
+awk '
+    / \| stop --time 1275 legacy-a \| / { if (orphans) exit 1; a=1 }
+    / \| stop --time 1275 legacy-b \| / { if (orphans) exit 1; b=1 }
+    /up -d --remove-orphans/ { orphans=1 }
+    END { if (!a || !b || !orphans) exit 1 }
+' all-operations.log
+printf 'PASS: two legacy horizon containers are stopped one by one with the drain grace before orphan removal\n'
+# end case
+# case readiness: a worker pool still STARTING and then FATAL fails the upgrade before release intent.
+rm -f worker-status-calls
+if STUB_WORKER_STATES=fatal env -u COMPOSE_FILE ./scripts/upgrade.sh > not-ready.log 2>&1; then cat not-ready.log >&2; echo 'A crash-looping worker passed the upgrade gate' >&2; exit 1; fi
+grep -q '^Worker readiness failed:' not-ready.log
+[ "$(cat "$lifecycle_state/phase")" = starting-writers ] && [ ! -f "$lifecycle_state/release-intent" ]
+# Reset the stub instance: later cases start from a committed upgrade.
+printf 'committed\n' > "$lifecycle_state/phase"
+printf 'PASS: a FATAL worker pool fails the upgrade in phase starting-writers, before release intent\n'
+# end case
+# Horizon's leftover keys are deleted in its own namespace (REDIS_DB, HORIZON_PREFIX); a REDIS_URL is not resolved here.
+cp .env.prod with-namespace.env
+printf 'REDIS_DB=2\nHORIZON_PREFIX=custom_horizon:\n' >> .env.prod
+: > docker-operations.log
+env -u COMPOSE_FILE ./scripts/upgrade.sh > namespace.log 2>&1 || { cat namespace.log >&2; exit 1; }
+# The Lua script spans lines in the log: the call starts on one line, its arguments end another.
+grep -q 'exec -T redis redis-cli -n 2 eval ' docker-operations.log && grep -q ' 0 custom_horizon:\*$' docker-operations.log
+cp with-namespace.env .env.prod
+printf 'REDIS_URL=redis://redis.example.test:6379/0\n' >> .env.prod
+: > docker-operations.log
+env -u COMPOSE_FILE ./scripts/upgrade.sh > namespace.log 2>&1 || { cat namespace.log >&2; exit 1; }
+grep -q '^WARNING: Horizon Redis cleanup skipped: REDIS_URL is set' namespace.log
+if grep -q 'redis-cli' docker-operations.log; then echo 'Cleanup ran against an unresolved REDIS_URL' >&2; exit 1; fi
+mv with-namespace.env .env.prod
+printf 'PASS: Horizon key cleanup uses REDIS_DB and HORIZON_PREFIX, and says it skipped when REDIS_URL is set\n'
 cp .env.prod failure-before.env
 : > all-operations.log
 : > docker-operations.log
 # An undersized worker cap refuses with the candidate image before maintenance, backup or migrations.
 if STUB_WORKER_MEMORY_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > worker-memory.log 2>&1; then cat worker-memory.log >&2; exit 1; fi
-grep -q 'HORIZON_MEMORY_LIMIT is 832m' worker-memory.log
+grep -q 'WORKER_MEMORY_LIMIT is 832m' worker-memory.log
 grep -q 'Worker memory preflight did not pass' worker-memory.log
 grep -q 'heptapod:worker-memory' docker-operations.log
 if grep -q 'php artisan down\|backup:run\|RUN_MIGRATIONS=1' docker-operations.log; then echo 'Worker memory refusal reached maintenance' >&2; exit 1; fi
 cmp failure-before.env .env.prod
 [ ! -f "$lifecycle_state/phase" ]
-printf 'PASS: undersized HORIZON_MEMORY_LIMIT refuses before php artisan down, backup and migrations\n'
+printf 'PASS: undersized WORKER_MEMORY_LIMIT refuses before php artisan down, backup and migrations\n'
 # Configured caps above host RAM minus the reserve refuse before maintenance too. MemTotal is faked; the real host is not read.
 printf 'MemTotal:        3145728 kB\n' > small-host.meminfo
 : > all-operations.log

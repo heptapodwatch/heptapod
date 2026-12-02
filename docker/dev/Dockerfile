@@ -8,7 +8,7 @@ COPY docker/php-extensions.txt /usr/local/etc/php/extensions.txt
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends aspell aspell-en curl dnsutils git postgresql-client unzip \
+    && apt-get install -y --no-install-recommends aspell aspell-en curl dnsutils git postgresql-client supervisor unzip \
     && rm -rf /var/lib/apt/lists/* \
     && awk 'NF && $1 !~ /^#/ { print $1 }' /usr/local/etc/php/extensions.txt > /tmp/php-extensions \
     && xargs install-php-extensions < /tmp/php-extensions \

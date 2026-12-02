@@ -200,7 +200,7 @@ after_reverb=$(dc ps -q reverb)
 dc exec -T reverb sh /app/docker/prod/healthcheck.sh
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=gotenberg)" ]
 if docker inspect "$before_gotenberg" >/dev/null 2>&1; then echo "Retired Gotenberg container $before_gotenberg survived the upgrade" >&2; exit 1; fi
-dc ps --format json | jq -s -e '(map(.Service) | sort) == ["app", "dispatcher", "horizon", "lighthouse", "lighthouse-proxy", "postgres", "redis", "reverb", "scheduler"] and all(.[]; .Health == "healthy")' >/dev/null
+dc ps --format json | jq -s -e '(map(.Service) | sort) == ["app", "dispatcher", "lighthouse", "lighthouse-proxy", "postgres", "redis", "reverb", "scheduler", "worker"] and all(.[]; .Health == "healthy")' >/dev/null
 dc exec -T app test ! -f /app/storage/framework/down
 curl -fsS http://localhost:8384/up >/dev/null
 dc exec -T app sh -ec 'find /backups -name "*.zip" | grep -q .'

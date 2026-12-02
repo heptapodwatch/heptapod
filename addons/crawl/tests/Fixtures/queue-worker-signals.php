@@ -42,7 +42,7 @@ if ($argv[1] === 'after-crawl') {
         }
     });
 }
-app('queue.worker')->daemon('redis', 'checks-crawl,checks-fast', new WorkerOptions(timeout: ExecutionBudget::HorizonTimeout, sleep: 0, maxTries: 1));
+app('queue.worker')->daemon('redis', 'checks-crawl,checks-fast', new WorkerOptions(timeout: ExecutionBudget::WorkerTimeout, sleep: 0, maxTries: 1));
 echo json_encode([
     'runs' => DB::table('check_runs')->whereIn('check_id', $checks)->orderBy('check_id')->pluck('result')->all(),
     'attempts' => DB::table('check_run_attempts')->whereIn('check_id', $checks)->orderBy('check_id')->get(['phase', 'check_run_id'])->all(),

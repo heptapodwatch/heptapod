@@ -43,7 +43,7 @@ services:
             SERVER_NAME: http://localhost:8080
             SESSION_SECURE_COOKIE: 'false'
         healthcheck: *fast-health
-    horizon:
+    worker:
         healthcheck: *fast-health
     dispatcher:
         healthcheck: *fast-health

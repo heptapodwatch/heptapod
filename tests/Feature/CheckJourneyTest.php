@@ -21,19 +21,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
-use Laravel\Horizon\Contracts\JobRepository;
-use Laravel\Horizon\Contracts\MasterSupervisorRepository;
-use Laravel\Horizon\Horizon;
 use Symfony\Component\Process\Process;
 
 beforeEach(function (): void {
     $prefix = 'journey_'.Str::uuid().':';
     config(['database.redis.options.prefix' => $prefix, 'cache.default' => 'redis',
-        'cache.prefix' => $prefix, 'horizon.prefix' => $prefix.'horizon:']);
-    Horizon::use(config('horizon.use'));
+        'cache.prefix' => $prefix]);
     Redis::purge('default');
     Redis::purge('cache');
-    Redis::purge('horizon');
 });
 
 function journeyWaitBudget(): int
@@ -47,7 +42,7 @@ function journeyProcess(array $arguments): Process
     return new Process([PHP_BINARY, 'artisan', ...$arguments], base_path(), [
         'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
         'QUEUE_CONNECTION' => 'redis', 'CACHE_STORE' => 'redis', 'CACHE_PREFIX' => config('cache.prefix'),
-        'REDIS_PREFIX' => config('database.redis.options.prefix'), 'HORIZON_PREFIX' => config('horizon.prefix'),
+        'REDIS_PREFIX' => config('database.redis.options.prefix'),
     ], timeout: journeyWaitBudget());
 }
 
@@ -67,9 +62,6 @@ function waitForJourney(Closure $condition, Process $process, Check $check): voi
                 'check' => $check->fresh()->only(['id', 'latest_run_result', 'dispatched_at', 'lease_expires_at', 'run_started_at', 'active_run_id']),
                 'last_run' => CheckRun::query()->where('check_id', $check->id)->latest('id')->first()?->only(['id', 'result', 'started_at', 'ended_at']),
                 'queue_size' => Queue::connection('redis')->size('checks-fast'),
-                'horizon' => app(MasterSupervisorRepository::class)->all(),
-                // Never dump job payloads: check configurations can contain credentials.
-                'jobs' => app(JobRepository::class)->getRecent()->map(fn (object $job): array => ['id' => $job->id, 'status' => $job->status, 'queue' => $job->queue])->all(),
             ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
             test()->fail("Journey condition not reached.\n".$diagnostic."\n".$process->getErrorOutput().$process->getOutput());
         }
@@ -94,14 +86,14 @@ function withJourneySite(string $path, Closure $test): void
     }
 }
 
-it('dispatches through Redis and Horizon to record a fixture failure, incident and transactional events', function (): void {
+it('dispatches through Redis and a queue worker to record a fixture failure, incident and transactional events', function (): void {
     withJourneySite('/status/503', function (Site $site): void {
         $check = Check::factory()->for($site)->create(['failure_threshold' => 1, 'next_run_at' => now()->subMinute()]);
-        $horizon = journeyProcess(['horizon']);
+        $worker = journeyProcess(['queue:work', 'redis', '--queue=checks-fast,checks-crawl,checks-browser,notifications,icons,reports', '--memory=1024']);
         try {
-            $horizon->start();
+            $worker->start();
             $this->artisan('heptapod:dispatch', ['--once' => true])->assertSuccessful();
-            waitForJourney(fn (): bool => $check->fresh()->latest_run_result === CheckResult::Failed, $horizon, $check);
+            waitForJourney(fn (): bool => $check->fresh()->latest_run_result === CheckResult::Failed, $worker, $check);
             $run = CheckRun::query()->where('check_id', $check->id)->sole();
             $incident = Incident::query()->where('check_id', $check->id)->sole();
             expect($run->result)->toBe(RunResult::Failed)
@@ -110,7 +102,7 @@ it('dispatches through Redis and Horizon to record a fixture failure, incident a
                 ->and(Event::query()->where('check_id', $check->id)->orderBy('id')->pluck('type')->all())->toBe(['incident.opened', 'check.result_changed'])
                 ->and($check->refresh()->claim_token)->toBeNull();
         } finally {
-            $horizon->stop(5, SIGTERM);
+            $worker->stop(5, SIGTERM);
         }
     });
 });
@@ -119,11 +111,11 @@ it('observes real redirect, slow and timeout responses without inventing cURL sa
     withJourneySite($path, function (Site $site) use ($path, $settings, $result): void {
         $schema = app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema;
         $check = Check::factory()->for($site)->create(['config' => $schema->validateConfig($settings)]);
-        $horizon = journeyProcess(['horizon']);
+        $worker = journeyProcess(['queue:work', 'redis', '--queue=checks-fast,checks-crawl,checks-browser,notifications,icons,reports', '--memory=1024']);
         try {
-            $horizon->start();
+            $worker->start();
             expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-            waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $check->id)->exists(), $horizon, $check);
+            waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $check->id)->exists(), $worker, $check);
             $run = CheckRun::query()->where('check_id', $check->id)->sole();
             expect($run->result)->toBe($result);
             if ($path === '/timeout') {
@@ -136,14 +128,14 @@ it('observes real redirect, slow and timeout responses without inventing cURL sa
             if ($path === '/slow') {
                 $performance = Check::factory()->for($site)->create(['type' => CheckKey::Performance]);
                 expect(app(ClaimService::class)->runNow($performance->id, RunOrigin::System))->not->toBeNull();
-                waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $performance->id)->exists(), $horizon, $performance);
+                waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $performance->id)->exists(), $worker, $performance);
                 $derived = CheckRun::query()->where('check_id', $performance->id)->sole();
                 expect($derived->result)->toBe(RunResult::Warning)
                     ->and($derived->metrics['sample_count'])->toBe(1)
                     ->and($derived->metrics['average_response_time_in_ms'])->toBeGreaterThan(2500);
             }
         } finally {
-            $horizon->stop(5, SIGTERM);
+            $worker->stop(5, SIGTERM);
         }
     });
 })->with([
@@ -158,7 +150,7 @@ it('reclaims a Redis worker killed during a real probe and rejects its late resu
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
         $oldToken = $check->refresh()->claim_token;
         $worker = journeyProcess(['queue:work', 'redis', '--queue=checks-fast', '--once', '--timeout=60']);
-        $horizon = journeyProcess(['horizon']);
+        $worker = journeyProcess(['queue:work', 'redis', '--queue=checks-fast,checks-crawl,checks-browser,notifications,icons,reports', '--memory=1024']);
         try {
             $worker->start();
             waitForJourney(fn (): bool => $check->fresh()->run_started_at instanceof CarbonImmutable, $worker, $check);
@@ -170,8 +162,8 @@ it('reclaims a Redis worker killed during a real probe and rejects its late resu
             DB::update("UPDATE checks SET lease_expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?", [$check->id]);
             expect(app(ClaimService::class)->dispatchDue())->toBe(1)
                 ->and($check->refresh()->claim_token)->not->toBe($oldToken);
-            $horizon->start();
-            waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $check->id)->exists(), $horizon, $check);
+            $worker->start();
+            waitForJourney(fn (): bool => CheckRun::query()->where('check_id', $check->id)->exists(), $worker, $check);
             $late = app(ResultRecorder::class)->record(new RecordableRun($check->id, $oldToken, $oldStartedAt, CarbonImmutable::now(),
                 new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Late dead attempt'))));
             expect($late->accepted)->toBeFalse()
@@ -181,7 +173,7 @@ it('reclaims a Redis worker killed during a real probe and rejects its late resu
                 ->and($check->claim_token)->toBeNull();
         } finally {
             $worker->stop(0, SIGKILL);
-            $horizon->stop(5, SIGTERM);
+            $worker->stop(5, SIGTERM);
         }
     });
 });

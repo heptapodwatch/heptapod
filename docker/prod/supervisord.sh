@@ -1,8 +1,12 @@
 #!/bin/sh
 set -eu
+# Runs the worker pools (and, in the all-in-one-worker role, the dispatcher and scheduler) under supervisord.
 marker=/tmp/heptapod/fatal
+programs=/tmp/heptapod/workers.conf
+# supervisord only warns about a missing include and would then run nothing while reporting healthy.
+[ -s "$programs" ] || { echo "Missing $programs; render it with php artisan heptapod:worker-memory --programs=$programs" >&2; exit 1; }
 rm -f "$marker"
-supervisord -c /app/docker/prod/supervisord.conf &
+supervisord -c "$(dirname -- "$0")/supervisord.conf" &
 supervisor_pid=$!
 # A signal can race with normal child exit; there is nothing to forward then.
 interrupted=0

@@ -97,6 +97,7 @@ use Heptapod\SystemHealth\NativeControlProbe;
 use Heptapod\SystemHealth\NativeDiskSpaceReader;
 use Heptapod\SystemHealth\PublishWorkerMemory;
 use Heptapod\SystemHealth\WebHeartbeat;
+use Heptapod\SystemHealth\WorkerHeartbeat;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
@@ -108,6 +109,9 @@ use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Log\LogManager;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Date;
@@ -120,7 +124,6 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
-use Laravel\Horizon\Events\MasterSupervisorLooped;
 use Psr\Log\LoggerInterface;
 use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Events\BackupWasSuccessful;
@@ -229,7 +232,11 @@ class AppServiceProvider extends ServiceProvider
         });
         Event::listen([RoleAttachedEvent::class, RoleDetachedEvent::class], RecordRoleChange::class.'@__invoke');
         Event::listen([BackupHasFailed::class, BackupWasSuccessful::class], RecordBackupOutcome::class.'@__invoke');
-        Event::listen(MasterSupervisorLooped::class, PublishWorkerMemory::class.'@__invoke');
+        // Looping is dispatched with until(): these listeners return nothing, since false would pause the worker.
+        Event::listen(Looping::class, PublishWorkerMemory::class.'@__invoke');
+        Event::listen(Looping::class, [WorkerHeartbeat::class, 'looping']);
+        Event::listen(JobProcessing::class, [WorkerHeartbeat::class, 'processing']);
+        Event::listen(WorkerStopping::class, [WorkerHeartbeat::class, 'stopping']);
         Event::listen(MessageSent::class, static function (MessageSent $event): void {
             if (! MailDeliveryMode::stayedLocal($event->sent)) {
                 app(MailTransportRecord::class)->recordSuccess(CarbonImmutable::now('UTC'));
@@ -337,7 +344,7 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $background = in_array(config('database.role'), ['worker', 'dispatcher', 'scheduler', 'all-in-one-worker'], true);
             $command = new ArgvInput()->getFirstArgument();
-            $runtime = in_array($command, ['horizon', 'horizon:supervisor', 'horizon:work', 'queue:work', 'heptapod:dispatch', 'schedule:run', 'schedule:work'], true);
+            $runtime = in_array($command, ['queue:work', 'heptapod:dispatch', 'schedule:run', 'schedule:work'], true);
             // Scheduled commands run as their own artisan subprocess; the scheduler hands them this marker through Laravel's context.
             if (in_array($command, ['schedule:run', 'schedule:work'], true)) {
                 Context::addHidden(self::ScheduledCommandContextKey, true);

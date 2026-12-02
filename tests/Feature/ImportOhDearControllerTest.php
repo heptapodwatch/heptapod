@@ -297,7 +297,7 @@ it('reconciles stale queued and running imports through the scheduled reconciler
         'attempts' => 1, 'teams' => [], 'plan' => [], 'results' => [], 'created_client_ids' => []]);
     DB::table('import_runs')->where('id', $staleQueued->id)->update(['updated_at' => now()->subSeconds(ReconcileQueuedWork::StaleTimeout + 1)]);
     // A worker may still be alive up to job timeout + retry_after; it must not be expired early.
-    DB::table('import_runs')->where('id', $withinLifetime->id)->update(['updated_at' => now()->subSeconds(ExecutionBudget::HorizonTimeout + ExecutionBudget::RetryAfter - 1)]);
+    DB::table('import_runs')->where('id', $withinLifetime->id)->update(['updated_at' => now()->subSeconds(ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter - 1)]);
 
     $event = collect(app(Schedule::class)->events())
         ->first(static fn (Event $scheduled): bool => $scheduled->description === 'reconcile-queued-work');

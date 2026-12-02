@@ -45,6 +45,15 @@ const queueLabels: Record<string, string> = {
     icons: 'system.queue.icons',
     broadcasts: 'system.queue.broadcasts',
 };
+/** Human names for the worker pools of config/workers.php; the pool name stays in the tooltip. */
+const poolLabels: Record<string, string> = {
+    'checks-fast': 'system.pool.checks_fast',
+    'checks-heavy': 'system.pool.checks_heavy',
+    'checks-browser': 'system.pool.checks_browser',
+    delivery: 'system.pool.delivery',
+    'icons-reports': 'system.pool.icons_reports',
+    broadcasts: 'system.pool.broadcasts',
+};
 const serviceLabels: Record<string, string> = {
     lighthouse: 'system.service.lighthouse',
 };
@@ -73,26 +82,35 @@ function TechnicalName({ label, name }: { label: string; name: string }) {
     );
 }
 
+const healthStateLabels = {
+    service: {
+        ok: 'Observed OK',
+        warn: 'Warning',
+        down: 'Unreachable',
+        'not-configured': 'Not configured',
+    },
+    queue: {
+        ok: 'Within backlog threshold',
+        warn: 'Elevated backlog',
+        down: 'High backlog',
+        'not-configured': 'Unknown',
+    },
+    pool: {
+        ok: 'Running as configured',
+        warn: 'Fewer than configured',
+        down: 'Not running',
+        'not-configured': 'Unknown',
+    },
+} as const;
+
 function HealthState({
     metric,
-    queue = false,
+    kind = 'service',
 }: {
     metric: Metric;
-    queue?: boolean;
+    kind?: keyof typeof healthStateLabels;
 }) {
-    const labels = queue
-        ? {
-              ok: 'Within backlog threshold',
-              warn: 'Elevated backlog',
-              down: 'High backlog',
-              'not-configured': 'Unknown',
-          }
-        : {
-              ok: 'Observed OK',
-              warn: 'Warning',
-              down: 'Unreachable',
-              'not-configured': 'Not configured',
-          };
+    const labels = healthStateLabels[kind];
     const states = {
         ok: 'ok',
         warn: 'warning',
@@ -165,7 +183,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
         maintenance.status === 'warn' ||
         health.dispatcher.status !== 'ok' ||
         health.scheduler.status !== 'ok' ||
-        health.horizon.status !== 'ok' ||
+        health.workers.status !== 'ok' ||
         health.recentFailedJobs.status !== 'ok' ||
         services.some(([, metric]) => metric.status === 'down') ||
         health.reverb.status === 'down' ||
@@ -501,7 +519,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                                         : number(metric.value)}
                                 </span>
                                 <span className="col-span-2 sm:col-span-1">
-                                    <HealthState metric={metric} queue />
+                                    <HealthState metric={metric} kind="queue" />
                                 </span>
                             </li>
                         ))}
@@ -523,7 +541,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     {t('Queue depth does not prove jobs are processing.')}{' '}
                     <InfoTooltip>
                         {t(
-                            'Per-queue workers, oldest job age and checks per minute are not measured.',
+                            'Oldest job age and checks per minute are not measured.',
                         )}
                     </InfoTooltip>
                 </p>
@@ -561,22 +579,52 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     </div>
                     <div className="space-y-1 border-b border-border-soft py-3">
                         <dt className="text-cell font-medium">
-                            {t('Horizon workers')}
+                            {t('Workers')}
                         </dt>
-                        <dd className="text-xs text-muted-foreground">
-                            {health.workers.length === 0 ||
-                            health.horizon.value === null
-                                ? t('Unknown — no recent worker observations')
-                                : t('{{count}} running workers observed', {
-                                      count: health.horizon.value,
-                                      formattedCount: number(
-                                          health.horizon.value,
-                                      ),
-                                  })}
-                            <br />
-                            {health.horizon.status === 'ok'
-                                ? t('Running Horizon observed')
-                                : t('No running Horizon observed')}
+                        <dd className="space-y-2 text-xs text-muted-foreground">
+                            <p>
+                                {health.workers.value === null ||
+                                health.workers.value === 0
+                                    ? t(
+                                          'Unknown — no recent worker observations',
+                                      )
+                                    : t('{{count}} running workers observed', {
+                                          count: health.workers.value,
+                                          formattedCount: number(
+                                              health.workers.value,
+                                          ),
+                                      })}
+                            </p>
+                            <ul className="space-y-1">
+                                {Object.entries(health.workerPools).map(
+                                    ([name, metric]) => (
+                                        <li
+                                            key={name}
+                                            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                                        >
+                                            <span className="min-w-0">
+                                                <TechnicalName
+                                                    label={t(
+                                                        technicalLabel(
+                                                            poolLabels,
+                                                            name,
+                                                        ),
+                                                    )}
+                                                    name={name}
+                                                />
+                                                {': '}
+                                                <span className="font-mono tabular-nums">
+                                                    {number(metric.value ?? 0)}
+                                                </span>
+                                            </span>
+                                            <HealthState
+                                                metric={metric}
+                                                kind="pool"
+                                            />
+                                        </li>
+                                    ),
+                                )}
+                            </ul>
                         </dd>
                     </div>
                     <div className="space-y-1 border-b border-border-soft py-3">

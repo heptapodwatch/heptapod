@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Jobs\RunCheck;
@@ -30,26 +31,23 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
     expect(config('queue.connections.redis.retry_after'))->toBe(1260);
     foreach (['compose.yaml', 'compose.prod.yaml'] as $file) {
         $compose = Yaml::parseFile(base_path($file));
-        expect($compose['services']['horizon']['stop_grace_period'])->toBe(ExecutionBudget::StopGrace.'s');
-        if ($file === 'compose.prod.yaml') {
-            expect($compose['services']['horizon']['mem_limit'])->toBe('${HORIZON_MEMORY_LIMIT:-1990m}')
-                ->and($compose['services']['horizon']['memswap_limit'])->toBe('${HORIZON_MEMORY_LIMIT:-1990m}');
-        }
+        expect($compose['services']['worker']['stop_grace_period'])->toBe(ExecutionBudget::ContainerStopGrace.'s');
     }
-    expect(ExecutionBudget::StopGrace)->toBe(1245)->toBeGreaterThan(ExecutionBudget::HorizonTimeout);
+    expect(ExecutionBudget::StopGrace)->toBe(1245)->toBeGreaterThan(ExecutionBudget::WorkerTimeout)
+        ->and(ExecutionBudget::ContainerStopGrace)->toBe(1275);
+    $pools = WorkerPool::all();
     // A long backup or import must never occupy the only alert worker.
-    expect(config('horizon.defaults.delivery.queue'))->toBe(['notifications']);
-    foreach (config('horizon.defaults') as $name => $supervisor) {
-        if ($name === 'broadcasts') {
-            expect($supervisor['timeout'])->toBeLessThan(config('queue.connections.redis-broadcasts.retry_after'));
-        } else {
-            expect($supervisor['timeout'])->toBe(1230)->toBeLessThan(config('queue.connections.redis.retry_after'));
-        }
+    expect($pools['delivery']->queues)->toBe(['notifications']);
+    foreach ($pools as $name => $pool) {
+        expect($pool->timeout)->toBe($name === 'broadcasts' ? 45 : 1230)->toBeLessThan(config('queue.connections.'.$pool->connection.'.retry_after'));
     }
+    $queues = array_merge(...array_values(array_map(static fn (WorkerPool $pool): array => $pool->queues, $pools)));
+    // Each queue belongs to exactly one pool: worker liveness maps a job's queue back to its pool.
+    expect($queues)->toHaveCount(count(array_unique($queues)));
     foreach (app(CheckRegistry::class)->keys() as $key) {
         $definition = app(CheckRegistry::class)->get($key)->definition();
         expect($definition->timeout)->toBeLessThanOrEqual(1200);
-        expect(config('horizon.waits.redis:'.$definition->queue))->toBe($definition->queue === 'checks-fast' ? 60 : 1500);
+        expect($queues)->toContain($definition->queue);
         $check = Check::factory()->create(['type' => $key]);
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
         $check->refresh();
@@ -58,18 +56,17 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
             if ($job->checkId !== $check->id) {
                 return false;
             }
-            expect($job->timeout)->toBe($definition->timeout + 15)->toBeLessThan(ExecutionBudget::HorizonTimeout)
+            expect($job->timeout)->toBe($definition->timeout + 15)->toBeLessThan(ExecutionBudget::WorkerTimeout)
                 ->and($job->executionTimeout)->toBe($definition->timeout);
 
             return $job->checkId === $check->id && $job->queue === $definition->queue;
         });
     }
     $maximumJob = new RunCheck(1, 'maximum-budget-claim', 1200, 'checks-crawl');
-    expect($maximumJob->timeout)->toBe(1215)->toBeLessThan(ExecutionBudget::HorizonTimeout)
+    expect($maximumJob->timeout)->toBe(1215)->toBeLessThan(ExecutionBudget::WorkerTimeout)
         ->and(ExecutionBudget::lease(1200))->toBe(1290)
         ->and(config('heptapod.crawl.timeout_seconds'))->toBe(1200)
-        ->and(config('horizon.defaults.checks-heavy.minProcesses'))->toBe(1)
-        ->and(config('horizon.defaults.checks-heavy.maxProcesses'))->toBe(config('horizon.defaults.checks-heavy.minProcesses'))
+        ->and($pools['checks-heavy']->processes)->toBe(1)->and($pools['checks-heavy']->queues)->toBe(['checks-crawl'])
         ->and(ExecutionBudget::queuedStaleTimeout('checks-fast'))->toBe(600)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-crawl'))->toBe(1500);
 });

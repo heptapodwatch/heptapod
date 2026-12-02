@@ -245,7 +245,7 @@ final class AgencyDemoSeeder extends Seeder
                 }
                 // Zero outbound holds with workers stopped, or inside the one-day check deferral and one-week icon ceiling.
                 // Promo sessions re-seed with `scripts/dev-up.sh agency` (this seeder returns early on existing agency data),
-                // then stop Horizon and the dispatcher before recording.
+                // then stop the worker and dispatcher services before recording.
                 Check::query()->where('enabled', true)->update(['next_run_at' => $now->addDay()]);
                 Log::info('Agency demo outbound proof', [
                     'http_transport' => FakeOutboundHttp::class, 'intercepted_http_requests' => count($http->requests),

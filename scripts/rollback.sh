@@ -104,7 +104,7 @@ rollback_exit() {
         exit "$status"
     fi
     if [ "$roles_stopped" = true ]; then
-        if ! dc stop app reverb horizon scheduler dispatcher; then echo 'WARNING: could not fence every app role; inspect the Docker error above.' >&2; fi
+        if ! dc stop app reverb worker scheduler dispatcher || ! stop_legacy_worker "$COMPOSE_PROJECT_NAME"; then echo 'WARNING: could not fence every app role; inspect the Docker error above.' >&2; fi
     fi
     echo "Rollback failed at $step." >&2
     if [ "$roles_stopped" = true ]; then echo 'Application roles are stopped; HTTP is unavailable until recovery completes.' >&2; fi
@@ -155,7 +155,9 @@ freeze_roles() {
         dc run --rm --no-deps -T -e RUN_MIGRATIONS=0 app php artisan down
     fi
     step=stop-roles
-    dc stop app reverb horizon scheduler dispatcher
+    dc stop app reverb worker scheduler dispatcher
+    # An upgrade that failed before its swap can leave the pre-rename horizon worker running.
+    stop_legacy_worker "$COMPOSE_PROJECT_NAME"
     roles_stopped=true
 }
 if [ "$restore" = true ]; then
@@ -324,7 +326,7 @@ if [ "$browser" = true ]; then
 else
     dc up -d --remove-orphans --wait --wait-timeout 300 --pull never app reverb postgres redis
 fi
-dc up -d --wait --wait-timeout 300 --pull never horizon scheduler dispatcher
+dc up -d --wait --wait-timeout 300 --pull never worker scheduler dispatcher
 # Terminal acceptance intent precedes release: no interruption may make a later restore re-import data.
 printf 'rolled-back\n' > "$state/phase.tmp"
 persist_lifecycle_file "$state/phase"

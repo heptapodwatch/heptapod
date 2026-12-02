@@ -33,7 +33,7 @@ services:
             SESSION_SECURE_COOKIE: 'false'
             HEPTAPOD_UPDATE_CHECK_ENABLED: 'false'
         healthcheck: *fast-health
-    horizon:
+    worker:
         healthcheck: *fast-health
     dispatcher:
         healthcheck: *fast-health
@@ -60,7 +60,7 @@ cleanup() {
         cleanup_prepare=$(cat "$lifecycle_state/prepare-container")
         if docker ps --format '{{.Names}}' | grep -qxF "$cleanup_prepare"; then docker stop --time 1245 "$cleanup_prepare"; fi
     fi
-    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app horizon dispatcher scheduler > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
+    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app worker dispatcher scheduler > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
     if docker container inspect "$COMPOSE_PROJECT_NAME-retention-guard" >/dev/null 2>&1; then docker rm "$COMPOSE_PROJECT_NAME-retention-guard"; fi
     if [ -f "$lifecycle_state/rollback.env" ]; then
         cleanup_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
@@ -233,7 +233,7 @@ SH
 chmod +x "$fresh/fail-extract-bin/docker"
 run_fail extracted-restore-failure env PATH="$fresh/fail-extract-bin:$PATH" ./scripts/rollback.sh --restore-backup "$current_backup"
 grep -q 'holds\|hold decrypted data' "$evidence/extracted-restore-failure.log"
-[ -z "$(dc ps -q app reverb horizon scheduler dispatcher)" ]
+[ -z "$(dc ps -q app reverb worker scheduler dispatcher)" ]
 temp_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
 docker volume ls --filter "name=$temp_volume" --format '{{.Name}}' > "$evidence/temporary-volume-after-failure.log"
 grep -qxF "$temp_volume" "$evidence/temporary-volume-after-failure.log"
@@ -289,7 +289,50 @@ PHP
 publish_fixture_release release-b > "$evidence/publish-b.log" 2>&1
 cat "$evidence/publish-b.log"
 docker create --name "$COMPOSE_PROJECT_NAME-retention-guard" --entrypoint true "$image_a" > "$evidence/retention-guard.log"
-run_ok successful-upgrade ./scripts/upgrade.sh
+# Releases up to v0.26.0 ran the queue workers as the Compose service horizon, read HORIZON_MEMORY_LIMIT and kept
+# Horizon's records in Redis. The stand-in drains for 20 seconds after SIGTERM, longer than the 10 seconds
+# up --remove-orphans would give it, and records how its stop ended before the swap removes the container.
+cat > legacy-horizon.yaml <<'YAML'
+services:
+    horizon:
+        extends: { file: compose.prod.yaml, service: redis }
+        entrypoint: ['sh', '-c', 'trap "sleep 20; exit 0" TERM; while :; do sleep 1; done']
+        volumes: !reset []
+        healthcheck: { disable: true }
+YAML
+dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml up -d --no-deps horizon
+legacy_horizon=$(dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml ps -q horizon)
+[ -n "$legacy_horizon" ]
+sed -i 's/^WORKER_MEMORY_LIMIT=/HORIZON_MEMORY_LIMIT=/' .env.prod
+legacy_cap=$(sed -n 's/^HORIZON_MEMORY_LIMIT=//p' .env.prod)
+[ -n "$legacy_cap" ]
+# Horizon names closure job metrics after the closure, so a key can contain spaces.
+dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors "job:Closure (routes/console.php:12)"; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
+[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 4 ]
+mkdir "$fresh/legacy-stop-bin"
+cat > "$fresh/legacy-stop-bin/docker" <<'SH'
+#!/bin/sh
+case "$*" in
+    'stop --time 1275 '*)
+        status=0
+        "$REAL_DOCKER" "$@" || status=$?
+        printf 'stop=%s exit=%s\n' "$status" "$("$REAL_DOCKER" inspect --format '{{.State.ExitCode}}' "$4")" > "$LEGACY_STOP_RECORD"
+        exit "$status" ;;
+esac
+exec "$REAL_DOCKER" "$@"
+SH
+chmod +x "$fresh/legacy-stop-bin/docker"
+run_ok successful-upgrade env PATH="$fresh/legacy-stop-bin:$PATH" LEGACY_STOP_RECORD="$fresh/legacy-stop" ./scripts/upgrade.sh
+grep -qx "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=$legacy_cap" "$evidence/successful-upgrade.log"
+[ "$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || true)" = 0 ]
+grep -q '^Stopping the legacy horizon worker container' "$evidence/successful-upgrade.log"
+# A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
+grep -qx 'stop=0 exit=0' "$fresh/legacy-stop"
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=horizon)" ]
+grep -qx 'Removed 4 Horizon Redis keys.' "$evidence/successful-upgrade.log"
+[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 0 ]
+[ "$(docker inspect --format '{{.HostConfig.Memory}}' "$(dc ps -q worker)")" = "$((${legacy_cap%m} * 1024 * 1024))" ]
+echo "PASS case 3a: legacy horizon worker drained 20 s after SIGTERM and exited 0 before its removal; HORIZON_MEMORY_LIMIT=$legacy_cap renamed and applied to the worker; 4 Horizon Redis keys removed"
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' .env.prod
 [ "$(docker image inspect --format '{{.Id}}' "$rollback_repository/app:previous")" = "$image_a" ]
 for failed_image in "$transactional_image" "$failing_image"; do
