@@ -614,6 +614,7 @@ status?: number | null,
 xml_reason?: string,
 xml_line?: number,
 xml_element?: string,
+carried_forward?: boolean,
 }[],
 readonly sitemapIndexes: {
 url: string,
@@ -661,6 +662,7 @@ reason: string,
 limit: number,
 }[],
 } | null,
+readonly carried_count: number,
 readonly check_type: Heptapod.Contracts.CheckKey,
 };
 export type SitemapXmlReason = 'empty_body' | 'html' | 'syntax' | 'unclosed_tag' | 'mismatched_tag' | 'invalid_encoding' | 'doctype' | 'root' | 'namespace' | 'child' | 'missing_loc' | 'duplicate_loc' | 'invalid_loc' | 'no_entries' | 'gzip' | 'too_many_entries';

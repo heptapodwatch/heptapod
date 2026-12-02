@@ -167,5 +167,9 @@
     "sitemap.succeeded_structure_only": "Sitemap is valid. URLs were not requested (structure only).",
     "sitemap.issue.long_location": "Contains a URL longer than 8 KB.",
     "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}contains a URL longer than 8 KB",
-    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}contain URLs longer than 8 KB"
+    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}contain URLs longer than 8 KB",
+    "sitemap.not_rechecked": "Not rechecked in this run",
+    "sitemap.presentation.carried_one": "{{formattedCount}} earlier sitemap issue not rechecked in this run",
+    "sitemap.presentation.carried_other": "{{formattedCount}} earlier sitemap issues not rechecked in this run",
+    "sitemap.mail_carried": ":count earlier issue was not rechecked in this run; the check page lists it.|:count earlier issues were not rechecked in this run; the check page lists them."
 }

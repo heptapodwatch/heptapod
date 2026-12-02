@@ -103,8 +103,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             return [];
         }
         $snapshot = SitemapSnapshot::from($evidence);
+        $carried = $snapshot->carried_count === 0 ? [] : [new NoteBlock(trans_choice('sitemap.mail_carried', $snapshot->carried_count, ['count' => $snapshot->carried_count], $locale))];
         if ($snapshot->totalIssuesCount === 0) {
-            return [new NoteBlock(__($run->summary, $run->summaryParams, $locale))];
+            return [new NoteBlock(__($run->summary, $run->summaryParams, $locale)), ...$carried];
         }
         $rows = [];
         foreach (array_slice($snapshot->issues, 0, 5) as $issue) {
@@ -122,7 +123,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             throw new \LogicException('Sitemap more label must be text.');
         }
 
-        return [new TableBlock(__('sitemap.mail_issues', locale: $locale), [__('sitemap.mail_url', locale: $locale), __('sitemap.mail_result', locale: $locale)], $rows, $more),
+        return [new TableBlock(__('sitemap.mail_issues', locale: $locale), [__('sitemap.mail_url', locale: $locale), __('sitemap.mail_result', locale: $locale)], $rows, $more), ...$carried,
             new NoteBlock(trans_choice('sitemap.mail_total', $snapshot->totalUrlCount, ['count' => $snapshot->totalUrlCount], $locale))];
     }
 
@@ -159,8 +160,17 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
 
     public function detail(int $checkId, ?LatestRunEvidence $latestRun = null): ?SitemapSnapshot
     {
-        return ! $latestRun instanceof LatestRunEvidence || $latestRun->observationEvidence() === []
-            ? null : SitemapSnapshot::from([...$latestRun->observationEvidence(), 'export_run' => $latestRun->run])->bounded($this->store->detailPages($checkId, $latestRun->run));
+        if (! $latestRun instanceof LatestRunEvidence || $latestRun->observationEvidence() === []) {
+            return null;
+        }
+        $evidence = $latestRun->observationEvidence();
+        $pages = $this->store->detailPages($checkId, $latestRun->run);
+        // Runs recorded before carried_count listed only their own issues in the evidence; the rest of their rows were carried.
+        if ($pages !== null && ! array_key_exists('carried_count', $evidence) && is_int($evidence['totalIssuesCount'] ?? null)) {
+            $evidence['carried_count'] = max(0, $pages['issues_pagination']->total - $evidence['totalIssuesCount']);
+        }
+
+        return SitemapSnapshot::from([...$evidence, 'export_run' => $latestRun->run])->bounded($pages);
     }
 
     public function presentRun(CheckRunPresentationInput $run): ?CheckRunPresentationData
@@ -252,6 +262,11 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'occurrences' => $count, 'part' => new CheckRunPresentationPartData('sitemap.presentation.'.$label, $params, ['subject' => $subject])];
         }
 
+        if ($snapshot->carried_count > 0) {
+            // Ranked after this run's own findings, ahead of informational counts.
+            $reasons[] = ['key' => 'carried', 'severity' => RunResult::Warning, 'occurrences' => $snapshot->carried_count,
+                'part' => new CheckRunPresentationPartData('sitemap.presentation.carried', ['count' => $snapshot->carried_count])];
+        }
         if ($snapshot->not_verifiable !== []) {
             $reasons[] = ['key' => 'not_verifiable', 'severity' => RunResult::Succeeded, 'occurrences' => count($snapshot->not_verifiable),
                 'part' => new CheckRunPresentationPartData('sitemap.presentation.not_verifiable', ['count' => count($snapshot->not_verifiable)])];
@@ -264,7 +279,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $first = $parts[0];
         // Operational errors retain their existing history reason ahead of informational counts.
         $label = match (true) {
-            $snapshot->not_verifiable !== [] && $run->result !== RunResult::Errored => new CheckRunPresentationPartData($snapshot->totalIssuesCount === 0 ? 'sitemap.presentation.not_verifiable' : 'sitemap.history.with_not_verifiable', ['count' => count($snapshot->not_verifiable), 'issues' => $snapshot->totalIssuesCount]),
+            $snapshot->not_verifiable !== [] && $run->result !== RunResult::Errored => new CheckRunPresentationPartData($snapshot->totalIssuesCount + $snapshot->carried_count === 0 ? 'sitemap.presentation.not_verifiable' : 'sitemap.history.with_not_verifiable', ['count' => count($snapshot->not_verifiable), 'issues' => $snapshot->totalIssuesCount + $snapshot->carried_count]),
             str_starts_with($first->key, 'sitemap.xml.') => $first,
             default => null,
         };
@@ -419,7 +434,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             $snapshot = new SitemapSnapshot($this->publicUrl($checkUrl, $secrets, $legacyCheckUrl), 0, 0, false, [], [], [], notes: ['sitemap.not_published']);
                             /** @var array<string, mixed> $row */
                             $row = $snapshot->toArray();
-                            $this->store->stage($context, 'snapshot', [[...$row, 'comparisonIssues' => [], 'unchecked' => [], 'observed_urls' => array_keys($checkedUrls),
+                            $this->store->stage($context, 'snapshot', [[...$row, 'comparisonIssues' => [], 'unchecked' => [],
                                 'comparison_key' => hash('sha256', json_encode([$context->url, $context->config, $context->crawlerHeaders, $limits], JSON_THROW_ON_ERROR)),
                                 'findings_coverage' => new FindingsCoverage(true, false, false, false, false, false, true, true, true, false,
                                     ['documents' => 0, 'discovered_urls' => 0, 'reachability_checked' => 0], $limits)->toArray()]]);
@@ -601,25 +616,60 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 break;
             }
         }
-        // Rotation: each run probes the next window of the probeable list, continuing where the last accepted run stopped.
+        $baseline = $this->store->baseline($context->checkId);
+        if ($baseline !== null) {
+            // Earlier runs stored the check's own reading caps as issues; they never were findings of the site.
+            $baseline['issues'] = array_values(array_filter($baseline['issues'], static fn (array $issue): bool => ! in_array($issue['type'], self::LegacyReadingLimitTypes, true)));
+            foreach ($baseline['issues'] as &$issue) {
+                $issue['url'] = $this->publicUrl($issue['url'], $secrets, $legacyCheckUrl);
+            }
+            unset($issue);
+        }
+        // Listed URLs with an open finding are probed first, so a fixed URL clears in the next run; they take at most half of each batch.
+        $openUrls = array_flip(array_column($baseline['issues'] ?? [], 'url'));
+        $recheck = [];
+        foreach ($documents as $document) {
+            foreach ($document['keys'] as [$urlKey, $publicEntryUrl]) {
+                if (isset($probeable[$urlKey], $openUrls[$publicEntryUrl])) {
+                    $recheck[$urlKey] = true;
+                }
+            }
+        }
+        $recheck = array_keys($recheck);
+        // Rotation: the rest continues through the probeable list where the last accepted run stopped.
         $probeOrder = array_keys($probeable);
         $rotationStart = $this->store->rotationStart($context->checkId);
         if ($rotationStart >= count($probeOrder)) {
             $rotationStart = 0;
         }
+        // Each batch gives open findings at most half its slots; the next rotation URLs not probed yet fill the rest, so the cursor always advances.
+        $batchSize = $urlsPerRun === 'max' ? 100 : $limits['max_reachability_urls'];
+        $recheckShare = intdiv($batchSize, 2);
+        $recheckNext = 0;
+        $rotationNext = $rotationStart;
         $probed = 0;
+        /** @var array<string, true> $probedUrls */
+        $probedUrls = [];
         $unanswered = [];
-        if (! $exhausted) {
-            $window = array_slice($probeOrder, $rotationStart, $urlsPerRun === 'max' ? null : $limits['max_reachability_urls']);
+        if (! $exhausted && $batchSize > 0) {
+            $total = count(array_flip([...($urlsPerRun === 'max' ? $recheck : array_slice($recheck, 0, $recheckShare)), ...array_slice($probeOrder, $rotationStart)]));
+            $total = $urlsPerRun === 'max' ? $total : min($batchSize, $total);
             // As many as fit: paced batches of 100 continue only while twice the last batch's duration plus a reserve remains.
             $batchMilliseconds = 100 * (110 + $delay);
-            // An empty window still runs one empty batch; progress needs at least one URL to count.
-            $progress = $window === [] ? null : $context->runProgress;
-            $progress?->report(0, count($window), 'sitemap');
-            foreach ($urlsPerRun === 'max' ? array_chunk($window, 100) : [$window] as $batch) {
+            // Progress needs at least one URL to count.
+            $progress = $total === 0 ? null : $context->runProgress;
+            $progress?->report(0, $total, 'sitemap');
+            while (true) {
                 if ($urlsPerRun === 'max' && $this->remainingMilliseconds($context) < 2 * $batchMilliseconds + 10000) {
                     break;
                 }
+                $batch = [];
+                $this->fillBatch($recheck, $recheckNext, $recheckShare, $batch, $probedUrls);
+                $this->fillBatch($probeOrder, $rotationNext, $batchSize, $batch, $probedUrls);
+                if ($batch === []) {
+                    break;
+                }
+                $batch = array_keys($batch);
                 $batchStarted = CarbonImmutable::now();
                 $pending = [];
                 foreach ($batch as $target) {
@@ -657,15 +707,18 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                     }
                 }
                 $probed += count($batch);
-                $progress?->report($probed, count($window), 'sitemap');
+                $probedUrls += array_fill_keys($batch, true);
+                $progress?->report($probed, $total, 'sitemap');
                 $batchMilliseconds = (int) $batchStarted->diffInMilliseconds(CarbonImmutable::now());
-                if ($exhausted) {
+                if ($exhausted || $urlsPerRun !== 'max') {
                     break;
                 }
             }
         }
-        $reachabilityCapReached = $probed < count($probeOrder);
-        $rotationNext = $rotationStart + $probed >= count($probeOrder) ? 0 : $rotationStart + $probed;
+        $reachabilityCapReached = count($probedUrls) < count($probeOrder);
+        if ($rotationNext >= count($probeOrder)) {
+            $rotationNext = 0;
+        }
         foreach ($documents as $document) {
             $documentIssues = $document['issues'];
             $allChecked = $document['allChecked'];
@@ -693,15 +746,6 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             $issues[] = $this->issue($checkUrl, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
         }
         $issues = $this->canonicalIssues($issues);
-        $baseline = $this->store->baseline($context->checkId);
-        if ($baseline !== null) {
-            // Earlier runs stored the check's own reading caps as issues; they never were findings of the site.
-            $baseline['issues'] = array_values(array_filter($baseline['issues'], static fn (array $issue): bool => ! in_array($issue['type'], self::LegacyReadingLimitTypes, true)));
-            foreach ($baseline['issues'] as &$issue) {
-                $issue['url'] = $this->publicUrl($issue['url'], $secrets, $legacyCheckUrl);
-            }
-            unset($issue);
-        }
         $timedOut = in_array('sitemap.issue.time_limit', array_column($issues, 'type'), true);
         $limited = in_array(false, array_column($sitemaps, 'checkedReachabilityOfAllUrls'), true) || $readingLimits !== [];
         if ($baseline !== null && $discoveryComplete && ! $timedOut) {
@@ -719,9 +763,6 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 };
                 if (! isset($observed[$issue['url']]) && ($limited || ! $discoveryComplete || isset($notVerifiable[$issue['url']]))) {
                     $comparisonIssues[] = $issue;
-                    if (isset($rateLimitedUrls[$issue['url']]) || isset($notVerifiable[$issue['url']])) {
-                        $issues[] = $issue;
-                    }
                 }
             }
         }
@@ -729,6 +770,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $comparisonIssues = $this->canonicalIssues($comparisonIssues, diagnostics: false);
         $overflow = count($comparisonIssues) > $limits['max_urls'] + $limits['max_sitemaps'];
         $comparable = ! $timedOut && ! $overflow;
+        // Open findings this run did not observe again; they are stored as carried rows only when the comparison is kept.
+        $currentIdentities = array_flip(array_map(static fn (array $issue): string => json_encode(SitemapIssueCounts::identity($issue), JSON_THROW_ON_ERROR), $issues));
+        $carriedCount = $comparable ? count(array_filter($comparisonIssues, static fn (array $issue): bool => ! isset($currentIdentities[json_encode($issue, JSON_THROW_ON_ERROR)]))) : 0;
         $snapshot = new SitemapSnapshot($this->publicUrl($checkUrl, $secrets, $legacyCheckUrl), count($issues), count($urlIssues), $issues !== [], $issues, $indexes, $sitemaps,
             notes: $overflow ? ['sitemap.note.comparison_limit'] : [], not_verifiable: array_values($notVerifiable),
             reading_limit: $readingLimits === [] ? null : ['urls_read' => $processedUrls, 'documents_read' => count($sitemaps) + count($indexes),
@@ -736,7 +780,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'limits' => array_map(static fn (string $reason): array => ['reason' => $reason, 'limit' => match ($reason) {
                     'url_limit' => $limits['max_urls'], 'sitemap_limit' => $limits['max_sitemaps'], 'depth_limit' => $limits['max_depth'],
                     'xml_bytes_limit' => $limits['max_total_xml_bytes'], 'url_bytes_limit' => $limits['max_total_url_bytes'], 'file_bytes_limit' => SitemapDocumentReader::MaxBytes,
-                }], array_keys($readingLimits))]);
+                }], array_keys($readingLimits))], carried_count: $carriedCount);
         /** @var array<string, mixed> $row */
         $row = $snapshot->toArray();
         $unchecked = array_keys(array_diff_key($listedUrls, $checkedUrls, $notVerifiable));
@@ -748,7 +792,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'reachability_checked' => count(array_filter($urlIssues, static fn (?array $findings): bool => $findings !== null)),
                 'not_verifiable' => count($notVerifiable), 'unchecked' => count($unchecked)], $limits);
         $this->store->stage($context, 'snapshot', [[...$row, 'comparisonIssues' => $comparable ? $comparisonIssues : null, 'rotation_next' => $rotationNext,
-            'unchecked' => $unchecked, 'observed_urls' => array_keys($checkedUrls), 'findings_coverage' => $coverage->toArray(),
+            'unchecked' => $unchecked, 'findings_coverage' => $coverage->toArray(),
             'comparison_key' => hash('sha256', json_encode([$context->url, $context->config, $context->crawlerHeaders, $limits], JSON_THROW_ON_ERROR))]]);
         $events = [];
         if ($comparable && $baseline !== null && $this->canonicalIssues($baseline['issues']) !== $comparisonIssues) {
@@ -802,6 +846,23 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         }
 
         return new CheckOutcome($result, $summary, $summaryParams, new SitemapMetrics(count($issues), count($urlIssues), $issues !== []), evidence: $snapshot->bounded(), events: $events, incomplete: $incomplete, confirmedIncompleteFailure: $incomplete && $observedFailure, availabilityFailure: $availabilityFailure, verifiedNothing: $verifiedNothing);
+    }
+
+    /**
+     * Adds the next URLs of the list that this run has not probed yet until the batch holds the given number.
+     *
+     * @param  list<string>  $urls
+     * @param  array<string, true>  $batch
+     * @param  array<string, true>  $probed
+     */
+    private function fillBatch(array $urls, int &$next, int $size, array &$batch, array $probed): void
+    {
+        while (count($batch) < $size && $next < count($urls)) {
+            $url = $urls[$next++];
+            if (! isset($probed[$url])) {
+                $batch[$url] = true;
+            }
+        }
     }
 
     /**

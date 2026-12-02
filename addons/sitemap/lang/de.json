@@ -167,5 +167,9 @@
     "sitemap.succeeded_structure_only": "Sitemap ist gültig. URLs wurden nicht abgefragt (nur Struktur).",
     "sitemap.issue.long_location": "Enthält eine URL, die länger als 8 KB ist.",
     "sitemap.presentation.long_location_one": "{{formattedCount}} {{subject}}enthält eine URL, die länger als 8 KB ist",
-    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}enthalten URLs, die länger als 8 KB sind"
+    "sitemap.presentation.long_location_other": "{{formattedCount}} {{subject}}enthalten URLs, die länger als 8 KB sind",
+    "sitemap.not_rechecked": "In diesem Lauf nicht erneut geprüft",
+    "sitemap.presentation.carried_one": "{{formattedCount}} früheres Sitemap-Problem in diesem Lauf nicht erneut geprüft",
+    "sitemap.presentation.carried_other": "{{formattedCount}} frühere Sitemap-Probleme in diesem Lauf nicht erneut geprüft",
+    "sitemap.mail_carried": ":count früheres Problem wurde in diesem Lauf nicht erneut geprüft; die Seite der Prüfung listet es auf.|:count frühere Probleme wurden in diesem Lauf nicht erneut geprüft; die Seite der Prüfung listet sie auf."
 }

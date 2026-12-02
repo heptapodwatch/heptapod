@@ -53,6 +53,7 @@ it.each([
             issues_pagination: null,
             not_verifiable_pagination: null,
             reading_limit: null,
+            carried_count: 0,
         };
 
         render(
