@@ -9,6 +9,7 @@ use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Pool;
 use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Promise\Utils;
 use GuzzleHttp\Psr7\Request;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
@@ -153,7 +154,9 @@ final readonly class CrawlCollector
                 $results = [];
                 $responseLabels = [];
                 $retryAfter = [];
-                $requests = function () use ($candidates, $crawler, $targetUrl, $headers, $context, $parser, $observer, &$checkedUrls, &$pending): \Generator {
+                // Addon-owned pool uses OutboundHttp's guarded config; concurrency differs from the paced sitemap client.
+                $client = new Client($this->http->clientConfig($request, $context));
+                $requests = function () use ($candidates, $crawler, $targetUrl, $headers, $context, $parser, $observer, $client, &$checkedUrls, &$pending): \Generator {
                     foreach ($candidates as $index => $candidate) {
                         $url = $candidate['url'];
                         if (isset($checkedUrls[$url->url])) {
@@ -180,11 +183,13 @@ final readonly class CrawlCollector
                         $pending[$index] = $candidate;
                         $checkedUrls[$url->url] = true;
                         // Sharing crawl coverage never grants configured headers to a different origin.
-                        yield $index => new Request('GET', $url->url, Uri::new($targetUrl)->isSameOrigin($url->url) ? $headers : []);
+                        $message = new Request('GET', $url->url, Uri::new($targetUrl)->isSameOrigin($url->url) ? $headers : []);
+                        // Send from the promise queue, not inside the previous request's settle callback: a request that fails
+                        // before any I/O (DNS, refused target) would keep the previous failure as a trace argument, and so on
+                        // for every such failure until the pool ends.
+                        yield $index => static fn (): PromiseInterface => Utils::task(static fn (): PromiseInterface => $client->sendAsync($message));
                     }
                 };
-                // Addon-owned pool uses OutboundHttp's guarded config; concurrency differs from the paced sitemap client.
-                $client = new Client($this->http->clientConfig($request, $context));
                 new Pool($client, $requests(), [
                     'concurrency' => Config::integer('heptapod.crawl.concurrency'),
                     'fulfilled' => static function (ResponseInterface $response, int $index) use (&$results, &$responseLabels, &$pending, &$retryAfter, $targetUrl): void {
