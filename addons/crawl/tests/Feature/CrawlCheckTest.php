@@ -11,6 +11,7 @@ use GuzzleHttp\Psr7\Request as GuzzleRequest;
 use GuzzleHttp\Psr7\Response;
 use Heptapod\Actions\RequestSiteDeletion;
 use Heptapod\Addons\Crawl\BrokenLinksCheck;
+use Heptapod\Addons\Crawl\BrowserUrl;
 use Heptapod\Addons\Crawl\CrawlArtifact;
 use Heptapod\Addons\Crawl\CrawlCollector;
 use Heptapod\Addons\Crawl\CrawlFinding;
@@ -48,6 +49,7 @@ use Heptapod\Contracts\RunControl;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
+use Heptapod\Contracts\SecretRedactor;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Http\ListPageSize;
 use Heptapod\Jobs\PurgeDeletedSite;
@@ -2149,7 +2151,7 @@ it('normalizes accepted findings under current secrets before carry and comparis
         ->and(Event::query()->whereIn('type', ['broken_links.new_broken_found', 'mixed_content.new_finding'])->count())->toBe(0);
 })->with([CheckKey::BrokenLinks, CheckKey::MixedContent])->with(['recovered', 'unchanged', 'unobserved']);
 
-it('prunes out of scope findings only when discovery is complete', function (CheckKey $key, string $phase): void {
+it('prunes out of scope findings when discovery is complete or their source page was read again', function (CheckKey $key, string $phase): void {
     $root = 'https://fixtures.test/scope-root';
     $old = 'https://fixtures.test/old-scope';
     $stable = 'https://fixtures.test/stable-scope';
@@ -2178,7 +2180,9 @@ it('prunes out of scope findings only when discovery is complete', function (Che
     }
     $baseline = app(CrawlPersistence::class)->baseline($check->id);
     $values = $key === CheckKey::BrokenLinks ? array_column($baseline['artifact']->urls, 'crawled_url') : array_column($baseline['artifact']->mixed_content, 'source_url');
-    if ($phase === 'complete') {
+    // The old link's source page, the root, was read again without it; the old mixed-content page itself was not read.
+    $pruned = $phase === 'complete' || ($key === CheckKey::BrokenLinks && $phase !== 'root-unavailable');
+    if ($pruned) {
         expect($values)->not->toContain($old);
     } else {
         expect($values)->toContain($old);
@@ -2186,6 +2190,110 @@ it('prunes out of scope findings only when discovery is complete', function (Che
     expect($check->refresh()->latest_run_result)->toBe($phase === 'root-unavailable' ? CheckResult::Errored : ($key === CheckKey::BrokenLinks && $phase === 'complete' ? CheckResult::Succeeded : CheckResult::Failed))
         ->and(Event::query()->whereIn('type', ['broken_links.new_broken_found', 'mixed_content.new_finding'])->count())->toBe(0);
 })->with([CheckKey::BrokenLinks, CheckKey::MixedContent])->with(['complete', 'complete-cap', 'timeout', 'root-unavailable']);
+
+it('carries a previous broken link only while this crawl has not read its source page again', function (array $first, array $second, ?array $expected): void {
+    $url = static fn (string $path): string => 'https://fixtures.test/'.$path;
+    $html = static fn (array $paths): string => implode('', array_map(static fn (string $path): string => '<a href="'.$url($path).'">Link</a>', $paths));
+    $check = crawlCheck(url: $url('carry-root'), config: ['respect_robots' => true, 'types' => ['link']]);
+    $check->update(['failure_threshold' => 1]);
+    foreach ([$first, $second] as $run => $pages) {
+        DB::table('crawl_collections')->delete();
+        // The nofollow page leaves discovery incomplete in every run without making the crawl incomplete.
+        $pages['carry-root'][] = 'carry-nofollow';
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            $url('robots.txt') => new FetchResult(404),
+            $url('carry-nofollow') => new FetchResult(200, '<meta name="robots" content="nofollow">', ['Content-Type' => ['text/html']]),
+            $url('carry-broken') => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+            default => new FetchResult(200, $html($pages[substr($request->url, strlen($url('')))] ?? throw new LogicException('Unexpected request '.$request->url)), ['Content-Type' => ['text/html']]),
+        }));
+        recordCrawl(crawlContext($check));
+        $artifact = app(CrawlPersistence::class)->baseline($check->id)['artifact'];
+        $finding = DB::table('crawl_findings')->where('snapshot_id', DB::table('crawl_snapshots')->where('check_id', $check->id)->orderByDesc('run_id')->value('id'))->where('crawled_url', $url('carry-broken'))->first(['found_on_url', 'carried_forward']);
+        expect($artifact->discovery_complete)->toBeFalse()
+            ->and($artifact->truncated)->toBeFalse();
+        if ($run === 0) {
+            // A link on several pages is one finding with the first page that linked it.
+            expect($finding->found_on_url)->toBe(SecretRedactor::redact($url(array_key_first(array_filter($first, static fn (array $links): bool => in_array('carry-broken', $links, true)))), []))
+                ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe(1);
+        }
+    }
+    expect($finding === null ? null : [$finding->found_on_url, $finding->carried_forward])->toBe($expected === null ? null : [$url($expected[0]), $expected[1]])
+        ->and($check->refresh()->latest_run_result)->toBe($expected === null ? CheckResult::Succeeded : CheckResult::Failed)
+        ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe($expected === null ? 0 : 1)
+        ->and(Event::query()->where('type', 'incident.resolved')->count())->toBe($expected === null ? 1 : 0)
+        ->and(Event::query()->where('type', 'broken_links.new_broken_found')->count())->toBe(0);
+})->with([
+    'link removed from the read source page' => [['carry-root' => ['carry-broken']], ['carry-root' => []], null],
+    'source page not read again' => [['carry-root' => ['carry-source'], 'carry-source' => ['carry-broken']], ['carry-root' => []], ['carry-source', true]],
+    'still linked from another read page' => [['carry-root' => ['carry-broken', 'carry-source'], 'carry-source' => ['carry-broken']], ['carry-root' => ['carry-source'], 'carry-source' => ['carry-broken']], ['carry-source', false]],
+    // Known gap: only the first linking page is recorded, so another linking page that this crawl did not read cannot keep the finding.
+    'other linking page not read again' => [['carry-root' => ['carry-broken', 'carry-source'], 'carry-source' => ['carry-broken']], ['carry-root' => []], null],
+    // Both source URLs are stored as ?token=[redacted], so reading the second one proves nothing about the first.
+    'only another page with the same redacted URL read' => [['carry-root' => ['carry-source?token=first'], 'carry-source?token=first' => ['carry-broken']], ['carry-root' => ['carry-source?token=second'], 'carry-source?token=second' => []], ['carry-source?token=[redacted]', true]],
+]);
+
+it('matches a redirected source page with the pages this crawl read', function (string $final, bool $carried): void {
+    $root = 'https://fixtures.test/redirect-root';
+    $child = 'https://fixtures.test/redirect-child';
+    $nofollow = 'https://fixtures.test/redirect-nofollow';
+    $broken = 'https://fixtures.test/redirect-broken';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => true, 'types' => ['link']]);
+    $check->update(['failure_threshold' => 1]);
+    $html = ['Content-Type' => ['text/html']];
+    foreach ([0, 1] as $run) {
+        DB::table('crawl_collections')->delete();
+        // Run 2 reads the redirect target again: the long one has become nofollow, the slashless one is linked with its slash.
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            'https://fixtures.test/robots.txt' => new FetchResult(404),
+            $root => new FetchResult(200, '<a href="'.$nofollow.'">Nofollow</a><a href="'.($run === 1 && ! $carried ? 'https://fixtures.test/' : $child).'">Child</a>', $html),
+            $nofollow => new FetchResult(200, '<meta name="robots" content="nofollow">', $html),
+            $child => new FetchResult(200, ($run === 1 ? '<meta name="robots" content="nofollow">' : '').'<a href="'.$broken.'">Broken</a>', [...$html, 'X-Guzzle-Redirect-History' => [$final]]),
+            'https://fixtures.test/' => new FetchResult(200, 'Fixed', $html),
+            $broken => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+            default => throw new LogicException('Unexpected request '.$request->url),
+        }));
+        recordCrawl(crawlContext($check));
+        $finding = DB::table('crawl_findings')->where('snapshot_id', DB::table('crawl_snapshots')->where('check_id', $check->id)->orderByDesc('run_id')->value('id'))->where('crawled_url', $broken)->first(['found_on_url', 'carried_forward']);
+        if ($run === 0) {
+            expect($finding->found_on_url)->toBe(BrowserUrl::boundedEvidenceUrl($final));
+        }
+    }
+    expect(app(CrawlPersistence::class)->baseline($check->id)['artifact']->discovery_complete)->toBeFalse()
+        ->and($finding?->carried_forward)->toBe($carried ? true : null)
+        ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe($carried ? 1 : 0);
+})->with([
+    'long target now nofollow' => ['https://fixtures.test/redirect-final?'.str_repeat('a', CrawlPersistence::MAX_URL_BYTES), true],
+    'slashless target read again with its slash' => ['https://fixtures.test', false],
+]);
+
+it('resolves a findings incident when the only incompleteness is rate-limited external links without a confirmed failure', function (array $first, array $second, bool $resolves): void {
+    $url = static fn (string $name): string => $name === 'external' ? 'https://external.fixtures.test/rl-external' : 'https://fixtures.test/rl-'.$name;
+    $check = crawlCheck(url: $url('root'), config: ['respect_robots' => false, 'types' => ['link']]);
+    $check->update(['failure_threshold' => 1]);
+    foreach ([$first, $second] as $run => $links) {
+        DB::table('crawl_collections')->delete();
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            $url('root') => new FetchResult(200, implode('', array_map(static fn (string $name): string => '<a href="'.$url($name).'">Link</a>', $links)), ['Content-Type' => ['text/html']]),
+            $url('fixed') => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+            $url('external') => $run === 0 ? new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)) : new FetchResult(429),
+            $url('page') => new FetchResult(429),
+            default => throw new LogicException('Unexpected request '.$request->url),
+        }));
+        recordCrawl(crawlContext($check));
+        if ($run === 0) {
+            expect(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe(1);
+        }
+    }
+    $run = CheckRun::query()->where('check_id', $check->id)->latest('id')->first();
+    expect($run->summary)->toBe('broken_links.incomplete_rate_limited_urls')
+        ->and($run->evidence['crawl_truncated'])->toBeTrue()
+        ->and(DB::table('incidents')->where('check_id', $check->id)->whereNull('resolved_at')->count())->toBe($resolves ? 0 : 1)
+        ->and(Event::query()->where('type', 'incident.resolved')->count())->toBe($resolves ? 1 : 0);
+})->with([
+    'fixed link and rate-limited external link' => [['fixed'], ['external'], true],
+    'confirmed broken external link now rate-limited' => [['fixed', 'external'], ['external'], false],
+    'rate-limited internal page' => [['fixed'], ['page'], false],
+]);
 
 it('keeps an open finding baseline and incident when discovery exceeds the comparison limit', function (CheckKey $key, bool $external): void {
     $root = 'https://fixtures.test/overflow-root';
@@ -2249,7 +2357,8 @@ it('keeps the baseline when carried rows exceed the comparison ceiling', functio
     $memoryBefore = memory_get_usage(true);
     memory_reset_peak_usage();
     if ($key === CheckKey::BrokenLinks) {
-        $sample = $rows['urls'][0];
+        // Rows are carried only while their source page is not read again.
+        $rows['urls'][0] = $sample = [...$rows['urls'][0], 'found_on_url' => 'https://fixtures.test/carried-unread', 'relative_found_on_url' => '/carried-unread'];
         $ids = [hash('sha256', $sample['crawled_url'])];
         for ($index = 1; $index < 25000; $index++) {
             $finding = $sample;
@@ -2534,7 +2643,7 @@ it('routes final staging payload byte overflow through the same typed storage-li
     $config = BrokenLinksCheck::configSchema()->defaults();
     $crawlSettings = array_diff_key($config, array_flip(['whitelisted_urls', 'new_links_only']));
     $runtimeSettings = array_diff_key(config('heptapod.crawl'), array_flip(['defaults', 'interval_seconds', 'lock_wait_seconds']));
-    $fingerprint = hash_hmac('sha256', json_encode([13, $crawlSettings, [], $runtimeSettings], JSON_THROW_ON_ERROR), Crypt::getKey());
+    $fingerprint = hash_hmac('sha256', json_encode([14, $crawlSettings, [], $runtimeSettings], JSON_THROW_ON_ERROR), Crypt::getKey());
     $targetFingerprint = hash_hmac('sha256', new Url($site->url)->toAsciiString(), Crypt::getKey());
     $artifact = new CrawlArtifact(
         $site->url, now()->toIso8601String(), $config, $urls, [], $targetFingerprint,

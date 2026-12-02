@@ -83,7 +83,12 @@ final readonly class CrawlEvaluation
         $previous = $this->store->baselineForEvaluation($context->checkId);
         $visible = clone $artifact;
         $discovered = array_fill_keys($artifact->discovered_urls, true);
+        // Pages whose links this crawl read; it does not read the links of nofollow pages.
+        $linkPages = array_fill_keys(array_map(self::pageKey(...), array_diff($artifact->observed_pages, $artifact->nofollow_pages)), true);
+        // A redacted URL can stand for several pages, so it never proves that the source page was read.
+        $sourceUnread = static fn (string $page): bool => str_contains($page, '[redacted]') || ! isset($linkPages[self::pageKey($page)]);
         $previousInternalAccepted = false;
+        $merged = [];
         $retainedMixedFindings = false;
         if ($previous !== null) {
             $previousIds = array_fill_keys($previous['finding_ids'], true);
@@ -111,10 +116,17 @@ final readonly class CrawlEvaluation
                     $acceptedIds[$id] = true;
                     $previousInternalAccepted = $previousInternalAccepted || $finding->internal;
                 }
-                if ($finding->broken() && (($artifact->time_limit_reached && ! isset($brokenUrls[$finding->crawled_url])) || ((! $artifact->discovery_complete || isset($discovered[$finding->crawled_url])) && (! isset($knownUrls[$finding->crawled_url]) || isset($unconfirmedUrls[$finding->crawled_url])) && (! in_array($finding->crawled_url, $artifact->observed_urls, true) || isset($unconfirmedUrls[$finding->crawled_url]))))) {
+                $url = $finding->crawled_url;
+                $unchecked = ! isset($knownUrls[$url]) && ! in_array($url, $artifact->observed_urls, true);
+                $unconfirmed = isset($unconfirmedUrls[$url]);
+                // A link still discovered but not confirmed stays. Without complete discovery, a link gone from discovery stays
+                // only while its source page is unread. Only the start page has no source page; a link on several pages records only the first one.
+                if ($finding->broken() && (($artifact->time_limit_reached && ! isset($brokenUrls[$url]))
+                    || (isset($discovered[$url]) && ($unconfirmed || $unchecked))
+                    || (! $artifact->discovery_complete && ($unconfirmed || ($unchecked && $sourceUnread($finding->found_on_url ?? $url)))))) {
                     $finding->carried_forward = true;
                     // Provenance describes this crawl only; a link it did not observe has no current observation.
-                    $finding->current_error_message = $unconfirmedUrls[$finding->crawled_url] ?? null;
+                    $finding->current_error_message = $unconfirmedUrls[$url] ?? null;
                     $artifact->urls[] = $finding;
                     $retained[spl_object_id($finding)] = true;
                 }
@@ -189,6 +201,8 @@ final readonly class CrawlEvaluation
             array_filter($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding)))));
         $rateLimited = $rateLimitedCount > 0;
         // A reported rate-limited URL was not verified, so the run is incomplete; an ignored one does not count.
+        // For recovery only an internal one or a retained confirmed failure counts: other external targets hide no unread page.
+        $incomplete = $overflow || $artifact->truncated || array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->error_message === AutomatedCheckBlockReason::RateLimited->value && $reported($finding) && ($finding->internal || isset($merged[$finding->crawled_url])));
         $artifact->truncated = $visible->truncated = $artifact->truncated || $rateLimited;
         $result = $mixed ? ($metrics->mixed_content > 0 ? RunResult::Failed : RunResult::Succeeded) : ($brokenInternal > 0 ? RunResult::Failed : (count($broken) > 0 || $uncheckedCount > 0 || $rateLimited ? RunResult::Warning : RunResult::Succeeded));
 
@@ -221,9 +235,9 @@ final readonly class CrawlEvaluation
 
         $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
 
-        $verifiedNothing = ($artifact->truncated || $overflow) && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
+        $verifiedNothing = $incomplete && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
 
-        $confirmedIncompleteFailure = $artifact->truncated && ! $artifact->time_limit_reached && ! $overflow && $result === RunResult::Failed && ! $verifiedNothing;
+        $confirmedIncompleteFailure = $incomplete && ! $artifact->time_limit_reached && ! $overflow && $result === RunResult::Failed && ! $verifiedNothing;
         /** @var array<string, mixed> $row */
         $row = $artifact->privateStorage();
         $row['evaluated_finding_ids'] = $identities;
@@ -238,7 +252,7 @@ final readonly class CrawlEvaluation
         }
 
         return new CheckOutcome($result, $summary, $params, $metrics, new CrawlEvidence(array_slice($identities, 0, 10), count($identities) > 10, $uncheckedCount, $artifact->discovery_complete, $artifact->truncated, $pageCap, count($observedPages), count($artifact->observed_urls), count($artifact->discovered_urls), $capReached, $artifact->time_limit_reached, $artifact->resource_cap_reached, $overflow, [...$artifact->notes, ...(! $mixed && $whitelist->ignoredInvalid ? [new CheckRunPresentationPartData('broken_links.whitelist_entry_ignored_invalid')] : [])], $notVerifiableCount,
-            count($externalUnverified), $this->sharedReason($externalUnverified), count($externalRefused), $this->sharedReason($externalRefused), $notVerifiableReasons), $events, incomplete: $artifact->truncated || $overflow, confirmedIncompleteFailure: $confirmedIncompleteFailure, verifiedNothing: $verifiedNothing);
+            count($externalUnverified), $this->sharedReason($externalUnverified), count($externalRefused), $this->sharedReason($externalRefused), $notVerifiableReasons), $events, incomplete: $incomplete, confirmedIncompleteFailure: $confirmedIncompleteFailure, verifiedNothing: $verifiedNothing);
     }
 
     private function storageLimitOutcome(bool $mixed, CrawlArtifactTooLarge $exception): CheckOutcome
@@ -317,6 +331,12 @@ final readonly class CrawlEvaluation
             && (isset($notVerifiable[$id]) || (! isset($observed[$id]) && ! $complete))));
 
         return $carried === [] ? null : $carried;
+    }
+
+    /** An origin's empty path is the page `/`; other paths keep their trailing slash. */
+    private static function pageKey(string $url): string
+    {
+        return preg_replace('~^(https?://[^/?#]*)(?=[?#]|$)~i', '$1/', $url) ?? throw new \LogicException('Invalid page key pattern.');
     }
 
     private function findingIdentity(CrawlFinding|MixedContentFinding $finding): string

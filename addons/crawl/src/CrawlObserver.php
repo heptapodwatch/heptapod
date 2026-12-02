@@ -162,7 +162,8 @@ final class CrawlObserver extends SpatieObserver
 
     public function excludePageFromLinkCoverage(string $url, string $finalUrl): void
     {
-        $this->nofollowPages = array_values(array_unique([...$this->nofollowPages, $this->safeUrl($url), $this->safeUrl($finalUrl)]));
+        // Bounded like observed pages, so the exclusion matches their keys.
+        $this->nofollowPages = array_values(array_unique([...$this->nofollowPages, $this->boundedUrl($this->safeUrl($url)), $this->boundedUrl($this->safeUrl($finalUrl))]));
     }
 
     public function authenticationRequired(int $status): void
