@@ -225,11 +225,13 @@ it('holds site, check, and incident detail query budgets as related history grow
     // pages, 36aca5a1a avatars and 25458fc44/0a385128 shell health are batched reads, not per-history-row queries.
     // Feed-visible events add their batched site, client, check and incident loads (incident page). The overview reads the site's repository links once.
     // The sidebar's late runs count is read inline, not in a second deferred request (two reads), and so is Running now (visible sites, check runs, imports, backup). Paged sub-lists count their rows once (uptime failures + open incident window, incident notifications).
-    // The uptime check's Monthly uptime adds eight bounded reads (two UptimeReader snapshots: the months and the 90-day/1-year/all ranges), 55 -> 63 on the check page; the budget stays 67.
+    // The uptime check's Monthly uptime adds eight bounded reads (two UptimeReader snapshots: the months and the 90-day/1-year/all ranges), 55 -> 63 on the check page.
+    // The alert line and the launchpad numbers are part of the page response (no deferred request); they reuse the loaded
+    // site and checks, and the overview's 24 h/7 d/90 d uptime share one snapshot: 60 on the overview, 65 on the check page, 76 on the incident page.
     [$path, $budget, $rendered] = match ($page) {
-        'site' => ['/sites/'.$site->id, 63, static fn (array $props): int => $props['open_uptime_incident']['id'] === $incident->id ? 1 : 0],
-        'check' => ['/sites/'.$site->id.'/checks/'.$check->id, 67, static fn (array $props): int => count($props['runs'])],
-        'incident' => ['/incidents/'.$incident->id, 77, static fn (array $props): int => collect($props['timeline'])->where('event.type', 'incident.cause_changed')->count()],
+        'site' => ['/sites/'.$site->id, 60, static fn (array $props): int => $props['open_uptime_incident']['id'] === $incident->id ? 1 : 0],
+        'check' => ['/sites/'.$site->id.'/checks/'.$check->id, 65, static fn (array $props): int => count($props['runs'])],
+        'incident' => ['/incidents/'.$incident->id, 76, static fn (array $props): int => collect($props['timeline'])->where('event.type', 'incident.cause_changed')->count()],
     };
     $measure = function () use ($path, $rendered): array {
         DB::enableQueryLog();
