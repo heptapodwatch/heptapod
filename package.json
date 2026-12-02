@@ -61,6 +61,7 @@
         "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
     },
     "devDependencies": {
+        "@babel/core": "^7.29.16",
         "@commitlint/cli": "^20.5.3",
         "@commitlint/config-conventional": "^20.5.3",
         "@laravel/vite-plugin-wayfinder": "^0.1.11",
