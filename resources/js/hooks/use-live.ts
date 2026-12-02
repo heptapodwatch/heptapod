@@ -21,41 +21,62 @@ type LiveReloadOptions = {
     missingResource?: { url: string; message: string };
 };
 
-// Mounted page reloads that take state changes. Each carries the shell's `overallHealth`, so a signal costs one request.
-let healthCarriers = 0;
-const healthCarrierListeners = new Set<() => void>();
-const subscribeHealthCarriers = (listener: () => void) => {
-    healthCarrierListeners.add(listener);
-    return () => {
-        healthCarrierListeners.delete(listener);
-    };
-};
-const countHealthCarrier = (delta: 1 | -1) => {
-    healthCarriers += delta;
-    healthCarrierListeners.forEach((listener) => listener());
-};
+type ShellProp = 'overallHealth' | 'runningNow';
 
 /**
- * Keeps the shell's health (the mark's Down count, the sidebar badges) live on pages whose own reload does not carry
- * it. It reloads only the shared `overallHealth` prop, so page lists keep their own buffering.
+ * The shell's live props and the signals that change them. A page reload that listens to one of a prop's topics carries
+ * that prop for all of its topics, so a signal costs one request; the shell reloads a prop alone only while no mounted
+ * page reload carries it.
  */
-export function useShellHealthLive() {
-    const pageCarriesHealth = useSyncExternalStore(
-        subscribeHealthCarriers,
-        () => healthCarriers > 0,
+const shellProps: Record<
+    ShellProp,
+    { topics: string[]; accepts: (signal: LiveSignal) => boolean }
+> = {
+    overallHealth: { topics: ['state.changed'], accepts: () => true },
+    // Lifecycle only: progress comes from the live run map, and scheduled runs never reload Running now.
+    runningNow: {
+        topics: [
+            'run.queued',
+            'run.finished',
+            'import.changed',
+            'backup.changed',
+        ],
+        accepts: (signal) => !signal.run || signal.run.origin === 'manual',
+    },
+};
+const carriers = new Map<ShellProp, number>();
+const carrierListeners = new Set<() => void>();
+const subscribeCarriers = (listener: () => void) => {
+    carrierListeners.add(listener);
+    return () => {
+        carrierListeners.delete(listener);
+    };
+};
+const countCarriers = (props: ShellProp[], delta: 1 | -1) => {
+    props.forEach((prop) =>
+        carriers.set(prop, (carriers.get(prop) ?? 0) + delta),
+    );
+    carrierListeners.forEach((listener) => listener());
+};
+
+/** Keeps one shell prop (the sidebar's health, Running now) live on pages whose own reload does not carry it. */
+export function useShellLiveReload(prop: ShellProp) {
+    const pageCarriesProp = useSyncExternalStore(
+        subscribeCarriers,
+        () => (carriers.get(prop) ?? 0) > 0,
     );
     useLiveReloadFor(
-        false,
-        ['state.changed'],
-        ['overallHealth'],
-        undefined,
-        !pageCarriesHealth,
+        [],
+        shellProps[prop].topics,
+        [prop],
+        shellProps[prop].accepts,
+        !pageCarriesProp,
     );
 }
 
 /**
- * Reloads `only` after a signal of `topics` that passes `filter`. A reload that takes state changes also carries the
- * shell's `overallHealth`, for every state change: one that fails `filter` reloads `overallHealth` alone.
+ * Reloads `only` after a signal of `topics` that passes `filter`. The reload also carries every shell prop the page
+ * shares whose topics overlap `topics`, for all of that prop's signals: a signal only the shell prop takes reloads it alone.
  */
 export function useLiveReload(
     topics: string[],
@@ -64,18 +85,17 @@ export function useLiveReload(
     enabled = true,
     options: LiveReloadOptions = {},
 ): (options?: ReloadOptions) => void {
-    return useLiveReloadFor(
-        topics.includes('state.changed'),
-        topics,
-        only,
-        filter,
-        enabled,
-        options,
+    const { props } = usePage();
+    const carried = (Object.keys(shellProps) as ShellProp[]).filter(
+        (prop) =>
+            (props as Record<string, unknown>)[prop] !== undefined &&
+            shellProps[prop].topics.some((topic) => topics.includes(topic)),
     );
+    return useLiveReloadFor(carried, topics, only, filter, enabled, options);
 }
 
 function useLiveReloadFor(
-    carriesHealth: boolean,
+    carried: ShellProp[],
     topics: string[],
     only: string[],
     filter: ((signal: LiveSignal) => boolean) | undefined,
@@ -87,6 +107,7 @@ function useLiveReloadFor(
     }: LiveReloadOptions = {},
 ): (options?: ReloadOptions) => void {
     const { url, props } = usePage();
+    const carriedKey = carried.join();
     const status = useStreamState('status');
     const reconnected = useStreamState('reconnected');
     const dataReloadFailed = useStreamState('dataReloadFailed');
@@ -95,7 +116,9 @@ function useLiveReloadFor(
     const suspended = useRef(false);
     const missingHandled = useRef(false);
     const cancelReloads = useRef(new Set<() => void>());
-    const schedule = useRef<(pageProps?: boolean) => void>(() => {});
+    const schedule = useRef<
+        (pageProps: boolean, shell: readonly ShellProp[]) => void
+    >(() => {});
     const lastReconnect = useRef(reconnected);
     const isCurrentPage = () => {
         const pageUrl = new URL(url, window.location.origin);
@@ -160,8 +183,9 @@ function useLiveReloadFor(
         let mounted = true;
         let inFlight = false;
         let dirty = false;
-        // Whether a signal for the page itself arrived since the last reload; otherwise a carrier reloads only its health.
+        // What the next reload asks for: the page's props, and the carried shell props a signal changed.
         let pageDirty = false;
+        const shellDirty = new Set<ShellProp>();
         const reload = () => {
             timer = undefined;
             if (!mounted || !isCurrentPage() || missingHandled.current) return;
@@ -169,28 +193,34 @@ function useLiveReloadFor(
                 dirty = true;
                 return;
             }
+            const requested = [
+                ...new Set([
+                    ...(pageDirty ? latest.current.only : []),
+                    ...shellDirty,
+                ]),
+            ];
             dirty = false;
-            inFlight = true;
-            const pageProps = !carriesHealth || pageDirty;
             pageDirty = false;
+            shellDirty.clear();
+            // An empty `only` would reload every prop.
+            if (requested.length === 0) return;
+            inFlight = true;
             reloadPage({
-                only: [
-                    ...(pageProps ? latest.current.only : []),
-                    ...(carriesHealth ? ['overallHealth'] : []),
-                ],
+                only: requested,
                 onNetworkError: () => {
                     markLiveDataStale();
                     return false;
                 },
                 onFinish: () => {
                     inFlight = false;
-                    if (mounted && dirty) schedule.current(false);
+                    if (mounted && dirty) schedule.current(false, []);
                 },
             });
         };
-        schedule.current = (pageProps = true) => {
+        schedule.current = (pageProps, shell) => {
             if (!enabled || !mounted || missingHandled.current) return;
             if (pageProps) pageDirty = true;
+            shell.forEach((prop) => shellDirty.add(prop));
             if (document.hidden || suspended.current || inFlight) {
                 dirty = true;
                 return;
@@ -200,18 +230,20 @@ function useLiveReloadFor(
         };
         const unsubscribe = enabled
             ? onLiveSignal((signal) => {
-                  if (!latest.current.topics.includes(signal.topic)) return;
                   const forPage =
-                      !latest.current.filter || latest.current.filter(signal);
-                  if (
-                      forPage ||
-                      (carriesHealth && signal.topic === 'state.changed')
-                  ) {
-                      schedule.current(forPage);
+                      latest.current.topics.includes(signal.topic) &&
+                      (!latest.current.filter || latest.current.filter(signal));
+                  const forShell = carried.filter(
+                      (prop) =>
+                          shellProps[prop].topics.includes(signal.topic) &&
+                          shellProps[prop].accepts(signal),
+                  );
+                  if (forPage || forShell.length > 0) {
+                      schedule.current(forPage, forShell);
                   }
               })
             : () => {};
-        if (enabled && carriesHealth) countHealthCarrier(1);
+        if (enabled) countCarriers(carried, 1);
         // A foreground visit owns navigation. Its redirect must win over stale reloads.
         const removeStart = router.on('start', ({ detail }) => {
             if (detail.visit.async) return;
@@ -224,39 +256,47 @@ function useLiveReloadFor(
         const removeFinish = router.on('finish', ({ detail }) => {
             if (detail.visit.async || !mounted || !isCurrentPage()) return;
             suspended.current = false;
-            if (dirty) schedule.current(false);
+            if (dirty) schedule.current(false, []);
         });
         const onVisible = () => {
-            if (!document.hidden) schedule.current();
+            if (!document.hidden) schedule.current(true, carried);
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
             mounted = false;
             suspended.current = true;
             unsubscribe();
-            if (enabled && carriesHealth) countHealthCarrier(-1);
+            if (enabled) countCarriers(carried, -1);
             window.clearTimeout(timer);
             cancelReloads.current.forEach((cancel) => cancel());
             removeStart();
             removeFinish();
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [enabled, carriesHealth, coalesceMs, url]);
+    }, [enabled, carriedKey, coalesceMs, url]);
 
     useEffect(() => {
         if (!enabled) return;
         if (reconnected > lastReconnect.current) {
-            schedule.current();
+            schedule.current(true, carried);
         }
         lastReconnect.current = reconnected;
-        if (!pollFallback) return;
+        // A page that opts out of the fallback poll still polls the shell props it carries.
+        if (!pollFallback && carried.length === 0) return;
         if (status !== 'lost' && status !== 'offline' && !dataReloadFailed)
             return;
         const poll = window.setInterval(() => {
-            if (!document.hidden) schedule.current();
+            if (!document.hidden) schedule.current(pollFallback, carried);
         }, 15_000);
         return () => window.clearInterval(poll);
-    }, [enabled, status, reconnected, dataReloadFailed, pollFallback]);
+    }, [
+        enabled,
+        status,
+        reconnected,
+        dataReloadFailed,
+        pollFallback,
+        carriedKey,
+    ]);
 
     return reloadPage;
 }

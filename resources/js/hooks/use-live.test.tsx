@@ -6,12 +6,15 @@ import {
     setStreamStatus,
     useStreamState,
 } from '@/lib/live-store';
-import { useLiveReload, useShellHealthLive } from './use-live';
+import { useLiveReload, useShellLiveReload } from './use-live';
 
 const { reload } = vi.hoisted(() => ({ reload: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({
     router: { reload, on: () => () => {} },
-    usePage: () => ({ url: '/' }),
+    usePage: () => ({
+        url: '/',
+        props: { overallHealth: null, runningNow: null },
+    }),
 }));
 
 beforeEach(() => {
@@ -133,7 +136,7 @@ it('reloads the shell health with the page in one request per signal, and alone 
         act(() => {
             reload.mock.calls.at(-1)?.[0].onFinish();
         });
-    const shell = renderHook(() => useShellHealthLive());
+    const shell = renderHook(() => useShellLiveReload('overallHealth'));
     const page = renderHook(() =>
         useLiveReload(
             ['state.changed'],
@@ -155,5 +158,82 @@ it('reloads the shell health with the page in one request per signal, and alone 
     signal(7);
     expect(reloadedProps().at(-1)).toEqual(['overallHealth']);
     expect(reload).toHaveBeenCalledTimes(3);
+    shell.unmount();
+});
+
+const reloadedProps = () => reload.mock.calls.map(([options]) => options.only);
+const finishLastReload = () =>
+    act(() => {
+        reload.mock.calls.at(-1)?.[0].onFinish();
+    });
+
+it('reloads Running now with the run board in one request, and alone for a signal only Running now takes', () => {
+    const run = (topic: string, origin: 'manual' | 'scheduled') =>
+        act(() => {
+            receiveLiveSignal({
+                topic,
+                ids: {},
+                at: '',
+                run: {
+                    check_id: 1,
+                    phase: 'queued',
+                    queue_position: null,
+                    progress_n: null,
+                    progress_total: null,
+                    started_at: null,
+                    actor: null,
+                    origin,
+                    attempt_id: 1,
+                },
+            });
+            vi.advanceTimersByTime(2_000);
+        });
+    const shell = renderHook(() => useShellLiveReload('runningNow'));
+    const board = renderHook(() =>
+        useLiveReload(
+            ['run.queued', 'run.started', 'run.finished'],
+            ['current'],
+            undefined,
+            true,
+            { coalesceMs: 2_000, pollFallback: false },
+        ),
+    );
+
+    run('run.queued', 'manual');
+    finishLastReload();
+    run('run.started', 'manual');
+    finishLastReload();
+    run('run.queued', 'scheduled');
+    finishLastReload();
+    act(() => {
+        receiveLiveSignal({ topic: 'backup.changed', ids: {}, at: '' });
+        vi.advanceTimersByTime(2_000);
+    });
+    expect(reloadedProps()).toEqual([
+        ['current', 'runningNow'],
+        ['current'],
+        ['current'],
+        ['runningNow'],
+    ]);
+    board.unmount();
+    shell.unmount();
+});
+
+it('polls only the carried shell props while the stream is lost on a page that opts out of polling', () => {
+    act(() => {
+        setStreamStatus('lost');
+    });
+    const shell = renderHook(() => useShellLiveReload('overallHealth'));
+    const activity = renderHook(() =>
+        useLiveReload(['state.changed'], ['head'], undefined, true, {
+            pollFallback: false,
+        }),
+    );
+
+    act(() => {
+        vi.advanceTimersByTime(16_000);
+    });
+    expect(reloadedProps()).toEqual([['overallHealth']]);
+    activity.unmount();
     shell.unmount();
 });

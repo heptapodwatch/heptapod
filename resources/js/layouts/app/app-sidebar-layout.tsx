@@ -8,7 +8,7 @@ import { RunningNowShell } from '@/components/running-now-shell';
 import { KeyboardShortcutsDialog } from '@/components/keyboard-shortcuts-dialog';
 import { CommandPalette } from '@/components/command-palette';
 import { StreamLostStrip } from '@/components/stream-lost-strip';
-import { useShellHealthLive } from '@/hooks/use-live';
+import { useShellLiveReload } from '@/hooks/use-live';
 import { useRef, useState, type ComponentProps } from 'react';
 import { usePage } from '@inertiajs/react';
 import { appSidebarNavigation, visibleNavigation } from '@/lib/navigation';
@@ -100,6 +100,6 @@ export default function AppSidebarLayout({
 }
 
 function ShellHealthLive() {
-    useShellHealthLive();
+    useShellLiveReload('overallHealth');
     return null;
 }
