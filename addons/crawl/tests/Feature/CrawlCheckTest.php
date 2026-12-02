@@ -2643,7 +2643,7 @@ it('routes final staging payload byte overflow through the same typed storage-li
     $config = BrokenLinksCheck::configSchema()->defaults();
     $crawlSettings = array_diff_key($config, array_flip(['whitelisted_urls', 'new_links_only']));
     $runtimeSettings = array_diff_key(config('heptapod.crawl'), array_flip(['defaults', 'interval_seconds', 'lock_wait_seconds']));
-    $fingerprint = hash_hmac('sha256', json_encode([13, $crawlSettings, [], $runtimeSettings], JSON_THROW_ON_ERROR), Crypt::getKey());
+    $fingerprint = hash_hmac('sha256', json_encode([14, $crawlSettings, [], $runtimeSettings], JSON_THROW_ON_ERROR), Crypt::getKey());
     $targetFingerprint = hash_hmac('sha256', new Url($site->url)->toAsciiString(), Crypt::getKey());
     $artifact = new CrawlArtifact(
         $site->url, now()->toIso8601String(), $config, $urls, [], $targetFingerprint,

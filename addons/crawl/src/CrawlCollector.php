@@ -43,7 +43,8 @@ final readonly class CrawlCollector
 {
     // Recollect cached crawls that lack observed-page coverage and declared discovery reasons.
     // 13: match normalized URL patterns using only * as a wildcard.
-    private const int HTML_SCAN_VERSION = 13;
+    // 14: bound nofollow pages like observed pages.
+    private const int HTML_SCAN_VERSION = 14;
 
     /** Least pause before a link's first and second retry; the link's own Retry-After can make it longer. */
     private const array RETRY_DELAYS_SECONDS = [2, 10];

@@ -83,14 +83,10 @@ final readonly class CrawlEvaluation
         $previous = $this->store->baselineForEvaluation($context->checkId);
         $visible = clone $artifact;
         $discovered = array_fill_keys($artifact->discovered_urls, true);
-        // Mixed content scans nofollow pages; broken links does not read their links.
-        $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
-        $readPages = array_fill_keys(array_map(self::pageKey(...), $observedPages), true);
-        // A finding not seen again is retained only while this crawl has no evidence about its source page: it did not read the page, which may still exist.
-        // A redacted URL can stand for several pages. Complete discovery reads every page it matches; otherwise the match proves nothing.
-        $sourceUnread = static fn (string $page): bool => $artifact->discovery_complete
-            ? ! isset($readPages[self::pageKey($page)]) && isset($discovered[self::pageKey($page)])
-            : str_contains($page, '[redacted]') || ! isset($readPages[self::pageKey($page)]);
+        // Pages whose links this crawl read; it does not read the links of nofollow pages.
+        $linkPages = array_fill_keys(array_map(self::pageKey(...), array_diff($artifact->observed_pages, $artifact->nofollow_pages)), true);
+        // A redacted URL can stand for several pages, so it never proves that the source page was read.
+        $sourceUnread = static fn (string $page): bool => str_contains($page, '[redacted]') || ! isset($linkPages[self::pageKey($page)]);
         $previousInternalAccepted = false;
         $merged = [];
         $retainedMixedFindings = false;
@@ -122,10 +118,12 @@ final readonly class CrawlEvaluation
                 }
                 $url = $finding->crawled_url;
                 $unchecked = ! isset($knownUrls[$url]) && ! in_array($url, $artifact->observed_urls, true);
-                // An unchecked link that is still discovered stays; one no longer discovered stays only while its source page is unread.
-                // Only the start page has no source page; a link on several pages records only the first one.
+                $unconfirmed = isset($unconfirmedUrls[$url]);
+                // A link still discovered but not confirmed stays. Without complete discovery, a link gone from discovery stays
+                // only while its source page is unread. Only the start page has no source page; a link on several pages records only the first one.
                 if ($finding->broken() && (($artifact->time_limit_reached && ! isset($brokenUrls[$url]))
-                    || ((! $artifact->discovery_complete || isset($discovered[$url])) && (isset($unconfirmedUrls[$url]) || ($unchecked && (isset($discovered[$url]) || $sourceUnread($finding->found_on_url ?? $url))))))) {
+                    || (isset($discovered[$url]) && ($unconfirmed || $unchecked))
+                    || (! $artifact->discovery_complete && ($unconfirmed || ($unchecked && $sourceUnread($finding->found_on_url ?? $url)))))) {
                     $finding->carried_forward = true;
                     // Provenance describes this crawl only; a link it did not observe has no current observation.
                     $finding->current_error_message = $unconfirmedUrls[$url] ?? null;
@@ -148,7 +146,7 @@ final readonly class CrawlEvaluation
                 if ($accepted) {
                     $acceptedIds[$this->findingIdentity($finding)] = true;
                 }
-                if (! isset($knownMixed[$finding->identity()]) && ($artifact->time_limit_reached || $sourceUnread($finding->source_url))) {
+                if (! isset($knownMixed[$finding->identity()]) && ($artifact->time_limit_reached || (! in_array($finding->source_url, $artifact->observed_pages, true) && (! $artifact->discovery_complete || isset($discovered[$finding->source_url]))))) {
                     $finding->carried_forward = true;
                     $artifact->mixed_content[] = $finding;
                     $retainedMixedFindings = true;
@@ -234,6 +232,8 @@ final readonly class CrawlEvaluation
             $summary = 'mixed_content.readable_only';
             $params = ['count' => $notVerifiableCount];
         }
+
+        $observedPages = $mixed ? $artifact->observed_pages : array_diff($artifact->observed_pages, $artifact->nofollow_pages);
 
         $verifiedNothing = $incomplete && ($mixed ? $observedPages === [] : ! array_any($visible->urls, static fn (CrawlFinding $finding): bool => $finding->status_code !== null && ! LinkClassificationPolicy::notVerifiable($finding->error_message, $finding->internal)));
 
