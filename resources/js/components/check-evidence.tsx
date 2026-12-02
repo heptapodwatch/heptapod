@@ -265,7 +265,12 @@ export function CheckEvidence({
                             </div>
                         )}
                     <FindingsTable
-                        empty={t('sitemap.no_issues')}
+                        empty={
+                            latest &&
+                            ['failed', 'warning'].includes(latest.result)
+                                ? undefined
+                                : t('sitemap.no_issues')
+                        }
                         pagination={detail.issues_pagination ?? undefined}
                         showSource={false}
                         showProblem
@@ -273,6 +278,11 @@ export function CheckEvidence({
                         problemLabel="Problem"
                         rows={detail.issues.map((issue) => ({
                             url: issue.url,
+                            marker: issue.carried_forward ? (
+                                <span className="rounded border px-1.5 py-0.5 font-sans text-micro">
+                                    {t('sitemap.not_rechecked')}
+                                </span>
+                            ) : null,
                             status:
                                 issue.kind && issue.kind !== 'http_status'
                                     ? t(`sitemap.status.${issue.kind}`)

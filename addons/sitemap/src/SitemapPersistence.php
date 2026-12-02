@@ -38,10 +38,11 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
     public function __construct(private SitemapFindingsQuery $findings, private ListPaging $paging) {}
 
     /**
-     * One page of the run's retained issues (list `findings`) and not-verifiable rows (list `not_verifiable`), in their
-     * recorded order; null for a run without a retained snapshot (older runs keep their bounded evidence).
+     * One page of the run's findings (list `findings`: its issues, then the open findings it carried forward) and
+     * not-verifiable rows (list `not_verifiable`), in their recorded order; null for a run without a retained snapshot
+     * (older runs keep their bounded evidence).
      *
-     * @return array{issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>, issues_pagination: PaginationData, not_verifiable: list<array{url: string, reason: string, status: int|null}>, not_verifiable_pagination: PaginationData}|null
+     * @return array{issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string, carried_forward: bool}>, issues_pagination: PaginationData, not_verifiable: list<array{url: string, reason: string, status: int|null}>, not_verifiable_pagination: PaginationData}|null
      */
     public function detailPages(int $checkId, RunReference $run): ?array
     {
@@ -50,17 +51,21 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
         if (! is_int($snapshot)) {
             return null;
         }
-        $issues = $this->paging->paginate(DB::table('sitemap_snapshots as snapshot')
-            ->crossJoin(DB::raw("LATERAL jsonb_array_elements(snapshot.snapshot->'issues') WITH ORDINALITY AS finding(issue, position)"))
-            ->where('snapshot.id', $snapshot)->orderBy('finding.position')->select('finding.issue'), 'findings');
+        $issues = $this->paging->paginate(DB::table('sitemap_findings')->where('snapshot_id', $snapshot)
+            ->whereIn('status', [FindingStatus::Broken->value, FindingStatus::CoverageLimit->value])->orderBy('id')->select(['identity', 'issue_code', 'carried_forward']), 'findings');
         $notVerifiable = $this->paging->paginate(DB::table('sitemap_findings')->where('snapshot_id', $snapshot)
             ->where('status', 'not_verifiable')->orderBy('id')->select('identity'), 'not_verifiable');
         $issueRows = [];
+        $xmlDiagnostics = null;
         foreach ($issues->items() as $row) {
-            /** @var \stdClass&object{issue: string} $row */
-            /** @var array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string} $issue */
-            $issue = json_decode($row->issue, true, flags: JSON_THROW_ON_ERROR);
-            $issueRows[] = $issue;
+            /** @var \stdClass&object{identity: string, issue_code: string, carried_forward: bool|null} $row */
+            /** @var array{url: string, type: string, kind?: string, status?: int|null} $issue */
+            $issue = json_decode($row->identity, true, flags: JSON_THROW_ON_ERROR);
+            if ($row->issue_code === 'sitemap.issue.invalid') {
+                $xmlDiagnostics ??= $this->xmlDiagnostics($snapshot);
+                $issue = [...$issue, ...($xmlDiagnostics[$issue['url']] ?? [])];
+            }
+            $issueRows[] = [...$issue, 'carried_forward' => $row->carried_forward === true];
         }
         $notVerifiableRows = [];
         foreach ($notVerifiable->items() as $row) {
@@ -105,6 +110,7 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             'findings_coverage' => ['sometimes', 'array'],
             'comparison_key' => ['sometimes', 'string', 'size:64'],
             'rotation_next' => ['sometimes', 'integer:strict', 'min:0'],
+            'carried_count' => ['sometimes', 'integer:strict', 'min:0'],
             'not_verifiable.*' => ['array:url,reason,status', 'required_array_keys:url,reason,status'],
             'not_verifiable.*.url' => ['required', 'string'],
             'not_verifiable.*.reason' => ['required', Rule::enum(AutomatedCheckBlockReason::class)],
@@ -263,9 +269,9 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
                     ->where('id', '>', $lastId)
                     ->orderBy('id')
                     ->limit(250)
-                    ->get(['id', 'status', 'issue_code', 'identity']);
+                    ->get(['id', 'status', 'issue_code', 'identity', 'carried_forward']);
                 foreach ($rows as $row) {
-                    /** @var \stdClass&object{id: int, status: string, issue_code: string|null, identity: string} $row */
+                    /** @var \stdClass&object{id: int, status: string, issue_code: string|null, identity: string, carried_forward: bool|null} $row */
                     $lastId = $row->id;
                     $streamed = true;
                     $findingStatus = FindingStatus::from($row->status);
@@ -293,7 +299,7 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
                             $issue = [...$issue, ...$xmlDiagnostics[$issue['url']]];
                         }
                     }
-                    yield $this->exportIssueRow($issue, $findingStatus);
+                    yield $this->exportIssueRow($issue, $findingStatus, $row->carried_forward === true);
                 }
             } while ($rows->count() === 250);
 
@@ -336,7 +342,7 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
      * @param  array{url: string, type?: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}  $issue
      * @return array{url: string, result: string, status: FindingStatus, found_on: null, link_text: null, first_seen_at: null, after_first_complete_crawl: false}
      */
-    private function exportIssueRow(array $issue, FindingStatus $findingStatus): array
+    private function exportIssueRow(array $issue, FindingStatus $findingStatus, bool $carried = false): array
     {
         if (! isset($issue['type'])) {
             throw new \LogicException('Sitemap finding requires a type.');
@@ -353,7 +359,9 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             throw new \LogicException('Sitemap finding translations must be text.');
         }
 
-        return ['url' => $issue['url'], 'result' => (string) $status === $problem ? (string) $status : $status.' · '.$problem,
+        $result = (string) $status === $problem ? (string) $status : $status.' · '.$problem;
+
+        return ['url' => $issue['url'], 'result' => $carried ? $result.' · '.__('sitemap.not_rechecked') : $result,
             'status' => $findingStatus, 'found_on' => null, 'link_text' => null, 'first_seen_at' => null, 'after_first_complete_crawl' => false];
     }
 

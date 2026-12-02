@@ -56,7 +56,8 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 
 ## How runs cover the sitemap
 
-- Each run continues where the previous accepted run stopped. At the end of the list it starts again at the first URL.
+- Each run first rechecks the listed URLs that have an open finding, in the order of the sitemap. They count against the URLs checked per run and take at most half of them; the rest of the window continues the rotation. **As many as fit** (`max`) also rechecks open findings first, within its run time.
+- The rotation continues where the previous accepted run stopped. At the end of the list it starts again at the first URL.
 - With N URLs and S per run, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days.
 - URLs keep the order of their first listing. Each URL counts once.
 - When the sitemap changes, the next run continues at the same position in the new list, or at the start if the list got shorter.
@@ -65,8 +66,10 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 
 ## When a finding clears
 
-- A broken URL stays open until a later run finds it reachable, or the sitemap stops listing it.
-- A run that checks other URLs, or a structure-only run, keeps earlier findings open.
+- A broken URL stays open until a later run finds it reachable, or the sitemap stops listing it. Because open findings are rechecked first, a fixed URL clears in the next run.
+- A still-broken URL that is rechecked counts as a finding of that run.
+- Open findings beyond the recheck share, and all page findings of a structure-only run, stay open. The run lists them with its own issues, marked **Not rechecked in this run**, and counts them in its result.
+- A structure-only run requests no listed page. Its page findings clear only when the sitemap stops listing the URL, or after you switch to a mode that checks URLs.
 - A Failed incident resolves only when every known broken URL is reachable again or has left the sitemap.
 - URLs outside the current window are unchecked, not healthy or broken. So are refused requests and requests cut short by the run time.
 
