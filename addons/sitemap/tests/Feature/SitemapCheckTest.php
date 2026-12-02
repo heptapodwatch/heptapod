@@ -31,6 +31,7 @@ use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\PublicRequestProfile;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Mail\MailEventFacts;
+use Heptapod\Contracts\Mail\TableBlock;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Jobs\RunCheck;
@@ -544,7 +545,7 @@ it('rechecks an open finding outside the rotation window in the next run until i
 it('rechecks open findings with at most half the window and carries the rest', function (): void {
     $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match (true) {
         $request->url === 'http://fixtures.test/sitemap.xml' => new FetchResult(200, sitemapXml(sitemapPages(250))),
-        in_array($request->url, array_slice(sitemapPages(250), 0, 60), true) => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+        in_array($request->url, [...array_slice(sitemapPages(250), 0, 60), ...array_slice(sitemapPages(250), 150, 10)], true) => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
         default => new FetchResult(200),
     });
     app()->instance(OutboundHttp::class, $fake);
@@ -564,6 +565,85 @@ it('rechecks open findings with at most half the window and carries the rest', f
     expect(app(SitemapPersistence::class)->rotationStart($context->checkId))->toBe(150);
     expect(Event::where('type', 'sitemap.issues_changed')->count())->toBe(0)
         ->and($incident->refresh()->resolved_at)->toBeNull();
+
+    // Unrelated new failures are announced; the carried URLs are not announced again.
+    runSitemap($context);
+    expect(Arr::only(Event::where('type', 'sitemap.issues_changed')->sole()->payload, ['new', 'resolved']))->toEqual([
+        'new' => array_map(static fn (string $url): array => ['kind' => 'http_status', 'status' => 404, 'type' => 'sitemap.issue.unreachable', 'url' => $url], array_slice(sitemapPages(250), 150, 10)),
+        'resolved' => [],
+    ]);
+});
+
+it('advances the rotation in max mode when open findings exceed what a run can probe', function (): void {
+    $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request): FetchResult {
+        if ($request->url === 'http://fixtures.test/sitemap.xml') {
+            return new FetchResult(200, sitemapXml(sitemapPages(300)));
+        }
+        // One second per request: a run fits one batch of 100.
+        $this->travel(1)->seconds();
+
+        return in_array($request->url, array_slice(sitemapPages(300), 0, 150), true) ? new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)) : new FetchResult(200);
+    });
+    app()->instance(OutboundHttp::class, $fake);
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => 'max']);
+    runSitemap($context);
+    expect(probedSitemapPages($fake))->toBe(array_slice(sitemapPages(300), 0, 100));
+
+    $run = runSitemap($context);
+
+    expect(probedSitemapPages($fake))->toBe([...array_slice(sitemapPages(300), 0, 50), ...array_slice(sitemapPages(300), 100, 50)]);
+    expect($run->result)->toBe(RunResult::Failed)->and($run->evidence['carried_count'])->toBe(50);
+    expect(app(SitemapPersistence::class)->rotationStart($context->checkId))->toBe(150);
+});
+
+it('keeps a rechecked finding carried when the URL now answers with a rate limit', function (): void {
+    $answer = new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404));
+    $fake = (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use (&$answer): FetchResult {
+        return match ($request->url) {
+            'http://fixtures.test/sitemap.xml' => new FetchResult(200, sitemapXml(['http://fixtures.test/broken', 'http://fixtures.test/fine'])),
+            'http://fixtures.test/broken' => $answer,
+            default => new FetchResult(200),
+        };
+    });
+    app()->instance(OutboundHttp::class, $fake);
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '100']);
+    runSitemap($context);
+    $answer = new FetchResult(429);
+
+    $run = runSitemap($context);
+
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and($run->evidence['issues'])->toBe([])->and($run->evidence['carried_count'])->toBe(1);
+    expect(DB::table('sitemap_findings')->where('status', 'broken')->where('snapshot_id', DB::table('sitemap_snapshots')->where('run_id', $run->id)->value('id'))->pluck('carried_forward')->all())->toBe([true]);
+    expect(CheckHeadline::format(app(CheckRunPresentations::class)->forRun(Check::findOrFail($context->checkId), $run), 'en'))->toBe('1 earlier sitemap issue not rechecked in this run, 1 URL not verifiable.');
+    $mail = app(CheckRegistry::class)->get(CheckKey::Sitemap)->mailEvidence(new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params),
+        $run->ended_at, 'en', 'UTC', new MailEventFacts('check.result_changed', [], $run->check_id, null, null, $run->reference()));
+    expect(array_map(static fn (object $block): string => $block::class, $mail))->not->toContain(TableBlock::class);
+});
+
+it('lists the carried rows of a run recorded before carried_count', function (): void {
+    $broken = array_slice(sitemapPages(9), 0, 8);
+    $fake = (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match (true) {
+        $request->url === 'http://fixtures.test/sitemap.xml' => new FetchResult(200, sitemapXml(sitemapPages(9))),
+        in_array($request->url, $broken, true) => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+        default => new FetchResult(200),
+    });
+    app()->instance(OutboundHttp::class, $fake);
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '100']);
+    runSitemap($context);
+    Check::findOrFail($context->checkId)->update(['config' => app(CheckRegistry::class)->get(CheckKey::Sitemap)->definition()->configSchema->validateConfig(['speed' => 'fastest', 'urls_per_run' => '0'])]);
+    $run = runSitemap($context);
+    // Shaped like a run recorded before the count existed: no current issues, eight carried rows.
+    $evidence = $run->evidence;
+    unset($evidence['carried_count']);
+    $run->forceFill(['evidence' => $evidence])->save();
+    expect($run->refresh()->evidence)->not->toHaveKey('carried_count')->and($run->evidence['issues'])->toBe([]);
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+
+    $this->actingAs($owner)->get('/sites/'.$context->siteId.'/checks/'.$context->checkId)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('detail.carried_count', 8)->where('detail.issues_pagination.total', 8)
+        ->where('detail.issues', array_map(static fn (string $url): array => ['kind' => 'http_status', 'status' => 404, 'type' => 'sitemap.issue.unreachable', 'url' => $url, 'carried_forward' => true], $broken)));
 });
 
 it('restarts the rotation at the first URL when the sitemap shrinks below the cursor', function (): void {

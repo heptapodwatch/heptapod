@@ -56,9 +56,10 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 
 ## How runs cover the sitemap
 
-- Each run first rechecks the listed URLs that have an open finding, in the order of the sitemap. They count against the URLs checked per run and take at most half of them; the rest of the window continues the rotation. **As many as fit** (`max`) also rechecks open findings first, within its run time.
-- The rotation continues where the previous accepted run stopped. At the end of the list it starts again at the first URL.
-- With N URLs and S per run, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days.
+- Each run first rechecks the listed URLs that have an open finding, in the order of the sitemap. They count against the URLs checked per run and take at most half of them.
+- **As many as fit** (`max`) works in batches of 100: each batch rechecks at most 50 open findings and fills the rest from the rotation.
+- The rotation fills the remaining places with the next URLs not yet checked in this run. It continues where the previous accepted run stopped and starts again at the first URL at the end of the list.
+- With N URLs, S per run and no open findings, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days. Open findings slow the rotation to at most ⌈2N/S⌉ runs.
 - URLs keep the order of their first listing. Each URL counts once.
 - When the sitemap changes, the next run continues at the same position in the new list, or at the start if the list got shorter.
 - A run that ends with a check error does not move the position.
@@ -68,6 +69,7 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 
 - A broken URL stays open until a later run finds it reachable, or the sitemap stops listing it. Because open findings are rechecked first, a fixed URL clears in the next run.
 - A still-broken URL that is rechecked counts as a finding of that run.
+- A rechecked URL that answers with a rate limit or bot protection proves nothing. Its finding stays open and is marked **Not rechecked in this run**.
 - Open findings beyond the recheck share, and all page findings of a structure-only run, stay open. The run lists them with its own issues, marked **Not rechecked in this run**, and counts them in its result.
 - A structure-only run requests no listed page. Its page findings clear only when the sitemap stops listing the URL, or after you switch to a mode that checks URLs.
 - A Failed incident resolves only when every known broken URL is reachable again or has left the sitemap.
