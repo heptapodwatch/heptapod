@@ -12,7 +12,8 @@ import {
 } from '@/hooks/use-live-search';
 import { PageHeader } from '@/components/page-header';
 import { PageContainer } from '@/components/page-container';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { Plus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { StatusDot } from '@/components/monitoring';

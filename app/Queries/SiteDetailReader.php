@@ -54,7 +54,6 @@ use Heptapod\Data\Ui\SiteOverviewPageData;
 use Heptapod\Data\Ui\SiteRepositoryData;
 use Heptapod\Data\Ui\SiteRowData;
 use Heptapod\Data\Ui\SiteSettingsPageData;
-use Heptapod\Data\Ui\UptimeBucketData;
 use Heptapod\Enums\AlertSensitivity;
 use Heptapod\Enums\DailyMetricRange;
 use Heptapod\Enums\FreshnessSuppression;
@@ -137,7 +136,7 @@ final readonly class SiteDetailReader
             AlertSensitivityData::fromEffective(EffectiveAlertSensitivity::for($stored, $this->instanceSettings)),
             AlertSensitivityData::fromEffective(EffectiveAlertSensitivity::team($this->instanceSettings)),
             AlertSensitivityData::presets(), AlertSensitivity::bounds(), Lazy::inertia(fn (): int => $this->resultCount($user, $siteId)),
-            $this->maintenance($user, $siteId), $stored->icon_fetched_at?->toIso8601String(), $stored->icon_manual_result, $redirectTarget, $redirectSummary, \DateTimeZone::listIdentifiers(),
+            $this->maintenance($user, $stored), $stored->icon_fetched_at?->toIso8601String(), $stored->icon_manual_result, $redirectTarget, $redirectSummary, \DateTimeZone::listIdentifiers(),
             $this->checkSettings($site, $checks, static fn (Check $check): bool => Gate::forUser($user)->allows('update', $check)),
             array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key)), $this->registry->offeredKeys()),
             SiteRepositoryData::forSite($siteId), $this->siteServers($user)?->choices($siteId));
@@ -192,9 +191,9 @@ final readonly class SiteDetailReader
         return $settings;
     }
 
-    public function maintenance(User $user, int $siteId): ?MaintenanceSiteHeaderData
+    public function maintenance(User $user, Site $site): ?MaintenanceSiteHeaderData
     {
-        return $this->maintenanceReader->siteHeader($user, Site::query()->findOrFail($siteId));
+        return $this->maintenanceReader->siteHeader($user, $site);
     }
 
     public function resultCount(User $user, int $siteId): int
@@ -212,23 +211,24 @@ final readonly class SiteDetailReader
         $query->getQuery()->where('sites.id', $siteId);
         $storedSite = $query->firstOrFail();
         $site = $this->sites->rows(collect([$storedSite]), includePresentations: true)[0];
-        $history = null;
         $client = null;
         $getClient = function () use ($user, $site, &$client): ClientData {
             return $client ??= $this->client($user, $site);
         };
-        /** @return array{uptime: list<UptimeBucketData>, uptime_percentage: ?float} */
-        $getHistory = function () use ($user, $siteId, &$history): array {
-            return $history ??= $this->history->read($user, $siteId);
-        };
         $uptime = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::Uptime);
+        // The row projection loaded the site's checks: the alert line and the launchpad cards reuse them with this site.
+        $storedCheck = static function (CheckStripData $strip) use ($storedSite): Check {
+            $check = $storedSite->checks->firstWhere('id', $strip->id) ?? throw new \LogicException('Site row must hold its checks.');
+
+            return $check->setRelation('site', $storedSite);
+        };
         $lighthouse = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::Lighthouse && $check->enabled);
         $mailDelivery = array_find($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::MailDelivery && $check->enabled);
 
         return new SiteOverviewPageData(
             site: Lazy::closure(static fn (): SiteRowData => $site),
             header: Lazy::closure(fn (): SiteIdentityData => $this->header($user, $siteId)),
-            history: Lazy::closure(static fn (): array => $getHistory()['uptime']),
+            history: Lazy::closure(fn (): array => $this->history->read($user, $siteId)),
             open_uptime_incident: Lazy::closure(function () use ($uptime): ?IncidentData {
                 if ($uptime?->open_incident_id === null) {
                     return null;
@@ -243,7 +243,7 @@ final readonly class SiteDetailReader
             client: Lazy::closure(static fn (): ClientData => $getClient()),
             run_all_checks: Lazy::closure(fn (): array => $this->runAllChecks($site)),
             can_manage: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('update', $storedSite)),
-            uptime_ranges: Lazy::closure(fn (): array => $this->uptimeRanges($site, $getHistory()['uptime_percentage'])),
+            uptime_ranges: Lazy::closure(fn (): array => $this->uptimeRanges($site)),
             run_all_result: Lazy::closure(static function (): ?array {
                 $result = request()->session()->get('run_all');
                 if ($result !== null && ! is_array($result)) {
@@ -252,13 +252,13 @@ final readonly class SiteDetailReader
 
                 return $result;
             }),
-            maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $siteId)),
-            response_ms: Lazy::inertiaDeferred(fn (): ?float => $uptime instanceof CheckStripData ? $this->latestHourlyResponse($uptime->id) : null, 'overview'),
-            alert_channels: Lazy::inertiaDeferred(fn (): ?int => $uptime?->enabled === true ? $this->alertChannels($user, $uptime->id, NotificationCategory::Outage) : null, 'overview'),
-            lighthouse: Lazy::inertiaDeferred(fn (): ?CheckHistoryData => $lighthouse instanceof CheckStripData
-                ? $this->checkHistory($user, Check::query()->with('site')->findOrFail($lighthouse->id)) : null, 'overview'),
-            mail_delivery: Lazy::inertiaDeferred(fn (): ?CheckHistoryData => $mailDelivery instanceof CheckStripData
-                ? $this->checkHistory($user, Check::query()->with('site')->findOrFail($mailDelivery->id)) : null, 'overview'),
+            maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $storedSite)),
+            response_ms: Lazy::closure(fn (): ?float => $uptime instanceof CheckStripData ? $this->latestHourlyResponse($uptime->id) : null),
+            alert_channels: Lazy::closure(fn (): ?int => $uptime?->enabled === true ? $this->alertChannels($user, $storedCheck($uptime), NotificationCategory::Outage) : null),
+            lighthouse: Lazy::closure(fn (): ?CheckHistoryData => $lighthouse instanceof CheckStripData
+                ? $this->checkHistory($user, $storedCheck($lighthouse)) : null),
+            mail_delivery: Lazy::closure(fn (): ?CheckHistoryData => $mailDelivery instanceof CheckStripData
+                ? $this->checkHistory($user, $storedCheck($mailDelivery)) : null),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
             resume_at: Lazy::closure(static fn (): ?string => $storedSite->resume_at?->toIso8601String()),
             repositories: Lazy::closure(static fn (): array => SiteRepositoryData::forSite($siteId)),
@@ -275,9 +275,8 @@ final readonly class SiteDetailReader
     }
 
     /** How many channels the one-line "Who gets this" names: every channel told now or later, or already alerted about the open episode; null when the check never reports the category. */
-    private function alertChannels(User $user, int $checkId, NotificationCategory $category): ?int
+    private function alertChannels(User $user, Check $check, NotificationCategory $category): ?int
     {
-        $check = Check::query()->with('site.client')->findOrFail($checkId);
         $explanation = $this->explanations->explain($user, $check, $category, CarbonImmutable::now('UTC'));
         if ($explanation['status'] === 'not_applicable') {
             return null;
@@ -304,14 +303,15 @@ final readonly class SiteDetailReader
     }
 
     /** @return array{hours24: ?float, days7: ?float, days30: ?float, days90: ?float} */
-    private function uptimeRanges(SiteRowData $site, ?float $hours24): array
+    private function uptimeRanges(SiteRowData $site): array
     {
         $uptimeIds = array_values(array_map(static fn (CheckStripData $check): int => $check->id,
             array_filter($site->checks, static fn (CheckStripData $check): bool => $check->key === CheckKey::Uptime)));
         $now = CarbonImmutable::now('UTC');
-        $ranges = $this->uptime->percentagesForRanges($uptimeIds, ['days7' => $now->subDays(7), 'days90' => $now->subDays(90)], $now);
+        // One uptime snapshot for the three ranges; 30 days comes with the site row.
+        $ranges = $this->uptime->percentagesForRanges($uptimeIds, ['hours24' => $now->subDay(), 'days7' => $now->subDays(7), 'days90' => $now->subDays(90)], $now);
 
-        return ['hours24' => $hours24, 'days7' => $ranges['days7'], 'days30' => $site->uptime, 'days90' => $ranges['days90']];
+        return ['hours24' => $ranges['hours24'], 'days7' => $ranges['days7'], 'days30' => $site->uptime, 'days90' => $ranges['days90']];
     }
 
     public function checkPage(User $user, int $siteId, int $checkId, ResponseTimeRange $responseRange = ResponseTimeRange::Hours24, DailyMetricRange $metricRange = DailyMetricRange::Days30, FindingsView $findingsView = FindingsView::Current): CheckTabPageData
@@ -383,7 +383,7 @@ final readonly class SiteDetailReader
             response_p95_hourly: Lazy::closure(static fn (): ?MetricSeriesData => $getHourly()['p95'] ?? null),
             client: Lazy::closure(fn (): ClientData => $this->client($user, $site)),
             history: Lazy::closure(fn (): ?CheckHistoryData => $this->checkHistory($user, $check, charts: true, findingsView: $findingsView)),
-            maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $siteId)),
+            maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $storedSite)),
             performance_noise: Lazy::closure(fn (): ?PerformanceNoiseData => $check->type === CheckKey::Performance ? $this->performanceNoise($check, $getRuns()) : null),
             performance_unavailable: Lazy::closure(fn (): ?CheckRunPresentationPartData => $this->performanceAvailability->forCheck($check, $suppression)),
             freshness_suppressed_by: Lazy::closure(static fn (): ?FreshnessSuppression => $suppression?->reason),
@@ -393,8 +393,8 @@ final readonly class SiteDetailReader
                 $suppression->headlineKey($check->type), ['date' => $suppression->at->toIso8601String()],
             ) : null),
             mail_design: Lazy::closure(fn (): MailDesign => $this->instanceSettings->mail_design),
-            alert_channels: Lazy::inertiaDeferred(fn (): ?int => $check->enabled
-                ? $this->alertChannels($user, $checkId, $check->type === CheckKey::Uptime ? NotificationCategory::Outage : NotificationCategory::Failure) : null),
+            alert_channels: Lazy::closure(fn (): ?int => $check->enabled
+                ? $this->alertChannels($user, $check->setRelation('site', $storedSite), $check->type === CheckKey::Uptime ? NotificationCategory::Outage : NotificationCategory::Failure) : null),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
         );
     }

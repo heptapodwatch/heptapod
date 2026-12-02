@@ -78,7 +78,6 @@ export default defineConfig(({ command }) => ({
             'bootstrap/ssr/**',
             'tailwind.config.js',
             'resources/js/actions/**',
-            'resources/js/components/ui/*',
             'resources/js/routes/**',
             'resources/js/wayfinder/**',
             // Generated laravel-data types are checked by regeneration, not lint.
@@ -91,6 +90,35 @@ export default defineConfig(({ command }) => ({
             denyWarnings: true,
             typeAware: true,
         },
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: '@inertiajs/react',
+                            importNames: ['Link'],
+                            message:
+                                'Use Link from @/components/link: it prefetches the page on hover.',
+                        },
+                    ],
+                },
+            ],
+        },
+        overrides: [
+            {
+                files: ['resources/js/components/link.tsx'],
+                rules: { 'no-restricted-imports': 'off' },
+            },
+            {
+                // Vendored shadcn primitives keep their upstream style; they are linted so the Link guard reaches them.
+                files: ['resources/js/components/ui/*'],
+                rules: {
+                    'no-unused-expressions': 'off',
+                    'typescript/restrict-template-expressions': 'off',
+                },
+            },
+        ],
     },
     fmt: {
         printWidth: 80,

@@ -7,7 +7,7 @@ import {
     screen,
     within,
 } from '@testing-library/react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ActivityIndex from '@/pages/activity/index';
 import IncidentsIndex from '@/pages/incidents/index';
@@ -19,7 +19,6 @@ import UpcomingIndex from '@/pages/upcoming/index';
 // Every list page with a filter bar picks its EmptyState variant from its own filters (heptapod-ui-rules Lists):
 // first-run copy (plus the create action for managers) by default, "No matching …" while a filter differs from its default.
 const routerGet = vi.hoisted(() => vi.fn());
-const routerCancelAll = vi.hoisted(() => vi.fn());
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     Head: () => null,
@@ -27,14 +26,8 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
         prefetch: _prefetch,
         ...props
     }: ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
-    Deferred: ({ children }: { children: ReactNode }) => <>{children}</>,
     usePage: () => ({
         url: '/',
-        // First-load deferred groups whose props have not arrived yet.
-        deferredProps: {
-            sidebar: ['lateRunsCount'],
-            history: ['sites_history'],
-        },
         props: {
             timezone: 'UTC',
             overallHealth: {
@@ -48,7 +41,6 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
     router: {
         on: () => () => {},
         get: routerGet,
-        cancelAll: routerCancelAll,
         visit: vi.fn(),
         reload: vi.fn(),
         replace: vi.fn(),
@@ -202,6 +194,7 @@ function sites(
     render(
         <SitesIndex
             sites={[]}
+            sites_history={[]}
             clients={[]}
             tags={tags}
             summary={{ total: 0, attention: 0, paused: 0, clients: 0 }}
@@ -255,23 +248,14 @@ it.each([
     },
 );
 
-it('Sites: a filter change reloads the rows with their history and replaces first-load deferred requests still in flight', () => {
+it('Sites: a filter change reloads the rows with their history', () => {
     sites({ tag: 'prod' }, true);
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    // A superseded deferred response would overwrite the new rows and URL; its props come with this visit instead.
-    expect(routerCancelAll).toHaveBeenCalledWith({
-        prefetch: false,
-        sync: false,
-    });
     expect(routerGet).toHaveBeenLastCalledWith(
         expect.any(String),
         expect.anything(),
         expect.objectContaining({
-            only: expect.arrayContaining([
-                'sites',
-                'sites_history',
-                'lateRunsCount',
-            ]),
+            only: expect.arrayContaining(['sites', 'sites_history']),
         }),
     );
 });

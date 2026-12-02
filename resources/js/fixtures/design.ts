@@ -1054,6 +1054,7 @@ export function sitesPageFixture(
         data.filter((site) => site.state === siteState).length;
     return {
         sites: data,
+        sites_history: [],
         clients,
         tags: [],
         summary: {
@@ -1386,6 +1387,7 @@ export function checkTabPageFixture(
         check,
         can_run: true,
         can_move: true,
+        alert_channels: 2,
         maintenance: null,
         performance_noise: null,
         performance_unavailable: null,

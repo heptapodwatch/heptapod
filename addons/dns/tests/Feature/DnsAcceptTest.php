@@ -207,7 +207,7 @@ function acceptDnsSiteState(Check $check, string $state): void
         ->where('tiles.'.($state === 'check-error' ? 'check_errors' : $state), 1)
         ->where('tiles.pending', $state === 'pending' ? 1 : 0)->where('tiles.failed', $state === 'failed' ? 1 : 0)
         ->where('summary.attention', $attention)->where('needs_attention_total', $attention)
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.state', $state)));
+        ->where('sites.0.state', $state));
 }
 
 it('resolves the incident after accepting a disappeared record type as normal', function (): void {
@@ -456,7 +456,7 @@ it('projects pending and completed accepted DNS states and flashes the requested
     $this->get('/sites/'.$check->site_id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('site.checks.0.state', 'pending'));
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.checks.0.state', 'pending')));
+        ->where('sites.0.checks.0.state', 'pending'));
     acceptDnsSiteState($check, 'pending');
     expect(acceptDnsPendingReason($check))->toBe('dns_accept_recheck');
     if ($outcome === 'lost-lease') {
@@ -515,7 +515,7 @@ it('projects pending and completed accepted DNS states and flashes the requested
     $this->get('/sites/'.$check->site_id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('site.checks.0.state', $state));
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.checks.0.state', $state)));
+        ->where('sites.0.checks.0.state', $state));
     acceptDnsSiteState($check, $state);
     expect(acceptDnsPendingReason($check))->toBeNull();
 })->with([

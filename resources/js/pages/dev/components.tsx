@@ -1,4 +1,5 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import {
     Activity,
     Bell,
@@ -3880,7 +3881,6 @@ function AttentionRow({
     return (
         <Link
             href={href}
-            prefetch
             className={cn(
                 'flex min-h-10 items-center gap-3 border-b px-3 text-sm',
                 rowTargetClass,

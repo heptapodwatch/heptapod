@@ -31,12 +31,32 @@ import {
     enable as checkEnable,
 } from '@/routes/sites/checks';
 import { show as incidentShow } from '@/routes/incidents';
+import { preloadCharts, type ChartName } from '@/components/lazy-chart';
 
 type SitePage =
     | Heptapod.Data.Ui.SiteOverviewPageData
     | Heptapod.Data.Ui.CheckTabPageData;
 
 const noRuns: Heptapod.Data.Ui.CheckRunData[] = [];
+
+/** The plots a check tab shows on open (the evidence branches of CheckDetail), loaded with its data (app.tsx). */
+export function preload(page: SitePage): Promise<void> {
+    if (!('check' in page)) return Promise.resolve();
+    if (page.check.key === 'performance') return preloadCharts(['performance']);
+    const type = page.history?.check_type;
+    if (
+        ['dns', 'cron', 'mail_delivery', 'application_health'].includes(
+            type ?? '',
+        )
+    )
+        return Promise.resolve();
+    const charts: ChartName[] = [];
+    if (page.response_time) charts.push('response-time');
+    if (page.monthly_uptime) charts.push('monthly-uptime');
+    if (type === 'lighthouse' || page.daily_metric_history)
+        charts.push('lighthouse');
+    return preloadCharts(charts);
+}
 
 export default function SiteShow(page: SitePage) {
     const { t } = useTranslation();

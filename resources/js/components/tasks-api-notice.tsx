@@ -14,9 +14,7 @@ export function TasksApiNotice({ canManage }: { canManage: boolean }) {
                 )}
             </p>
             {canManage && (
-                <TextLink href={apiTokens.url()} prefetch>
-                    {t('API tokens')}
-                </TextLink>
+                <TextLink href={apiTokens.url()}>{t('API tokens')}</TextLink>
             )}
         </div>
     );

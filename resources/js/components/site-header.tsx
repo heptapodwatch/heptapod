@@ -1,7 +1,8 @@
 import { AbsoluteTime } from '@/components/absolute-time';
 import { PageHeader } from '@/components/page-header';
 import { PageHeaderAction } from '@/components/page-header-actions';
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MonitoringTime, StatusBadge } from '@/components/monitoring';
@@ -181,7 +182,6 @@ export function SiteOverviewHeader({
                         ? { site_id: site.id, new: 1 }
                         : { site_id: site.id },
                 })}
-                prefetch
             >
                 {t(
                     maintenance?.state === 'active'

@@ -1,4 +1,5 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import type { MouseEvent, ReactNode } from 'react';
 import { linkTextClass } from '@/components/text-link';
 import {
@@ -39,6 +40,7 @@ export function rowTargetClick(open: () => void) {
     };
 }
 
+// The row body never prefetches: sweeping the pointer across a table would request one page per row. Its name link does.
 export function openRowTarget(href: string) {
     return rowTargetClick(() => router.visit(href));
 }
@@ -88,7 +90,7 @@ export function EntityLink({
         </span>
     );
     const element = href ? (
-        <Link href={href} prefetch aria-label={ariaLabel} className={outer}>
+        <Link href={href} aria-label={ariaLabel} className={outer}>
             {icon}
             {label}
         </Link>

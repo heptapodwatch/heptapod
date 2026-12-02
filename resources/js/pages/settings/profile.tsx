@@ -235,7 +235,7 @@ export default function Profile({
                                 {t(
                                     'Password, passkeys and two-factor authentication are in',
                                 )}{' '}
-                                <TextLink href={editSecurity()} prefetch>
+                                <TextLink href={editSecurity()}>
                                     {t('Security')}
                                 </TextLink>
                                 .

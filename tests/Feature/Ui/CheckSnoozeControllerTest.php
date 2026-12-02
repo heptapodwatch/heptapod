@@ -34,16 +34,16 @@ it('lets a member snooze a check from its page and end the snooze, keeping the f
     $member = memberOf($client);
 
     $this->actingAs($member)->from($page)->post("{$page}/snooze", ['minutes' => 60])->assertRedirect($page);
-    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-        ->where('sites.0.checks.0.snoozed_until', '2026-10-03T13:00:00.500000Z')->where('sites.0.checks.0.state', 'failed')));
+    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites
+        ->where('sites.0.checks.0.snoozed_until', '2026-10-03T13:00:00.500000Z')->where('sites.0.checks.0.state', 'failed'));
 
     $this->from($page)->post("{$page}/snooze", ['snooze_until' => '2026-10-06T09:00:00+02:00'])->assertRedirect($page);
-    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-        ->where('sites.0.checks.0.snoozed_until', '2026-10-06T07:00:00.000000Z')));
+    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites
+        ->where('sites.0.checks.0.snoozed_until', '2026-10-06T07:00:00.000000Z'));
 
     $this->from($page)->delete("{$page}/snooze")->assertRedirect($page);
-    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-        ->where('sites.0.checks.0.snoozed_until', null)));
+    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites
+        ->where('sites.0.checks.0.snoozed_until', null));
 });
 
 it('refuses a snooze end in the past and a check of a site the member cannot see', function (): void {
@@ -72,6 +72,6 @@ it('lets only an owner or admin turn a check off, which reads Off and not Paused
     $admin->assignRole('Admin');
     $this->actingAs($admin)->post($path)->assertRedirect("/sites/{$check->site_id}/checks/{$check->id}");
     expect($check->refresh()->enabled)->toBeFalse()->and($incident->refresh()->resolved_at)->not->toBeNull();
-    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-        ->where('sites.0.checks.0.enabled', false)->where('sites.0.checks.0.state', 'disabled')));
+    $this->get('/sites')->assertInertia(fn (Assert $sites): Assert => $sites
+        ->where('sites.0.checks.0.enabled', false)->where('sites.0.checks.0.state', 'disabled'));
 });

@@ -40,8 +40,7 @@ it('sorts site names using the viewer’s configured regional collation', functi
     Site::factory()->create(['friendly_name' => 'Zulu']);
 
     $this->withoutVite()->actingAs($viewer)->get('/sites?sort=name')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-            ->where('sites.0.name', 'Zulu')->where('sites.1.name', 'Åland')));
+        ->where('sites.0.name', 'Zulu')->where('sites.1.name', 'Åland'));
 });
 
 it('orders sites by severity then locale-aware name and permits explicit sorting and filters', function (): void {
@@ -66,33 +65,31 @@ it('orders sites by severity then locale-aware name and permits explicit sorting
     }
 
     $this->actingAs($user)->get('/sites')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->component('sites/index')->missing('sites')
+        ->component('sites/index')
         ->where('sites_pagination.per_page', 50)->where('sites_pagination.total', 6)->where('sort', 'status')
         ->where('summary.total', 6)->where('summary.attention', 3)->where('summary.paused', 0)
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-            ->has('sites', 6)->missing('summary')->missing('sites_pagination')
-            ->where('sites.0.name', 'Down')->where('sites.0.checks.0.open_incident_id', Incident::query()->sole()->id)
-            ->where('sites.1.state', 'check-error')->where('sites.2.state', 'warning')
-            ->where('sites.3.state', 'pending')->where('sites.4.name', 'Äpfel')->where('sites.5.name', 'Zulu')));
+        ->has('sites', 6)->has('sites_history', 6)
+        ->where('sites.0.name', 'Down')->where('sites.0.checks.0.open_incident_id', Incident::query()->sole()->id)
+        ->where('sites.1.state', 'check-error')->where('sites.2.state', 'warning')
+        ->where('sites.3.state', 'pending')->where('sites.4.name', 'Äpfel')->where('sites.5.name', 'Zulu'));
     $this->get('/sites?sort=name&filter[state]=ok')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-            ->has('sites', 2)->where('sites.0.name', 'Äpfel')->where('sites.1.name', 'Zulu')));
+        ->has('sites', 2)->where('sites.0.name', 'Äpfel')->where('sites.1.name', 'Zulu'));
     $this->get('/sites?filter[search]=Down&filter[client_id]='.$client->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 1)->where('sites.0.name', 'Down')));
+        ->has('sites', 1)->where('sites.0.name', 'Down'));
     $this->get('/sites?filter[attention]=1')->assertInertia(fn (Assert $page): Assert => $page
         ->where('summary.total', 6)->where('summary.attention', 3)->where('summary.paused', 0)->where('filters.attention.value', '1')
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 3)));
+        ->has('sites', 3));
     $down = Site::query()->where('friendly_name', 'Down')->sole();
     $down->attachTag(Tag::findOrCreate('production', 'sites', 'en'));
     $this->get('/sites?filter[tag]=production')->assertInertia(fn (Assert $page): Assert => $page
         ->where('tags.0.name', 'production')
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 1)->where('sites.0.name', 'Down')));
+        ->has('sites', 1)->where('sites.0.name', 'Down'));
     Check::factory()->for($down)->create(['type' => CheckKey::Performance]);
     $this->get('/sites?filter[check]=performance')->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.check.value', 'performance')
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 1)->where('sites.0.name', 'Down')));
+        ->has('sites', 1)->where('sites.0.name', 'Down'));
     $this->get('/sites?filter[check]=cron')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 0)));
+        ->has('sites', 0));
     $this->get('/sites?filter[check]=unknown')->assertSessionHasErrors('filter.check');
     $this->get('/sites?sort=unexpected')->assertStatus(400);
     $this->get('/sites?filter[state]=not-a-state')->assertSessionHasErrors('filter.state');
@@ -114,7 +111,7 @@ it('scopes sites and client filter options and never exposes stored secrets', fu
     Site::factory()->for($hidden)->create()->attachTag(Tag::findOrCreate('secret-tag', 'sites', 'en'));
 
     $response = $this->actingAs($user)->get('/sites')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->missing('sites')->has('clients', 1)->where('clients.0.id', $allowed->id)
+        ->has('sites', 1)->where('sites.0.id', $site->id)->has('clients', 1)->where('clients.0.id', $allowed->id)
         ->where('sites_pagination.total', 1)->where('sites_pagination.per_page', 50)
         ->where('summary.total', 1)->where('summary.attention', 1)
         ->where('tags.0.name', 'public-tag')->where('can_create', false)
@@ -124,7 +121,7 @@ it('scopes sites and client filter options and never exposes stored secrets', fu
     expect($site->refresh()->crawler_headers[0]['value'])->toBe($secret);
     $this->get('/sites?filter[client_id]='.$hidden->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('sites_pagination.total', 0)
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->has('sites', 0)));
+        ->has('sites', 0));
     $this->get('/sites', [
         'X-Inertia' => 'true',
         'X-Inertia-Version' => $response->inertiaPage()['version'],
@@ -175,11 +172,10 @@ it('counts a site marked for deletion as paused instead of needing attention', f
         ->and($props['summary']['attention'])->toBe(0)
         ->and($props['summary']['paused'])->toBe(1);
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
-            ->has('sites', 1)->where('sites.0.id', $site->id)->where('sites.0.state', 'paused')));
+        ->has('sites', 1)->where('sites.0.id', $site->id)->where('sites.0.state', 'paused'));
 });
 
-it('presents scoped Lighthouse summaries and masks cause text on first load and deferred site rows', function (): void {
+it('presents scoped Lighthouse summaries and masks cause text in the attention band and the site rows', function (): void {
     $allowed = Client::factory()->create();
     $hidden = Client::factory()->create();
     $member = User::factory()->create(['client_scope' => ClientScope::Restricted]);
@@ -217,7 +213,7 @@ it('presents scoped Lighthouse summaries and masks cause text on first load and 
     }
     expect($summaries)->toEqual($expected)
         ->and(json_encode($props, JSON_THROW_ON_ERROR))->not->toContain('private-lighthouse-token');
-    $response->assertInertia(fn (Assert $page): Assert => $page->loadDeferredProps(['list'], fn (Assert $list): Assert => $list
+    $response->assertInertia(fn (Assert $page): Assert => $page
         ->has('sites', 6)->where('sites', function (Collection $sites) use ($secretCheck): bool {
             $checks = $sites->flatMap(fn (array $site): array => $site['checks'])->keyBy('id');
             expect($checks[$secretCheck->id]['summary'])->toBe('lighthouse.warning')
@@ -225,7 +221,7 @@ it('presents scoped Lighthouse summaries and masks cause text on first load and 
                 ->and(json_encode($sites, JSON_THROW_ON_ERROR))->not->toContain('private-lighthouse-token');
 
             return true;
-        })));
+        }));
 });
 
 it('does not display a component snooze as a whole-check snooze', function (): void {
@@ -236,10 +232,10 @@ it('does not display a component snooze as a whole-check snooze', function (): v
     CheckSnooze::factory()->for($check)->create(['component_type' => SuppressionComponent::Cron, 'component_id' => 1]);
 
     $this->actingAs($user)->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.checks.0.snoozed_until', null)));
+        ->where('sites.0.checks.0.snoozed_until', null));
     $wholeCheck = CheckSnooze::factory()->for($check)->create();
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->loadDeferredProps(['list'], fn (Assert $list): Assert => $list->where('sites.0.checks.0.snoozed_until', $wholeCheck->ends_at->toISOString())));
+        ->where('sites.0.checks.0.snoozed_until', $wholeCheck->ends_at->toISOString()));
 });
 
 it('batches the check strip and recent sparkline within a fixed query budget', function (int $count): void {
@@ -253,7 +249,7 @@ it('batches the check strip and recent sparkline within a fixed query budget', f
         CheckRun::factory()->for($check)->create(['started_at' => now()->subMinutes(2), 'ended_at' => now()->subMinute(), 'result' => RunResult::Succeeded, 'metrics' => ['total_time_in_seconds' => ($index + 1) / 1000]]);
     }
     $this->actingAs($user)->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->missing('sites')->missing('sites_history')->where('sites_pagination.total', $count));
+        ->has('sites', 50)->has('sites_history', 50)->where('sites_pagination.total', $count));
     $partial = function (string $prop): array {
         DB::enableQueryLog();
         DB::flushQueryLog();

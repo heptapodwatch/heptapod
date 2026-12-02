@@ -11,10 +11,12 @@ import { lazyChart, LazyChart } from '@/components/lazy-chart';
 import { useFormat } from '@/hooks/use-format';
 import { cn } from '@/lib/utils';
 
-const MonthlyUptimePlot = lazyChart(() =>
-    import('@/components/monthly-uptime-plot').then(
-        (module) => module.MonthlyUptimePlot,
-    ),
+const MonthlyUptimePlot = lazyChart(
+    () =>
+        import('@/components/monthly-uptime-plot').then(
+            (module) => module.MonthlyUptimePlot,
+        ),
+    'monthly-uptime',
 );
 
 /**

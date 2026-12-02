@@ -630,7 +630,6 @@ export default function MaintenanceIndex({
                         <TextLink
                             variant="secondary"
                             href={siteShow.url(site_id)}
-                            prefetch
                         >
                             {filters.site_id?.display}
                         </TextLink>

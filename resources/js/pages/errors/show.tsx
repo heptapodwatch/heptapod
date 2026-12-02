@@ -1,4 +1,5 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import { useEffect, useRef } from 'react';
 import { PageContainer } from '@/components/page-container';
 import { Button } from '@/components/ui/button';

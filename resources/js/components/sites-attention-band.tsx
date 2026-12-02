@@ -4,7 +4,8 @@ import { SectionHeading } from '@/components/section-heading';
 import { TextLink, TextLinkButton } from '@/components/text-link';
 import { SiteAvatar } from '@/components/site-avatar';
 import { PageHeader } from '@/components/page-header';
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
+import { Link } from '@/components/link';
 import {
     useEffect,
     useLayoutEffect,

@@ -64,11 +64,9 @@ function advisorySiteIds(string $query): array
 {
     $ids = [];
     test()->get('/sites?'.$query)->assertOk()->assertInertia(function (Assert $page) use (&$ids): Assert {
-        return $page->loadDeferredProps(['list'], function (Assert $list) use (&$ids): Assert {
-            $ids = array_column($list->toArray()['props']['sites'], 'id');
+        $ids = array_column($page->toArray()['props']['sites'], 'id');
 
-            return $list;
-        });
+        return $page;
     });
     sort($ids);
 

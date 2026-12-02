@@ -1,4 +1,5 @@
-import { Link as InertiaLink, router, useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
+import { Link as InertiaLink } from '@/components/link';
 import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';

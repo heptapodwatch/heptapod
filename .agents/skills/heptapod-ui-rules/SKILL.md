@@ -173,6 +173,13 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 - `SectionTabs` is navigation between pages; `SegmentedControl` switches a filter or mode on one page.
 - A `SegmentedControl` option that is unavailable stays visible and says why in its tooltip (`disabledReason`).
 
+### Navigation feels instant
+
+A navigation shows the page's final above-the-fold content in one step: no skeleton, no data or plot popping in after it.
+- Content a page always shows comes in the page response. A deferred prop is only for a measured-expensive extra below the fold, with the measured server time in a code comment.
+- In-app links prefetch on hover through `Link` (`resources/js/components/link.tsx`); never import `Link` from `@inertiajs/react` (lint). A row body never prefetches, only its name link. A page whose response does outbound or expensive work (probes, remote storage) goes into `noHoverPrefetch` there.
+- A lazy chunk shown above the fold loads with the page: plots use `lazyChart` and the page's `preload` export (app.tsx calls it on prefetch and resolve).
+
 ### Sidebar footer
 
 Status rows appear only while they are true; with nothing to report the group does not render.
