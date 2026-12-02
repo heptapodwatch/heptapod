@@ -49,8 +49,8 @@ final class ArchDrift
         ['file' => 'app/Console/Commands/RebalanceCheckScheduleCommand.php', 'method' => 'handle', 'call' => 'transaction'],
         ['file' => 'app/Console/Commands/RebalanceCheckScheduleCommand.php', 'method' => 'handle', 'call' => 'update'],
         ['file' => 'app/Console/Commands/ReclassifyLinksCommand.php', 'method' => 'handle', 'call' => 'transaction'],
-        ['file' => 'app/Console/Commands/ReclassifyLinksCommand.php', 'method' => 'reclassify', 'call' => 'transaction'],
-        ['file' => 'app/Console/Commands/ReclassifyLinksCommand.php', 'method' => 'reclassify', 'call' => 'update'],
+        ['file' => 'app/Console/Commands/ReclassifyLinksCommand.php', 'method' => 'reclassifyChecks', 'call' => 'transaction'],
+        ['file' => 'app/Console/Commands/ReclassifyLinksCommand.php', 'method' => 'reclassifyChecks', 'call' => 'update'],
     ];
 
     /**

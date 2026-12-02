@@ -407,27 +407,6 @@ it('proves an expired day again right before its drop, after the rollups of the 
         ->and(CheckRun::query()->where('ended_at', '2026-02-15T12:00:00Z')->exists())->toBeTrue();
 });
 
-it('rolls up a run edited after its day was proven final again before the day is dropped', function (): void {
-    $this->travelTo(CarbonImmutable::parse('2026-03-01T00:00:00Z'));
-    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
-    $ended = CarbonImmutable::parse('2026-03-01T12:00:00Z');
-    $run = CheckRun::factory()->create(['started_at' => $ended->subSecond(), 'ended_at' => $ended, 'metrics' => ['total_time_in_seconds' => 1]]);
-    $this->travelTo(CarbonImmutable::parse('2026-03-02T01:00:00Z'));
-    $this->artisan('heptapod:maintain-check-data', ['--recompute-range' => '2026-03-01T00:00:00Z,2026-03-02T00:00:00Z'])->assertSuccessful();
-    // Days later the stored run changes, as link reclassification changes the result and metrics of a run.
-    $this->travelTo(CarbonImmutable::parse('2026-03-05T10:00:00Z'));
-    $run->update(['result' => RunResult::Failed, 'metrics' => ['total_time_in_seconds' => 4]]);
-
-    $this->travelTo(CarbonImmutable::parse('2026-04-01T00:00:00Z'));
-    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
-
-    expect(DB::selectOne("SELECT to_regclass('check_runs_2026_03_01') AS name")->name)->toBeNull();
-    foreach ([CheckRunRollupHourly::query()->sole(), CheckRunRollupDaily::query()->sole()] as $rollup) {
-        expect([$rollup->succeeded_count, $rollup->failed_count])->toBe([0, 1])
-            ->and($rollup->metric_sums)->toBe(['total_time_in_seconds' => 4]);
-    }
-});
-
 it('keeps an expired day\'s addon history while its partition drop fails and prunes it after the drop', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-02-28T00:00:00Z'));
     $this->artisan('heptapod:maintain-check-data')->assertSuccessful();

@@ -46,10 +46,9 @@ final readonly class CheckDataMaintenance
             throw new InvalidArgumentException('Manual recomputation requires both bounds of a nonempty ordered window.');
         }
 
-        // The session lock serializes maintenance only; partition creation commits before raw scans.
-        // The outcome is recorded before the unlock, so overlapping runs count consecutive failures in run order.
-        DB::select('SELECT pg_advisory_lock(73410201)');
-        try {
+        // Partition creation commits before raw scans. The outcome is recorded before the unlock, so overlapping runs count
+        // consecutive failures in run order.
+        return $this->exclusively(function () use ($at, $from, $until, $policy): array {
             $started = hrtime(true);
             try {
                 $skipped = $this->maintainLocked($at, $from, $until, $policy);
@@ -62,8 +61,34 @@ final readonly class CheckDataMaintenance
             $this->record->recordSuccess($at, (hrtime(true) - $started) / 1e9);
 
             return $skipped;
+        });
+    }
+
+    /**
+     * Runs $work under the session lock that serializes maintenance with the edits of stored runs, so a rollup never
+     * aggregates a run while it changes.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public function exclusively(Closure $work): mixed
+    {
+        DB::select('SELECT pg_advisory_lock(73410201)');
+        try {
+            return $work();
         } finally {
             DB::select('SELECT pg_advisory_unlock(73410201)');
+        }
+    }
+
+    /** Recomputes one check's hourly and daily rollups of the buckets a stored run ended in, after an edit under exclusively(). */
+    public function recomputeRunBuckets(int $checkId, CarbonImmutable $endedAt, CarbonImmutable $at): void
+    {
+        foreach (['hourly' => 'hour', 'daily' => 'day'] as $period => $unit) {
+            $bucket = $endedAt->utc()->startOf($unit);
+            $this->rollupChecks($period, $unit, $at, $bucket, $bucket->add(1, $unit), [$checkId]);
         }
     }
 
@@ -161,35 +186,32 @@ final readonly class CheckDataMaintenance
         $skipped = [];
         $dropped = [];
         foreach ($expired as $partition) {
+            // The proof that authorizes the drop runs here, after every rollup and backfill above. The only edit of stored runs
+            // (heptapod:reclassify-links) holds the maintenance lock and rolls its buckets up again, so none slips in after it.
+            $missing = $this->unfinalisedBuckets($partition['start'], $partition['end']);
+            if ($missing > 0) {
+                $skipped[] = ['partition' => $partition['name'], 'missing_buckets' => $missing,
+                    'command' => 'docker compose exec app php artisan heptapod:maintain-check-data --recompute-range='.$partition['start']->toIso8601String().','.$partition['end']->toIso8601String()];
+
+                continue;
+            }
             // An expired partition receives no more runs, so its checks can be read before the lock.
             /** @var list<object{check_id: int}> $affectedChecks */
             $affectedChecks = DB::select('SELECT DISTINCT check_id FROM '.$partition['qualified_name'].' ORDER BY check_id');
-            $missing = $this->withPartitionLock(function () use ($partition, $affectedChecks): int {
-                // The lock fences the physical predecessor change and set-based projection repair. The proof that authorizes
-                // the drop runs under it, after every rollup and backfill above: an edit of a stored run marks its buckets
-                // unfinal in its own transaction (trigger check_runs_invalidate_rollups), so none slips in before the drop.
+            $dropped[$partition['name']] = $this->withPartitionLock(function () use ($partition, $affectedChecks): bool {
+                // Fence only the physical predecessor change and set-based projection repair.
                 DB::statement('LOCK TABLE check_runs IN ACCESS EXCLUSIVE MODE');
-                $missing = $this->unfinalisedBuckets($partition['start'], $partition['end']);
-                if ($missing === 0) {
-                    DB::statement('DROP TABLE '.$partition['qualified_name']);
-                    $this->history->repairAfterPruning(array_column($affectedChecks, 'check_id'), $partition['start'], $partition['end']);
-                }
+                DB::statement('DROP TABLE '.$partition['qualified_name']);
+                $this->history->repairAfterPruning(array_column($affectedChecks, 'check_id'), $partition['start'], $partition['end']);
 
-                return $missing;
-            });
-            if ($missing === null) {
-                $partitionLockMissed = true;
-            } elseif ($missing > 0) {
-                $skipped[] = ['partition' => $partition['name'], 'missing_buckets' => $missing,
-                    'command' => 'docker compose exec app php artisan heptapod:maintain-check-data --recompute-range='.$partition['start']->toIso8601String().','.$partition['end']->toIso8601String()];
-            } else {
-                $dropped[$partition['name']] = true;
-            }
+                return true;
+            }) ?? false;
+            $partitionLockMissed = $partitionLockMissed || ! $dropped[$partition['name']];
         }
         // Addon history goes with its raw partition: up to the last day boundary on or before the cutoff, never past a raw
         // partition that is still retained. Pruning only after the drops means a failed drop keeps its partition's addon
         // history; a failed prune is repeated by every later run.
-        $retained = array_values(array_filter($partitions, static fn (array $partition): bool => ! isset($dropped[$partition['name']])));
+        $retained = array_values(array_filter($partitions, static fn (array $partition): bool => ! ($dropped[$partition['name']] ?? false)));
         $this->addonHistory->prune($cutoff->startOfDay()->min($retained[0]['start']));
 
         $retention = $this->retention->pruneHourly($at, $policy);

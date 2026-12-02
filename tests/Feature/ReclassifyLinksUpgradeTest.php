@@ -8,12 +8,15 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
+use Heptapod\Models\CheckRunRollupDaily;
+use Heptapod\Models\CheckRunRollupHourly;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
@@ -261,4 +264,53 @@ it('uses the partition-safe run reference when another partition holds the same 
         ->and($foreignRun->result)->toBe(RunResult::Failed)
         ->and($foreignRun->summary)->toBe('uptime.down')
         ->and($alert->refresh()->suppressed)->toBeTrue();
+});
+
+it('rolls the edited run up again so its day is final and correct before and after the day is dropped', function (): void {
+    // The run's day gets its own partition, which the drop proof checks as a whole.
+    DB::statement('DROP TABLE check_runs_2026_10');
+    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
+    $legacy = legacyLinkUpgrade();
+    $this->travelTo(CarbonImmutable::parse('2026-10-06T01:00:00Z'));
+    $this->artisan('heptapod:maintain-check-data', ['--recompute-range' => '2026-10-05T00:00:00Z,2026-10-06T00:00:00Z'])->assertSuccessful();
+    $rollups = fn (): array => [CheckRunRollupHourly::query()->where('check_id', $legacy['check']->id)->sole(), CheckRunRollupDaily::query()->where('check_id', $legacy['check']->id)->sole()];
+    expect(array_map(static fn (CheckRunRollupHourly|CheckRunRollupDaily $rollup): array => [$rollup->succeeded_count, $rollup->warning_count], $rollups()))->toBe([[0, 1], [0, 1]]);
+
+    $this->travelTo(CarbonImmutable::parse('2026-10-07T10:00:00Z'));
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+
+    $metrics = array_filter($legacy['run']->refresh()->metrics ?? [], is_int(...));
+    $corrected = [];
+    foreach ($rollups() as $rollup) {
+        expect([$rollup->succeeded_count, $rollup->warning_count])->toBe([1, 0])
+            ->and($rollup->metric_sums)->toEqual($metrics)
+            ->and($rollup->computed_at->equalTo(CarbonImmutable::parse('2026-10-07T10:00:00Z')))->toBeTrue();
+        $corrected[] = $rollup->getAttributes();
+    }
+    // The day expires on November 5 and is dropped without a further rollup: its buckets were already final.
+    $this->travelTo(CarbonImmutable::parse('2026-11-05T00:00:00Z'));
+    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
+    expect(DB::selectOne("SELECT to_regclass('check_runs_2026_10_05') AS name")->name)->toBeNull()
+        ->and(array_map(static fn (CheckRunRollupHourly|CheckRunRollupDaily $rollup): array => $rollup->getAttributes(), $rollups()))->toBe($corrected);
+});
+
+it('waits for running check data maintenance before it edits any run', function (): void {
+    $legacy = legacyLinkUpgrade();
+    config(['database.connections.pgsql_maintenance' => config('database.connections.pgsql')]);
+    $maintenance = DB::connection('pgsql_maintenance');
+    // The session lock CheckDataMaintenance holds for a whole run.
+    $maintenance->select('SELECT pg_advisory_lock(73410201)');
+    DB::statement("SET lock_timeout = '1s'");
+    try {
+        expect(fn (): int => Artisan::call('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true]))->toThrow(QueryException::class, 'lock timeout');
+        expect($legacy['run']->refresh()->result)->toBe(RunResult::Warning)
+            ->and(DB::table('crawl_snapshots')->where('id', $legacy['snapshot'])->value('classification_policy_version'))->toBeNull();
+    } finally {
+        DB::statement('RESET lock_timeout');
+        $maintenance->select('SELECT pg_advisory_unlock(73410201)');
+        DB::purge('pgsql_maintenance');
+    }
+
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    expect($legacy['run']->refresh()->result)->toBe(RunResult::Succeeded);
 });
