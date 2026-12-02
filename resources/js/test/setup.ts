@@ -40,3 +40,17 @@ vi.mock('@testing-library/react', async (importOriginal) => {
     }) as typeof library.render;
     return { ...library, render };
 });
+
+// The app's root layout provides the timezone (layouts/page-layouts.test.ts proves every page has it); components under
+// test read it from the page their test mocks.
+vi.mock('@/hooks/use-viewer-timezone', async () => {
+    const inertia = await import('@inertiajs/react');
+    const { calendarDay } = await import('@/lib/date-time');
+    const timezone = () => inertia.usePage().props.timezone;
+    return {
+        ViewerTimezoneProvider: ({ children }: { children: ReactNode }) =>
+            children,
+        useViewerTimezone: timezone,
+        useViewerToday: () => calendarDay(new Date().toISOString(), timezone()),
+    };
+});

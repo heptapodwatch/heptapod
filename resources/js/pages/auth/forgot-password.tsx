@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import LoginLayout from '@/layouts/auth/login-layout';
+import { ViewerTimezoneProvider } from '@/hooks/use-viewer-timezone';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
@@ -73,4 +74,4 @@ export default function ForgotPassword({ status }: { status?: string }) {
     );
 }
 
-ForgotPassword.layout = [LoginLayout];
+ForgotPassword.layout = [ViewerTimezoneProvider, LoginLayout];

@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import LoginLayout from '@/layouts/auth/login-layout';
+import { ViewerTimezoneProvider } from '@/hooks/use-viewer-timezone';
 import { update } from '@/routes/password';
 
 type Props = {
@@ -117,4 +118,4 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
     );
 }
 
-ResetPassword.layout = [LoginLayout];
+ResetPassword.layout = [ViewerTimezoneProvider, LoginLayout];

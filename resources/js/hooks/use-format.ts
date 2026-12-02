@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useViewerTimezone } from '@/hooks/use-viewer-timezone';
+import { useViewerTimezone, useViewerToday } from '@/hooks/use-viewer-timezone';
 import { calendarDay, formatDateTime, zoneCity } from '@/lib/date-time';
 import {
     dateTimeFormat,
@@ -12,6 +12,8 @@ import { formatUptimePercentage } from '@/lib/uptime-percentage';
 export function useFormat() {
     const { i18n } = useTranslation();
     const timezone = useViewerTimezone();
+    // A dependency of every day label, so memoized rows re-render at the viewer's midnight.
+    const viewerToday = useViewerToday();
     // German uses the familiar "Std." instead of Intl's narrow hour symbol.
     const hours =
         new Intl.Locale(i18n.language).language === 'de'
@@ -47,7 +49,10 @@ export function useFormat() {
     ) => {
         const localDay = (instant: string) =>
             calendarDay(instant, displayTimezone);
-        const today = localDay(new Date().toISOString());
+        const today =
+            displayTimezone === timezone
+                ? viewerToday
+                : localDay(new Date().toISOString());
         const dayLabel = (instant: string) => {
             const day = localDay(instant);
             if (day === today) return i18n.t('Today');

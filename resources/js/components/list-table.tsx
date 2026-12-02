@@ -1,5 +1,10 @@
 import { Link } from '@inertiajs/react';
-import type { KeyboardEventHandler, ReactNode, Ref } from 'react';
+import {
+    memo,
+    type KeyboardEventHandler,
+    type ReactNode,
+    type Ref,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { openRowTarget, rowTargetClass } from '@/components/entity-link';
 import { FilterSelectTrigger } from '@/components/filter-bar';
@@ -68,6 +73,18 @@ const alignClass = {
     end: 'text-right',
 };
 
+type ListRowProps<Row> = {
+    row: Row;
+    rowKey: (row: Row) => string | number;
+    rowHref: (row: Row) => string;
+    rowClassName?: (row: Row) => string | undefined;
+    /** Attributes for both the table row and the card link (data attributes, a label, a prefetch on hover). */
+    rowProps?: (row: Row) => Record<`data-${string}`, boolean> & {
+        'aria-label'?: string;
+        onMouseEnter?: () => void;
+    };
+};
+
 /**
  * The one data table of a page list: a header per column (sortable ones through SortableTableHead), one row target per
  * row, cards below the breakpoint, the page's empty state when there are no rows and the shared ListFooter while there are.
@@ -91,16 +108,8 @@ export function ListTable<Row>({
     footerExtra,
     ref,
     onKeyDown,
-}: {
+}: Omit<ListRowProps<Row>, 'row'> & {
     rows: Row[];
-    rowKey: (row: Row) => string | number;
-    rowHref: (row: Row) => string;
-    rowClassName?: (row: Row) => string | undefined;
-    /** Attributes for both the table row and the card link (data attributes, a label, a prefetch on hover). */
-    rowProps?: (row: Row) => Record<`data-${string}`, boolean> & {
-        'aria-label'?: string;
-        onMouseEnter?: () => void;
-    };
     columns: ListColumn<Row>[];
     /** The card's content below the breakpoint; the card links to the row's href. */
     card: (row: Row) => ReactNode;
@@ -184,35 +193,16 @@ export function ListTable<Row>({
                             </TableHeader>
                             <TableBody>
                                 {rows.map((row) => (
-                                    <TableRow
+                                    <ListTableRow
                                         key={rowKey(row)}
-                                        data-flip-key={`row:${rowKey(row)}`}
-                                        className={cn(
-                                            rowTargetClass,
-                                            rowClassName?.(row),
-                                        )}
-                                        onClick={openRowTarget(rowHref(row))}
-                                        {...rowProps?.(row)}
-                                    >
-                                        {columns.map((column) => (
-                                            <TableCell
-                                                key={column.id}
-                                                column={column.content}
-                                                className={cn(
-                                                    'overflow-hidden',
-                                                    alignClass[
-                                                        column.align ?? 'start'
-                                                    ],
-                                                    column.className,
-                                                )}
-                                            >
-                                                {column.cell(row)}
-                                            </TableCell>
-                                        ))}
-                                        {columnsMenu && (
-                                            <TableCell className="w-10 px-1" />
-                                        )}
-                                    </TableRow>
+                                        row={row}
+                                        rowKey={rowKey}
+                                        rowHref={rowHref}
+                                        rowClassName={rowClassName}
+                                        rowProps={rowProps}
+                                        columns={columns}
+                                        hasColumnsMenu={Boolean(columnsMenu)}
+                                    />
                                 ))}
                             </TableBody>
                         </Table>
@@ -235,24 +225,15 @@ export function ListTable<Row>({
                         )}
                     >
                         {rows.map((row) => (
-                            <li
+                            <ListCard
                                 key={rowKey(row)}
-                                data-flip-key={`card:${rowKey(row)}`}
-                            >
-                                <Link
-                                    href={rowHref(row)}
-                                    prefetch
-                                    className={cn(
-                                        'flex min-w-0 flex-col gap-2',
-                                        listCardPadding,
-                                        rowTargetClass,
-                                        rowClassName?.(row),
-                                    )}
-                                    {...rowProps?.(row)}
-                                >
-                                    {card(row)}
-                                </Link>
-                            </li>
+                                row={row}
+                                rowKey={rowKey}
+                                rowHref={rowHref}
+                                rowClassName={rowClassName}
+                                rowProps={rowProps}
+                                card={card}
+                            />
                         ))}
                     </ul>
                 </div>
@@ -267,6 +248,78 @@ export function ListTable<Row>({
         </>
     );
 }
+
+// Rows and cards are memoized: an update that keeps a row's object and the list's callbacks skips that row.
+const ListTableRow = memo(function ListTableRow<Row>({
+    row,
+    rowKey,
+    rowHref,
+    rowClassName,
+    rowProps,
+    columns,
+    hasColumnsMenu,
+}: ListRowProps<Row> & {
+    columns: ListColumn<Row>[];
+    hasColumnsMenu: boolean;
+}) {
+    return (
+        <TableRow
+            data-flip-key={`row:${rowKey(row)}`}
+            className={cn(rowTargetClass, rowClassName?.(row))}
+            onClick={openRowTarget(rowHref(row))}
+            {...rowProps?.(row)}
+        >
+            {columns.map((column) => (
+                <TableCell
+                    key={column.id}
+                    column={column.content}
+                    className={cn(
+                        'overflow-hidden',
+                        alignClass[column.align ?? 'start'],
+                        column.className,
+                    )}
+                >
+                    {column.cell(row)}
+                </TableCell>
+            ))}
+            {hasColumnsMenu && <TableCell className="w-10 px-1" />}
+        </TableRow>
+    );
+}) as <Row>(
+    props: ListRowProps<Row> & {
+        columns: ListColumn<Row>[];
+        hasColumnsMenu: boolean;
+    },
+) => ReactNode;
+
+const ListCard = memo(function ListCard<Row>({
+    row,
+    rowKey,
+    rowHref,
+    rowClassName,
+    rowProps,
+    card,
+}: ListRowProps<Row> & { card: (row: Row) => ReactNode }) {
+    return (
+        <li data-flip-key={`card:${rowKey(row)}`}>
+            <Link
+                href={rowHref(row)}
+                prefetch
+                className={cn(
+                    'flex min-w-0 flex-col gap-2',
+                    listCardPadding,
+                    rowTargetClass,
+                    rowClassName?.(row),
+                )}
+                {...rowProps?.(row)}
+            >
+                {card(row)}
+            </Link>
+        </li>
+    );
+}) as <Row>(
+    props: ListRowProps<Row> & { card: (row: Row) => ReactNode },
+) => ReactNode;
 
 function ColumnHeader<Row>({ column }: { column: ListColumn<Row> }) {
     if (!column.title) return column.header;

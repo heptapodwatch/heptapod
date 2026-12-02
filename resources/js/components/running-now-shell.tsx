@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { RunGlyph, runOutcomeWord } from '@/components/run-family';
-import { useLiveReload } from '@/hooks/use-live';
+import { useShellLiveReload } from '@/hooks/use-live';
 import { shellRuns } from '@/hooks/use-running-now';
 import { checkTypes } from '@/lib/check-types';
 import type { RunState } from '@/lib/live-store';
@@ -20,11 +20,7 @@ const noLiveRuns = new Map<number, RunState>();
  */
 export function RunningNowShell() {
     const { t } = useTranslation();
-    useLiveReload(
-        ['run.queued', 'run.finished', 'import.changed', 'backup.changed'],
-        ['runningNow'],
-        (signal) => !signal.run || signal.run.origin === 'manual',
-    );
+    useShellLiveReload('runningNow');
     const data = usePage().props.runningNow;
     const [visible, setVisible] = useState(
         () => document.visibilityState === 'visible',
