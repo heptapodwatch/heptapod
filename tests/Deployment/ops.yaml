@@ -133,6 +133,10 @@ services:
         security_opt: [no-new-privileges:true]
         mem_limit: 1800m
         memswap_limit: 1800m
+        # compose.prod.yaml's json-file logging does not reach a service defined here. Podman's journald default
+        # drops lines when journald rate-limits, and the FATAL proof reads them back.
+        logging:
+            driver: json-file
         environment:
             HEPTAPOD_ROLE: all-in-one-worker
             REDIS_MAX_RETRIES: '0'
