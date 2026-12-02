@@ -46,6 +46,10 @@ it('limits every search group and scopes all matches without leaking secrets', f
     $fewQueries = count(DB::getQueryLog());
     DB::disableQueryLog();
     $addClients($count - 2);
+    // The plan work below is measured against statistics of this data. Otherwise the planner reads whatever earlier tests in
+    // this database left: ANALYZE's row count survives a rolled-back transaction, and autovacuum can record 0 rows on pages
+    // of dead tuples, which turns the incident join into a nested loop over every site (92,101 instead of 1,500 at 300).
+    DB::statement('ANALYZE clients, client_user, sites, checks, incidents');
     DB::enableQueryLog();
     DB::flushQueryLog();
 
