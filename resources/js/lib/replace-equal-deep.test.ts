@@ -49,3 +49,36 @@ it('treats added, removed and reordered entries as changes', () => {
     expect(replaceEqualDeep({ a: null }, { a: 0 })).toEqual({ a: 0 });
     expect(replaceEqualDeep(undefined, rows())).toEqual(rows());
 });
+
+it('takes an incoming -0 over a previous 0', () => {
+    const zero = { row: { value: 0 } };
+
+    const negative = replaceEqualDeep(zero, { row: { value: -0 } });
+
+    expect(Object.is(negative.row.value, -0)).toBe(true);
+    expect(negative).not.toBe(zero);
+});
+
+it('keeps the previous object when a nested value is NaN on both sides', () => {
+    const previous = { row: { value: NaN } };
+
+    expect(replaceEqualDeep(previous, { row: { value: NaN } })).toBe(previous);
+});
+
+it('keeps a JSON key named __proto__ as an own key when a sibling changes', () => {
+    const previous = JSON.parse('{"__proto__": {"a": 1}, "b": 1}') as Record<
+        string,
+        unknown
+    >;
+    const next = JSON.parse('{"__proto__": {"a": 1}, "b": 2}') as Record<
+        string,
+        unknown
+    >;
+
+    const shared = replaceEqualDeep(previous, next);
+
+    expect(Object.hasOwn(shared, '__proto__')).toBe(true);
+    expect(Object.getPrototypeOf(shared)).toBe(Object.prototype);
+    expect(shared['__proto__']).toBe(previous['__proto__']);
+    expect(shared.b).toBe(2);
+});
