@@ -54,6 +54,7 @@ it.each([
             not_verifiable_pagination: null,
             reading_limit: null,
             carried_count: 0,
+            time_limit: null,
         };
 
         render(

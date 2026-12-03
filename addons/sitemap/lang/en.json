@@ -171,5 +171,10 @@
     "sitemap.not_rechecked": "Not rechecked in this run",
     "sitemap.presentation.carried_one": "{{formattedCount}} earlier sitemap issue not rechecked in this run",
     "sitemap.presentation.carried_other": "{{formattedCount}} earlier sitemap issues not rechecked in this run",
-    "sitemap.mail_carried": ":count earlier issue was not rechecked in this run; the check page lists it.|:count earlier issues were not rechecked in this run; the check page lists them."
+    "sitemap.mail_carried": ":count earlier issue was not rechecked in this run; the check page lists it.|:count earlier issues were not rechecked in this run; the check page lists them.",
+    "sitemap.coverage.time_limit_reading_one": "Time budget reached after reading {{done}} of {{formattedCount}} sitemap file; the rest was not read, and no listed URL was checked in this run",
+    "sitemap.coverage.time_limit_reading_other": "Time budget reached after reading {{done}} of {{formattedCount}} sitemap files; the rest was not read, and no listed URL was checked in this run",
+    "sitemap.coverage.time_limit_probing_one": "Time budget reached after checking {{done}} of {{formattedCount}} URL; the rest was not checked in this run",
+    "sitemap.coverage.time_limit_probing_other": "Time budget reached after checking {{done}} of {{formattedCount}} URLs; the rest was not checked in this run",
+    "sitemap.not_checked.time_limit": "Not checked: the time budget ran out before the sitemap was read"
 }

@@ -19,7 +19,7 @@ The sitemap check reads the site's sitemap, follows sitemap indexes and checks t
 
 - **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only. Its OK result reads "Sitemap is valid. URLs were not requested (structure only)."
 - `100`, `500` or `1000` checks that many listed URLs per run.
-- **As many as fit** (`max`) checks URLs in batches of 100 while the run time allows. A new batch starts only while the remaining time is at least twice the last batch plus 10 seconds. Stopping there is planned, not an error.
+- **As many as fit** (`max`) checks URLs in batches of 100 while the run time allows. A new batch starts only while the remaining time is at least twice the last batch plus 10 seconds. Stopping there is planned, not an error, and the run notes how many URLs it checked. A batch can still take longer than planned, for example when many URLs answer slowly; see [Runs that reach the time limit](#runs-that-reach-the-time-limit).
 
 ## Limits
 
@@ -62,7 +62,7 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 - With N URLs, S per run and no open findings, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days. Open findings slow the rotation to at most ⌈2N/S⌉ runs.
 - URLs keep the order of their first listing. Each URL counts once.
 - When the sitemap changes, the next run continues at the same position in the new list, or at the start if the list got shorter.
-- A run that ends with a check error does not move the position.
+- A run that ends with a check error does not move the position. A run cut short while checking URLs moves it to the start of the unfinished batch. A run cut short while reading the files keeps it.
 - Over-long URLs and URLs with credentials are reported as sitemap issues on every run. They are never requested and take no place in the window.
 
 ## When a finding clears
@@ -75,10 +75,12 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 - A Failed incident resolves only when every known broken URL is reachable again or has left the sitemap.
 - URLs outside the current window are unchecked, not healthy or broken. So are refused requests and requests cut short by the run time.
 
-## Runs that hit the time limit
+## Runs that reach the time limit
 
-A run that reaches the 300-second limit is a Check error with its checked and total counts and the issues found so far.
+The run time of 300 seconds is one of Heptapod's limits, not an error. A run that reaches it ends with the result of what it found so far and a note, for example "Time budget reached after checking 900 of 18,000 URLs; the rest was not checked in this run". When the time runs out while the sitemap files are read, the note names the files read instead, and no listed URL is checked in that run.
 
-- It opens, escalates and resolves nothing and sends no change events.
-- The earlier findings stay as they were.
-- Heptapod's limits and the per-run window are not errors: earlier findings on unchecked URLs stay open.
+- Real issues found before the time ran out make the run Failed, as in any other run.
+- Findings on files and URLs the run did not reach stay open, marked **Not rechecked in this run**.
+- A request that the run time cut short is unchecked. A URL that does not answer within its own 10 seconds is a finding.
+- Such a run never resolves an incident, and a run that only reached the time limit opens none.
+- While the run reads the sitemap files, its progress counts the files read; then it counts the checked URLs.

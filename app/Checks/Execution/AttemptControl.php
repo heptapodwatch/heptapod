@@ -16,6 +16,8 @@ final class AttemptControl implements RunControl, RunProgress
 {
     private int $lastReport = 0;
 
+    private ?string $lastPhase = null;
+
     private int $lastActiveCheck = 0;
 
     public function __construct(private readonly int $checkId, private readonly string $claimToken) {}
@@ -52,7 +54,8 @@ final class AttemptControl implements RunControl, RunProgress
         }
         $this->assertActive();
         $now = hrtime(true);
-        if ($now - $this->lastReport < 1_000_000_000) {
+        // A new phase shows at once; counters within a phase stay throttled.
+        if ($phase === $this->lastPhase && $now - $this->lastReport < 1_000_000_000) {
             return;
         }
         $updated = DB::table('check_run_attempts')
@@ -70,6 +73,7 @@ final class AttemptControl implements RunControl, RunProgress
             return;
         }
         $this->lastReport = $now;
+        $this->lastPhase = $phase;
         $attempt = CheckRunAttempt::query()->with('check.site', 'actor')->where('check_id', $this->checkId)->where('claim_token', $this->claimToken)->firstOrFail();
         LiveSignal::forRun('run.progress', $attempt->check()->getQuery()->firstOrFail()->site()->getQuery()->firstOrFail(), $this->checkId, $attempt->origin, $attempt->started_at, $attempt->actor?->name, progressN: $done, progressTotal: $total, phaseLabel: $phase, attemptId: $attempt->id);
     }

@@ -106,6 +106,24 @@ it('keeps a full request-ceiling timeout as an observed failure instead of a bud
     expect($result)->not->toBeNull()->and($result->failure?->kind)->toBe(FetchFailureKind::Timeout);
 });
 
+it('reports a redirect hop that outlives its own request ceiling as a timeout while run time remains', function (): void {
+    $this->freezeTime();
+    $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request): FetchResult {
+        if ($request->url === 'http://fixtures.test/first') {
+            // The first hop takes longer than the request ceiling; the run still has minutes left.
+            $this->travel(11)->seconds();
+
+            return new FetchResult(302, headers: ['Location' => ['/second']]);
+        }
+
+        return new FetchResult(200);
+    });
+
+    $result = $fake->pacedClient(pacedHttpContext(300))->fetch(new FetchRequest('http://fixtures.test/first', redirects: RedirectPolicy::Operator));
+
+    expect($result)->not->toBeNull()->and($result->failure?->kind)->toBe(FetchFailureKind::Timeout);
+});
+
 it('does not turn unexpected resolver errors into withheld observations', function (): void {
     ClosedGuardedHttp::run([], new MockHandler, function (): void {
         $client = app(OutboundHttp::class)->pacedClient(pacedHttpContext());

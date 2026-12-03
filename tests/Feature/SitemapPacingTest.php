@@ -127,37 +127,38 @@ it('paces each host on its own gate so a second host does not wait behind the fi
         ->and(max($starts) - min($starts))->toBeLessThanOrEqual(10 * 110000.0);
 });
 
-it('succeeds when the paced probes fit the budget and errors with truthful progress when admission runs out', function (float $budget, RunResult $expected): void {
+it('succeeds when the paced probes fit the budget and notes truthful progress when admission runs out', function (float $budget, ?string $cut): void {
     $result = runPacedSitemap(pacedSitemapPages('fixtures.test', 20), ['speed' => 'fastest'], $budget);
     $run = $result['run'];
     $heads = array_filter($result['dispatches'], static fn (array $dispatch): bool => $dispatch['method'] === 'HEAD');
     $lastAdmission = $result['context']->deadline->getPreciseTimestamp() - 1500000;
 
-    expect($run->result)->toBe($expected)
+    // The run's own time budget is a coverage note, never a Check error.
+    expect($run->result)->toBe(RunResult::Succeeded)->and($run->error)->toBeNull()
         ->and($result['finishedAt']->lessThanOrEqualTo($result['context']->deadline))->toBeTrue();
     if ($result['dispatches'] !== []) {
         expect(min(sameHostDispatchGaps($result['dispatches'], 'fixtures.test') ?: [INF]))->toBeGreaterThanOrEqual(110000.0)
             ->and(max(array_column($result['dispatches'], 'at')))->toBeLessThanOrEqual($lastAdmission);
     }
-    if ($expected === RunResult::Succeeded) {
-        expect($heads)->toHaveCount(20)
+    if ($cut === null) {
+        expect($run->evidence['time_limit'])->toBeNull()
+            ->and($heads)->toHaveCount(20)
             ->and($run->metrics)->toEqual(['totalIssuesCount' => 0, 'totalUrlCount' => 20, 'hasIssues' => false])
             ->and($run->evidence['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeTrue();
 
         return;
     }
-    $total = $result['dispatches'] === [] ? 0 : 20;
-    expect($run->summary)->toBe('sitemap.incomplete_time_limit_progress')
-        ->and($run->summary_params)->toEqual(['checked' => count($heads), 'total' => $total])
+    expect($run->summary)->toBe($cut === 'reading' ? 'sitemap.not_checked.time_limit' : 'sitemap.succeeded')
+        ->and($run->evidence['time_limit'])->toEqual($cut === 'reading' ? ['phase' => 'reading', 'done' => 0, 'total' => 1] : ['phase' => 'probing', 'done' => count($heads), 'total' => 20])
         ->and(count($heads))->toBeLessThan(20)
-        ->and($run->metrics)->toBeNull()
-        ->and(array_column($run->evidence['issues'], 'type'))->toBe(['sitemap.issue.time_limit'])
-        ->and(Incident::where('check_id', $run->check_id)->count())->toBe(0);
-    if ($total > 0) {
+        ->and($run->evidence['issues'])->toBe([])
+        ->and(Incident::where('check_id', $run->check_id)->count())->toBe(0)
+        ->and(Check::findOrFail($run->check_id)->consecutive_failures)->toBe(0);
+    if ($cut === 'probing') {
         expect($run->evidence['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeFalse();
     }
 })->with([
-    'fits-the-budget' => [10.0, RunResult::Succeeded],
-    'admission-runs-out' => [2.5, RunResult::Errored],
-    'no-usable-budget' => [0.9, RunResult::Errored],
+    'fits-the-budget' => [10.0, null],
+    'admission-runs-out' => [2.5, 'probing'],
+    'no-usable-budget' => [0.9, 'reading'],
 ]);
