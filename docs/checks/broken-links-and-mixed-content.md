@@ -21,8 +21,10 @@ A finding stays until a later crawl checks the link again and finds it fixed.
 
 - An HTTP error status, an unreachable link or a malformed HTTP(S) URL. A malformed URL shows the page it was found on.
 - An external link is broken only on hard evidence: a 404, 410, other client error or server error. An expired or not-yet-valid certificate, or a certificate for another host, also counts. A server error may first be retried (see below).
+- An external host name that does not resolve, or a TLS handshake that fails, counts once the same failure has lasted at least 3 days, for example "The domain has not resolved for 4 days". Until then the link is not verifiable: the cause may be a short network problem.
+- The 3 days start again when a crawl gets any other answer for the link, a timeout included, or does not reach the link.
 - Links with `javascript:`, `mailto:`, `tel:` or `data:` are ignored.
-- Spaces in a link path are encoded like a browser does before the check. A malformed host stays invalid.
+- Spaces in a link path are encoded like a browser does before the check. A host name with a character it cannot contain, such as a quote, is malformed and not looked up.
 - Cloudflare's email-protection path `/cdn-cgi/l/email-protection` on the site's host or its `www`/apex alias is ignored by default. Other 404s still count.
 - A page or resource is never broken only because of its size. Above 2 MiB, Heptapod retries the URL with HEAD to get its status. Links inside an oversized page are not read.
 
@@ -48,7 +50,7 @@ These links appear in their own group and do not count as broken:
 
 - **Could not be checked**: the first request timed out, could not connect or was reset, and no retry was conclusive (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
 - **Not verifiable**: the site blocks automated checks (bot protection), is rate-limited, or the link points to a private network address.
-- **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken.
+- **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken. A host name that does not resolve or a failing TLS handshake becomes broken after 3 days (above).
 
 Identifying the client does not get past a challenge or WAF rule. Ignore links you know are fine.
 
