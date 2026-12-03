@@ -6,6 +6,6 @@ namespace Heptapod\Contracts;
 
 interface RunProgress
 {
-    /** Reports bounded public counters, at most once per second. */
+    /** Reports bounded public counters, at most once per second within a phase. */
     public function report(int $done, int $total, string $phase): void;
 }

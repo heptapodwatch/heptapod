@@ -32,6 +32,7 @@ final class SitemapSnapshot extends CheckDetailData
      * @param  list<array{url: string, issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>}>  $sitemapIndexes
      * @param  list<array{url: string, urlCount: int, checkedReachabilityOfAllUrls: bool, issuesCount: int, issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>}>  $sitemaps
      * @param  array{urls_read: int, documents_read: int, documents_total: int, documents_total_is_minimum: bool, limits: list<array{reason: string, limit: int}>}|null  $reading_limit
+     * @param  array{phase: 'reading'|'probing', done: int, total: int}|null  $time_limit
      */
     public function __construct(
         public readonly string $checkUrl,
@@ -53,6 +54,8 @@ final class SitemapSnapshot extends CheckDetailData
         public readonly ?array $reading_limit = null,
         /** Open findings of earlier runs that this run did not recheck: listed beside its issues, not counted in totalIssuesCount. */
         public readonly int $carried_count = 0,
+        /** The run time ran out while reading files (done of total files) or checking URLs (done of total URLs): a coverage note, not an issue of the site. */
+        public readonly ?array $time_limit = null,
     ) {
         parent::__construct(CheckKey::Sitemap);
         if ($totalIssuesCount + $carried_count < count($issues) || $carried_count < 0 || $totalUrlCount < 0 || $hasIssues !== ($totalIssuesCount > 0)) {
@@ -94,7 +97,7 @@ final class SitemapSnapshot extends CheckDetailData
         return new self(mb_substr($this->checkUrl, 0, 2048), $this->totalIssuesCount, $this->totalUrlCount, $this->hasIssues,
             $this->boundIssues($pages['issues'] ?? array_slice($this->issues, 0, 50)), $indexes, $sitemaps, $this->notes, $this->issue_counts, $this->export_run,
             array_map(static fn (array $finding): array => [...$finding, 'url' => mb_strcut($finding['url'], 0, 2048, 'UTF-8')], $pages['not_verifiable'] ?? array_slice($this->not_verifiable, 0, 50)),
-            $pages['issues_pagination'] ?? null, $pages['not_verifiable_pagination'] ?? null, $this->reading_limit, $this->carried_count);
+            $pages['issues_pagination'] ?? null, $pages['not_verifiable_pagination'] ?? null, $this->reading_limit, $this->carried_count, $this->time_limit);
     }
 
     /**

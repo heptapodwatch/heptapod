@@ -427,6 +427,7 @@
     "run.progress.crawl": "{{done}} of {{total}} pages",
     "run.progress.lighthouse": "{{done}} of {{total}} steps",
     "run.progress.sitemap": "{{done}} of {{total}} URLs",
+    "run.progress.sitemap_files": "{{done}} of {{total}} sitemap files read",
     "run.progress.other": "{{done}} of {{total}}",
     "run.since": "since {{time}}",
     "run.runningSince": "Running since {{time}}",

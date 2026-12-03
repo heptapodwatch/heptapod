@@ -663,6 +663,11 @@ limit: number,
 }[],
 } | null,
 readonly carried_count: number,
+readonly time_limit: {
+phase: unknown,
+done: number,
+total: number,
+} | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
 };
 export type SitemapXmlReason = 'empty_body' | 'html' | 'syntax' | 'unclosed_tag' | 'mismatched_tag' | 'invalid_encoding' | 'doctype' | 'root' | 'namespace' | 'child' | 'missing_loc' | 'duplicate_loc' | 'invalid_loc' | 'no_entries' | 'gzip' | 'too_many_entries';

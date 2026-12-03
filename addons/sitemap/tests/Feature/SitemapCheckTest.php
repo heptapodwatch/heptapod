@@ -21,7 +21,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
@@ -158,7 +157,7 @@ it('runs through the seam and engine with guarded child sitemaps and HEAD to GET
         'issue_counts' => [], 'not_verifiable' => [], 'rotation_next' => 0, 'carried_count' => 0,
         'sitemapIndexes' => [['url' => 'http://fixtures.test/sitemap.xml', 'issues' => []]],
         'sitemaps' => [['url' => 'http://fixtures.test/child.xml', 'urlCount' => 1, 'checkedReachabilityOfAllUrls' => true, 'issuesCount' => 0, 'issues' => []]],
-        'reading_limit' => null,
+        'reading_limit' => null, 'time_limit' => null,
     ]);
     expect($fake->requests)->toHaveCount(4);
 });
@@ -507,6 +506,27 @@ it('reports probed URLs of its window as run progress', function (): void {
         ->toBe(['progress_total' => 100, 'phase_label' => 'sitemap']);
 });
 
+it('reports the sitemap files as run progress while it reads them', function (): void {
+    $whileReading = null;
+    $fake = (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request, CheckContext $context) use (&$whileReading): FetchResult {
+        if ($request->url === 'http://fixtures.test/sitemap.xml') {
+            return new FetchResult(200, sitemapXml(['http://fixtures.test/child.xml'], true));
+        }
+        if ($request->url === 'http://fixtures.test/child.xml') {
+            $whileReading = CheckRunAttempt::query()->where('check_id', $context->checkId)->sole()->only(['progress_done', 'progress_total', 'phase_label']);
+
+            return new FetchResult(200, sitemapXml(['http://fixtures.test/page']));
+        }
+
+        return new FetchResult(200);
+    });
+    app()->instance(OutboundHttp::class, $fake);
+
+    runSitemap(sitemapContext(['speed' => 'fastest']));
+
+    expect($whileReading)->toBe(['progress_done' => 0, 'progress_total' => 1, 'phase_label' => 'sitemap_files']);
+});
+
 it('rechecks an open finding outside the rotation window in the next run until it recovers', function (): void {
     $brokenPage = true;
     $fake = (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use (&$brokenPage): FetchResult {
@@ -664,7 +684,7 @@ it('restarts the rotation at the first URL when the sitemap shrinks below the cu
     expect(probedSitemapPages($fake))->toBe(array_slice(sitemapPages(150), 100));
 });
 
-it('probes as many URLs as fit the remaining budget and keeps the cursor when a batch overruns the deadline', function (): void {
+it('probes as many URLs as fit the remaining budget and restarts at the batch that overran the deadline', function (): void {
     $slow = 'http://fixtures.test/page-1';
     $expire = null;
     $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active) use (&$slow, &$expire): FetchResult {
@@ -685,7 +705,8 @@ it('probes as many URLs as fit the remaining budget and keeps the cursor when a 
     $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => 'max']);
 
     $planned = runSitemap($context);
-    expect($planned->result)->toBe(RunResult::Succeeded);
+    expect($planned->result)->toBe(RunResult::Succeeded)
+        ->and($planned->evidence['time_limit'])->toEqual(['phase' => 'probing', 'done' => 100, 'total' => 250]);
     expect(probedSitemapPages($fake))->toBe(array_slice(sitemapPages(250), 0, 100));
     expect(json_decode(DB::table('sitemap_snapshots')->where('run_id', $planned->id)->value('snapshot'), true)['rotation_next'])->toBe(100);
 
@@ -694,7 +715,9 @@ it('probes as many URLs as fit the remaining budget and keeps the cursor when a 
     $overrun = runSitemap($context);
     $this->travelBack();
     $this->travelTo(CarbonImmutable::parse('2026-10-06T12:00:00Z'));
-    expect($overrun->result)->toBe(RunResult::Errored)->and($overrun->summary)->toBe('sitemap.incomplete_time_limit_progress');
+    // The overrun is a coverage note on an OK run; the URLs it did not reach stay in the rotation.
+    expect($overrun->result)->toBe(RunResult::Succeeded)->and($overrun->summary)->toBe('sitemap.succeeded')
+        ->and($overrun->evidence['time_limit'])->toMatchArray(['phase' => 'probing', 'total' => 250]);
     expect(probedSitemapPages($fake)[0])->toBe('http://fixtures.test/page-101');
 
     $expire = null;
@@ -774,7 +797,7 @@ it('fails loudly on unexpected seam requests without staging', function (): void
     expect(DB::table('sitemap_snapshots')->count())->toBe(0);
 });
 
-it('preserves an open failure and baseline while showing incomplete deadline evidence', function (): void {
+it('carries an open failure through a run that runs out of time while reading and keeps its incident open', function (): void {
     $context = sitemapContext(['speed' => 'fastest']);
     $mode = 'broken';
     $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active) use (&$mode): FetchResult {
@@ -789,24 +812,29 @@ it('preserves an open failure and baseline while showing incomplete deadline evi
         return $mode === 'broken' ? new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)) : new FetchResult(200);
     });
     app()->instance(OutboundHttp::class, $fake);
-    $first = runSitemap($context);
+    runSitemap($context);
     $store = app(CheckRegistry::class)->get(CheckKey::Sitemap)->persistence();
     $baseline = $store->baseline($context->checkId);
     expect($baseline['issues'])->toHaveCount(1);
     $mode = 'deadline';
     $partial = runSitemap($context);
     $this->travelBack();
-    expect($partial->result)->toBe(RunResult::Errored)
-        ->and($partial->summary)->toBe('sitemap.incomplete_time_limit_progress')
-        ->and($partial->metrics)->toBeNull();
+    // The unread sitemap is no issue of the site: the run keeps the earlier finding and names the time budget in a note.
+    expect($partial->result)->toBe(RunResult::Failed)
+        ->and($partial->summary)->toBe('sitemap.not_checked.time_limit')
+        ->and($partial->evidence['time_limit'])->toEqual(['phase' => 'reading', 'done' => 0, 'total' => 1])
+        ->and($partial->evidence['issues'])->toBe([])
+        ->and($partial->evidence['carried_count'])->toBe(1);
+    expect(app(CheckRunPresentations::class)->forRun(Check::findOrFail($context->checkId), $partial)?->details)
+        ->toEqual([new CheckRunPresentationPartData('sitemap.coverage.time_limit_reading', ['done' => 0, 'count' => 1])]);
     expect(DB::table('events')->where('type', 'sitemap.issues_changed')->count())->toBe(0);
-    expect($store->baseline($context->checkId))->toBe($baseline);
+    expect($store->baseline($context->checkId)['issues'])->toBe($baseline['issues']);
     $user = User::factory()->create();
     $user->assignRole('Owner');
     config(['heptapod.features.ui_wiring' => true]);
     $this->actingAs($user)->get('/sites/'.$context->siteId.'/checks/'.$context->checkId)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('check.result', 'failed')->where('site.state', 'failed')
-        ->where('detail.check_type', 'sitemap')->where('detail.issues.0.type', 'sitemap.issue.time_limit')->has('detail.sitemaps', 0));
+        ->where('detail.check_type', 'sitemap')->where('detail.issues.0.url', 'http://fixtures.test/broken')->where('detail.issues.0.carried_forward', true)->has('detail.sitemaps', 0));
     $incident = Incident::where('check_id', $context->checkId)->sole();
     expect($incident->resolved_at)->toBeNull();
     $this->get('/sites', ['X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'sites'])->assertInertia(fn (Assert $page): Assert => $page
@@ -823,9 +851,6 @@ it('preserves an open failure and baseline while showing incomplete deadline evi
         ->where('incident.resolved_at', null)->where('incident.cause', 'failed')->where('site.state', 'failed')
         ->where('site.checks.0.result', 'failed')->where('site.checks.0.open_incident_id', $incident->id));
     expect($partial->evidence['sitemaps'])->toBe([]);
-    expect(DB::table('sitemap_snapshots')->where('run_id', $partial->id)->exists())->toBeFalse();
-    app(AddonHistoryRetention::class)->prune(CarbonImmutable::now()->addDay());
-    expect(DB::table('sitemap_snapshots')->orderBy('run_id')->pluck('run_id')->all())->toBe([$first->id]);
     $mode = 'healthy';
     runSitemap($context);
     $payload = json_decode(DB::table('events')->where('type', 'sitemap.issues_changed')->sole()->payload, true);
@@ -838,7 +863,7 @@ it('preserves an open failure and baseline while showing incomplete deadline evi
         ->where('tiles.check_errors', 0)->where('tiles.failed', 0)->where('tiles.open_incidents', 0)->where('needs_attention_total', 0));
 });
 
-it('withholds comparison when the final fetch exhausts the execution budget but not for ordinary request timeouts', function (string $target, bool $expires): void {
+it('carries the open finding when the final fetch exhausts the execution budget but reports ordinary request timeouts', function (string $target, bool $expires): void {
     $context = sitemapContext(['speed' => 'fastest']);
     $timingOut = false;
     app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active) use (&$timingOut, $target, $expires): FetchResult {
@@ -866,13 +891,14 @@ it('withholds comparison when the final fetch exhausts the execution budget but 
     $this->travelBack();
     $snapshot = $run->evidence;
     if ($expires) {
-        expect($run->result)->toBe(RunResult::Errored)->and($run->summary)->toBe('sitemap.incomplete_time_limit_progress');
+        expect($run->result)->toBe(RunResult::Failed)
+            ->and($run->summary)->toBe($target === 'document' ? 'sitemap.not_checked.time_limit' : 'sitemap.summary.retained_issues')
+            ->and($snapshot['time_limit']['phase'])->toBe($target === 'document' ? 'reading' : 'probing')
+            ->and($snapshot['issues'])->toBe([])
+            ->and($snapshot['carried_count'])->toBe(1);
         expect($incident->refresh()->resolved_at)->toBeNull();
         expect(Event::count())->toBe($events);
-        expect(DB::table('sitemap_snapshots')->where('run_id', $run->id)->exists())->toBeFalse();
-        expect(array_column($snapshot['issues'], 'type'))->toContain('sitemap.issue.time_limit');
-        expect($store->baseline($context->checkId))->toBe($baseline);
-        expect(Event::where('type', 'sitemap.issues_changed')->count())->toBe(0);
+        expect($store->baseline($context->checkId)['issues'])->toBe($baseline['issues']);
         if ($target !== 'document') {
             expect($snapshot['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeFalse();
         }
@@ -1167,7 +1193,7 @@ it('fails empty sitemaps instead of publishing an empty success', function (stri
     expect(runSitemap(sitemapContext())->result)->toBe(RunResult::Failed);
 })->with(['<urlset/>', '<sitemapindex/>', '']);
 
-it('records a check error without opening an incident when the deadline cuts off after a confirmed finding', function (): void {
+it('fails a run that the deadline cuts off for the defect it confirmed before', function (): void {
     app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $context): FetchResult {
         if ($request->url === 'http://fixtures.test/sitemap.xml') {
             return new FetchResult(200, sitemapXml(['http://fixtures.test/broken', 'http://fixtures.test/pending']));
@@ -1184,11 +1210,12 @@ it('records a check error without opening an incident when the deadline cuts off
         return new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404));
     }));
     $run = runSitemap(sitemapContext(['speed' => 'fastest']));
-    expect($run->result)->toBe(RunResult::Errored)
-        ->and($run->summary)->toBe('sitemap.incomplete_time_limit_progress')
-        ->and(array_column($run->evidence['issues'], 'type'))->toContain('sitemap.issue.unreachable', 'sitemap.issue.time_limit');
-    expect(Incident::count())->toBe(0);
-    expect(Event::count())->toBe(0);
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and($run->summary)->toBe('sitemap.summary.url_404')
+        ->and(array_column($run->evidence['issues'], 'url'))->toBe(['http://fixtures.test/broken'])
+        ->and($run->evidence['time_limit'])->toEqual(['phase' => 'probing', 'done' => 1, 'total' => 2]);
+    // A real defect is a finding whether or not the run time ran out afterwards.
+    expect(Incident::sole()->cause->value)->toBe('failed');
 });
 
 it('stops sitemap traversal and pacing at the execution deadline with partial coverage', function (string $expiresAt): void {
@@ -1216,12 +1243,12 @@ it('stops sitemap traversal and pacing at the execution deadline with partial co
     } else {
         expect($snapshot['sitemaps'][0]['checkedReachabilityOfAllUrls'])->toBeFalse();
     }
-    expect($run->result)->toBe(RunResult::Errored)->and($run->summary)->toBe('sitemap.incomplete_time_limit_progress');
-    expect(json_decode($run->error, true, flags: JSON_THROW_ON_ERROR))->toBe([
-        'class' => ExternalTimeoutException::class,
-        'message' => 'Sitemap execution time limit reached.',
-    ]);
-    expect(array_column($snapshot['issues'], 'type'))->toContain('sitemap.issue.time_limit');
+    // The run's own time budget is a coverage note, never a Check error.
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($run->summary)->toBe($expiresAt === 'document' ? 'sitemap.not_checked.time_limit' : 'sitemap.succeeded')
+        ->and($run->error)->toBeNull()
+        ->and($snapshot['issues'])->toBe([])
+        ->and($snapshot['time_limit'])->toEqual($expiresAt === 'document' ? ['phase' => 'reading', 'done' => 0, 'total' => 1] : ['phase' => 'probing', 'done' => 0, 'total' => 3]);
     expect(Incident::count())->toBe(0);
     expect(Event::count())->toBe(0);
     expect(Check::findOrFail($context->checkId)->consecutive_failures)->toBe(0);

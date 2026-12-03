@@ -11,7 +11,6 @@ use Heptapod\Contracts\CheckConfigAttention;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
-use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
@@ -19,7 +18,6 @@ use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Findings\FindingsCoverage;
 use Heptapod\Contracts\Http\AutomatedCheckBlock;
 use Heptapod\Contracts\Http\AutomatedCheckBlockReason;
@@ -200,6 +198,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'limit' => in_array($limit['reason'], ['xml_bytes_limit', 'url_bytes_limit', 'file_bytes_limit'], true) ? intdiv($limit['limit'], 1024 * 1024) : $limit['limit'],
             ]), $coverage['limits']),
         ];
+        if ($snapshot->time_limit !== null) {
+            array_unshift($details, new CheckRunPresentationPartData('sitemap.coverage.time_limit_'.$snapshot->time_limit['phase'], ['done' => $snapshot->time_limit['done'], 'count' => $snapshot->time_limit['total']]));
+        }
         if (in_array($run->summary, ['sitemap.no_verified_issues_one', 'sitemap.no_verified_issues_other'], true)) {
             $part = new CheckRunPresentationPartData($run->summary, $run->summaryParams);
 
@@ -366,10 +367,14 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $totalUnknown = false;
         /** @var 'too_large'|'robots_too_large'|null $unreadRoot The sitemap or robots.txt was larger than the check reads. */
         $unreadRoot = null;
+        // Files taken from the queue so far; the run page shows them while the files are read.
+        $filesRead = 0;
         while ($queue !== []) {
             [$url, $depth] = array_shift($queue);
+            $context->runProgress?->report($filesRead++, count($scheduled), 'sitemap_files');
             if ($this->remainingMilliseconds($context) <= 0) {
-                $issues[] = $this->issue($url, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
+                $discoveryComplete = false;
+                $exhausted = true;
                 break;
             }
             if ($processedUrls >= $limits['max_urls']) {
@@ -394,9 +399,10 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             } else {
                 $response = $this->fetch($client, $context, 'GET', $url, SitemapDocumentReader::MaxBytes, $url === $checkUrl);
                 if (! $response instanceof FetchResult || $this->remainingMilliseconds($context) <= 0) {
+                    // The run time ran out before this file was read: its earlier findings stay open.
+                    unset($checkedUrls[$this->publicUrl($url, $secrets, $legacyCheckUrl)]);
                     $discoveryComplete = false;
                     $exhausted = true;
-                    $localIssues[] = $this->issue($url, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
                 } elseif (($block = AutomatedCheckBlock::reason($response->status, $response->headers, substr($response->body, 0, AutomatedCheckBlock::BODY_PREFIX_BYTES))) instanceof AutomatedCheckBlockReason) {
                     $notVerifiable[$this->publicUrl($url, $secrets, $legacyCheckUrl)] = ['url' => $this->publicUrl($url, $secrets, $legacyCheckUrl), 'reason' => $block->value, 'status' => $response->status];
                     $discoveryComplete = false;
@@ -409,7 +415,6 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                     if (! $robots instanceof FetchResult) {
                         $discoveryComplete = false;
                         $exhausted = true;
-                        $localIssues[] = $this->issue($robotsUrl, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
                     } elseif (($block = AutomatedCheckBlock::reason($robots->status, $robots->headers, substr($robots->body, 0, AutomatedCheckBlock::BODY_PREFIX_BYTES))) instanceof AutomatedCheckBlockReason) {
                         $notVerifiable[$this->publicUrl($robotsUrl, $secrets, $legacyCheckUrl)] = ['url' => $this->publicUrl($robotsUrl, $secrets, $legacyCheckUrl), 'reason' => $block->value, 'status' => $robots->status];
                         $discoveryComplete = false;
@@ -553,7 +558,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                             $keys = [];
                             foreach ($entries as $entry) {
                                 if ($this->remainingMilliseconds($context) <= 0) {
-                                    $localIssues[] = $this->issue($url, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
+                                    $discoveryComplete = false;
                                     $allChecked = false;
                                     $exhausted = true;
                                     $readAll = false;
@@ -650,7 +655,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $probed = 0;
         /** @var array<string, true> $probedUrls */
         $probedUrls = [];
-        $unanswered = [];
+        $exhaustedWhileReading = $exhausted;
         if (! $exhausted && $batchSize > 0) {
             $total = count(array_flip([...($urlsPerRun === 'max' ? $recheck : array_slice($recheck, 0, $recheckShare)), ...array_slice($probeOrder, $rotationStart)]));
             $total = $urlsPerRun === 'max' ? $total : min($batchSize, $total);
@@ -665,6 +670,7 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 }
                 $batch = [];
                 $this->fillBatch($recheck, $recheckNext, $recheckShare, $batch, $probedUrls);
+                $batchRotationStart = $rotationNext;
                 $this->fillBatch($probeOrder, $rotationNext, $batchSize, $batch, $probedUrls);
                 if ($batch === []) {
                     break;
@@ -685,8 +691,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 $results = array_replace($results, $this->fetchBatches($client, $fallback));
                 foreach ($results as $target => $result) {
                     if ($result === null) {
+                        // The run time ran out before this URL answered; the next run starts again at this batch.
                         $exhausted = true;
-                        $unanswered[$target] = true;
+                        $rotationNext = $batchRotationStart;
                     } else {
                         $block = AutomatedCheckBlock::reason($result->status, $result->headers, substr($result->body, 0, AutomatedCheckBlock::BODY_PREFIX_BYTES));
                         if ($block instanceof AutomatedCheckBlockReason) {
@@ -722,11 +729,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         foreach ($documents as $document) {
             $documentIssues = $document['issues'];
             $allChecked = $document['allChecked'];
-            $windowTimedOut = false;
             foreach ($document['keys'] as [$urlKey, $publicEntryUrl]) {
                 if ($urlIssues[$urlKey] === null) {
                     $allChecked = false;
-                    $windowTimedOut = $windowTimedOut || isset($unanswered[$urlKey]);
                 } else {
                     // A bot-protected URL was not verified; it cannot clear an earlier finding.
                     if (! isset($notVerifiable[$publicEntryUrl])) {
@@ -736,24 +741,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                     array_push($issues, ...$urlIssues[$urlKey]);
                 }
             }
-            if ($windowTimedOut) {
-                $documentIssues[] = $issues[] = $this->issue($document['url'], 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
-            }
             $sitemaps[] = ['url' => $this->publicUrl($document['url'], $secrets, $legacyCheckUrl), 'urlCount' => $document['urlCount'], 'checkedReachabilityOfAllUrls' => $allChecked, 'issuesCount' => count($documentIssues), 'issues' => array_slice($documentIssues, 0, self::MaxPerDocumentIssues)];
         }
-        if ($this->remainingMilliseconds($context) <= 0 && ! in_array('sitemap.issue.time_limit', array_column($issues, 'type'), true)) {
-            $discoveryComplete = false;
-            $issues[] = $this->issue($checkUrl, 'sitemap.issue.time_limit', $secrets, $legacyCheckUrl);
-        }
         $issues = $this->canonicalIssues($issues);
-        $timedOut = in_array('sitemap.issue.time_limit', array_column($issues, 'type'), true);
         $limited = in_array(false, array_column($sitemaps, 'checkedReachabilityOfAllUrls'), true) || $readingLimits !== [];
-        if ($baseline !== null && $discoveryComplete && ! $timedOut) {
+        if ($baseline !== null && $discoveryComplete) {
             $baseline['issues'] = array_values(array_filter($baseline['issues'], static fn (array $issue): bool => isset($listedUrls[$issue['url']])));
         }
         $comparisonIssues = $issues;
         $observedFailure = $issues !== [];
-        if (($limited || ! $discoveryComplete || $notVerifiable !== []) && $baseline !== null && ! $timedOut) {
+        if (($limited || ! $discoveryComplete || $notVerifiable !== []) && $baseline !== null) {
             // A configured cap is comparable, but cannot clear findings on unobserved URLs.
             foreach ($baseline['issues'] as $issue) {
                 $observed = match ($issue['type']) {
@@ -769,7 +766,14 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $issues = $this->canonicalIssues($issues);
         $comparisonIssues = $this->canonicalIssues($comparisonIssues, diagnostics: false);
         $overflow = count($comparisonIssues) > $limits['max_urls'] + $limits['max_sitemaps'];
-        $comparable = ! $timedOut && ! $overflow;
+        $comparable = ! $overflow;
+        $checked = count(array_filter($urlIssues, static fn (?array $findings): bool => $findings !== null));
+        // The run's own time budget, like its other limits, is a coverage note: the file being read, or the URLs it did not reach, stay unchecked.
+        $timeLimit = match (true) {
+            $exhaustedWhileReading => ['phase' => 'reading', 'done' => $filesRead - 1, 'total' => count($scheduled)],
+            $exhausted || ($urlsPerRun === 'max' && $reachabilityCapReached) => ['phase' => 'probing', 'done' => $checked, 'total' => count($urlIssues)],
+            default => null,
+        };
         // Open findings this run did not observe again; they are stored as carried rows only when the comparison is kept.
         $currentIdentities = array_flip(array_map(static fn (array $issue): string => json_encode(SitemapIssueCounts::identity($issue), JSON_THROW_ON_ERROR), $issues));
         $carriedCount = $comparable ? count(array_filter($comparisonIssues, static fn (array $issue): bool => ! isset($currentIdentities[json_encode($issue, JSON_THROW_ON_ERROR)]))) : 0;
@@ -780,16 +784,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'limits' => array_map(static fn (string $reason): array => ['reason' => $reason, 'limit' => match ($reason) {
                     'url_limit' => $limits['max_urls'], 'sitemap_limit' => $limits['max_sitemaps'], 'depth_limit' => $limits['max_depth'],
                     'xml_bytes_limit' => $limits['max_total_xml_bytes'], 'url_bytes_limit' => $limits['max_total_url_bytes'], 'file_bytes_limit' => SitemapDocumentReader::MaxBytes,
-                }], array_keys($readingLimits))], carried_count: $carriedCount);
+                }], array_keys($readingLimits))], carried_count: $carriedCount, time_limit: $timeLimit);
         /** @var array<string, mixed> $row */
         $row = $snapshot->toArray();
         $unchecked = array_keys(array_diff_key($listedUrls, $checkedUrls, $notVerifiable));
-        $coverage = new FindingsCoverage($discoveryComplete && ! $timedOut, $limited || $timedOut || ! $discoveryComplete,
+        $coverage = new FindingsCoverage($discoveryComplete && ! $exhausted, $limited || $exhausted || ! $discoveryComplete,
             array_intersect_key($readingLimits, ['sitemap_limit' => true, 'depth_limit' => true]) !== [],
             $reachabilityCapReached || array_intersect_key($readingLimits, ['url_limit' => true, 'xml_bytes_limit' => true, 'url_bytes_limit' => true, 'file_bytes_limit' => true]) !== [],
-            $timedOut, $overflow, true, true, true, false,
+            $exhausted, $overflow, true, true, true, false,
             ['documents' => count($sitemaps) + count($indexes), 'discovered_urls' => count($listedUrls),
-                'reachability_checked' => count(array_filter($urlIssues, static fn (?array $findings): bool => $findings !== null)),
+                'reachability_checked' => $checked,
                 'not_verifiable' => count($notVerifiable), 'unchecked' => count($unchecked)], $limits);
         $this->store->stage($context, 'snapshot', [[...$row, 'comparisonIssues' => $comparable ? $comparisonIssues : null, 'rotation_next' => $rotationNext,
             'unchecked' => $unchecked, 'findings_coverage' => $coverage->toArray(),
@@ -818,13 +822,6 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             $events[] = new AddonEvent('sitemap.issues_changed', 'sitemap:'.$context->checkId.':'.$baseline['run_id'].':'.hash('sha256', json_encode($comparisonIssues, JSON_THROW_ON_ERROR)), 1, $eventPayload);
         }
 
-        if ($timedOut) {
-            $checked = count(array_filter($urlIssues, static fn (?array $findings): bool => $findings !== null));
-
-            return new CheckOutcome(RunResult::Errored, 'sitemap.incomplete_time_limit_progress', ['checked' => $checked, 'total' => count($urlIssues)], null, evidence: $snapshot->bounded(),
-                error: new CheckError(ExternalTimeoutException::class, 'Sitemap execution time limit reached.'), incomplete: true, verifiedNothing: $sitemaps === [] && $indexes === []);
-        }
-
         $hasFailures = $comparisonIssues !== [];
         $result = $hasFailures ? RunResult::Failed : RunResult::Succeeded;
         [$summary, $summaryParams] = $hasFailures
@@ -837,8 +834,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
             $summaryParams = ['count' => $botProtectionCount, 'presentation' => 'direct'];
         }
 
-        $notChecked = $blockedRootReason->value ?? $unreadRoot;
-        $verifiedNothing = $notChecked !== null && $sitemaps === [] && $indexes === [];
+        $notChecked = $blockedRootReason->value ?? $unreadRoot ?? ($exhausted ? 'time_limit' : null);
+        $verifiedNothing = $notChecked !== null && $sitemaps === [] && $indexes === [] && ! $observedFailure;
+        // A run cut by its time budget keeps the result of what it saw, but never resolves a finding incident.
         $incomplete = $notChecked !== null || $rateLimitedUrls !== [];
         if ($verifiedNothing) {
             $summary = 'sitemap.not_checked.'.$notChecked;
