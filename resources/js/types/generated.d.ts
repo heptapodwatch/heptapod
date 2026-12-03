@@ -682,6 +682,11 @@ readonly effective_url: string | null,
 readonly expected_url: string | null,
 readonly required_string: string | null,
 readonly absent_string: string | null,
+readonly first_attempt: {
+status_code: number | null,
+issues: string[],
+failure_kind: string | null,
+} | null,
 };
 export type UptimeHistoryData = {
 readonly runs: {

@@ -12,6 +12,7 @@ use Heptapod\Checks\DatabaseClock;
 use Heptapod\Checks\DatabaseSiteCheckSettingsReader;
 use Heptapod\Checks\Execution\MonotonicClock;
 use Heptapod\Checks\Execution\SystemMonotonicClock;
+use Heptapod\Checks\Execution\SystemSleeper;
 use Heptapod\Checks\History\DatabaseHistoryReader;
 use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Checks\History\RollupReader;
@@ -48,6 +49,7 @@ use Heptapod\Contracts\ServerIssueAlerts;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Contracts\SiteCheckSettingsReader;
 use Heptapod\Contracts\SiteDirectory;
+use Heptapod\Contracts\Sleeper;
 use Heptapod\Enums\Capability;
 use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\NotificationEventTypes;
@@ -162,6 +164,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(SiteDirectory::class, SiteDirectoryReader::class);
         $this->app->bind(DatabaseClock::class, PostgresDatabaseClock::class);
         $this->app->bind(MonotonicClock::class, SystemMonotonicClock::class);
+        $this->app->bind(Sleeper::class, SystemSleeper::class);
         $this->app->scoped(GenericSiteIcons::class);
         // Alert keys depend on the installed registry and config for this request only.
         $this->app->singleton(PublicSuffixList::class, BundledPublicSuffixList::class);

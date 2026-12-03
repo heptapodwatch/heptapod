@@ -198,7 +198,7 @@ final readonly class CheckExecutor
 
             return new CheckContext($site->id, $check->id, $runId, $claimToken, $site->url, $at, $at->addSeconds($timeout),
                 $config, $site->crawler_headers ?? [], $this->previousResult($check), $this->history, manualRun: $check->manual_run, uptimeIntervalSeconds: $check->type === CheckKey::Performance ? app(UptimeDependency::class)->check($site->id)?->interval_seconds : null,
-                confirmsAlert: AlertConfirmation::awaitsConfirmingRun($check, $site));
+                confirmsAlert: AlertConfirmation::awaitsConfirmingRun($check, $site), nextRunAt: $check->next_run_at);
         });
     }
 

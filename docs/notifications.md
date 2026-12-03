@@ -136,6 +136,10 @@ A sensitivity has four settings. A preset fills all four; you can then change ea
 
 ### Uptime outages
 
+- A failed uptime request is asked once more 5 seconds later, in the same check. The check is **Down** only if that retry fails too. If the retry passes, the check is up, and the run notes that the first request failed and its status.
+- The retry gets at most 10 seconds and must end within the check's 60-second run and before its next scheduled run. If less time is left, it gets only that time. If the 5-second wait plus at least 1 second does not fit, there is no retry and the first failure stands.
+- Each instance retries at most one request per minute for each fast check worker (`HEPTAPOD_FAST_CONCURRENCY`, default 2). During a wide outage, checks beyond that record their first failure without a retry.
+- **Check error** results, such as bot protection or a response over the size limit, are not retried.
 - **Alert after** counts failed minutes from the first failed check. It also applies to uptime check errors.
 - An interruption shorter than the delay stays in the incident list without an alert.
 - A short recovery without enough good checks stays in the same episode, with one opening alert per channel. Its Since time and duration cover the episode.

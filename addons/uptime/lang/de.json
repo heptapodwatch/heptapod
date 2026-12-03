@@ -43,6 +43,8 @@
     "uptime.mail_event.check.recovered": "Wiederherstellungen",
     "uptime.reason.required_string": "Erwarteter Text nicht gefunden",
     "uptime.reason.absent_string": "Unerwünschter Text gefunden",
+    "uptime.passed_on_retry": "Bei einer Wiederholung 5 s später erfolgreich; die erste Anfrage schlug fehl",
+    "uptime.failed_before_retry": "Nach 5 s wiederholt; die erste Anfrage schlug fehl",
     "uptime.monitor_dns_outage": "Monitor konnte keine Domainnamen auflösen",
     "uptime.monitor_network_outage": "Monitor erreichte das Netzwerk nicht",
     "uptime.monitor_outage_reason": "Netzwerkverbindung des Monitors fehlgeschlagen"

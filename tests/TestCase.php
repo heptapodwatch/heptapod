@@ -12,10 +12,12 @@ use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\TargetResolver;
 use Heptapod\Contracts\LiveConnectionTerminator;
+use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RefreshSiteIcon;
 use Heptapod\Testing\FakeControlProbe;
 use Heptapod\Testing\FakeDiskSpaceReader;
 use Heptapod\Testing\FakeLiveConnectionTerminator;
+use Heptapod\Testing\FakeSleeper;
 use Heptapod\Testing\FixtureOnlyDnsResolver;
 use Heptapod\Testing\FixtureOnlyNetwork;
 use Heptapod\Testing\FixtureOnlyTargetResolver;
@@ -98,6 +100,7 @@ abstract class TestCase extends BaseTestCase
         $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
         $this->app->instance(ControlProbe::class, FakeControlProbe::healthy());
         $this->app->instance(LiveConnectionTerminator::class, new FakeLiveConnectionTerminator);
+        $this->app->instance(Sleeper::class, new FakeSleeper);
     }
 
     public function call(mixed $method, mixed $uri, mixed $parameters = [], mixed $cookies = [], mixed $files = [], mixed $server = [], mixed $content = null): TestResponse

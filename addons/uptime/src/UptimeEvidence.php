@@ -12,7 +12,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class UptimeEvidence extends Data implements RedactsEvidence
 {
-    /** @param list<string> $issues */
+    /**
+     * @param  list<string>  $issues
+     * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $first_attempt  The failed first request when the run was retried.
+     */
     public function __construct(
         public readonly ?int $status_code,
         public readonly array $issues,
@@ -22,6 +25,7 @@ final class UptimeEvidence extends Data implements RedactsEvidence
         public readonly ?string $expected_url = null,
         public readonly ?string $required_string = null,
         public readonly ?string $absent_string = null,
+        public readonly ?array $first_attempt = null,
     ) {}
 
     public function redactedEvidence(#[\SensitiveParameter] array $secrets, array $urls = []): array
@@ -37,6 +41,7 @@ final class UptimeEvidence extends Data implements RedactsEvidence
             'expected_url' => $redact($this->expected_url),
             'required_string' => $redact($this->required_string),
             'absent_string' => $redact($this->absent_string),
+            'first_attempt' => $this->first_attempt,
         ];
     }
 }

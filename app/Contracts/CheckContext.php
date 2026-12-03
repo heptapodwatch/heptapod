@@ -30,11 +30,19 @@ final readonly class CheckContext implements \JsonSerializable
         public ?int $uptimeIntervalSeconds = null,
         /** This run decides whether a Failed or Check error alerts: it must observe the site again, never reuse cached evidence. */
         public bool $confirmsAlert = false,
+        /** When the next scheduled run of this check is due; an in-attempt wait must not run past it. */
+        public ?CarbonImmutable $nextRunAt = null,
     ) {}
 
     public function withAcceptanceRevision(int $revision): self
     {
         return clone ($this, ['acceptanceRevision' => $revision]);
+    }
+
+    /** The same attempt with an earlier end, for a request that must finish sooner. */
+    public function withDeadline(CarbonImmutable $deadline): self
+    {
+        return clone ($this, ['deadline' => min($deadline, $this->deadline)]);
     }
 
     public function withRunControl(RunControl $control, RunProgress $progress): self
