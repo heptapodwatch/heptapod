@@ -25,7 +25,7 @@ esac
 if [ "${RUN_MIGRATIONS:-0}" = 1 ]; then
     php /app/docker/prod/migrate.php
     # Upgrade step: relabel stored findings under the current link policy before the app is healthy, so no worker evaluates legacy rows.
-    php artisan heptapod:reclassify-links --policy=1 --no-interaction
+    php artisan heptapod:reclassify-links --policy=2 --no-interaction
     php artisan heptapod:notifications:attention --no-interaction
 fi
 exec docker-php-entrypoint "$@"

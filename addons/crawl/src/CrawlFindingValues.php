@@ -28,6 +28,8 @@ final class CrawlFindingValues
         'tls_name_mismatch' => 'crawl.result.tls_name_mismatch',
         'tls_untrusted' => 'crawl.result.tls_untrusted',
         'tls_handshake_failed' => 'crawl.result.tls_handshake_failed',
+        'dns_unresolved_persistent' => 'crawl.result.dns_unresolved_persistent',
+        'tls_handshake_failed_persistent' => 'crawl.result.tls_handshake_failed_persistent',
         'cause_not_recorded' => 'crawl.result.cause_not_recorded',
         'private_target' => 'crawl.result.private_target',
     ];
@@ -42,6 +44,8 @@ final class CrawlFindingValues
             'unchecked (connection reset)' => FindingCause::ConnectionReset,
             'invalid URL' => FindingCause::InvalidUrl,
             'page too large (links not extracted)' => FindingCause::PageTooLarge,
+            'dns_unresolved_persistent' => FindingCause::DnsUnresolved,
+            'tls_handshake_failed_persistent' => FindingCause::TlsHandshakeFailed,
             default => FindingCause::from($label),
         };
     }
@@ -100,6 +104,15 @@ final class CrawlFindingValues
     public static function resultKey(string $result): string
     {
         return self::Results[$result] ?? throw new \LogicException('Unknown crawl finding result: '.$result);
+    }
+
+    /** Translation parameters of resultKey(): a persistent failure names the whole days it had lasted when a crawl last confirmed it.
+     * @return array{days?: int}
+     */
+    public static function resultParams(string $result, ?int $failingDays): array
+    {
+        return in_array($result, LinkClassificationPolicy::PERSISTENT_FAILURES, true)
+            ? ['days' => $failingDays ?? throw new \LogicException('A persistent failure needs its days.')] : [];
     }
 
     public static function kindKey(string $kind, bool $mixed): string

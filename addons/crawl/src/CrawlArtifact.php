@@ -45,7 +45,7 @@ final class CrawlArtifact extends Data
     /** @return array<mixed> */
     public function privateStorage(): array
     {
-        return [...$this->toArray(), 'target_fingerprint' => $this->target_fingerprint, 'config_fingerprint' => $this->config_fingerprint, 'nofollow_pages' => $this->nofollow_pages, 'classification_policy_version' => $this->classification_policy_version, 'urls' => array_map(static fn (CrawlFinding $finding): array => [...$finding->toArray(), 'carried_forward' => $finding->carried_forward], $this->urls), 'mixed_content' => array_map(static fn (MixedContentFinding $finding): array => [...$finding->toArray(), 'source_url' => $finding->source_url, 'carried_forward' => $finding->carried_forward], $this->mixed_content)];
+        return [...$this->toArray(), 'target_fingerprint' => $this->target_fingerprint, 'config_fingerprint' => $this->config_fingerprint, 'nofollow_pages' => $this->nofollow_pages, 'classification_policy_version' => $this->classification_policy_version, 'urls' => array_map(static fn (CrawlFinding $finding): array => [...$finding->toArray(), 'carried_forward' => $finding->carried_forward, 'failing_since' => $finding->failing_since, 'failing_days' => $finding->failing_days, 'current_failing_since' => $finding->current_failing_since], $this->urls), 'mixed_content' => array_map(static fn (MixedContentFinding $finding): array => [...$finding->toArray(), 'source_url' => $finding->source_url, 'carried_forward' => $finding->carried_forward], $this->mixed_content)];
     }
 
     /** @param list<string> $secrets

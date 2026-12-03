@@ -21,6 +21,7 @@ use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 
@@ -103,14 +104,14 @@ it('previews the production upgrade command without writes and blocks live sendi
     $delivery = legacyLinkDelivery(legacyLinkAlert($legacy), 'sending');
     $before = linkUpgradeSnapshot();
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--dry-run' => true, '--no-interaction' => true])->assertFailed();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--dry-run' => true, '--no-interaction' => true])->assertFailed();
     expect(linkUpgradeSnapshot())->toBe($before);
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertFailed();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertFailed();
     expect(linkUpgradeSnapshot())->toBe($before);
     $delivery->update(['lease_until' => '2000-01-01T00:00:00Z']);
     $before = linkUpgradeSnapshot();
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--dry-run' => true, '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--dry-run' => true, '--no-interaction' => true])->assertSuccessful();
 
     expect(linkUpgradeSnapshot())->toBe($before);
 });
@@ -135,9 +136,9 @@ it('relabels legacy findings silently and suppresses only fully explained unsent
     $sentBefore = $sent->refresh()->getAttributes();
 
     // This is the same entry point and policy argument docker/prod/entrypoint.sh runs before workers start.
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
 
-    expect(DB::table('crawl_snapshots')->where('id', $legacy['snapshot'])->value('classification_policy_version'))->toBe(1)
+    expect(DB::table('crawl_snapshots')->where('id', $legacy['snapshot'])->value('classification_policy_version'))->toBe(2)
         ->and(DB::table('crawl_findings')->where('snapshot_id', $legacy['snapshot'])->value('error_message'))->toBe('access_refused')
         ->and($legacy['check']->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
         ->and($legacy['run']->refresh()->result)->toBe(RunResult::Succeeded)
@@ -159,16 +160,56 @@ it('relabels legacy findings silently and suppresses only fully explained unsent
         ->and($mixed['incident']->refresh()->resolved_at)->toBeNull();
     $after = linkUpgradeSnapshot();
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
 
     expect(linkUpgradeSnapshot())->toBe($after);
+});
+
+it('starts version 1 DNS and TLS handshake failures where their retained history does and schedules the next evaluation at once for the persistent ones', function (): void {
+    $gone = 'https://gone.example.test/';
+    $flaky = 'https://flaky.example.test/';
+    // Failures of one check, oldest snapshot first; the flaky host answered on the second day.
+    $history = [[$gone => 'dns_unresolved', $flaky => 'tls_handshake_failed'], [$gone => 'dns_unresolved'], [$gone => 'dns_unresolved', $flaky => 'tls_handshake_failed'], [$gone => 'dns_unresolved', $flaky => 'tls_handshake_failed']];
+    $seed = function (array $history): array {
+        $check = Check::factory()->create(['type' => CheckKey::BrokenLinks, 'latest_run_result' => CheckResult::Succeeded, 'next_run_at' => now()->addHours(20)]);
+        $run = CheckRun::factory()->for($check)->create(['started_at' => now(), 'ended_at' => now(), 'result' => RunResult::Succeeded, 'summary' => 'broken_links.succeeded', 'metrics' => ['broken_internal' => 0, 'broken_external' => 0], 'evidence' => ['crawl_truncated' => false]]);
+        $check->update(['latest_run_id' => $run->id, 'latest_run_ended_at' => $run->ended_at]);
+        $snapshot = null;
+        foreach ($history as $index => $failures) {
+            $at = now()->subDays(count($history) - 1 - $index);
+            $snapshot = DB::table('crawl_snapshots')->insertGetId(['site_id' => $check->site_id, 'check_id' => $check->id, 'run_id' => $index === count($history) - 1 ? $run->id : 1_000_000 + $index,
+                'claim_token' => Str::uuid()->toString(), 'run_ended_at' => $index === count($history) - 1 ? $run->ended_at : $at, 'collected_at' => $at,
+                'settings' => '{}', 'truncated' => false, 'observed_urls' => '[]', 'observed_pages' => '[]', 'discovered_urls' => '[]', 'discovery_complete' => true,
+                'evaluated_finding_ids' => '[]', 'site_url' => $check->site->url, 'target_fingerprint' => str_repeat('a', 64), 'classification_policy_version' => 1]);
+            foreach ($failures as $url => $label) {
+                DB::table('crawl_findings')->insert(['snapshot_id' => $snapshot, 'crawled_url' => $url, 'relative_crawled_url' => $url, 'type' => 'link', 'error_message' => $label, 'internal' => false]);
+            }
+        }
+
+        return [$check, $snapshot];
+    };
+    [$check, $snapshot] = $seed($history);
+    [$young, $youngSnapshot] = $seed(array_slice($history, 2));
+    $failingSince = fn (int $snapshot, string $url): ?string => DB::table('crawl_findings')->where('snapshot_id', $snapshot)->where('crawled_url', $url)->value('failing_since');
+
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
+
+    expect(DB::table('crawl_snapshots')->whereIn('id', [$snapshot, $youngSnapshot])->pluck('classification_policy_version')->all())->toBe([2, 2])
+        ->and($failingSince($snapshot, $gone))->toBe('2026-10-02 12:00:00+00')
+        ->and($failingSince($snapshot, $flaky))->toBe('2026-10-04 12:00:00+00')
+        ->and($failingSince($youngSnapshot, $gone))->toBe('2026-10-04 12:00:00+00')
+        ->and(DB::table('crawl_findings')->where('snapshot_id', $snapshot)->orderBy('crawled_url')->pluck('error_message')->all())->toBe(['tls_handshake_failed', 'dns_unresolved'])
+        ->and($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded)
+        ->and($check->next_run_at->equalTo(now()))->toBeTrue()
+        ->and($young->refresh()->next_run_at->equalTo(now()->addHours(20)))->toBeTrue()
+        ->and(Event::query()->count())->toBe(0);
 });
 
 it('strips terminal escape sequences and control characters from site names in output', function (): void {
     $legacy = legacyLinkUpgrade();
     $legacy['check']->site->update(['friendly_name' => "Shop\x1b[31m\x1b]0;title\x07\r\nFakeRow"]);
 
-    expect(Artisan::call('heptapod:reclassify-links', ['--policy' => '1', '--dry-run' => true, '--no-interaction' => true]))->toBe(0);
+    expect(Artisan::call('heptapod:reclassify-links', ['--policy' => '2', '--dry-run' => true, '--no-interaction' => true]))->toBe(0);
     $output = Artisan::output();
 
     expect($output)->toContain('Shop FakeRow')
@@ -229,9 +270,10 @@ it('streams reclassification one check at a time without loading every snapshot 
         }
     });
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
 
-    expect($milestones)->toBe(['read:first', 'update:first', 'read:second', 'update:second']);
+    // Each check's failure streaks are read after its snapshot is stamped, before the next check is read.
+    expect($milestones)->toBe(['read:first', 'update:first', 'read:first', 'read:second', 'update:second', 'read:second']);
 });
 
 it('uses the partition-safe run reference when another partition holds the same check_run id', function (): void {
@@ -254,7 +296,7 @@ it('uses the partition-safe run reference when another partition holds the same 
     ]);
     $alert = legacyLinkAlert($legacy, ['run_ended_at' => $legacy['run']->ended_at->format('Y-m-d\TH:i:s.uP')]);
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
 
     $crawlRun = CheckRun::query()->where('check_id', $legacy['check']->id)->forRun($legacy['run']->reference())->firstOrFail();
     $foreignRun = CheckRun::query()->where('check_id', $foreign->id)->where('id', $legacy['run']->id)->where('ended_at', $earlierAt)->firstOrFail();
@@ -277,7 +319,7 @@ it('rolls the edited run up again so its day is final and correct before and aft
     expect(array_map(static fn (CheckRunRollupHourly|CheckRunRollupDaily $rollup): array => [$rollup->succeeded_count, $rollup->warning_count], $rollups()))->toBe([[0, 1], [0, 1]]);
 
     $this->travelTo(CarbonImmutable::parse('2026-10-07T10:00:00Z'));
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
 
     $metrics = array_filter($legacy['run']->refresh()->metrics ?? [], is_int(...));
     $corrected = [];
@@ -302,7 +344,7 @@ it('waits for running check data maintenance before it edits any run', function 
     $maintenance->select('SELECT pg_advisory_lock(73410201)');
     DB::statement("SET lock_timeout = '1s'");
     try {
-        expect(fn (): int => Artisan::call('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true]))->toThrow(QueryException::class, 'lock timeout');
+        expect(fn (): int => Artisan::call('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true]))->toThrow(QueryException::class, 'lock timeout');
         expect($legacy['run']->refresh()->result)->toBe(RunResult::Warning)
             ->and(DB::table('crawl_snapshots')->where('id', $legacy['snapshot'])->value('classification_policy_version'))->toBeNull();
     } finally {
@@ -311,6 +353,6 @@ it('waits for running check data maintenance before it edits any run', function 
         DB::purge('pgsql_maintenance');
     }
 
-    $this->artisan('heptapod:reclassify-links', ['--policy' => '1', '--no-interaction' => true])->assertSuccessful();
+    $this->artisan('heptapod:reclassify-links', ['--policy' => '2', '--no-interaction' => true])->assertSuccessful();
     expect($legacy['run']->refresh()->result)->toBe(RunResult::Succeeded);
 });

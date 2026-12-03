@@ -228,7 +228,11 @@ final class CrawlObserver extends SpatieObserver
     public function invalid(string $url, string $foundOn, ?string $text, ResourceType $type): void
     {
         $withoutCredentials = preg_replace('~^(https?:)[\\\\/]*[^/\\\\?#]*@~i', '$1', $url) ?? throw new \LogicException('Invalid URL sanitization pattern.');
-        $clean = preg_replace('/[\x00-\x1f\x7f]/', '', explode('#', $withoutCredentials, 2)[0]) ?? throw new \LogicException('Invalid URL sanitization pattern.');
+        // The query goes too: credential masking only recognizes well-formed URLs, and a malformed one may carry a token.
+        // A raw '…' marks it; a valid URL always stores it percent-encoded, so the finding never takes a valid link's identity.
+        $withoutFragment = explode('#', $withoutCredentials, 2)[0];
+        $path = strstr($withoutFragment, '?', true);
+        $clean = preg_replace('/[\x00-\x1f\x7f]/', '', $path === false ? $withoutFragment : $path.'?…') ?? throw new \LogicException('Invalid URL sanitization pattern.');
         $label = BrowserUrl::boundedEvidenceUrl($clean);
         $source = $this->safeUrl($foundOn);
         if (isset($this->invalidOnPage[$source][$label])) {

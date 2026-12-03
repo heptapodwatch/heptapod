@@ -57,6 +57,14 @@ final class BrowserUrl
         return strlen($url) > 400 ? mb_strcut($url, 0, 400, 'UTF-8').'#'.hash('sha256', $url) : $url;
     }
 
+    /** The host of a normalize()d URL is an IP literal or a name a resolver can look up; underscores occur in real host names. */
+    public static function hasHostName(string $normalized): bool
+    {
+        $host = new Uri($normalized)->getRawHost() ?? '';
+
+        return str_starts_with($host, '[') || (strlen($host) <= 254 && preg_match('/^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i', $host) === 1);
+    }
+
     public static function normalize(string $url, ?string $base = null): ?string
     {
         try {

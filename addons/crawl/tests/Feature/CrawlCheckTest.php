@@ -34,6 +34,7 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
@@ -384,6 +385,140 @@ it('stores only finding rows while the detail, findings API and export return ev
         'check_id' => $check->id, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
     ]))->assertOk();
     expect(collect($api->json('rows'))->mapWithKeys(static fn (array $row): array => [$row['url'] => $row['status']])->sortKeys()->all())->toBe($expected);
+});
+
+it('reports an external host as broken once the same DNS or TLS handshake failure has lasted three days', function (FetchFailureKind $kind, string $label, string $cause): void {
+    $root = 'https://fixtures.test/dead-host';
+    $gone = 'https://gone.example/';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link'], 'check_include_external_links' => true]);
+    $crawl = function (bool $hostAnswers) use ($check, $root, $gone, $kind): CheckRun {
+        DB::table('crawl_collections')->delete();
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            $root => new FetchResult(200, '<a href="'.$gone.'">Gone</a>', ['Content-Type' => ['text/html']]),
+            $gone => $hostAnswers ? new FetchResult(200, 'OK', ['Content-Type' => ['text/html']]) : new FetchResult(failure: new FetchFailure($kind)),
+        }));
+        recordCrawl(crawlContext($check));
+
+        return CheckRun::query()->where('check_id', $check->id)->orderByDesc('ended_at')->firstOrFail();
+    };
+    $stored = static fn (): ?string => DB::table('crawl_findings')->where('crawled_url', $gone)->orderByDesc('id')->value('error_message');
+
+    // A new failure may be our own resolver or network: Not verifiable, and a working answer two days later resets it.
+    foreach ([false, false, true] as $day => $hostAnswers) {
+        $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z')->addDays($day));
+        expect($crawl($hostAnswers)->result)->toBe(RunResult::Succeeded);
+    }
+    expect($stored())->toBe($label);
+    foreach ([3, 4, 5] as $day) {
+        $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z')->addDays($day));
+        $run = $crawl(false);
+        expect($stored())->toBe($label)->and($run->result)->toBe(RunResult::Succeeded);
+    }
+    $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z')->addDays(6));
+    $run = $crawl(false);
+
+    expect($run->result)->toBe(RunResult::Warning)
+        ->and($run->metrics['broken_external'])->toBe(1)
+        ->and($run->evidence['not_verifiable_count'])->toBe(0)
+        ->and(Event::query()->where('check_id', $check->id)->where('type', 'broken_links.new_broken_found')->sole()->payload['finding_ids'])->toBe([hash('sha256', $gone)])
+        ->and(DB::table('crawl_findings')->where('crawled_url', $gone)->orderByDesc('id')->value('failing_since'))->toBe('2026-10-31 12:00:00+00');
+    $history = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id);
+    $text = $kind === FetchFailureKind::Dns ? 'The domain has not resolved for 3 days' : 'The TLS handshake has failed for 3 days';
+    expect($history->not_verifiable)->toBe([])
+        ->and($history->findings[0]['url'])->toBe($gone)
+        ->and(__($history->findings[0]['reason_key'] ?? '', $history->findings[0]['reason_params']))->toBe($text);
+    $export = DB::transaction(fn (): array => iterator_to_array(app(CrawlPersistence::class)->exportFindings(CheckKey::BrokenLinks, $check->id, $run->reference()), false));
+    expect($export[0]['status'])->toBe(FindingStatus::Broken)->and($export[0]['result'])->toBe($text);
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $api = $this->withToken($owner->createToken('findings', ['*'])->plainTextToken)->getJson('/api/findings?'.http_build_query([
+        'check_id' => $check->id, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
+    ]))->assertOk();
+    expect($api->json('rows.0.status'))->toBe('broken')->and($api->json('rows.0.cause'))->toBe($cause);
+})->with([
+    'unresolved domain' => [FetchFailureKind::Dns, 'dns_unresolved', 'dns_unresolved'],
+    'failed TLS handshake' => [FetchFailureKind::Tls, 'tls_handshake_failed', 'tls_handshake_failed'],
+]);
+
+it('reports a link to a malformed host as an invalid URL on its page without looking the host up or keeping its query', function (): void {
+    $root = 'https://fixtures.test/malformed-host';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        $root => new FetchResult(200, '<a href="https://xaels.de\'/offer?token=s3cret-value&amp;ref=nav">Typo</a>', ['Content-Type' => ['text/html']]),
+    }));
+    recordCrawl(crawlContext($check));
+
+    expect(DB::table('crawl_findings')->sole(['crawled_url', 'found_on_url', 'error_message']))->toEqual((object) ['crawled_url' => 'https://xaels.de\'/offer?…', 'found_on_url' => $root, 'error_message' => 'invalid URL'])
+        ->and(CheckRun::query()->where('check_id', $check->id)->sole()->result)->toBe(RunResult::Warning)
+        ->and(DB::table('crawl_collections')->value('artifact'))->not->toContain('s3cret-value');
+});
+
+it('keeps a broken link and a link that differs only in its malformed query as two findings', function (): void {
+    $root = 'https://fixtures.test/malformed-query';
+    $gone = 'https://fixtures.test/malformed-query/gone';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        $root => new FetchResult(200, '<a href="'.$gone.'">Gone</a><a href="'.$gone.'?x=%zz">Typo</a>', ['Content-Type' => ['text/html']]),
+        $gone => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+    }));
+    recordCrawl(crawlContext($check));
+
+    expect(DB::table('crawl_findings')->orderBy('crawled_url')->pluck('crawled_url')->all())->toBe([$gone, $gone.'?…'])
+        ->and(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['finding_ids'])->toHaveCount(2);
+});
+
+it('keeps a carried persistent failure at its confirmed days and restarts the streak after a crawl without the same failure', function (): void {
+    $root = 'https://fixtures.test/carried-dead-host';
+    $gone = 'https://gone.example/';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link'], 'check_include_external_links' => true]);
+    $crawl = function (int $day, FetchFailureKind $kind) use ($check, $root, $gone): void {
+        $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z')->addDays($day));
+        DB::table('crawl_collections')->delete();
+        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+            $root => new FetchResult(200, '<a href="'.$gone.'">Gone</a>', ['Content-Type' => ['text/html']]),
+            $gone => new FetchResult(failure: new FetchFailure($kind)),
+        }));
+        recordCrawl(crawlContext($check));
+    };
+    $latest = static fn (): array => (array) DB::table('crawl_findings')->where('crawled_url', $gone)->orderByDesc('id')
+        ->first(['error_message', 'carried_forward', 'failing_since', 'failing_days', 'current_error_message', 'current_failing_since']);
+    foreach ([0, 1, 2, 3] as $day) {
+        $crawl($day, FetchFailureKind::Dns);
+    }
+    // A timeout is not the same failure: the Broken finding is carried, its streak ends there.
+    $crawl(4, FetchFailureKind::Timeout);
+    $crawl(5, FetchFailureKind::Dns);
+
+    expect($latest())->toBe(['error_message' => 'dns_unresolved_persistent', 'carried_forward' => true, 'failing_since' => '2026-10-28 12:00:00+00', 'failing_days' => 3,
+        'current_error_message' => 'dns_unresolved', 'current_failing_since' => '2026-11-02 12:00:00+00']);
+    $finding = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id)->findings[0];
+    expect(__($finding['reason_key'] ?? '', $finding['reason_params']))->toBe('The domain has not resolved for 3 days')
+        ->and($finding['failing_since'])->toBe('2026-10-28T12:00:00+00:00')
+        // First Broken, which the New marker compares with an open incident.
+        ->and($finding['first_seen_in_retained_history_at'])->toBe('2026-10-31T12:00:01+00:00');
+
+    $crawl(8, FetchFailureKind::Dns);
+
+    expect($latest())->toBe(['error_message' => 'dns_unresolved_persistent', 'carried_forward' => false, 'failing_since' => '2026-11-02 12:00:00+00', 'failing_days' => 3,
+        'current_error_message' => null, 'current_failing_since' => null]);
+});
+
+it('crawls afresh instead of reusing a collection labeled under an older classification policy', function (): void {
+    $root = 'https://fixtures.test/policy-collection';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    $fake = static fn (): FakeOutboundHttp => (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        $root => new FetchResult(200, '<p>No links</p>', ['Content-Type' => ['text/html']]),
+    });
+    app()->instance(OutboundHttp::class, $fake());
+    recordCrawl(crawlContext($check));
+    DB::table('crawl_collections')->update(['artifact' => DB::raw("jsonb_set(artifact, '{classification_policy_version}', '1')")]);
+    $this->travel(1)->hours();
+    app()->instance(OutboundHttp::class, $second = $fake());
+
+    recordCrawl(crawlContext($check));
+
+    expect($second->requests)->not->toBe([])
+        ->and(json_decode(DB::table('crawl_collections')->value('artifact'), true, flags: JSON_THROW_ON_ERROR)['classification_policy_version'])->toBe(LinkClassificationPolicy::VERSION);
 });
 
 it('counts HTML link targets as pages and checks assets within a separate status budget', function (): void {

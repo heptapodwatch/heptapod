@@ -114,7 +114,7 @@ final class CheckDetailReviewSeeder extends Seeder
             'settings' => ['max_pages' => 1204], 'truncated' => true, 'page_cap_reached' => true, 'time_limit_reached' => false,
             'observed_urls' => [], 'observed_pages' => [], 'discovered_urls' => [], 'discovery_complete' => false, 'evaluated_finding_ids' => [],
             // Literal crawl-addon contract values: core seeders do not import addon classes.
-            'classification_policy_version' => 1, 'notes' => [['key' => 'crawl.discovery.page_limit', 'params' => [], 'labels' => []]],
+            'classification_policy_version' => 2, 'notes' => [['key' => 'crawl.discovery.page_limit', 'params' => [], 'labels' => []]],
             'urls' => $type === CheckKey::BrokenLinks ? [[
                 'crawled_url' => $site->url.'/missing', 'relative_crawled_url' => '/missing', 'status_code' => 404,
                 'found_on_url' => $site->url, 'relative_found_on_url' => '/', 'link_text' => null,
