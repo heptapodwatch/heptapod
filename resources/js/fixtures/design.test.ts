@@ -37,13 +37,8 @@ test('new pending site stays coherent in site list snapshots', () => {
 });
 
 test('check fixtures use the backend icon vocabulary for each rendered check', () => {
-    for (const check of [
-        ...sites.flatMap((site) => site.checks),
-        ...addSitePage.checks,
-    ]) {
-        expect(
-            checkIcon('icon_id' in check ? check.icon_id : check.icon),
-        ).toBeDefined();
+    for (const check of addSitePage.checks) {
+        expect(checkIcon(check.icon)).toBeDefined();
     }
 });
 

@@ -31,7 +31,6 @@ final class CheckStripData extends Data
         public readonly int $id,
         public readonly CheckKey $key,
         public readonly string $label_key,
-        public readonly string $icon_id,
         public readonly bool $enabled,
         public readonly CheckResult $result,
         public readonly ?int $open_incident_id,
@@ -47,6 +46,7 @@ final class CheckStripData extends Data
         /** @var list<string> */
         public readonly array $affected_checks = [],
         public readonly bool $held_after_recovery = false,
+        /** Set only while held after recovery: the held headline is its only reader. */
         public readonly ?string $next_run_at = null,
         public readonly ?CheckRunPresentationData $presentation = null,
         public readonly bool $not_fresh = false,
@@ -55,11 +55,17 @@ final class CheckStripData extends Data
     ) {
         $this->freshness_suppression_label_key = $freshness_suppressed_by?->labelKey();
         $this->dependency_headline_key = UptimeDependencies::headlineKey($open_incident_id !== null, $held_after_recovery, $uptime_parent_incident_id);
-        $this->state = match (true) {
+        $this->state = self::stateOf($key, $enabled, $result, $unavailable_reason, $pending_recheck);
+    }
+
+    /** The check's own state; the Sites list derives it without building this object per check. */
+    public static function stateOf(CheckKey $key, bool $enabled, CheckResult $result, ?string $unavailableReason, bool $pendingRecheck): SiteStatus
+    {
+        return match (true) {
             // A turned-off check reads Off; Paused belongs to a paused site only.
             ! $enabled => SiteStatus::Disabled,
-            $unavailable_reason !== null => SiteStatus::Unavailable,
-            $pending_recheck || $result === CheckResult::Pending => SiteStatus::Pending,
+            $unavailableReason !== null => SiteStatus::Unavailable,
+            $pendingRecheck || $result === CheckResult::Pending => SiteStatus::Pending,
             $result === CheckResult::Succeeded => SiteStatus::Ok,
             $result === CheckResult::Warning => SiteStatus::Warning,
             default => SiteStatus::forIncident($key, $result === CheckResult::Errored ? IncidentCause::Errored : IncidentCause::Failed),

@@ -14,9 +14,12 @@ use Heptapod\Support\RedactionContext;
 use Illuminate\Queue\TimeoutExceededException;
 
 /** Projects retained addon summaries through their shared presenter after output-boundary redaction. */
-final readonly class CauseSummary
+final class CauseSummary
 {
-    public function __construct(private CheckRegistry $registry) {}
+    /** @var array<string, CheckSummaryPresenter|null> Per type: the registry builds a type through the container on every ask, which dominated list pages. */
+    private array $presenters = [];
+
+    public function __construct(private readonly CheckRegistry $registry) {}
 
     /** @return array{key: string|null, params: array<string, int|float|string|bool|null>} */
     public function project(Check $check, ?CheckRun $run = null): array
@@ -57,7 +60,10 @@ final readonly class CauseSummary
             $params = SecretRedactor::redactStringValues($params, RedactionContext::forSite($site, $check, $run instanceof CheckRun ? $run->evidence : []));
         }
 
-        $presenter = $key === null ? null : $this->registry->implementation($check->type, CheckSummaryPresenter::class);
+        if ($key !== null && ! array_key_exists($check->type->value, $this->presenters)) {
+            $this->presenters[$check->type->value] = $this->registry->implementation($check->type, CheckSummaryPresenter::class);
+        }
+        $presenter = $key === null ? null : $this->presenters[$check->type->value];
         if ($presenter !== null) {
             $presented = $presenter->presentSummary($key, $params);
             $key = $presented->key;

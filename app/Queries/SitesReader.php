@@ -64,7 +64,7 @@ use Spatie\Tags\Tag;
  * @phpstan-type ResponsePointProjection array{time: string, value: float|null, failure_count: int, error_count: int, warning_count: int, failure_status: value-of<BucketStatus>|null}
  * @phpstan-type SiteIdentityProjection array{id: int, name: string, url: string, client_id: int, state: value-of<SiteStatus>, icon_url: string|null, icon_backing: value-of<SiteIconBacking>, deleting: bool}
  * @phpstan-type CheckRunProjection array{check_id: int, phase: value-of<RunPhase>, attempt_id: int|null, queue: string|null, queue_position: int|null, progress_n: int|null, progress_total: int|null, phase_label: string|null, started_at: string|null, actor: string|null, due_at: string|null, can_cancel: bool, requested_at: string|null, actor_id?: int|null, origin?: string|null}
- * @phpstan-type CheckStripProjection array{pending_recheck: bool, freshness_suppressed_by: value-of<FreshnessSuppression>|null, freshness_suppression_label_key: string|null, dependency_headline_key: string|null, not_fresh: bool, state: value-of<SiteStatus>, id: int, key: value-of<CheckKey>, label_key: string, icon_id: string, enabled: bool, result: value-of<CheckResult>, open_incident_id: int|null, open_incident_started_at: string|null, summary: string|null, summary_params: array<string, string|int|float|bool|null>, checked_at: string|null, snoozed_until: string|null, unavailable_reason: string|null, run: CheckRunProjection|null, open_incident_requires_complete_recovery: bool, uptime_parent_incident_id: int|null, affected_checks: list<string>, held_after_recovery: bool, next_run_at: string|null, presentation?: array<array-key, mixed>|null}
+ * @phpstan-type CheckStripProjection array{pending_recheck: bool, freshness_suppressed_by: value-of<FreshnessSuppression>|null, freshness_suppression_label_key: string|null, dependency_headline_key: string|null, not_fresh: bool, state: value-of<SiteStatus>, id: int, key: value-of<CheckKey>, label_key: string, enabled: bool, result: value-of<CheckResult>, open_incident_id: int|null, open_incident_started_at: string|null, summary: string|null, summary_params: array<string, string|int|float|bool|null>, checked_at: string|null, snoozed_until: string|null, unavailable_reason: string|null, run: CheckRunProjection|null, open_incident_requires_complete_recovery: bool, uptime_parent_incident_id: int|null, affected_checks: list<string>, held_after_recovery: bool, next_run_at: string|null, presentation?: array<array-key, mixed>|null}
  * @phpstan-type SiteHistoryProjection array{site_id: int, uptime: float|null, response: array{start: string, step_seconds: int, values: list<int|null>, marks: list<array{slot: int, failure_count: int, error_count: int, warning_count: int, failure_status: value-of<BucketStatus>|null}>}}
  * @phpstan-type SiteRowProjection array{id: int, name: string, url: string, client_id: int, tags: list<string>, state: value-of<SiteStatus>, uptime: float|null, response: list<ResponsePointProjection>, checks: list<CheckStripProjection>, checked_at: string|null, identity: SiteIdentityProjection, list_scores: list<array{label_key: string, score: int}>}
  */
@@ -196,15 +196,6 @@ final readonly class SitesReader
         return $query;
     }
 
-    /** @return array{rows: list<SiteRowProjection>, total: int} */
-    public function attention(User $user): array
-    {
-        $attention = $this->attentionQuery($this->projected($user));
-        $total = (clone $attention)->getQuery()->count();
-
-        return ['rows' => $this->attentionRowPayloads($attention->get()), 'total' => $total];
-    }
-
     /**
      * The page and the filters it was read with: the similar matches (ListFilters::similar()) when the search matched nothing.
      *
@@ -316,16 +307,6 @@ final readonly class SitesReader
         return ['attention' => $attentionSites, 'summary' => new SiteListSummaryData($row->total, $attentionTotal, $counts['paused'], $row->clients), 'states' => $counts];
     }
 
-    public function summary(User $user): SiteListSummaryData
-    {
-        /** @var \stdClass&object{total: int, clients: int, attention: int, paused: int} $summary */
-        $summary = DB::query()->fromSub($this->projected($user), 'visible_sites')
-            ->selectRaw('count(*)::int AS total, count(DISTINCT client_id)::int AS clients, count(*) FILTER (WHERE '.SiteStatus::attentionSql('state').")::int AS attention, count(*) FILTER (WHERE state = 'paused')::int AS paused")
-            ->first() ?? throw new \LogicException('Site summary query must return one row.');
-
-        return new SiteListSummaryData($summary->total, $summary->attention, $summary->paused, $summary->clients);
-    }
-
     /**
      * @param  Collection<int, Site>  $sites  Sites from projected(), never an unscoped model collection.
      * @return list<SiteRowData>
@@ -362,34 +343,51 @@ final readonly class SitesReader
             $row['list_scores'] = array_map(static fn (array $score): ListScore => new ListScore(...$score), $row['list_scores']);
 
             return new SiteRowData(...$row);
-        }, $this->rowPayloads($sites, $includeHistory, $includePresentations));
+        }, $this->payloads($sites, $includeHistory, $includePresentations ? static fn (): bool => true : null));
     }
 
     /**
-     * The list emits native arrays to avoid transforming thousands of point data objects. Other
-     * readers hydrate their data objects from this same projection so field semantics cannot split.
+     * Rows of the Sites list page and of its attention band (null: not asked), without history, from one pass: a band
+     * site on the page shares its list row. The band shows the headline of one check per site: the uptime check of a
+     * down site, a check with an open incident, or a check with a non-OK result (the SitesAttentionBand component).
+     * Only those checks of band rows get a presentation; it is the costly part of a row, and list rows carry none.
+     * The list emits native arrays to avoid transforming thousands of data objects. Other readers hydrate their data
+     * objects from this same projection (rows()) so field semantics cannot split.
      *
-     * @param  Collection<int, Site>  $sites  Sites from projected(), never an unscoped model collection.
-     * @return list<SiteRowProjection>
+     * @param  Collection<int, Site>  $page  Sites from projected(), never an unscoped model collection.
+     * @param  Collection<int, Site>|null  $attention  Sites from index(), in band order.
+     * @return array{sites: list<SiteRowProjection>, attention: list<SiteRowProjection>|null}
      */
-    public function rowPayloads(Collection $sites, bool $includeHistory = true, bool $includePresentations = false): array
+    public function listRows(Collection $page, ?Collection $attention): array
     {
-        return $this->payloads($sites, $includeHistory, $includePresentations ? static fn (): bool => true : null);
-    }
+        $sites = $page->keyBy('id');
+        // The band's site state is the attention read's (as tiles and summary); a band site on the page shares only its checks.
+        $bandStates = [];
+        foreach ($attention ?? [] as $site) {
+            $bandStates[$site->id] = $site->getAttribute('state');
+            $sites->put($site->id, $sites->get($site->id) ?? $site);
+        }
+        $presents = $bandStates === [] ? null : static fn (Check $check, ?Incident $incident, Site $site): bool => isset($bandStates[$site->id])
+            && ($incident instanceof Incident || in_array($check->latest_run_result, [CheckResult::Warning, CheckResult::Failed, CheckResult::Errored], true)
+                || ($check->type === CheckKey::Uptime && $bandStates[$site->id] === SiteStatus::Down->value));
+        $rows = [];
+        foreach ($this->payloads($sites->values(), false, $presents) as $row) {
+            $rows[$row['id']] = $row;
+        }
+        $listRows = [];
+        foreach ($page as $site) {
+            $row = $rows[$site->id];
+            foreach (array_keys($row['checks']) as $index) {
+                unset($row['checks'][$index]['presentation']);
+            }
+            $listRows[] = $row;
+        }
+        $bandRows = $attention instanceof Collection ? [] : null;
+        foreach ($attention ?? [] as $site) {
+            $bandRows[] = [...$rows[$site->id], ...$this->siteFields($site)];
+        }
 
-    /**
-     * Rows of the Sites attention band. The band shows the headline of one check per site: the uptime check of a
-     * down site, a check with an open incident, or a check with a non-OK result (the SitesAttentionBand component). Only
-     * those checks get a presentation; it is the costly part of a row.
-     *
-     * @param  Collection<int, Site>  $sites  Sites from projected(), never an unscoped model collection.
-     * @return list<SiteRowProjection>
-     */
-    public function attentionRowPayloads(Collection $sites): array
-    {
-        return $this->payloads($sites, false, static fn (Check $check, ?Incident $incident, Site $site): bool => $incident instanceof Incident
-            || in_array($check->latest_run_result, [CheckResult::Warning, CheckResult::Failed, CheckResult::Errored], true)
-            || ($check->type === CheckKey::Uptime && $site->getAttribute('state') === SiteStatus::Down->value));
+        return ['sites' => $listRows, 'attention' => $bandRows];
     }
 
     /**
@@ -410,7 +408,7 @@ final readonly class SitesReader
         foreach ($sites as $site) {
             foreach ($site->checks as $check) {
                 $check->setRelation('site', $site);
-                if ($this->freshness->state($check, $at)->state === 'not_fresh') {
+                if ($this->freshness->isNotFresh($check, $at)) {
                     $notFresh->push($check);
                 }
             }
@@ -487,7 +485,8 @@ final readonly class SitesReader
             foreach ($site->checks as $check) {
                 $key = $check->type;
                 $checkId = $check->id;
-                $check->setRelation('site', $site);
+                $enabled = $check->enabled;
+                $result = $check->latest_run_result;
                 // Native dates avoid Carbon's repeated cast/UTC conversion work on every strip.
                 /** @var string|null $rawEndedAt */
                 $rawEndedAt = $check->getRawOriginal('latest_run_ended_at');
@@ -499,8 +498,15 @@ final readonly class SitesReader
                 $incident?->setRelation('site', $site);
                 $grouped = UptimeDependencies::isGrouped($incident);
                 $run = $runs->get($checkId);
+                // Once per type: the registry builds a type through the container on every ask.
+                $checkMetadata[$key->value] ??= [
+                    'label' => in_array($key, $registeredKeys, true) ? $this->registry->definition($key)->labelKey : 'checks.'.$key->value.'.label',
+                    'unavailable_reason' => $this->registry->availability($key)->reason,
+                    'scores' => $this->registry->implementation($key, ListScoresProvider::class),
+                ];
+                $metadata = $checkMetadata[$key->value];
                 // The run is already loaded for the strip, so the scores cost no query.
-                $scores = $check->enabled && $run instanceof CheckRun ? $this->registry->implementation($key, ListScoresProvider::class)?->listScores($run->metrics) : null;
+                $scores = $enabled && $run instanceof CheckRun ? $metadata['scores']?->listScores($run->metrics) : null;
                 if ($scores !== null && $scores !== []) {
                     $listScores = array_map(static fn (ListScore $score): array => ['label_key' => $score->label_key, 'score' => $score->score], $scores);
                 }
@@ -514,62 +520,44 @@ final readonly class SitesReader
                             $summary['key'] ?? throw new \LogicException('A retained run needs a summary.'), $summary['params'],
                         )) : null);
                 }
-                if (! isset($checkMetadata[$key->value])) {
-                    $definition = in_array($key, $registeredKeys, true) ? $this->registry->get($key)->definition() : null;
-                    $checkMetadata[$key->value] = [
-                        'label' => $definition->labelKey ?? 'checks.'.$key->value.'.label',
-                        'icon' => $definition->icon ?? 'circle-help',
-                        'unavailable_reason' => $this->registry->availability($key)->reason,
-                    ];
-                }
-                $metadata = $checkMetadata[$key->value];
                 $notFresh = isset($notFreshIds[$checkId]);
+                $suppression = $notFresh ? $this->noResultFreshness->suppression($check, $at, $freshness)?->reason : null;
+                $heldAfterRecovery = isset($held[$incident->id ?? 0]);
+                $parentIncidentId = $grouped ? UptimeDependencies::parentId($incident) : null;
+                $pendingRecheck = $check->pending_reason !== null;
                 /** @var string $nextRunAt */
                 $nextRunAt = $check->getRawOriginal('next_run_at');
-                // CheckStripData remains the authority for the derived check state.
-                $data = new CheckStripData($checkId, $key, $metadata['label'], $metadata['icon'], $check->enabled, $check->latest_run_result,
-                    $incident?->id, $incident?->first_failure_at->toIso8601String(), $summary['key'], $summary['params'],
-                    $this->timestamp($endedAt), $this->timestamp($check->snoozes->first()?->ends_at),
-                    unavailable_reason: $metadata['unavailable_reason'],
-                    run: $active->has($checkId) ? $this->checkRuns->state($check, $active->get($checkId), $positions) : null,
-                    open_incident_requires_complete_recovery: $incident?->requiresCompleteRecovery() ?? false,
-                    uptime_parent_incident_id: $grouped ? UptimeDependencies::parentId($incident) : null,
-                    affected_checks: $key === CheckKey::Uptime && $incident !== null
+                $runState = $active->has($checkId) ? $this->checkRuns->state($check, $active->get($checkId), $positions) : null;
+                // Arrays, not a CheckStripData per check: the object only derived its state, at a cost that dominated the list.
+                $strip[] = [
+                    'state' => CheckStripData::stateOf($key, $enabled, $result, $metadata['unavailable_reason'], $pendingRecheck)->value,
+                    'pending_recheck' => $pendingRecheck,
+                    'id' => $checkId, 'key' => $key->value, 'label_key' => $metadata['label'],
+                    'freshness_suppressed_by' => $suppression?->value,
+                    'freshness_suppression_label_key' => $suppression?->labelKey(),
+                    'dependency_headline_key' => UptimeDependencies::headlineKey($incident !== null, $heldAfterRecovery, $parentIncidentId),
+                    'not_fresh' => $notFresh, 'enabled' => $enabled, 'result' => $result->value,
+                    'open_incident_id' => $incident?->id, 'open_incident_started_at' => $incident?->first_failure_at->toIso8601String(),
+                    'summary' => $summary['key'], 'summary_params' => $summary['params'],
+                    'checked_at' => $this->timestamp($endedAt), 'snoozed_until' => $this->timestamp($check->snoozes->first()?->ends_at),
+                    'unavailable_reason' => $metadata['unavailable_reason'],
+                    'run' => $runState instanceof CheckRunStateData ? [
+                        'check_id' => $runState->check_id, 'phase' => $runState->phase->value, 'attempt_id' => $runState->attempt_id,
+                        'queue' => $runState->queue, 'queue_position' => $runState->queue_position, 'progress_n' => $runState->progress_n,
+                        'progress_total' => $runState->progress_total, 'phase_label' => $runState->phase_label, 'started_at' => $runState->started_at,
+                        'actor' => $runState->actor, 'due_at' => $runState->due_at, 'can_cancel' => $runState->can_cancel, 'requested_at' => $runState->requested_at,
+                        'actor_id' => $runState->actor_id, 'origin' => $runState->origin,
+                    ] : null,
+                    'open_incident_requires_complete_recovery' => $incident?->requiresCompleteRecovery() ?? false,
+                    'uptime_parent_incident_id' => $parentIncidentId,
+                    'affected_checks' => $key === CheckKey::Uptime && $incident !== null
                         ? array_values($openIncidents->filter(static fn (Incident $dependent): bool => UptimeDependencies::isGrouped($dependent)
                             && UptimeDependencies::parentId($dependent) === $incident->id)
                             ->map(static fn (Incident $dependent): string => ($dependent->check ?? throw new \LogicException('Dependent check missing.'))->type->value)->all()) : [],
-                    held_after_recovery: isset($held[$incident->id ?? 0]),
-                    next_run_at: $this->timestamp(new DateTimeImmutable($nextRunAt)),
-                    presentation: $presentation,
-                    not_fresh: $notFresh,
-                    freshness_suppressed_by: $notFresh
-                        ? $this->noResultFreshness->suppression($check, $at, $freshness)?->reason : null,
-                    pending_recheck: $check->pending_reason !== null);
-                $run = $data->run;
-                $strip[] = [
-                    'state' => $data->state->value,
-                    'pending_recheck' => $data->pending_recheck,
-                    'id' => $data->id, 'key' => $data->key->value, 'label_key' => $data->label_key, 'icon_id' => $data->icon_id,
-                    'freshness_suppressed_by' => $data->freshness_suppressed_by?->value,
-                    'freshness_suppression_label_key' => $data->freshness_suppression_label_key,
-                    'dependency_headline_key' => $data->dependency_headline_key,
-                    'not_fresh' => $data->not_fresh, 'enabled' => $data->enabled, 'result' => $data->result->value,
-                    'open_incident_id' => $data->open_incident_id, 'open_incident_started_at' => $data->open_incident_started_at,
-                    'summary' => $data->summary, 'summary_params' => $data->summary_params,
-                    'checked_at' => $data->checked_at, 'snoozed_until' => $data->snoozed_until,
-                    'unavailable_reason' => $data->unavailable_reason,
-                    'run' => $run instanceof CheckRunStateData ? [
-                        'check_id' => $run->check_id, 'phase' => $run->phase->value, 'attempt_id' => $run->attempt_id,
-                        'queue' => $run->queue, 'queue_position' => $run->queue_position, 'progress_n' => $run->progress_n,
-                        'progress_total' => $run->progress_total, 'phase_label' => $run->phase_label, 'started_at' => $run->started_at,
-                        'actor' => $run->actor, 'due_at' => $run->due_at, 'can_cancel' => $run->can_cancel, 'requested_at' => $run->requested_at,
-                        'actor_id' => $run->actor_id, 'origin' => $run->origin,
-                    ] : null,
-                    'open_incident_requires_complete_recovery' => $data->open_incident_requires_complete_recovery,
-                    'uptime_parent_incident_id' => $data->uptime_parent_incident_id, 'affected_checks' => $data->affected_checks,
-                    'held_after_recovery' => $data->held_after_recovery,
-                    'next_run_at' => $data->next_run_at,
-                    ...($presents instanceof Closure ? ['presentation' => $data->presentation?->toArray()] : []),
+                    'held_after_recovery' => $heldAfterRecovery,
+                    // Read only by the held headline ("next run :time").
+                    'next_run_at' => $heldAfterRecovery ? $this->timestamp(new DateTimeImmutable($nextRunAt)) : null,
+                    ...($presents instanceof Closure ? ['presentation' => $presentation?->toArray()] : []),
                 ];
             }
             $tags = $site->tags->map(static function (Tag $tag): string {
@@ -580,19 +568,31 @@ final readonly class SitesReader
 
                 return $name;
             })->values()->all();
-            $identity = $this->identity($site);
+            $fields = $this->siteFields($site);
             $rows[] = [
-                'id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id,
-                'tags' => array_values($tags), 'state' => $identity->state->value,
+                'id' => $fields['id'], 'name' => $fields['name'], 'url' => $fields['url'], 'client_id' => $fields['client_id'],
+                'tags' => array_values($tags), 'state' => $fields['state'],
                 'uptime' => isset($uptimeIds[$site->id]) ? ($uptimePercentages[$uptimeIds[$site->id]] ?? null) : null,
                 'response' => $response, 'checks' => $strip, 'checked_at' => $this->timestamp($checkedAt),
-                'identity' => ['id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id,
-                    'state' => $identity->state->value, 'icon_url' => $identity->icon_url, 'icon_backing' => $identity->icon_backing->value, 'deleting' => $identity->deleting],
+                'identity' => $fields['identity'],
                 'list_scores' => $listScores,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The row fields that come from the site read itself, not from its checks.
+     *
+     * @return array{id: int, name: string, url: string, client_id: int, state: value-of<SiteStatus>, identity: SiteIdentityProjection}
+     */
+    private function siteFields(Site $site): array
+    {
+        $identity = $this->identity($site);
+        $fields = ['id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id, 'state' => $identity->state->value];
+
+        return [...$fields, 'identity' => [...$fields, 'icon_url' => $identity->icon_url, 'icon_backing' => $identity->icon_backing->value, 'deleting' => $identity->deleting]];
     }
 
     /**
