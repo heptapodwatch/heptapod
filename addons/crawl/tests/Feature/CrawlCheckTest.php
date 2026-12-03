@@ -448,9 +448,23 @@ it('reports a link to a malformed host as an invalid URL on its page without loo
     }));
     recordCrawl(crawlContext($check));
 
-    expect(DB::table('crawl_findings')->sole(['crawled_url', 'found_on_url', 'error_message']))->toEqual((object) ['crawled_url' => 'https://xaels.de\'/offer', 'found_on_url' => $root, 'error_message' => 'invalid URL'])
+    expect(DB::table('crawl_findings')->sole(['crawled_url', 'found_on_url', 'error_message']))->toEqual((object) ['crawled_url' => 'https://xaels.de\'/offer?…', 'found_on_url' => $root, 'error_message' => 'invalid URL'])
         ->and(CheckRun::query()->where('check_id', $check->id)->sole()->result)->toBe(RunResult::Warning)
         ->and(DB::table('crawl_collections')->value('artifact'))->not->toContain('s3cret-value');
+});
+
+it('keeps a broken link and a link that differs only in its malformed query as two findings', function (): void {
+    $root = 'https://fixtures.test/malformed-query';
+    $gone = 'https://fixtures.test/malformed-query/gone';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        $root => new FetchResult(200, '<a href="'.$gone.'">Gone</a><a href="'.$gone.'?x=%zz">Typo</a>', ['Content-Type' => ['text/html']]),
+        $gone => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+    }));
+    recordCrawl(crawlContext($check));
+
+    expect(DB::table('crawl_findings')->orderBy('crawled_url')->pluck('crawled_url')->all())->toBe([$gone, $gone.'?…'])
+        ->and(CheckRun::query()->where('check_id', $check->id)->sole()->evidence['finding_ids'])->toHaveCount(2);
 });
 
 it('keeps a carried persistent failure at its confirmed days and restarts the streak after a crawl without the same failure', function (): void {
@@ -479,7 +493,9 @@ it('keeps a carried persistent failure at its confirmed days and restarts the st
         'current_error_message' => 'dns_unresolved', 'current_failing_since' => '2026-11-02 12:00:00+00']);
     $finding = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id)->findings[0];
     expect(__($finding['reason_key'] ?? '', $finding['reason_params']))->toBe('The domain has not resolved for 3 days')
-        ->and($finding['first_seen_in_retained_history_at'])->toBe('2026-10-28T12:00:00+00:00');
+        ->and($finding['failing_since'])->toBe('2026-10-28T12:00:00+00:00')
+        // First Broken, which the New marker compares with an open incident.
+        ->and($finding['first_seen_in_retained_history_at'])->toBe('2026-10-31T12:00:01+00:00');
 
     $crawl(8, FetchFailureKind::Dns);
 

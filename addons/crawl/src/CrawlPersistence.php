@@ -319,8 +319,9 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 'reason_key' => $mixed || $row->error_message === null ? null : CrawlFindingValues::resultKey($row->error_message),
                 'reason_params' => $mixed || $row->error_message === null ? [] : CrawlFindingValues::resultParams($row->error_message, $row->failing_days),
                 'broken' => $mixed || (! LinkClassificationPolicy::unchecked($row->error_message) && ! LinkClassificationPolicy::notVerifiable($row->error_message, $row->internal)),
-                // A persistent failure is broken since its streak began, which is what its day count measures.
-                'first_seen_in_retained_history_at' => $mixed || ($since = $row->failing_since ?? $firstSeen[$row->crawled_url] ?? null) === null ? null : CarbonImmutable::parse($since)->utc()->toIso8601String(),
+                'first_seen_in_retained_history_at' => $mixed || ! isset($firstSeen[$row->crawled_url]) ? null : CarbonImmutable::parse($firstSeen[$row->crawled_url])->utc()->toIso8601String(),
+                // A persistent failure shows the start of its streak, which is what its day count measures.
+                'failing_since' => $mixed || $row->failing_since === null ? null : CarbonImmutable::parse($row->failing_since)->utc()->toIso8601String(),
                 'current_reason_key' => $mixed || $row->current_error_message === null ? null : CrawlFindingValues::resultKey($row->current_error_message),
                 'after_first_complete_crawl' => ! $mixed && $this->firstSeenAfterFirstCompleteCrawl($firstSeen[$row->crawled_url] ?? null, $firstCompleteCrawlAt),
                 'ignored_by' => $ignored[$row->id] ?? null,

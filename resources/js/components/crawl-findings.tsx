@@ -740,16 +740,20 @@ export function CrawlFindings({
                                 .join(' · '),
                             source: finding.found_on,
                             linkText: finding.link_text,
-                            since: finding.first_seen_in_retained_history_at ? (
-                                <AbsoluteTime
-                                    mode="listTime"
-                                    value={
-                                        finding.first_seen_in_retained_history_at
-                                    }
-                                />
-                            ) : (
-                                t('Not retained')
-                            ),
+                            since:
+                                (finding.failing_since ??
+                                finding.first_seen_in_retained_history_at) ? (
+                                    <AbsoluteTime
+                                        mode="listTime"
+                                        value={
+                                            finding.failing_since ??
+                                            finding.first_seen_in_retained_history_at ??
+                                            ''
+                                        }
+                                    />
+                                ) : (
+                                    t('Not retained')
+                                ),
                             marker: isNew(finding) ? (
                                 <TooltipHint
                                     content={t(
