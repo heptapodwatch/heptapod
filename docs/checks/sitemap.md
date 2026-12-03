@@ -62,7 +62,7 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 - With N URLs, S per run and no open findings, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days. Open findings slow the rotation to at most ⌈2N/S⌉ runs.
 - URLs keep the order of their first listing. Each URL counts once.
 - When the sitemap changes, the next run continues at the same position in the new list, or at the start if the list got shorter.
-- A run that ends with a check error does not move the position. A run that reaches the time limit moves it to the start of the batch it could not finish.
+- A run that ends with a check error does not move the position. A run cut short while checking URLs moves it to the start of the unfinished batch. A run cut short while reading the files keeps it.
 - Over-long URLs and URLs with credentials are reported as sitemap issues on every run. They are never requested and take no place in the window.
 
 ## When a finding clears
@@ -82,5 +82,5 @@ The run time of 300 seconds is one of Heptapod's limits, not an error. A run tha
 - Real issues found before the time ran out make the run Failed, as in any other run.
 - Findings on files and URLs the run did not reach stay open, marked **Not rechecked in this run**.
 - A request that the run time cut short is unchecked. A URL that does not answer within its own 10 seconds is a finding.
-- Such a run never resolves a Failed incident, and a run that only reached the time limit opens none.
+- Such a run never resolves an incident, and a run that only reached the time limit opens none.
 - While the run reads the sitemap files, its progress counts the files read; then it counts the checked URLs.

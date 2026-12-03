@@ -35,7 +35,7 @@ final readonly class IncidentTransitions
         return is_array($error) && ($error['class'] ?? null) === ReclassifiedCheckError::class;
     }
 
-    public function apply(Check $check, CheckRun $run, CheckResult $from, bool $incomplete = false, bool $confirmedIncompleteFailure = false, bool $verifiedNothing = false): ?Incident
+    public function apply(Check $check, CheckRun $run, CheckResult $from, bool $incomplete = false, bool $confirmedIncompleteFailure = false, bool $verifiedNothing = false, bool $timeBudgetReached = false): ?Incident
     {
         $query = $check->incidents()->getQuery();
         $query->getQuery()->whereNull('resolved_at');
@@ -66,7 +66,8 @@ final readonly class IncidentTransitions
 
             return $incident;
         }
-        $recoversError = ! $verifiedNothing && $incident?->cause === IncidentCause::Errored && ! $requiresCompleteRecovery
+        // A partial observation can recover a pure Check error, but not one its own time budget cut short.
+        $recoversError = ! $verifiedNothing && ! $timeBudgetReached && $incident?->cause === IncidentCause::Errored && ! $requiresCompleteRecovery
             && in_array($run->result, [RunResult::Succeeded, RunResult::Warning], true);
         if ($incomplete && ! $confirmedIncompleteFailure && ! $recoversError) {
             return $incident;

@@ -802,6 +802,7 @@ readonly confirmedIncompleteFailure: boolean,
 readonly availabilityFailure: Heptapod.Contracts.AvailabilityFailure | null,
 readonly verifiedNothing: boolean,
 readonly monitorOutage: boolean,
+readonly timeBudgetReached: boolean,
 };
 export type CheckResult = 'pending' | 'succeeded' | 'warning' | 'failed' | 'errored-or-timed-out';
 export type CheckRunPresentationData = {

@@ -33,6 +33,8 @@ final class CheckOutcome extends Data
         public readonly bool $verifiedNothing = false,
         /** Monitor-side outage confirmed by control probes: record as Check error without opening or changing a site incident. */
         public readonly bool $monitorOutage = false,
+        /** The run stopped at its own run-time budget: an incomplete observation that never recovers an incident. */
+        public readonly bool $timeBudgetReached = false,
     ) {
         if (! $metrics instanceof Data && $result !== RunResult::Errored) {
             throw new \InvalidArgumentException('Only an errored run may have no metrics.');
@@ -48,6 +50,9 @@ final class CheckOutcome extends Data
         }
         if ($verifiedNothing && (! $incomplete || $confirmedIncompleteFailure)) {
             throw new \InvalidArgumentException('Verifying nothing requires an incomplete observation without a confirmed failure.');
+        }
+        if ($timeBudgetReached && ! $incomplete) {
+            throw new \InvalidArgumentException('A run cut by its time budget is incomplete.');
         }
         if ($confirmedIncompleteFailure && (! $incomplete || ! in_array($result, [RunResult::Failed, RunResult::Warning], true))) {
             throw new \InvalidArgumentException('Only incomplete failed or warning runs may confirm their result.');

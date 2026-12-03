@@ -721,7 +721,9 @@ it('probes as many URLs as fit the remaining budget and restarts at the batch th
     expect(probedSitemapPages($fake)[0])->toBe('http://fixtures.test/page-101');
 
     $expire = null;
-    expect(runSitemap($context)->result)->toBe(RunResult::Succeeded);
+    $finished = runSitemap($context);
+    // Finishing the rest of the list with time left is a complete run without a time note.
+    expect($finished->result)->toBe(RunResult::Succeeded)->and($finished->evidence['time_limit'])->toBeNull();
     // A window ends at the end of the list; the next run starts again at the first URL.
     expect(probedSitemapPages($fake))->toBe(array_slice(sitemapPages(250), 100));
     expect(runSitemap($context)->result)->toBe(RunResult::Succeeded);
@@ -1216,6 +1218,92 @@ it('fails a run that the deadline cuts off for the defect it confirmed before', 
         ->and($run->evidence['time_limit'])->toEqual(['phase' => 'probing', 'done' => 1, 'total' => 2]);
     // A real defect is a finding whether or not the run time ran out afterwards.
     expect(Incident::sole()->cause->value)->toBe('failed');
+});
+
+it('keeps a Check error incident and the shown result through an OK run that its time budget cut short', function (): void {
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => throw new RuntimeException('Transport broke.')));
+    $context = sitemapContext(['speed' => 'fastest']);
+    expect(runSitemap($context)->result)->toBe(RunResult::Errored);
+    $incident = Incident::where('check_id', $context->checkId)->sole();
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active): FetchResult {
+        if ($request->url === 'http://fixtures.test/sitemap.xml') {
+            return new FetchResult(200, sitemapXml(['http://fixtures.test/one', 'http://fixtures.test/two']));
+        }
+        if ($request->url === 'http://fixtures.test/two') {
+            $this->travelTo($active->deadline);
+        }
+
+        return new FetchResult(200);
+    }));
+
+    $run = runSitemap($context);
+    $this->travelBack();
+
+    expect($run->result)->toBe(RunResult::Succeeded)->and($run->evidence['time_limit']['phase'])->toBe('probing');
+    // Half a sitemap is no proof that the check works again.
+    expect($incident->refresh()->resolved_at)->toBeNull();
+    expect(Check::findOrFail($context->checkId)->latest_run_result)->toBe(CheckResult::Errored);
+});
+
+it('keeps a root sitemap finding when the time budget runs out during the robots.txt fallback', function (): void {
+    $root = 500;
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active) use (&$root): FetchResult {
+        if ($request->url === 'http://fixtures.test/robots.txt') {
+            $this->travelTo($active->deadline);
+
+            return new FetchResult(200, 'Sitemap: http://fixtures.test/other.xml');
+        }
+
+        return new FetchResult($root, failure: new FetchFailure(FetchFailureKind::HttpStatus, $root));
+    }));
+    $context = sitemapContext(['speed' => 'fastest']);
+    expect(runSitemap($context)->result)->toBe(RunResult::Failed);
+    $root = 404;
+
+    $run = runSitemap($context);
+    $this->travelBack();
+
+    expect($run->result)->toBe(RunResult::Failed)->and($run->evidence['carried_count'])->toBe(1)
+        ->and($run->evidence['time_limit']['phase'])->toBe('reading');
+    expect(Incident::where('check_id', $context->checkId)->sole()->resolved_at)->toBeNull();
+});
+
+it('keeps the rotation cursor when the time budget runs out while the sitemap is read', function (): void {
+    $cut = false;
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active) use (&$cut): FetchResult {
+        if ($request->url === 'http://fixtures.test/sitemap.xml') {
+            if ($cut) {
+                $this->travelTo($active->deadline);
+            }
+
+            return new FetchResult(200, sitemapXml(sitemapPages(250)));
+        }
+
+        return new FetchResult(200);
+    }));
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '100']);
+    runSitemap($context);
+    $cut = true;
+
+    $run = runSitemap($context);
+    $this->travelBack();
+
+    expect($run->evidence['time_limit']['phase'])->toBe('reading');
+    expect(json_decode(DB::table('sitemap_snapshots')->where('run_id', $run->id)->value('snapshot'), true)['rotation_next'])->toBe(100);
+});
+
+it('records a reading cut without a run progress reporter', function (): void {
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request, CheckContext $active): FetchResult {
+        $this->travelTo($active->deadline);
+
+        return new FetchResult(200, sitemapXml(['http://fixtures.test/one']));
+    }));
+    $context = sitemapContext(['speed' => 'fastest']);
+
+    acceptSitemap($context);
+    $this->travelBack();
+
+    expect(CheckRun::query()->sole()->evidence['time_limit'])->toEqual(['phase' => 'reading', 'done' => 0, 'total' => 1]);
 });
 
 it('stops sitemap traversal and pacing at the execution deadline with partial coverage', function (string $expiresAt): void {

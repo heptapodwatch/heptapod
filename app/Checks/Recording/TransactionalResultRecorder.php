@@ -222,7 +222,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                     'summary' => $stored->summary, 'summary_params' => $stored->summary_params,
                     'consecutive_failures' => $countFailure ? ($failing ? $check->consecutive_failures + 1 : 0) : $check->consecutive_failures,
                 ]);
-                $incident = $this->incidents->apply($check, $stored, $from, $outcome->incomplete, $outcome->confirmedIncompleteFailure, $outcome->verifiedNothing);
+                $incident = $this->incidents->apply($check, $stored, $from, $outcome->incomplete, $outcome->confirmedIncompleteFailure, $outcome->verifiedNothing, $outcome->timeBudgetReached);
                 // Partial verification can recover a pure Check error; verifying nothing never can.
                 $recoversError = ! $outcome->verifiedNothing && $incident?->cause === IncidentCause::Errored && $incident->resolved_at !== null;
                 if (! $countFailure && $recoversError) {

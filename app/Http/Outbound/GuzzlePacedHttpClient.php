@@ -212,7 +212,8 @@ final class GuzzlePacedHttpClient implements PacedHttpClient
                 $state = $hop['options']['heptapod_paced_state'];
                 if ($usable < 1.0 || ($state->deadlineMilliseconds !== null && $state->deadlineMilliseconds <= $now)) {
                     unset($this->pending[$id]);
-                    $state->budgetLimited = true;
+                    // A hop past its own request ceiling while run time remains is a real timeout; only the run budget withholds the result.
+                    $state->budgetLimited = $state->budgetLimited || $usable < 1.0;
                     $hop['deferred']->reject(new FetchException(new FetchFailure(FetchFailureKind::Timeout)));
 
                     continue;
