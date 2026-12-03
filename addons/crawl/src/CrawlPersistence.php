@@ -94,7 +94,8 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             'notes.*.lists.*.*' => ['string'],
             'settings' => ['required', 'array'],
             'urls' => ['present', 'array', 'list', 'max:'.self::COMPARISON_LIMIT],
-            'urls.*' => ['array:crawled_url,relative_crawled_url,status_code,found_on_url,relative_found_on_url,link_text,type,error_message,internal,carried_forward,current_error_message'],
+            'urls.*' => ['array:crawled_url,relative_crawled_url,status_code,found_on_url,relative_found_on_url,link_text,type,error_message,internal,carried_forward,current_error_message,failing_since'],
+            'urls.*.failing_since' => ['sometimes', 'nullable', 'date'],
             'urls.*.current_error_message' => ['present', 'nullable', 'in:'.implode(',', array_keys(CrawlFindingValues::Results))],
             'urls.*.crawled_url' => ['required', 'string', 'max:'.self::MAX_URL_BYTES],
             'urls.*.relative_crawled_url' => ['present', 'string', 'max:'.self::MAX_URL_BYTES],
@@ -193,12 +194,12 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
     }
 
     /** @param list<string> $identities
-     * @return list<CrawlFinding>|null Null means this exact accepted artifact is no longer retained or is ambiguous.
+     * @return array{collected_at: string, findings: list<CrawlFinding>}|null Null means this exact accepted artifact is no longer retained or is ambiguous.
      */
     public function mailFindings(int $checkId, RunReference $run, array $identities): ?array
     {
         $snapshots = DB::table('crawl_snapshots')->where('check_id', $checkId)->where('run_id', $run->id)
-            ->where('run_ended_at', $run->endedAt->format('Y-m-d H:i:s.uP'))->limit(2)->get(['id', 'classification_policy_version']);
+            ->where('run_ended_at', $run->endedAt->format('Y-m-d H:i:s.uP'))->limit(2)->get(['id', 'collected_at', 'classification_policy_version']);
         if ($snapshots->count() > 1) {
             Log::error('Ambiguous retained crawl mail artifact.', ['check_id' => $checkId, 'run_id' => $run->id, 'ended_at' => $run->endedAt->format('Y-m-d H:i:s.uP')]);
 
@@ -208,15 +209,15 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
         if ($snapshot === null) {
             return null;
         }
-        /** @var \stdClass&object{id: int, classification_policy_version: int|null} $snapshot */
+        /** @var \stdClass&object{id: int, collected_at: string, classification_policy_version: int|null} $snapshot */
         $legacy = LinkClassificationPolicy::legacySql($snapshot->classification_policy_version);
         $rows = DB::table('crawl_findings')->where('snapshot_id', $snapshot->id)
-            ->select(['crawled_url', 'relative_crawled_url', 'status_code', 'found_on_url', 'relative_found_on_url', 'link_text', 'type', 'internal'])
+            ->select(['crawled_url', 'relative_crawled_url', 'status_code', 'found_on_url', 'relative_found_on_url', 'link_text', 'type', 'internal', 'failing_since'])
             ->addSelect(LinkClassificationPolicy::labelSql($legacy))
             ->whereIn(DB::raw("encode(sha256(replace(crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')"), array_slice($identities, 0, 20))
             ->whereRaw(LinkClassificationPolicy::brokenSql('', $legacy))->orderBy('id')->limit(5)->get();
 
-        return array_values($rows->map(static fn (\stdClass $row): CrawlFinding => CrawlFinding::from((array) $row))->all());
+        return ['collected_at' => $snapshot->collected_at, 'findings' => array_values($rows->map(static fn (\stdClass $row): CrawlFinding => CrawlFinding::from((array) $row))->all())];
     }
 
     /**
@@ -256,16 +257,16 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
     public function findings(int $checkId, bool $mixed, FindingsView $view = FindingsView::Current): CrawlFindingsData
     {
         $query = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at');
-        $latest = (clone $query)->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['id', 'site_id', 'run_id', 'run_ended_at', 'time_limit_reached', 'page_cap_reached', 'resource_cap_reached', 'settings', 'classification_policy_version']);
+        $latest = (clone $query)->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['id', 'site_id', 'run_id', 'run_ended_at', 'collected_at', 'time_limit_reached', 'page_cap_reached', 'resource_cap_reached', 'settings', 'classification_policy_version']);
         if ($latest === null) {
             return new CrawlFindingsData($mixed ? CheckKey::MixedContent : CheckKey::BrokenLinks, null, false, false, false, 0, [], null);
         }
-        /** @var \stdClass&object{id: int, site_id: int, run_id: int, run_ended_at: string, time_limit_reached: bool, page_cap_reached: bool, resource_cap_reached: bool, settings: string, classification_policy_version: int|null} $latest */
+        /** @var \stdClass&object{id: int, site_id: int, run_id: int, run_ended_at: string, collected_at: string, time_limit_reached: bool, page_cap_reached: bool, resource_cap_reached: bool, settings: string, classification_policy_version: int|null} $latest */
         $legacy = LinkClassificationPolicy::legacySql($latest->classification_policy_version);
         $table = $mixed ? 'mixed_content_findings' : 'crawl_findings';
         $findingQuery = DB::table($table)->where('snapshot_id', $latest->id);
         if (! $mixed) {
-            $findingQuery->select(['id', 'crawled_url', 'found_on_url', 'link_text', 'status_code', 'type', 'internal', 'current_error_message'])->addSelect(LinkClassificationPolicy::labelSql($legacy))
+            $findingQuery->select(['id', 'crawled_url', 'found_on_url', 'link_text', 'status_code', 'type', 'internal', 'current_error_message', 'failing_since'])->addSelect(LinkClassificationPolicy::labelSql($legacy))
                 ->where(static function (Builder $query): void {
                     $query->where('status_code', '>=', 400)->orWhereNull('status_code');
                 });
@@ -303,7 +304,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
         $firstCompleteCrawlAt = $this->firstCompleteCrawlAt($checkId, $latestRun);
         $findings = [];
         foreach ($rows as $row) {
-            /** @var \stdClass&object{id: int, crawled_url: string, mixed_content_url: string, found_on_url: string|null, link_text: string|null, status_code: int|null, type: string, element_name: string, internal: bool, error_message: string|null, current_error_message: string|null} $row */
+            /** @var \stdClass&object{id: int, crawled_url: string, mixed_content_url: string, found_on_url: string|null, link_text: string|null, status_code: int|null, type: string, element_name: string, internal: bool, error_message: string|null, current_error_message: string|null, failing_since: string|null} $row */
             $findings[] = [
                 'url' => $mixed ? $row->mixed_content_url : $row->crawled_url,
                 'found_on' => $row->found_on_url,
@@ -314,6 +315,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 'internal' => $mixed ? true : $row->internal,
                 'reason' => $mixed ? null : $row->error_message,
                 'reason_key' => $mixed || $row->error_message === null ? null : CrawlFindingValues::resultKey($row->error_message),
+                'reason_params' => $mixed || $row->error_message === null ? [] : CrawlFindingValues::resultParams($row->error_message, $row->failing_since, $latest->collected_at),
                 'broken' => $mixed || (! LinkClassificationPolicy::unchecked($row->error_message) && ! LinkClassificationPolicy::notVerifiable($row->error_message, $row->internal)),
                 'first_seen_in_retained_history_at' => $mixed || ! isset($firstSeen[$row->crawled_url]) ? null : CarbonImmutable::parse($firstSeen[$row->crawled_url])->utc()->toIso8601String(),
                 'current_reason_key' => $mixed || $row->current_error_message === null ? null : CrawlFindingValues::resultKey($row->current_error_message),
@@ -409,15 +411,15 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             throw new \InvalidArgumentException('Crawl export requires a crawl check.');
         }
         $snapshot = DB::table('crawl_snapshots')->where('check_id', $checkId)->where('run_id', $run->id)
-            ->where('run_ended_at', $run->endedAt->format('Y-m-d H:i:s.uP'))->sharedLock()->first(['id', 'site_id', 'classification_policy_version']);
+            ->where('run_ended_at', $run->endedAt->format('Y-m-d H:i:s.uP'))->sharedLock()->first(['id', 'site_id', 'collected_at', 'classification_policy_version']);
         if ($snapshot === null) {
             return null;
         }
-        /** @var \stdClass&object{id: int, site_id: int, classification_policy_version: int|null} $snapshot */
+        /** @var \stdClass&object{id: int, site_id: int, collected_at: string, classification_policy_version: int|null} $snapshot */
         $mixed = $type === CheckKey::MixedContent;
         $query = DB::table($mixed ? 'mixed_content_findings' : 'crawl_findings')->where('snapshot_id', $snapshot->id);
         if (! $mixed) {
-            $query->select(['id', 'crawled_url', 'status_code', 'found_on_url', 'link_text', 'internal', 'current_error_message'])
+            $query->select(['id', 'crawled_url', 'status_code', 'found_on_url', 'link_text', 'internal', 'current_error_message', 'failing_since'])
                 ->addSelect(LinkClassificationPolicy::labelSql($legacy = LinkClassificationPolicy::legacySql($snapshot->classification_policy_version)));
             $query->where(static fn (Builder $query) => $query->where('status_code', '>=', 400)->orWhereNull('status_code'));
             if ($view !== FindingsView::Raw) {
@@ -435,10 +437,10 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 $urls = $mixed ? [] : $rows->pluck('crawled_url')->all();
                 $firstSeen = $urls === [] ? [] : $this->firstSeen($checkId, $urls, $run);
                 foreach ($rows as $row) {
-                    /** @var \stdClass&object{id: int, crawled_url: string, mixed_content_url: string, status_code: int|null, error_message: string|null, found_on_url: string|null, link_text: string|null, internal: bool, current_error_message: string|null} $row */
+                    /** @var \stdClass&object{id: int, crawled_url: string, mixed_content_url: string, status_code: int|null, error_message: string|null, found_on_url: string|null, link_text: string|null, internal: bool, current_error_message: string|null, failing_since: string|null} $row */
                     $after = $row->id;
                     $notVerifiable = ! $mixed && LinkClassificationPolicy::notVerifiable($row->error_message, $row->internal);
-                    $result = $notVerifiable ? __('crawl.not_verifiable.'.$row->error_message) : ($mixed ? __('checks.mixed_content.label') : ($row->status_code ?? ($row->error_message === null ? __('No response') : __(CrawlFindingValues::resultKey($row->error_message)))));
+                    $result = $notVerifiable ? __('crawl.not_verifiable.'.$row->error_message) : ($mixed ? __('checks.mixed_content.label') : ($row->status_code ?? ($row->error_message === null ? __('No response') : __(CrawlFindingValues::resultKey($row->error_message), CrawlFindingValues::resultParams($row->error_message, $row->failing_since, $snapshot->collected_at)))));
                     if (! is_string($result) && ! is_int($result)) {
                         throw new \LogicException('Finding result must be text or an HTTP status.');
                     }
@@ -527,7 +529,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             })->all();
     }
 
-    /** @return array{run_id: int, policy_version: int|null, finding_ids: list<string>, reclassified_ids: list<string>, urls: \Generator<CrawlFinding>, mixed_content: \Generator<MixedContentFinding>}|null */
+    /** @return array{run_id: int, policy_version: int|null, finding_ids: list<string>, reclassified_ids: list<string>, failing: array<string, array{label: string, since: string}>, urls: \Generator<CrawlFinding>, mixed_content: \Generator<MixedContentFinding>}|null */
     public function baselineForEvaluation(int $checkId): ?array
     {
         $row = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['id', 'run_id', 'evaluated_finding_ids', 'reclassified_finding_ids', 'classification_policy_version']);
@@ -540,7 +542,13 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
         /** @var list<string> $reclassified */
         $reclassified = $row->reclassified_finding_ids === null ? [] : json_decode($row->reclassified_finding_ids, true, flags: JSON_THROW_ON_ERROR);
 
-        return ['run_id' => $row->run_id, 'policy_version' => $row->classification_policy_version, 'finding_ids' => $ids, 'reclassified_ids' => $reclassified, 'urls' => $this->urls($row->id, $row->classification_policy_version), 'mixed_content' => $this->mixedContent($row->id)];
+        $failing = [];
+        foreach (DB::table('crawl_findings')->where('snapshot_id', $row->id)->whereNotNull('failing_since')->get(['crawled_url', 'error_message', 'failing_since']) as $finding) {
+            /** @var \stdClass&object{crawled_url: string, error_message: string, failing_since: string} $finding */
+            $failing[$finding->crawled_url] = ['label' => $finding->error_message, 'since' => $finding->failing_since];
+        }
+
+        return ['run_id' => $row->run_id, 'policy_version' => $row->classification_policy_version, 'finding_ids' => $ids, 'reclassified_ids' => $reclassified, 'failing' => $failing, 'urls' => $this->urls($row->id, $row->classification_policy_version), 'mixed_content' => $this->mixedContent($row->id)];
     }
 
     /** Rows of snapshots without a policy version are relabeled under the current policy.
@@ -548,10 +556,10 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
      */
     private function urls(int $snapshotId, ?int $policyVersion): \Generator
     {
-        foreach (DB::table('crawl_findings')->where('snapshot_id', $snapshotId)->orderBy('id')->select(['crawled_url', 'relative_crawled_url', 'status_code', 'found_on_url', 'relative_found_on_url', 'link_text', 'type', 'error_message', 'internal', 'current_error_message'])->cursor() as $row) {
-            /** @var \stdClass&object{crawled_url: string, relative_crawled_url: string, status_code: int|null, found_on_url: string|null, relative_found_on_url: string|null, link_text: string|null, type: string, error_message: string|null, internal: bool, current_error_message: string|null} $row */
+        foreach (DB::table('crawl_findings')->where('snapshot_id', $snapshotId)->orderBy('id')->select(['crawled_url', 'relative_crawled_url', 'status_code', 'found_on_url', 'relative_found_on_url', 'link_text', 'type', 'error_message', 'internal', 'current_error_message', 'failing_since'])->cursor() as $row) {
+            /** @var \stdClass&object{crawled_url: string, relative_crawled_url: string, status_code: int|null, found_on_url: string|null, relative_found_on_url: string|null, link_text: string|null, type: string, error_message: string|null, internal: bool, current_error_message: string|null, failing_since: string|null} $row */
             yield new CrawlFinding($row->crawled_url, $row->relative_crawled_url, $row->status_code, $row->found_on_url, $row->relative_found_on_url, $row->link_text, $row->type,
-                $policyVersion === null ? LinkClassificationPolicy::legacyLabel($row->status_code, $row->error_message, $row->internal) : $row->error_message, $row->internal, current_error_message: $row->current_error_message);
+                $policyVersion === null ? LinkClassificationPolicy::legacyLabel($row->status_code, $row->error_message, $row->internal) : $row->error_message, $row->internal, current_error_message: $row->current_error_message, failing_since: $row->failing_since);
         }
     }
 

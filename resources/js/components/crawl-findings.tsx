@@ -725,7 +725,10 @@ export function CrawlFindings({
                             status: [
                                 finding.status_code ??
                                     (finding.reason_key
-                                        ? t(finding.reason_key)
+                                        ? t(
+                                              finding.reason_key,
+                                              finding.reason_params,
+                                          )
                                         : t('No response')),
                                 finding.current_reason_key
                                     ? t('crawl.finding.current_observation', {
@@ -767,7 +770,10 @@ export function CrawlFindings({
                                     {finding.reason_key &&
                                         finding.reason !== 'request_failed' && (
                                             <span className="block text-muted-foreground">
-                                                {t(finding.reason_key)}
+                                                {t(
+                                                    finding.reason_key,
+                                                    finding.reason_params,
+                                                )}
                                             </span>
                                         )}
                                     {finding.first_seen_in_retained_history_at && (

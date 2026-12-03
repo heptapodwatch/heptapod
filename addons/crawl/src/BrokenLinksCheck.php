@@ -81,14 +81,17 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
             $newIds[] = $id;
         }
         $ids = array_values(array_unique([...$evidence->finding_ids, ...$newIds]));
-        $rows = $event->run instanceof RunReference ? $this->store->mailFindings($event->checkId, $event->run, $ids) : null;
-        if ($rows === null || $rows === []) {
+        $retained = $event->run instanceof RunReference ? $this->store->mailFindings($event->checkId, $event->run, $ids) : null;
+        $rows = $retained['findings'] ?? [];
+        if ($rows === []) {
             return [NoteBlock::detailsNotRetained($locale)];
         }
+        $result = static fn (CrawlFinding $finding): string => $finding->status_code === null ? ($finding->error_message === null ? __('broken_links.mail_no_status', locale: $locale)
+            : __(CrawlFindingValues::resultKey($finding->error_message), CrawlFindingValues::resultParams($finding->error_message, $finding->failing_since, $retained['collected_at'] ?? throw new \LogicException('Retained findings have a collection time.')), $locale)) : (string) $finding->status_code;
         if ($event->type === 'broken_links.new_broken_found') {
             $lines = array_map(static fn (CrawlFinding $finding): array => [
                 'sign' => in_array(hash('sha256', $finding->crawled_url), $newIds, true) ? '+' : ' ',
-                'text' => $finding->relative_crawled_url.' · '.($finding->status_code === null ? ($finding->error_message === null ? __('broken_links.mail_no_status', locale: $locale) : __(CrawlFindingValues::resultKey($finding->error_message), locale: $locale)) : (string) $finding->status_code).($finding->relative_found_on_url === null ? '' : ' · '.$finding->relative_found_on_url),
+                'text' => $finding->relative_crawled_url.' · '.$result($finding).($finding->relative_found_on_url === null ? '' : ' · '.$finding->relative_found_on_url),
                 'tone' => MailTone::Failed,
             ], $rows);
             $blocks = [new DiffBlock(__('broken_links.mail_since_crawl', locale: $locale), $lines)];
@@ -99,7 +102,7 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
             return $blocks;
         }
         $table = array_map(static fn (CrawlFinding $finding): array => [new Cell($finding->relative_crawled_url, mono: true),
-            new Cell($finding->status_code === null ? ($finding->error_message === null ? __('broken_links.mail_no_status', locale: $locale) : __(CrawlFindingValues::resultKey($finding->error_message), locale: $locale)) : (string) $finding->status_code, mono: true, tone: MailTone::Failed),
+            new Cell($result($finding), mono: true, tone: MailTone::Failed),
             new Cell($finding->relative_found_on_url ?? '—', mono: true)], $rows);
 
         $more = $total > count($rows) ? __('broken_links.mail_more', ['count' => $total - count($rows)], $locale) : null;

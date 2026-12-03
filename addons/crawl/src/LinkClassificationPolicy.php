@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Addons\Crawl;
 
+use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Http\AutomatedCheckBlock;
 use Heptapod\Contracts\Http\AutomatedCheckBlockReason;
 use Heptapod\Contracts\Http\ConnectionFailureReason;
@@ -16,11 +17,20 @@ use Illuminate\Database\Query\Expression as QueryExpression;
 /**
  * Maps a link check result to a stored result label and decides Broken / Not verifiable / Unchecked.
  * External sites often refuse automated checks; only hard evidence (404/410, invalid certificates,
- * other client errors) makes an external link Broken. Internal links keep their earlier rules.
+ * other client errors, a host that stays unreachable for days) makes an external link Broken. Internal links keep their earlier rules.
  */
 final class LinkClassificationPolicy
 {
-    public const int VERSION = 1;
+    /** 2 added the persistent failure labels; labels of version 1 mean the same under version 2. */
+    public const int VERSION = 2;
+
+    /**
+     * External failures that may be our own resolver or network having a bad minute: Not verifiable while new, stored under
+     * their persistent label (Broken) once the same failure has lasted PERSISTENT_AFTER_SECONDS across consecutive crawls.
+     */
+    public const array PERSISTENT_FAILURES = ['dns_unresolved' => 'dns_unresolved_persistent', 'tls_handshake_failed' => 'tls_handshake_failed_persistent'];
+
+    public const int PERSISTENT_AFTER_SECONDS = 72 * 3600;
 
     /** Never counted as broken: the link was not checked. */
     public const array UNCHECKED = ['unchecked (timeout)', 'unchecked (connect)', 'unchecked (connection reset)'];
@@ -82,6 +92,37 @@ final class LinkClassificationPolicy
             },
             default => 'request_failed',
         };
+    }
+
+    /**
+     * Continues an external DNS or TLS handshake failure from the same link's finding in the previous accepted snapshot:
+     * the streak starts at the first crawl that saw it and lasts while every later crawl sees the same failure again.
+     *
+     * @param  array{label: string, since: string}|null  $previous
+     * @return array{string|null, string|null} The label for this observation and the start of its streak.
+     */
+    public static function failureStreak(bool $internal, ?string $label, ?array $previous, string $observedAt): array
+    {
+        $failure = $internal ? null : self::persistentFailure($label);
+        if ($failure === null) {
+            return [$label, null];
+        }
+        $since = $previous !== null && self::persistentFailure($previous['label']) === $failure ? $previous['since'] : $observedAt;
+        $persistent = CarbonImmutable::parse($since)->addSeconds(self::PERSISTENT_AFTER_SECONDS)->lessThanOrEqualTo(CarbonImmutable::parse($observedAt));
+
+        return [$persistent ? self::PERSISTENT_FAILURES[$failure] : $failure, $since];
+    }
+
+    /** The new-failure label of a failure that can persist, for its new or its persistent label. */
+    private static function persistentFailure(?string $label): ?string
+    {
+        foreach (self::PERSISTENT_FAILURES as $new => $persistent) {
+            if ($label === $new || $label === $persistent) {
+                return $new;
+            }
+        }
+
+        return null;
     }
 
     /** Relabels a finding from a snapshot without a policy version (stored before VERSION 1) under the current policy.

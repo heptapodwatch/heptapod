@@ -172,6 +172,8 @@
     "crawl.result.tls_name_mismatch": "TLS-Zertifikat ist für einen anderen Host ausgestellt",
     "crawl.result.tls_untrusted": "TLS-Zertifikat ist nicht vertrauenswürdig",
     "crawl.result.tls_handshake_failed": "TLS-Verbindung fehlgeschlagen",
+    "crawl.result.dns_unresolved_persistent": "Die Domain ist seit :days Tagen nicht auflösbar",
+    "crawl.result.tls_handshake_failed_persistent": "Der TLS-Handshake schlägt seit :days Tagen fehl",
     "crawl.result.cause_not_recorded": "Anfrage fehlgeschlagen (Ursache nicht erfasst)",
     "crawl.result.private_target": "Nicht geprüft: private Netzwerkadresse",
     "crawl.finding.last_confirmed": "Zuletzt bestätigt: :result; jetzt: :current",

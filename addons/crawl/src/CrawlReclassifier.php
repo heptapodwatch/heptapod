@@ -11,10 +11,14 @@ use Heptapod\Contracts\FindingReclassifier;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Relabels the latest legacy crawl snapshot of each check under LinkClassificationPolicy::VERSION. Older snapshots keep the read-time fallback. */
+/**
+ * Brings the latest crawl snapshot of each check under LinkClassificationPolicy::VERSION: relabels a legacy one and starts its
+ * external DNS and TLS handshake failures where their retained history does. Older snapshots keep the read-time fallback.
+ */
 final class CrawlReclassifier implements FindingReclassifier
 {
     private ?bool $versioned = null;
@@ -32,13 +36,13 @@ final class CrawlReclassifier implements FindingReclassifier
             ->orderBy('check_id')->orderByDesc('run_ended_at')->orderByDesc('run_id');
 
         /** @var list<int> */
-        return DB::query()->fromSub($latest, 'latest')->whereNull('classification_policy_version')->orderBy('check_id')->pluck('check_id')->map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : throw new \LogicException('Check id must be numeric.'))->all();
+        return DB::query()->fromSub($latest, 'latest')->where(static fn (Builder $version): Builder => $version->whereNull('classification_policy_version')->orWhere('classification_policy_version', '<', LinkClassificationPolicy::VERSION))->orderBy('check_id')->pluck('check_id')->map(static fn (mixed $id): int => is_numeric($id) ? (int) $id : throw new \LogicException('Check id must be numeric.'))->all();
     }
 
     public function plan(int $checkId): ?FindingReclassificationPlan
     {
         $snapshot = $this->snapshot(DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')->orderByDesc('run_ended_at')->orderByDesc('run_id'));
-        if ($snapshot === null || $snapshot['policy_version'] !== null) {
+        if ($snapshot === null || $snapshot['policy_version'] === LinkClassificationPolicy::VERSION) {
             return null;
         }
         // Raw retention may have dropped the run of a still retained baseline (e.g. a paused check): relabel the snapshot only.
@@ -51,6 +55,11 @@ final class CrawlReclassifier implements FindingReclassifier
         $evidence = $run?->evidence === null ? [] : json_decode($run->evidence, true, flags: JSON_THROW_ON_ERROR);
         $evaluated = $snapshot['evaluated'];
         $before = $run === null ? null : RunResult::from($run->result);
+        $complete = ($evidence['crawl_truncated'] ?? true) === false && ($evidence['comparison_limit_reached'] ?? false) === false;
+        // Version 1 labels hold under version 2, which only adds the persistent labels; apply() starts the failure streaks.
+        if ($snapshot['policy_version'] !== null) {
+            return new FindingReclassificationPlan($checkId, $snapshot['id'], $snapshot['run'], LinkClassificationPolicy::VERSION, [], $evaluated, [], false, $before, $before, null, $metrics, [], $complete);
+        }
         $labels = [];
         $newlyNotVerifiable = [];
         $findings = [];
@@ -83,7 +92,6 @@ final class CrawlReclassifier implements FindingReclassifier
         $brokenInternal = count(array_filter($remainingFindings, static fn (CrawlFinding $finding): bool => $finding->internal));
         $unconfirmed = array_any($findings, static fn (CrawlFinding $finding): bool => LinkClassificationPolicy::unchecked($finding->error_message) || $finding->error_message === 'rate_limited');
         $nothingRemains = $stillBroken === [] && ! $unconfirmed;
-        $complete = ($evidence['crawl_truncated'] ?? true) === false && ($evidence['comparison_limit_reached'] ?? false) === false;
         // Only an observed Warning that nothing else explains turns into OK; Failed (internal) and incomplete runs keep their result.
         $after = $before === RunResult::Warning && $relabeled !== [] && $complete && $nothingRemains && $brokenInternal === 0 ? RunResult::Succeeded : $before;
         $externalNotVerifiable = array_values(array_filter($findings, static fn (CrawlFinding $finding): bool => ! $finding->internal && LinkClassificationPolicy::notVerifiable($finding->error_message, false)));
@@ -110,15 +118,64 @@ final class CrawlReclassifier implements FindingReclassifier
 
     public function apply(FindingReclassificationPlan $plan): void
     {
-        $updated = DB::table('crawl_snapshots')->where('id', $plan->snapshotId)->whereNull('classification_policy_version')
-            ->update(['classification_policy_version' => $plan->policyVersion, 'evaluated_finding_ids' => json_encode($plan->remainingFindingIds, JSON_THROW_ON_ERROR),
-                'reclassified_finding_ids' => $plan->relabeledFindingIds === [] ? null : json_encode($plan->relabeledFindingIds, JSON_THROW_ON_ERROR)]);
+        // A version 1 snapshot keeps the reclassified identities its evaluations carry.
+        $updated = DB::table('crawl_snapshots')
+            ->where(static fn (Builder $version): Builder => $version->whereNull('classification_policy_version')->orWhere('classification_policy_version', '<', $plan->policyVersion))
+            ->where('id', $plan->snapshotId)->update(['classification_policy_version' => $plan->policyVersion, 'evaluated_finding_ids' => json_encode($plan->remainingFindingIds, JSON_THROW_ON_ERROR),
+                ...($plan->relabeledFindingIds === [] ? [] : ['reclassified_finding_ids' => json_encode($plan->relabeledFindingIds, JSON_THROW_ON_ERROR)])]);
         if ($updated !== 1) {
             throw new \LogicException("Crawl snapshot {$plan->snapshotId} was already reclassified.");
         }
         foreach ($plan->labels as $id => $label) {
             DB::table('crawl_findings')->where('id', $id)->where('snapshot_id', $plan->snapshotId)->update(['error_message' => $label]);
         }
+        // A failure history already proves persistent is reported by the next regular evaluation, with its usual alerts.
+        if ($this->startFailureStreaks($plan->checkId, $plan->snapshotId, $plan->run)) {
+            DB::table('checks')->where('id', $plan->checkId)->where('next_run_at', '>', now())->update(['next_run_at' => now()]);
+        }
+    }
+
+    /**
+     * Starts each external DNS or TLS handshake failure of the snapshot at the first crawl of the unbroken run of retained
+     * snapshots that hold the same failure for that link. True when one of them has already lasted long enough to be Broken.
+     */
+    private function startFailureStreaks(int $checkId, int $snapshotId, RunReference $run): bool
+    {
+        $failures = array_keys(LinkClassificationPolicy::PERSISTENT_FAILURES);
+        $rows = DB::table('crawl_findings')->where('snapshot_id', $snapshotId)->where('internal', false)->whereIn('error_message', $failures)
+            ->whereNull('failing_since')->orderBy('id')->get(['id', 'crawled_url', 'error_message']);
+        if ($rows->isEmpty()) {
+            return false;
+        }
+        /** @var Collection<int, string> $history Snapshot id => collected_at, newest first. */
+        $history = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')
+            ->whereRaw('(run_ended_at, run_id) <= (?::timestamptz, ?)', [$run->endedAt->format('Y-m-d H:i:s.uP'), $run->id])
+            ->orderByDesc('run_ended_at')->orderByDesc('run_id')->pluck('collected_at', 'id');
+        /** @var list<string> $urls */
+        $urls = $rows->pluck('crawled_url')->unique()->values()->all();
+        $seen = [];
+        foreach (DB::table('crawl_findings')->whereIn('snapshot_id', $history->keys()->all())
+            ->whereIn(DB::raw("encode(sha256(replace(crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')"), array_map(static fn (string $url): string => hash('sha256', $url), $urls))
+            ->whereIn('crawled_url', $urls)->where('internal', false)->whereIn('error_message', $failures)->get(['snapshot_id', 'crawled_url', 'error_message']) as $finding) {
+            /** @var \stdClass&object{snapshot_id: int, crawled_url: string, error_message: string} $finding */
+            $seen[$finding->snapshot_id][$finding->crawled_url] = $finding->error_message;
+        }
+        $observedAt = $history[$snapshotId] ?? throw new \LogicException('The reclassified snapshot must be in its history.');
+        $persistent = false;
+        foreach ($rows as $row) {
+            /** @var \stdClass&object{id: int, crawled_url: string, error_message: string} $row */
+            $since = $observedAt;
+            foreach ($history as $id => $collectedAt) {
+                if (($seen[$id][$row->crawled_url] ?? null) !== $row->error_message) {
+                    break;
+                }
+                $since = $collectedAt;
+            }
+            DB::table('crawl_findings')->where('id', $row->id)->update(['failing_since' => $since]);
+            $persistent = $persistent || LinkClassificationPolicy::failureStreak(false, $row->error_message, ['label' => $row->error_message, 'since' => $since], $observedAt)[0] !== $row->error_message;
+        }
+
+        return $persistent;
     }
 
     public function explainedByRelabeling(int $checkId, int $runId, ?array $findingIds, array $relabeledFindingIds, ?CarbonImmutable $runEndedAt = null): bool

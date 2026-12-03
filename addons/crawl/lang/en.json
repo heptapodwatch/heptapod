@@ -172,6 +172,8 @@
     "crawl.result.tls_name_mismatch": "TLS certificate is issued for another host",
     "crawl.result.tls_untrusted": "TLS certificate is not trusted",
     "crawl.result.tls_handshake_failed": "TLS connection failed",
+    "crawl.result.dns_unresolved_persistent": "The domain has not resolved for :days days",
+    "crawl.result.tls_handshake_failed_persistent": "The TLS handshake has failed for :days days",
     "crawl.result.cause_not_recorded": "Request failed (cause not recorded)",
     "crawl.result.private_target": "Not checked: private network address",
     "crawl.finding.last_confirmed": "Last confirmed: :result; now: :current",

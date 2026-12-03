@@ -90,7 +90,7 @@ final class CrawlUrlParser implements UrlParser
                 continue;
             }
             $normalized = strlen($url->url) <= CrawlPersistence::MAX_URL_BYTES ? BrowserUrl::normalize($url->url, $baseUrl) : null;
-            if ($normalized === null) {
+            if ($normalized === null || ! BrowserUrl::hasHostName($normalized)) {
                 $this->observer->invalid($url->url, $baseUrl, $boundedLinkText, $url->resourceType);
 
                 continue;

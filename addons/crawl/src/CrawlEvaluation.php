@@ -81,6 +81,9 @@ final readonly class CrawlEvaluation
             $finding->carried_forward = false;
         }
         $previous = $this->store->baselineForEvaluation($context->checkId);
+        foreach ($artifact->urls as $finding) {
+            [$finding->error_message, $finding->failing_since] = LinkClassificationPolicy::failureStreak($finding->internal, $finding->error_message, $previous['failing'][$finding->crawled_url] ?? null, $artifact->collected_at);
+        }
         $visible = clone $artifact;
         $discovered = array_fill_keys($artifact->discovered_urls, true);
         // Pages whose links this crawl read; it does not read the links of nofollow pages.

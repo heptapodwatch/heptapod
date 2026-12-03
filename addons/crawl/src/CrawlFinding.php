@@ -26,6 +26,8 @@ final class CrawlFinding extends Data
         #[Hidden, TypeScriptHidden] public ?bool $carried_forward = null,
         /** Set only on a retained confirmed failure: the label of the current, unconfirmed observation of the same link. */
         public ?string $current_error_message = null,
+        /** Collection time of the first crawl in this link's unbroken streak of a LinkClassificationPolicy::PERSISTENT_FAILURES failure. */
+        #[Hidden, TypeScriptHidden] public ?string $failing_since = null,
     ) {}
 
     /** @param list<string> $secrets

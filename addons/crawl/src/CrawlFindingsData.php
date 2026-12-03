@@ -14,7 +14,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class CrawlFindingsData extends CheckHistoryData
 {
     /**
-     * @param  list<array{url: string, found_on: string|null, link_text: string|null, status_code: int|null, kind: string, kind_key: string, internal: bool, reason: string|null, reason_key: string|null, broken: bool, first_seen_in_retained_history_at: string|null, current_reason_key: string|null, after_first_complete_crawl: bool, ignored_by: string|null}>  $findings
+     * @param  list<array{url: string, found_on: string|null, link_text: string|null, status_code: int|null, kind: string, kind_key: string, internal: bool, reason: string|null, reason_key: string|null, reason_params: array{days?: int}, broken: bool, first_seen_in_retained_history_at: string|null, current_reason_key: string|null, after_first_complete_crawl: bool, ignored_by: string|null}>  $findings
      * @param  list<array{url: string, reason: string, status: int|null, source: string|null}>  $not_verifiable
      * @param  array{current: int, previous: int, new: int, fixed: int, since: string}|null  $weekly_change
      */
