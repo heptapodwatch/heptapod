@@ -18,9 +18,9 @@ final class AttemptControl implements RunControl, RunProgress
 
     private ?string $lastPhase = null;
 
-    private int $lastActiveCheck = 0;
+    private ?int $lastActiveCheck = null;
 
-    public function __construct(private readonly int $checkId, private readonly string $claimToken) {}
+    public function __construct(private readonly int $checkId, private readonly string $claimToken, private readonly MonotonicClock $clock) {}
 
     public function assertActive(): void
     {
@@ -29,8 +29,8 @@ final class AttemptControl implements RunControl, RunProgress
 
     private function checkActive(bool $force): void
     {
-        $now = hrtime(true);
-        if (! $force && $now - $this->lastActiveCheck < 1_000_000_000) {
+        $now = $this->clock->nanoseconds();
+        if (! $force && $this->lastActiveCheck !== null && $now - $this->lastActiveCheck < 1_000_000_000) {
             return;
         }
         $active = DB::table('check_run_attempts as attempt')
@@ -53,7 +53,7 @@ final class AttemptControl implements RunControl, RunProgress
             throw new \InvalidArgumentException('Invalid run progress.');
         }
         $this->assertActive();
-        $now = hrtime(true);
+        $now = $this->clock->nanoseconds();
         // A new phase shows at once; counters within a phase stay throttled.
         if ($phase === $this->lastPhase && $now - $this->lastReport < 1_000_000_000) {
             return;

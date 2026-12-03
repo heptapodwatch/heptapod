@@ -654,7 +654,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         $recheckShare = intdiv($batchSize, 2);
         $recheckNext = 0;
         $rotationNext = $rotationStart;
-        $probed = 0;
+        // URLs with a final answer; a HEAD that needs a fallback GET counts once that GET answers.
+        $checked = 0;
         /** @var array<string, true> $probedUrls */
         $probedUrls = [];
         if ($stop === 'complete' && $batchSize > 0) {
@@ -686,14 +687,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 foreach ($batch as $target) {
                     $pending[$target] = $this->request($context, 'HEAD', $target, self::MaxReachabilityProbeBytes);
                 }
-                $results = $this->fetchBatches($client, $pending);
+                // A window of up to 1,000 URLs is one batch; its progress moves with each chunk, not only when the batch ends.
+                $results = $this->fetchBatches($client, $pending, static fn (array $settled) => $progress?->report($checked + self::answered($settled, headOnly: true), $total, 'sitemap'));
                 $fallback = [];
                 foreach ($results as $target => $result) {
                     if ($result?->failure?->kind === FetchFailureKind::HttpStatus) {
                         $fallback[$target] = $this->request($context, 'GET', $target, self::MaxReachabilityProbeBytes);
                     }
                 }
-                $results = array_replace($results, $this->fetchBatches($client, $fallback));
+                $headAnswered = self::answered($results, headOnly: true);
+                $results = array_replace($results, $this->fetchBatches($client, $fallback, static fn (array $settled) => $progress?->report($checked + $headAnswered + self::answered($settled), $total, 'sitemap')));
                 foreach ($results as $target => $result) {
                     if ($result === null) {
                         // The run time ran out before this URL answered; the next run starts again at this batch.
@@ -718,9 +721,9 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                         }
                     }
                 }
-                $probed += count($batch);
+                $checked += self::answered($results);
                 $probedUrls += array_fill_keys($batch, true);
-                $progress?->report($probed, $total, 'sitemap');
+                $progress?->report($checked, $total, 'sitemap');
                 $batchMilliseconds = (int) $batchStarted->diffInMilliseconds(CarbonImmutable::now());
                 if ($stop !== 'complete' || $urlsPerRun !== 'max') {
                     break;
@@ -902,12 +905,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
      * so fallback GETs never accumulate full HTML documents in memory.
      *
      * @param  array<string, FetchRequest>  $requests
+     * @param  (\Closure(array<string, FetchResult|null>): void)|null  $afterChunk  Called between chunks with the results so far.
      * @return array<string, FetchResult|null>
      */
-    private function fetchBatches(PacedHttpClient $client, array $requests): array
+    private function fetchBatches(PacedHttpClient $client, array $requests, ?\Closure $afterChunk = null): array
     {
         $results = [];
         foreach (array_chunk($requests, self::MaxReachabilityBatchSize, true) as $batch) {
+            if ($afterChunk instanceof \Closure && $results !== []) {
+                $afterChunk($results);
+            }
             foreach ($client->fetchMany($batch) as $target => $response) {
                 if (! $response instanceof FetchResult) {
                     $results[(string) $target] = null;
@@ -934,6 +941,18 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
         }
 
         return $results;
+    }
+
+    /**
+     * Probes that answered; null marks one the run's deadline cut off. With $headOnly, an HTTP status failure does not
+     * count yet: its fallback GET answers for that URL.
+     *
+     * @param  array<string, FetchResult|null>  $results
+     */
+    private static function answered(array $results, bool $headOnly = false): int
+    {
+        return count(array_filter($results, static fn (?FetchResult $result): bool => $result instanceof FetchResult
+            && (! $headOnly || $result->failure?->kind !== FetchFailureKind::HttpStatus)));
     }
 
     /** Preserve explicit block evidence; ordinary rejected statuses keep the existing failure path. */
