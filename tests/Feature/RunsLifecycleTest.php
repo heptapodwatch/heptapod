@@ -237,7 +237,7 @@ it('cancels Lighthouse at a checkpoint after releasing its proxy scope', functio
         }
         if ($request->method === 'POST' && str_ends_with($request->url, '/lighthouse')) {
             app(CancelCheckRun::class)($check);
-            usleep(1_010_000);
+            $this->travel(2)->seconds();
 
             return $busy ? new FetchResult(429, failure: new FetchFailure(FetchFailureKind::HttpStatus, 429)) : new FetchResult(200, $fixture);
         }
@@ -497,7 +497,7 @@ it('throttles progress and rejects cancellation at addon checkpoints', function 
     DB::disableQueryLog();
     expect($reads)->toHaveCount(1);
     app(CancelCheckRun::class)($check);
-    usleep(1_010_000);
+    $this->travel(2)->seconds();
     expect(fn (): mixed => $control->report(3, 3, 'lighthouse'))->toThrow(RunCancelled::class);
 });
 

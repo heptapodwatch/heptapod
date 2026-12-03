@@ -33,6 +33,7 @@ use Heptapod\Contracts\Mail\MailEventFacts;
 use Heptapod\Contracts\Mail\TableBlock;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
+use Heptapod\Jobs\BroadcastLiveSignal;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -504,6 +505,36 @@ it('reports probed URLs of its window as run progress', function (): void {
 
     expect(CheckRunAttempt::query()->where('check_id', $context->checkId)->sole()->only(['progress_total', 'phase_label']))
         ->toBe(['progress_total' => 100, 'phase_label' => 'sitemap']);
+});
+
+it('broadcasts run progress between the chunks of one probe batch', function (): void {
+    $broadcastBeforeThirdChunk = null;
+    $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use (&$broadcastBeforeThirdChunk): FetchResult {
+        if ($request->url === 'http://fixtures.test/sitemap.xml') {
+            return new FetchResult(200, sitemapXml(sitemapPages(300)));
+        }
+        // Each chunk of 100 probes takes longer than the one-second progress throttle.
+        if (in_array($request->url, ['http://fixtures.test/page-1', 'http://fixtures.test/page-101'], true)) {
+            $this->travel(2)->seconds();
+        }
+        if ($request->url === 'http://fixtures.test/page-201') {
+            $broadcastBeforeThirdChunk = Queue::pushed(BroadcastLiveSignal::class)
+                ->map(static fn (BroadcastLiveSignal $job): ?array => $job->signal->run)
+                ->filter(static fn (?array $run): bool => $run !== null && $run['phase'] === 'progress' && ($run['phase_label'] ?? null) === 'sitemap')
+                ->map(static fn (array $run): array => [$run['progress_n'], $run['progress_total'], $run['attempt_id']])
+                ->values()->all();
+        }
+
+        return new FetchResult(200);
+    });
+    app()->instance(OutboundHttp::class, $fake);
+    // A window of 500 probes the whole 300-URL list in one batch.
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '500']);
+
+    runSitemap($context);
+
+    $attemptId = CheckRunAttempt::query()->where('check_id', $context->checkId)->sole()->id;
+    expect($broadcastBeforeThirdChunk)->toBe([[0, 300, $attemptId], [100, 300, $attemptId], [200, 300, $attemptId]]);
 });
 
 it('reports the sitemap files as run progress while it reads them', function (): void {

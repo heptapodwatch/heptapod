@@ -686,7 +686,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 foreach ($batch as $target) {
                     $pending[$target] = $this->request($context, 'HEAD', $target, self::MaxReachabilityProbeBytes);
                 }
-                $results = $this->fetchBatches($client, $pending);
+                // A window of up to 1,000 URLs is one batch; its progress moves with each chunk, not only when the batch ends.
+                $results = $this->fetchBatches($client, $pending, static fn (int $fetched) => $progress?->report($probed + $fetched, $total, 'sitemap'));
                 $fallback = [];
                 foreach ($results as $target => $result) {
                     if ($result?->failure?->kind === FetchFailureKind::HttpStatus) {
@@ -902,12 +903,16 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
      * so fallback GETs never accumulate full HTML documents in memory.
      *
      * @param  array<string, FetchRequest>  $requests
+     * @param  (\Closure(int): void)|null  $afterChunk  Called between chunks with the number of requests settled so far.
      * @return array<string, FetchResult|null>
      */
-    private function fetchBatches(PacedHttpClient $client, array $requests): array
+    private function fetchBatches(PacedHttpClient $client, array $requests, ?\Closure $afterChunk = null): array
     {
         $results = [];
         foreach (array_chunk($requests, self::MaxReachabilityBatchSize, true) as $batch) {
+            if ($afterChunk instanceof \Closure && $results !== []) {
+                $afterChunk(count($results));
+            }
             foreach ($client->fetchMany($batch) as $target => $response) {
                 if (! $response instanceof FetchResult) {
                     $results[(string) $target] = null;
