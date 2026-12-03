@@ -81,8 +81,12 @@ final readonly class CrawlEvaluation
             $finding->carried_forward = false;
         }
         $previous = $this->store->baselineForEvaluation($context->checkId);
+        $streaks = [];
         foreach ($artifact->urls as $finding) {
-            [$finding->error_message, $finding->failing_since] = LinkClassificationPolicy::failureStreak($finding->internal, $finding->error_message, $previous['failing'][$finding->crawled_url] ?? null, $artifact->collected_at);
+            [$finding->error_message, $finding->failing_since, $finding->failing_days] = LinkClassificationPolicy::failureStreak($finding->internal, $finding->error_message, $previous['failing'][$finding->crawled_url] ?? null, $artifact->collected_at);
+            if ($finding->failing_since !== null) {
+                $streaks[$finding->crawled_url] = $finding->failing_since;
+            }
         }
         $visible = clone $artifact;
         $discovered = array_fill_keys($artifact->discovered_urls, true);
@@ -130,6 +134,8 @@ final readonly class CrawlEvaluation
                     $finding->carried_forward = true;
                     // Provenance describes this crawl only; a link it did not observe has no current observation.
                     $finding->current_error_message = $unconfirmedUrls[$url] ?? null;
+                    // Its own streak ended with this crawl; a new one of the current observation goes on in its place.
+                    $finding->current_failing_since = $streaks[$url] ?? null;
                     $artifact->urls[] = $finding;
                     $retained[spl_object_id($finding)] = true;
                 }

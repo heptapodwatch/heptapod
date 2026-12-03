@@ -108,7 +108,7 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
         }
         $firstSeen = $urls === [] ? [] : $this->firstSeen($source, $urls);
         foreach ($found as [$group, $row]) {
-            /** @var \stdClass&object{id: int, finding_identity: string, finding_status: string, baseline_seen: bool|null, baseline_unverified: bool|null, carried_forward: bool|null, crawled_url: string, mixed_content_url: string, found_on_url: string|null, link_text: string|null, status_code: int|null, error_message: string|null, current_error_message: string|null, internal: bool, type: string, element_name: string} $row */
+            /** @var \stdClass&object{id: int, finding_identity: string, finding_status: string, baseline_seen: bool|null, baseline_unverified: bool|null, carried_forward: bool|null, crawled_url: string, mixed_content_url: string, found_on_url: string|null, link_text: string|null, status_code: int|null, error_message: string|null, current_error_message: string|null, failing_since: string|null, internal: bool, type: string, element_name: string} $row */
             $status = FindingStatus::from($row->finding_status);
             $isMixedRow = $group === FindingsSourceGroup::Mixed;
             $rows[] = new FindingsRow('crawl:'.$id.':'.$group->value.':'.$row->id, $row->finding_identity, $status,
@@ -116,7 +116,7 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
                 $isMixedRow ? null : $row->internal, $isMixedRow ? $row->mixed_content_url : $row->crawled_url, $row->found_on_url,
                 $isMixedRow ? null : $row->link_text, $isMixedRow ? null : $row->error_message,
                 $isMixedRow || $row->error_message === null ? null : CrawlFindingValues::cause($row->error_message),
-                $group === FindingsSourceGroup::Rows && $status === FindingStatus::Broken ? ($firstSeen[$row->crawled_url] ?? null) : null,
+                $group === FindingsSourceGroup::Rows && $status === FindingStatus::Broken ? ($row->failing_since === null ? $firstSeen[$row->crawled_url] ?? null : CarbonImmutable::parse($row->failing_since)->utc()->format('Y-m-d\TH:i:s.uP')) : null,
                 null, $status === FindingStatus::Broken && $baseline instanceof AvailableFindingsSnapshot
                     ? ($row->baseline_seen !== null ? false : ($row->baseline_unverified !== null ? null : true)) : null, $row->carried_forward, $row->carried_forward === false ? $source->observed_at : null,
                 ! $isMixedRow && $row->carried_forward === true && $row->current_error_message !== null ? CrawlFindingValues::cause($row->current_error_message) : null);
@@ -135,7 +135,7 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
         $legacy = $this->legacy($snapshotId);
         $status = $mixed ? "'broken'" : LinkClassificationPolicy::statusSql('finding', $legacy);
         $query = DB::table($table.' as finding')->where('finding.snapshot_id', $snapshotId)
-            ->select($mixed ? ['finding.*'] : ['finding.id', 'finding.crawled_url', 'finding.status_code', 'finding.found_on_url', 'finding.link_text', 'finding.type', 'finding.internal', 'finding.carried_forward', 'finding.current_error_message', LinkClassificationPolicy::labelSql($legacy, 'finding')])
+            ->select($mixed ? ['finding.*'] : ['finding.id', 'finding.crawled_url', 'finding.status_code', 'finding.found_on_url', 'finding.link_text', 'finding.type', 'finding.internal', 'finding.carried_forward', 'finding.current_error_message', 'finding.failing_since', LinkClassificationPolicy::labelSql($legacy, 'finding')])
             ->selectRaw($hash.' AS finding_identity, '.$status.' AS finding_status');
         // Every mixed-content row is evaluated; only broken links have whitelist/external-link exclusions.
         if (! $mixed) {

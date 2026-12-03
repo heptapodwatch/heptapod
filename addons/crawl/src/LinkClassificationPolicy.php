@@ -99,18 +99,19 @@ final class LinkClassificationPolicy
      * the streak starts at the first crawl that saw it and lasts while every later crawl sees the same failure again.
      *
      * @param  array{label: string, since: string}|null  $previous
-     * @return array{string|null, string|null} The label for this observation and the start of its streak.
+     * @return array{string|null, string|null, int|null} The label for this observation, the start of its streak and, for a
+     *                                                   persistent label, the whole days the streak has lasted.
      */
     public static function failureStreak(bool $internal, ?string $label, ?array $previous, string $observedAt): array
     {
         $failure = $internal ? null : self::persistentFailure($label);
         if ($failure === null) {
-            return [$label, null];
+            return [$label, null, null];
         }
         $since = $previous !== null && self::persistentFailure($previous['label']) === $failure ? $previous['since'] : $observedAt;
-        $persistent = CarbonImmutable::parse($since)->addSeconds(self::PERSISTENT_AFTER_SECONDS)->lessThanOrEqualTo(CarbonImmutable::parse($observedAt));
+        $seconds = (int) CarbonImmutable::parse($since)->diffInSeconds(CarbonImmutable::parse($observedAt));
 
-        return [$persistent ? self::PERSISTENT_FAILURES[$failure] : $failure, $since];
+        return $seconds >= self::PERSISTENT_AFTER_SECONDS ? [self::PERSISTENT_FAILURES[$failure], $since, intdiv($seconds, 86400)] : [$failure, $since, null];
     }
 
     /** The new-failure label of a failure that can persist, for its new or its persistent label. */

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Addons\Crawl;
 
-use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Findings\FindingCause;
 use Spatie\Crawler\Enums\ResourceType;
 
@@ -107,16 +106,13 @@ final class CrawlFindingValues
         return self::Results[$result] ?? throw new \LogicException('Unknown crawl finding result: '.$result);
     }
 
-    /** Translation parameters of resultKey(): a persistent failure names the whole days it had lasted when the crawl at $observedAt saw it.
+    /** Translation parameters of resultKey(): a persistent failure names the whole days it had lasted when a crawl last confirmed it.
      * @return array{days?: int}
      */
-    public static function resultParams(string $result, ?string $failingSince, string $observedAt): array
+    public static function resultParams(string $result, ?int $failingDays): array
     {
-        if (! in_array($result, LinkClassificationPolicy::PERSISTENT_FAILURES, true)) {
-            return [];
-        }
-
-        return ['days' => intdiv((int) CarbonImmutable::parse($failingSince ?? throw new \LogicException('A persistent failure needs its start.'))->diffInSeconds(CarbonImmutable::parse($observedAt)), 86400)];
+        return in_array($result, LinkClassificationPolicy::PERSISTENT_FAILURES, true)
+            ? ['days' => $failingDays ?? throw new \LogicException('A persistent failure needs its days.')] : [];
     }
 
     public static function kindKey(string $kind, bool $mixed): string

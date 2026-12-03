@@ -81,13 +81,12 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
             $newIds[] = $id;
         }
         $ids = array_values(array_unique([...$evidence->finding_ids, ...$newIds]));
-        $retained = $event->run instanceof RunReference ? $this->store->mailFindings($event->checkId, $event->run, $ids) : null;
-        $rows = $retained['findings'] ?? [];
-        if ($rows === []) {
+        $rows = $event->run instanceof RunReference ? $this->store->mailFindings($event->checkId, $event->run, $ids) : null;
+        if ($rows === null || $rows === []) {
             return [NoteBlock::detailsNotRetained($locale)];
         }
         $result = static fn (CrawlFinding $finding): string => $finding->status_code === null ? ($finding->error_message === null ? __('broken_links.mail_no_status', locale: $locale)
-            : __(CrawlFindingValues::resultKey($finding->error_message), CrawlFindingValues::resultParams($finding->error_message, $finding->failing_since, $retained['collected_at'] ?? throw new \LogicException('Retained findings have a collection time.')), $locale)) : (string) $finding->status_code;
+            : __(CrawlFindingValues::resultKey($finding->error_message), CrawlFindingValues::resultParams($finding->error_message, $finding->failing_days), $locale)) : (string) $finding->status_code;
         if ($event->type === 'broken_links.new_broken_found') {
             $lines = array_map(static fn (CrawlFinding $finding): array => [
                 'sign' => in_array(hash('sha256', $finding->crawled_url), $newIds, true) ? '+' : ' ',

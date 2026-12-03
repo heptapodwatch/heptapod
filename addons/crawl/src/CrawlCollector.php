@@ -439,8 +439,10 @@ final readonly class CrawlCollector
 
     private function fresh(CrawlArtifact $artifact, CheckContext $context, string $fingerprint): bool
     {
-        // Recollect cached informational outcomes that the former root policy misclassified.
-        return $artifact->not_crawlable_reason !== NotCrawlableReason::NoIndex
+        // Recollect cached informational outcomes that the former root policy misclassified, and collections labeled under an
+        // older classification policy: their findings are older than the upgrade that may have scheduled this run.
+        return $artifact->classification_policy_version === LinkClassificationPolicy::VERSION
+            && $artifact->not_crawlable_reason !== NotCrawlableReason::NoIndex
             && ($artifact->not_crawlable_reason !== NotCrawlableReason::AuthenticationRequired || $context->crawlerHeaders === [])
             && $artifact->config_fingerprint !== null && hash_equals($artifact->config_fingerprint, $fingerprint) && hash_equals($artifact->target_fingerprint, $this->targetFingerprint($context->url)) && CarbonImmutable::parse($artifact->collected_at)->addSeconds(Config::integer('heptapod.crawl.interval_seconds'))->gt($context->startedAt);
     }

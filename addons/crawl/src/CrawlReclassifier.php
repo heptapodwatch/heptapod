@@ -151,28 +151,50 @@ final class CrawlReclassifier implements FindingReclassifier
         $history = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')
             ->whereRaw('(run_ended_at, run_id) <= (?::timestamptz, ?)', [$run->endedAt->format('Y-m-d H:i:s.uP'), $run->id])
             ->orderByDesc('run_ended_at')->orderByDesc('run_id')->pluck('collected_at', 'id');
-        /** @var list<string> $urls */
-        $urls = $rows->pluck('crawled_url')->unique()->values()->all();
-        $seen = [];
-        foreach (DB::table('crawl_findings')->whereIn('snapshot_id', $history->keys()->all())
-            ->whereIn(DB::raw("encode(sha256(replace(crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')"), array_map(static fn (string $url): string => hash('sha256', $url), $urls))
-            ->whereIn('crawled_url', $urls)->where('internal', false)->whereIn('error_message', $failures)->get(['snapshot_id', 'crawled_url', 'error_message']) as $finding) {
-            /** @var \stdClass&object{snapshot_id: int, crawled_url: string, error_message: string} $finding */
-            $seen[$finding->snapshot_id][$finding->crawled_url] = $finding->error_message;
-        }
         $observedAt = $history[$snapshotId] ?? throw new \LogicException('The reclassified snapshot must be in its history.');
-        $persistent = false;
+        /** @var array<string, string> $active URL => failure of each streak the walk has not yet seen end. */
+        $active = [];
+        $ids = [];
         foreach ($rows as $row) {
             /** @var \stdClass&object{id: int, crawled_url: string, error_message: string} $row */
-            $since = $observedAt;
-            foreach ($history as $id => $collectedAt) {
-                if (($seen[$id][$row->crawled_url] ?? null) !== $row->error_message) {
-                    break;
+            $active[$row->crawled_url] = $row->error_message;
+            $ids[$row->crawled_url][] = $row->id;
+        }
+        $since = array_fill_keys(array_keys($active), $observedAt);
+        // One snapshot at a time, asking only for the streaks still unbroken, so memory stays within the latest snapshot's failures.
+        foreach ($history as $id => $collectedAt) {
+            $continued = [];
+            foreach (array_chunk(array_keys($active), 1000) as $urls) {
+                foreach (DB::table('crawl_findings')->where('snapshot_id', $id)
+                    ->whereIn(DB::raw("encode(sha256(replace(crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')"), array_map(static fn (string $url): string => hash('sha256', $url), $urls))
+                    ->whereIn('crawled_url', $urls)->where('internal', false)->whereIn('error_message', $failures)->get(['crawled_url', 'error_message']) as $finding) {
+                    /** @var \stdClass&object{crawled_url: string, error_message: string} $finding */
+                    if ($active[$finding->crawled_url] === $finding->error_message) {
+                        $continued[$finding->crawled_url] = true;
+                    }
                 }
-                $since = $collectedAt;
             }
-            DB::table('crawl_findings')->where('id', $row->id)->update(['failing_since' => $since]);
-            $persistent = $persistent || LinkClassificationPolicy::failureStreak(false, $row->error_message, ['label' => $row->error_message, 'since' => $since], $observedAt)[0] !== $row->error_message;
+            foreach (array_keys($active) as $url) {
+                if (isset($continued[$url])) {
+                    $since[$url] = $collectedAt;
+                } else {
+                    unset($active[$url]);
+                }
+            }
+            if ($active === []) {
+                break;
+            }
+        }
+        $persistent = false;
+        $byStart = [];
+        foreach ($since as $url => $start) {
+            $byStart[$start] = [...$byStart[$start] ?? [], ...$ids[$url]];
+        }
+        foreach ($byStart as $start => $group) {
+            foreach (array_chunk($group, 1000) as $chunk) {
+                DB::table('crawl_findings')->whereIn('id', $chunk)->update(['failing_since' => $start]);
+            }
+            $persistent = $persistent || LinkClassificationPolicy::failureStreak(false, $failures[0], ['label' => $failures[0], 'since' => $start], $observedAt)[2] !== null;
         }
 
         return $persistent;
