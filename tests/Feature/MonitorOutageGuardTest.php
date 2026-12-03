@@ -450,6 +450,7 @@ it('guards RunControlProbe against overlapping execution with WithoutOverlapping
 it('leaves a failure out of the burst when the uptime retry passes', function (): void {
     $probe = FakeControlProbe::dnsFailing();
     app()->instance(ControlProbe::class, $probe);
+    config(['workers.pools.checks-fast.processes' => 4]);
     $checks = uptimeBurstChecks(4, 'blip');
     $answers = [];
     app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use (&$answers): FetchResult {
@@ -461,6 +462,7 @@ it('leaves a failure out of the burst when the uptime retry passes', function ()
 
     foreach ($checks as $check) {
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+        Check::query()->whereKey($check->id)->update(['next_run_at' => now()->addMinute()]);
         app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 60);
         expect(CheckRun::query()->where('check_id', $check->id)->sole()->result)->toBe(RunResult::Succeeded);
     }

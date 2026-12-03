@@ -6,17 +6,20 @@ namespace Heptapod\Testing;
 
 use Heptapod\Contracts\Sleeper;
 
-/** Records waits instead of blocking the test; a given fake monotonic clock moves by the waited time. */
+/** Records waits instead of blocking the test; a test that needs time to pass moves its clocks in the callback. */
 final class FakeSleeper implements Sleeper
 {
     /** @var list<int> */
     public array $slept = [];
 
-    public function __construct(private readonly ?FakeMonotonicClock $clock = null) {}
+    /** @param ?\Closure(int): void $onSleep */
+    public function __construct(private readonly ?\Closure $onSleep = null) {}
 
     public function sleep(int $seconds): void
     {
         $this->slept[] = $seconds;
-        $this->clock?->advanceSeconds($seconds);
+        if ($this->onSleep instanceof \Closure) {
+            ($this->onSleep)($seconds);
+        }
     }
 }

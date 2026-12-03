@@ -54,6 +54,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
@@ -62,8 +63,17 @@ use Illuminate\Support\Str;
  */
 final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresenter, CheckSummaryPresenter, CheckType, MailEvidenceProvider, MailRecoveryEvidenceProvider
 {
-    /** A failed request is asked once more after this pause; 5 s outlasts a restart blip and still leaves 25 s of a default 30 s timeout inside the 60 s attempt. */
+    /** A failed request is asked once more after this pause; 5 s outlasts a restart blip. */
     public const int RetryDelaySeconds = 5;
+
+    /** The retry is for blips, which answer fast; a site that needs longer stays Down. */
+    public const int RetryTimeoutSeconds = 10;
+
+    /**
+     * Instance-wide retries per minute: one per checks-fast worker. A retry holds its worker at most 15 s, so retries use at
+     * most a quarter of the pool; in a wide outage the rest record their first failure at once.
+     */
+    private const string RetryBudgetKey = 'uptime:retry';
 
     /** Local inspection limits, probe refusals and monitor outages mean we could not check; any confirmed failure still wins. */
     private const array CheckErrorIssues = ['response_too_large', 'assertion_body_too_large', 'bot_protection', 'monitor_outage'];
@@ -233,7 +243,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
         $part = $this->presentSummary($run->summary, $run->summaryParams);
 
         return new CheckRunPresentationData([$part], history_label: $part->key === 'uptime.status' ? $part->withKey('checks.history.http_status') : null,
-            details: self::retryDetails($run->evidence));
+            details: $this->retryDetails($run->evidence));
     }
 
     /**
@@ -242,7 +252,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
      * @param  array<string, mixed>  $evidence
      * @return list<CheckRunPresentationPartData>
      */
-    private static function retryDetails(array $evidence): array
+    private function retryDetails(array $evidence): array
     {
         $first = $evidence['first_attempt'] ?? null;
         if (! is_array($first)) {
@@ -255,10 +265,11 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
         }
         $status = $first['status_code'] ?? null;
 
-        return [new CheckRunPresentationPartData($passed ? 'uptime.passed_on_retry' : 'uptime.failed_before_retry'), ...array_map(
-            static fn (string $key): CheckRunPresentationPartData => $key === 'uptime.status' && is_int($status) ? new CheckRunPresentationPartData('causes.http', ['status' => $status]) : new CheckRunPresentationPartData($key),
-            self::reasons($first),
-        )];
+        return [
+            new CheckRunPresentationPartData($passed ? 'uptime.passed_on_retry' : 'uptime.failed_before_retry'),
+            ...(is_int($status) ? [new CheckRunPresentationPartData('causes.http', ['status' => $status])] : []),
+            ...array_map(static fn (string $key): CheckRunPresentationPartData => new CheckRunPresentationPartData($key), array_values(array_diff(self::reasons($first), ['uptime.status']))),
+        ];
     }
 
     public function namesCheck(string $key): bool
@@ -356,28 +367,35 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             $headers['content-type'] = ['application/x-www-form-urlencoded'];
         }
         $maxResponseBytes = Config::integer('heptapod.uptime.max_response_bytes');
-        $request = fn (int $timeout): FetchResult => $this->http->fetch(new FetchRequest(
+        $request = fn (CheckContext $context): FetchResult => $this->http->fetch(new FetchRequest(
             $context->url, $config['http_verb'], $headers, $body,
             maxWireBytes: $maxResponseBytes, maxDecodedBytes: $maxResponseBytes,
             redirects: RedirectPolicy::Operator, maxRedirects: $config['max_redirect_count'],
-            timeoutSeconds: (float) $timeout, acceptedStatuses: range(100, 599), strictRedirects: false,
+            timeoutSeconds: (float) $config['timeout'], acceptedStatuses: range(100, 599), strictRedirects: false,
         ), $context);
-        $observation = $this->observe($context, $config, $request($config['timeout']));
+        $observation = $this->observe($context, $config, $request($context));
         if (! $this->isDown($context, $observation)) {
             return $this->outcome($context, ...$observation);
         }
-        // The retry must end by the attempt deadline, which for a 1-minute check is also when its next run is due.
-        $retryTimeout = min($config['timeout'], (int) floor(($context->deadline->getTimestampMs() - CarbonImmutable::now()->getTimestampMs()) / 1000) - self::RetryDelaySeconds);
-        if ($retryTimeout < 1) {
+        // The retry ends by the attempt deadline and before the next scheduled run, whichever comes first.
+        $endMs = min($context->deadline->getTimestampMs(), $context->nextRunAt?->getTimestampMs() ?? PHP_INT_MAX);
+        $secondsLeft = static fn (): int => intdiv($endMs - CarbonImmutable::now()->getTimestampMs(), 1000);
+        if ($secondsLeft() - self::RetryDelaySeconds < 1
+            || RateLimiter::hit(self::RetryBudgetKey, 60) > Config::integer('workers.pools.checks-fast.processes')) {
             return $this->guardedOutcome($context, $observation);
         }
         $this->sleeper->sleep(self::RetryDelaySeconds);
         // A run cancelled or replaced during the pause must not send its retry.
         $context->runControl?->assertActive();
+        // A late wake-up can leave less time than planned.
+        $retrySeconds = min(self::RetryTimeoutSeconds, $config['timeout'], $secondsLeft());
+        if ($retrySeconds < 1) {
+            return $this->guardedOutcome($context, $observation);
+        }
 
-        return $this->guardedOutcome($context, $this->observe($context, $config, $request($retryTimeout)), [
+        return $this->guardedOutcome($context, $this->observe($context, $config, $request($context->withDeadline(CarbonImmutable::now()->addSeconds($retrySeconds)))), [
             'status_code' => $observation['status'], 'issues' => $observation['issues'], 'failure_kind' => $observation['failure']?->value,
-        ]);
+        ], $retrySeconds);
     }
 
     /**
@@ -386,7 +404,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
      * @param  UptimeObservation  $observation
      * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $firstAttempt
      */
-    private function guardedOutcome(CheckContext $context, array $observation, ?array $firstAttempt = null): CheckOutcome
+    private function guardedOutcome(CheckContext $context, array $observation, ?array $firstAttempt = null, ?int $retrySeconds = null): CheckOutcome
     {
         $failure = $observation['failure'];
         $monitorOutage = $failure !== null ? $this->outageGuard?->evaluateFailure($context->checkId, $failure, CarbonImmutable::now('UTC')) : null;
@@ -394,7 +412,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             return $this->outcome($context, $observation['transfers'], $observation['status'], ['monitor_outage'], $failure, $observation['effectiveUrl'], monitorOutage: $monitorOutage, firstAttempt: $firstAttempt);
         }
 
-        return $this->outcome($context, ...$observation, firstAttempt: $firstAttempt);
+        return $this->outcome($context, ...$observation, firstAttempt: $firstAttempt, retrySeconds: $retrySeconds);
     }
 
     /**
@@ -530,8 +548,9 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
      * @param  list<string>  $issues
      * @param  'dns'|'network'|null  $monitorOutage
      * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $firstAttempt
+     * @param  ?int  $retrySeconds  The time the retry was given; at most the configured timeout.
      */
-    private function outcome(CheckContext $context, array $transfers, ?int $status, array $issues, ?FetchFailureKind $failure = null, ?string $effectiveUrl = null, ?TlsFailureReason $tlsReason = null, ?string $tlsTarget = null, ?string $monitorOutage = null, ?array $firstAttempt = null): CheckOutcome
+    private function outcome(CheckContext $context, array $transfers, ?int $status, array $issues, ?FetchFailureKind $failure = null, ?string $effectiveUrl = null, ?TlsFailureReason $tlsReason = null, ?string $tlsTarget = null, ?string $monitorOutage = null, ?array $firstAttempt = null, ?int $retrySeconds = null): CheckOutcome
     {
         $curl = [];
         $last = $transfers === [] ? [] : array_last($transfers);
@@ -577,7 +596,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             // Monitor outage guard already chose the monitor-side Check error summary.
         } elseif ($failure === FetchFailureKind::Timeout) {
             $summary = 'causes.timeout';
-            $summaryParams = ['seconds' => $config['timeout']];
+            $summaryParams = ['seconds' => $retrySeconds ?? $config['timeout']];
         } elseif ($failure === FetchFailureKind::Tls) {
             $diagnosticUrl = $tlsTarget ?? $context->url;
             $host = (string) parse_url($diagnosticUrl, PHP_URL_HOST);

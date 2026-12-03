@@ -35,11 +35,14 @@ beforeEach(function (): void {
 
 it('discards a result from before a configuration edit and executes the replacement settings', function (array $attributes, string $url, string $header): void {
     // The retry pause lets the revoked attempt notice the edit before it sends a second request.
-    app()->instance(Sleeper::class, new FakeSleeper(FakeMonotonicClock::use()));
+    $elapsed = FakeMonotonicClock::use();
+    app()->instance(Sleeper::class, new FakeSleeper($elapsed->advanceSeconds(...)));
     $check = Check::factory()->create();
     $definition = app(CheckRegistry::class)->get(CheckKey::Uptime)->definition();
     $claims = app(ClaimService::class);
     expect($claims->runNow($check->id, RunOrigin::System))->not->toBeNull();
+    // Claimed at its slot: the next run is a minute away, so the retry fits.
+    Check::query()->whereKey($check->id)->update(['next_run_at' => now()->addMinute()]);
     $old = new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue);
     $edited = false;
     $http = app(OutboundHttp::class);
