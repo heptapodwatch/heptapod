@@ -34,6 +34,12 @@ final readonly class CheckFreshness
         return new CheckFreshnessData($state, $since?->toIso8601String(), $notFreshSince?->toIso8601String(), $threshold, $check->lost_attempts);
     }
 
+    /** Only a check awaiting a result can be overdue; the others cost lists no threshold or availability lookup. */
+    public function isNotFresh(Check $check, CarbonImmutable $now): bool
+    {
+        return $check->awaiting_result_since !== null && $this->state($check, $now)->state === 'not_fresh';
+    }
+
     /** @return array{cause: 'lease_lost'|'did_not_start'|'worker_out_of_memory'|'timed_out'}|null */
     public function lastLoss(Check $check): ?array
     {

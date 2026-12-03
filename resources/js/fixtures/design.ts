@@ -227,7 +227,6 @@ export const sites: SiteDto[] = names.map((name, index) => {
                     snoozed_until: null,
                     key,
                     label_key: checkNames[key],
-                    icon_id: checkIconIds[key],
                     enabled: state !== 'paused',
                     state:
                         state === 'paused' ? 'paused' : runState(key, result),
@@ -393,7 +392,6 @@ export const galleryChecks: CheckDto[] = (
         run: null,
         key,
         label_key: checkNames[key],
-        icon_id: checkIconIds[key],
         enabled: true,
         open_incident_id: null,
         uptime_parent_incident_id: null,

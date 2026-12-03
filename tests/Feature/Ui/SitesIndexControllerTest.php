@@ -276,6 +276,65 @@ it('batches the check strip and recent sparkline within a fixed query budget', f
     }
 })->with([50, 300]);
 
+it('sends a strip check its next run only while held after the uptime recovery', function (): void {
+    $user = User::factory()->create();
+    $user->assignRole('Owner');
+    $site = Site::factory()->create();
+    $uptime = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Succeeded]);
+    $parent = Incident::factory()->for($uptime)->create(['resolved_at' => now()->subMinute()]);
+    $held = Check::factory()->for($site)->create(['type' => CheckKey::Dns, 'latest_run_result' => CheckResult::Failed, 'next_run_at' => now()->addMinutes(4)]);
+    Incident::factory()->for($held)->create(['evidence' => ['uptime_parent_incident_id' => $parent->id, 'uptime_recheck_after' => now()->addMinutes(4)->toIso8601String()]]);
+
+    $checks = collect($this->actingAs($user)->get('/sites')->assertOk()->inertiaProps()['sites'][0]['checks'])->keyBy('id');
+
+    expect($checks[$held->id]['held_after_recovery'])->toBeTrue()
+        ->and($checks[$held->id]['next_run_at'])->toBe(now()->addMinutes(4)->toISOString())
+        ->and($checks[$uptime->id]['next_run_at'])->toBeNull();
+});
+
+it('builds the attention band from the list rows of the same request within a fixed query budget', function (): void {
+    $client = Client::factory()->create();
+    $user = User::factory()->create();
+    $user->assignRole('Owner');
+    foreach (Site::factory()->count(8)->for($client)->create() as $index => $site) {
+        $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'latest_run_result' => $index < 3 ? CheckResult::Failed : CheckResult::Succeeded]);
+        if ($index < 3) {
+            Incident::factory()->for($check)->create();
+        }
+    }
+    $version = $this->actingAs($user)->get('/sites')->inertiaPage()['version'];
+    $read = function (array $headers) use ($version): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $props = $this->get('/sites', ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, ...$headers])->assertOk()->json('props');
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return [$props, $queries];
+    };
+
+    [$visit, $visitQueries] = $read([]);
+    [$reload, $reloadQueries] = $read(['X-Inertia-Partial-Component' => 'sites/index',
+        'X-Inertia-Partial-Data' => 'sites,sites_history,sites_pagination,summary,clients,tags,tiles,needs_attention,needs_attention_total,advisory_packages,more_advisory_packages']);
+
+    expect($visitQueries)->toBeLessThanOrEqual(42)->and($reloadQueries)->toBeLessThanOrEqual(28);
+    foreach ([$visit, $reload] as $props) {
+        $listRows = collect($props['sites'])->keyBy('id');
+        expect($props['needs_attention'])->toHaveCount(3)->and($props['needs_attention_total'])->toBe(3)->and($props['summary']['attention'])->toBe(3);
+        foreach ($props['needs_attention'] as $bandRow) {
+            $checks = array_map(static function (array $check): array {
+                expect($check)->toHaveKey('presentation');
+                unset($check['presentation']);
+
+                return $check;
+            }, $bandRow['checks']);
+            // The band row is the site's list row plus the headline presentation the list never carries.
+            expect([...$bandRow, 'checks' => $checks])->toBe($listRows[$bandRow['id']])
+                ->and($listRows[$bandRow['id']]['checks'][0])->not->toHaveKey('presentation');
+        }
+    }
+});
+
 it('uses the same display name in SQL projections, incidents and notification events', function (string $url, ?string $friendlyName, string $expected): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');

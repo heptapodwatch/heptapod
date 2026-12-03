@@ -21,6 +21,7 @@ use Heptapod\Queries\SitesReader;
 use Heptapod\Queries\TagsReader;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Inertia\Inertia;
@@ -83,6 +84,8 @@ final class SitesIndexController extends Controller
         $sort = $filters->parameter('sort');
 
         $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
+        // Filter visits ask for the rows alone; a full visit and a live reload also want the band, from the same pass.
+        $bandAsked = ! $partial || in_array('needs_attention', explode(',', (string) $request->header('X-Inertia-Partial-Data')), true);
         $index = null;
         $readIndex = static function () use ($reader, $user, &$index): array {
             return $index ??= $reader->index($user);
@@ -92,12 +95,10 @@ final class SitesIndexController extends Controller
         $read = static function () use ($reader, $user, $filters, &$page): array {
             return $page ??= $reader->page($user, $filters);
         };
-        $attention = null;
-        $readAttention = static function () use ($reader, $user, $partial, $readIndex, &$attention): array {
-            return $attention ??= $partial ? $reader->attention($user) : [
-                'rows' => $reader->attentionRowPayloads($readIndex()['attention']),
-                'total' => $readIndex()['summary']->attention,
-            ];
+        $rows = null;
+        /** @return array{sites: list<array<string, mixed>>, attention: list<array<string, mixed>>|null} */
+        $readRows = static function () use ($reader, $read, $readIndex, $bandAsked, &$rows): array {
+            return $rows ??= $reader->listRows($read()['page']->getCollection(), $bandAsked ? $readIndex()['attention'] : null);
         };
         $packages = null;
         $readPackages = static function () use ($reader, $user, &$packages): array {
@@ -105,7 +106,7 @@ final class SitesIndexController extends Controller
         };
 
         return Inertia::render('sites/index', new SitesIndexPageData(
-            sites: Lazy::closure(static fn (): array => $reader->rowPayloads($read()['page']->getCollection(), includeHistory: false)),
+            sites: Lazy::closure(static fn (): array => $readRows()['sites']),
             sites_history: Lazy::closure(static fn (): array => $reader->history($read()['page']->getCollection())),
             sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
             // The filters the list was read with: a search that matched nothing lists its similar matches.
@@ -113,11 +114,12 @@ final class SitesIndexController extends Controller
             sort: is_string($sort) ? $sort : 'status',
             clients: Lazy::closure(static fn (): array => $reader->clients($user)),
             tags: Lazy::closure(static fn (): array => $tags->read($user)),
-            summary: Lazy::closure(static fn (): SiteListSummaryData => $partial ? $reader->summary($user) : $readIndex()['summary']),
+            summary: Lazy::closure(static fn (): SiteListSummaryData => $readIndex()['summary']),
             can_create: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
-            tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $partial ? null : $readIndex()['states'])[0]),
-            needs_attention: Lazy::closure(static fn (): array => $readAttention()['rows']),
-            needs_attention_total: Lazy::closure(static fn (): int => $readAttention()['total']),
+            tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $readIndex()['states'])[0]),
+            needs_attention: Lazy::closure(static fn (): array => ($bandAsked ? $readRows() : $reader->listRows(new EloquentCollection, $readIndex()['attention']))['attention']
+                ?? throw new \LogicException('The band rows were asked for.')),
+            needs_attention_total: Lazy::closure(static fn (): int => $readIndex()['summary']->attention),
             advisory_packages: Lazy::closure(static fn (): array => $readPackages()['packages']),
             more_advisory_packages: Lazy::closure(static fn (): bool => $readPackages()['more']),
         ));
