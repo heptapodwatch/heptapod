@@ -361,14 +361,15 @@ final readonly class SitesReader
     public function listRows(Collection $page, ?Collection $attention): array
     {
         $sites = $page->keyBy('id');
-        $bandIds = [];
+        // The band's site state is the attention read's (as tiles and summary); a band site on the page shares only its checks.
+        $bandStates = [];
         foreach ($attention ?? [] as $site) {
-            $bandIds[$site->id] = true;
+            $bandStates[$site->id] = $site->getAttribute('state');
             $sites->put($site->id, $sites->get($site->id) ?? $site);
         }
-        $presents = $bandIds === [] ? null : static fn (Check $check, ?Incident $incident, Site $site): bool => isset($bandIds[$site->id])
+        $presents = $bandStates === [] ? null : static fn (Check $check, ?Incident $incident, Site $site): bool => isset($bandStates[$site->id])
             && ($incident instanceof Incident || in_array($check->latest_run_result, [CheckResult::Warning, CheckResult::Failed, CheckResult::Errored], true)
-                || ($check->type === CheckKey::Uptime && $site->getAttribute('state') === SiteStatus::Down->value));
+                || ($check->type === CheckKey::Uptime && $bandStates[$site->id] === SiteStatus::Down->value));
         $rows = [];
         foreach ($this->payloads($sites->values(), false, $presents) as $row) {
             $rows[$row['id']] = $row;
@@ -383,7 +384,7 @@ final readonly class SitesReader
         }
         $bandRows = $attention instanceof Collection ? [] : null;
         foreach ($attention ?? [] as $site) {
-            $bandRows[] = $rows[$site->id];
+            $bandRows[] = [...$rows[$site->id], ...$this->siteFields($site)];
         }
 
         return ['sites' => $listRows, 'attention' => $bandRows];
@@ -567,19 +568,31 @@ final readonly class SitesReader
 
                 return $name;
             })->values()->all();
-            $identity = $this->identity($site);
+            $fields = $this->siteFields($site);
             $rows[] = [
-                'id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id,
-                'tags' => array_values($tags), 'state' => $identity->state->value,
+                'id' => $fields['id'], 'name' => $fields['name'], 'url' => $fields['url'], 'client_id' => $fields['client_id'],
+                'tags' => array_values($tags), 'state' => $fields['state'],
                 'uptime' => isset($uptimeIds[$site->id]) ? ($uptimePercentages[$uptimeIds[$site->id]] ?? null) : null,
                 'response' => $response, 'checks' => $strip, 'checked_at' => $this->timestamp($checkedAt),
-                'identity' => ['id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id,
-                    'state' => $identity->state->value, 'icon_url' => $identity->icon_url, 'icon_backing' => $identity->icon_backing->value, 'deleting' => $identity->deleting],
+                'identity' => $fields['identity'],
                 'list_scores' => $listScores,
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * The row fields that come from the site read itself, not from its checks.
+     *
+     * @return array{id: int, name: string, url: string, client_id: int, state: value-of<SiteStatus>, identity: SiteIdentityProjection}
+     */
+    private function siteFields(Site $site): array
+    {
+        $identity = $this->identity($site);
+        $fields = ['id' => $identity->id, 'name' => $identity->name, 'url' => $identity->url, 'client_id' => $identity->client_id, 'state' => $identity->state->value];
+
+        return [...$fields, 'identity' => [...$fields, 'icon_url' => $identity->icon_url, 'icon_backing' => $identity->icon_backing->value, 'deleting' => $identity->deleting]];
     }
 
     /**

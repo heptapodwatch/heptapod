@@ -36,6 +36,8 @@ it('reads only selected sites props during a live partial reload', function (): 
     expect($response->json('props'))->toHaveKey('tiles')->not->toHaveKeys(['sites', 'needs_attention', 'summary']);
     // The tags prop runs its own TagsReader query; a partial reload that does not ask for tags must not evaluate it.
     expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'from "tags"') || str_contains($sql, 'from "taggables"')))->toBeEmpty();
+    // Tiles asked alone do not also read the band's attention rows.
+    expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'json_agg(attention')))->toBeEmpty();
 });
 
 it('evaluates only requested detail props while ignoring stale presentation selection', function (): void {

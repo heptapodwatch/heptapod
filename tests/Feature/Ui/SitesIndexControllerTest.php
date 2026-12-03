@@ -292,6 +292,33 @@ it('sends a strip check its next run only while held after the uptime recovery',
         ->and($checks[$uptime->id]['next_run_at'])->toBeNull();
 });
 
+it('takes the band row state from the attention read when the list read saw an older state', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $site = Site::factory()->create();
+    Check::factory()->for($site)->create(['type' => CheckKey::Lighthouse, 'summary' => 'checks.engine.errored', 'latest_run_result' => CheckResult::Errored]);
+    $maintenance = MaintenancePeriod::factory()->create(['site_id' => $site->id, 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
+    $this->actingAs($owner)->get('/sites')->assertOk();
+    // The maintenance ends right after the list page is read and before the summary/attention read.
+    $ended = false;
+    DB::listen(static function ($query) use ($maintenance, &$ended): void {
+        if (! $ended && str_starts_with($query->sql, 'select * from (select "sites".*') && str_contains($query->sql, 'limit')) {
+            $ended = true;
+            $maintenance->update(['ends_at' => now()->subSecond()]);
+        }
+    });
+
+    $props = $this->get('/sites')->assertOk()->inertiaProps();
+
+    expect($ended)->toBeTrue()
+        ->and($props['sites'][0]['state'])->toBe('maintenance')
+        ->and($props['tiles']['check_errors'])->toBe(1)
+        ->and($props['needs_attention_total'])->toBe(1)
+        ->and($props['needs_attention'][0]['state'])->toBe('check-error')
+        ->and($props['needs_attention'][0]['identity']['state'])->toBe('check-error')
+        ->and($props['needs_attention'][0]['checks'][0])->toHaveKey('presentation');
+});
+
 it('builds the attention band from the list rows of the same request within a fixed query budget', function (): void {
     $client = Client::factory()->create();
     $user = User::factory()->create();
@@ -317,7 +344,11 @@ it('builds the attention band from the list rows of the same request within a fi
     [$reload, $reloadQueries] = $read(['X-Inertia-Partial-Component' => 'sites/index',
         'X-Inertia-Partial-Data' => 'sites,sites_history,sites_pagination,summary,clients,tags,tiles,needs_attention,needs_attention_total,advisory_packages,more_advisory_packages']);
 
-    expect($visitQueries)->toBeLessThanOrEqual(42)->and($reloadQueries)->toBeLessThanOrEqual(28);
+    [$band, $bandQueries] = $read(['X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'needs_attention']);
+
+    expect($visitQueries)->toBeLessThanOrEqual(42)->and($reloadQueries)->toBeLessThanOrEqual(28)
+        // The band asked alone reads no list page.
+        ->and($band['needs_attention'])->toBe($visit['needs_attention'])->and($bandQueries)->toBeLessThanOrEqual(8);
     foreach ([$visit, $reload] as $props) {
         $listRows = collect($props['sites'])->keyBy('id');
         expect($props['needs_attention'])->toHaveCount(3)->and($props['needs_attention_total'])->toBe(3)->and($props['summary']['attention'])->toBe(3);
