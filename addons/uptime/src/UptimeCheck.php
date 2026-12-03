@@ -27,6 +27,7 @@ use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
+use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\ListPaging;
@@ -46,6 +47,7 @@ use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
+use Heptapod\Contracts\Sleeper;
 use Heptapod\Contracts\SummaryParameters;
 use Heptapod\Contracts\TlsFailureReason;
 use Illuminate\Support\Facades\Config;
@@ -55,11 +57,21 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
+/**
+ * @phpstan-type UptimeObservation array{transfers: list<array<string, mixed>>, status: ?int, issues: list<string>, failure: ?FetchFailureKind, effectiveUrl: ?string, tlsReason: ?TlsFailureReason, tlsTarget: ?string}
+ */
 final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresenter, CheckSummaryPresenter, CheckType, MailEvidenceProvider, MailRecoveryEvidenceProvider
 {
+    /** A failed request is asked once more after this pause; 5 s outlasts a restart blip and still leaves 25 s of a default 30 s timeout inside the 60 s attempt. */
+    public const int RetryDelaySeconds = 5;
+
+    /** Local inspection limits, probe refusals and monitor outages mean we could not check; any confirmed failure still wins. */
+    private const array CheckErrorIssues = ['response_too_large', 'assertion_body_too_large', 'bot_protection', 'monitor_outage'];
+
     public function __construct(
         private OutboundHttp $http,
         private ListPaging $paging,
+        private Sleeper $sleeper,
         private ?CertificateFetcher $certificates = null,
         private ?MonitorOutageGuard $outageGuard = null,
     ) {}
@@ -220,7 +232,33 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
     {
         $part = $this->presentSummary($run->summary, $run->summaryParams);
 
-        return new CheckRunPresentationData([$part], history_label: $part->key === 'uptime.status' ? $part->withKey('checks.history.http_status') : null);
+        return new CheckRunPresentationData([$part], history_label: $part->key === 'uptime.status' ? $part->withKey('checks.history.http_status') : null,
+            details: self::retryDetails($run->evidence));
+    }
+
+    /**
+     * Names the failed first request of a retried run: always when the retry passed, and when the retry failed differently.
+     *
+     * @param  array<string, mixed>  $evidence
+     * @return list<CheckRunPresentationPartData>
+     */
+    private static function retryDetails(array $evidence): array
+    {
+        $first = $evidence['first_attempt'] ?? null;
+        if (! is_array($first)) {
+            return [];
+        }
+        /** @var array<string, mixed> $first */
+        $passed = ($evidence['issues'] ?? null) === [];
+        if (! $passed && array_all(['status_code', 'issues', 'failure_kind'], static fn (string $key): bool => ($first[$key] ?? null) === ($evidence[$key] ?? null))) {
+            return [];
+        }
+        $status = $first['status_code'] ?? null;
+
+        return [new CheckRunPresentationPartData($passed ? 'uptime.passed_on_retry' : 'uptime.failed_before_retry'), ...array_map(
+            static fn (string $key): CheckRunPresentationPartData => $key === 'uptime.status' && is_int($status) ? new CheckRunPresentationPartData('causes.http', ['status' => $status]) : new CheckRunPresentationPartData($key),
+            self::reasons($first),
+        )];
     }
 
     public function namesCheck(string $key): bool
@@ -318,18 +356,65 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             $headers['content-type'] = ['application/x-www-form-urlencoded'];
         }
         $maxResponseBytes = Config::integer('heptapod.uptime.max_response_bytes');
-        $response = $this->http->fetch(new FetchRequest(
+        $request = fn (int $timeout): FetchResult => $this->http->fetch(new FetchRequest(
             $context->url, $config['http_verb'], $headers, $body,
             maxWireBytes: $maxResponseBytes, maxDecodedBytes: $maxResponseBytes,
             redirects: RedirectPolicy::Operator, maxRedirects: $config['max_redirect_count'],
-            timeoutSeconds: (float) $config['timeout'], acceptedStatuses: range(100, 599), strictRedirects: false,
+            timeoutSeconds: (float) $timeout, acceptedStatuses: range(100, 599), strictRedirects: false,
         ), $context);
+        $observation = $this->observe($context, $config, $request($config['timeout']));
+        if (! $this->isDown($context, $observation)) {
+            return $this->outcome($context, ...$observation);
+        }
+        // The retry must end by the attempt deadline, which for a 1-minute check is also when its next run is due.
+        $retryTimeout = min($config['timeout'], (int) floor(($context->deadline->getTimestampMs() - CarbonImmutable::now()->getTimestampMs()) / 1000) - self::RetryDelaySeconds);
+        if ($retryTimeout < 1) {
+            return $this->guardedOutcome($context, $observation);
+        }
+        $this->sleeper->sleep(self::RetryDelaySeconds);
+        // A run cancelled or replaced during the pause must not send its retry.
+        $context->runControl?->assertActive();
+
+        return $this->guardedOutcome($context, $this->observe($context, $config, $request($retryTimeout)), [
+            'status_code' => $observation['status'], 'issues' => $observation['issues'], 'failure_kind' => $observation['failure']?->value,
+        ]);
+    }
+
+    /**
+     * Only the final failure feeds the monitor outage guard, so a request that passes on retry never joins a burst.
+     *
+     * @param  UptimeObservation  $observation
+     * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $firstAttempt
+     */
+    private function guardedOutcome(CheckContext $context, array $observation, ?array $firstAttempt = null): CheckOutcome
+    {
+        $failure = $observation['failure'];
+        $monitorOutage = $failure !== null ? $this->outageGuard?->evaluateFailure($context->checkId, $failure, CarbonImmutable::now('UTC')) : null;
+        if ($monitorOutage !== null) {
+            return $this->outcome($context, $observation['transfers'], $observation['status'], ['monitor_outage'], $failure, $observation['effectiveUrl'], monitorOutage: $monitorOutage, firstAttempt: $firstAttempt);
+        }
+
+        return $this->outcome($context, ...$observation, firstAttempt: $firstAttempt);
+    }
+
+    /**
+     * Would this observation record Down? Check errors (inspection limits, probe refusals, policy refusals) are not retried.
+     *
+     * @param  UptimeObservation  $observation
+     */
+    private function isDown(CheckContext $context, array $observation): bool
+    {
+        return array_diff($observation['issues'], self::CheckErrorIssues) !== [] && ! $context->policyRefusals->first() instanceof FetchFailure;
+    }
+
+    /**
+     * @param  array{look_for_string: ?string, absent_string: ?string, expected_response_headers: list<array{name: string, condition: string, value: string}>, response_body_assertions: ?list<array{path: string, operator: string, value?: ?string}>, valid_status_codes: list<string>, expected_final_redirect_url: ?string}  $config
+     * @return UptimeObservation
+     */
+    private function observe(CheckContext $context, array $config, FetchResult $response): array
+    {
         $transfers = $response->transfers;
         if ($response->failure instanceof FetchFailure) {
-            $monitorOutage = $this->outageGuard?->evaluateFailure($context->checkId, $response->failure->kind, CarbonImmutable::now('UTC'));
-            if ($monitorOutage !== null) {
-                return $this->outcome($context, $transfers, $response->status, ['monitor_outage'], $response->failure->kind, $response->effectiveUrl, monitorOutage: $monitorOutage);
-            }
             $issue = match ($response->failure->kind) {
                 FetchFailureKind::TooManyRedirects => 'redirect_limit',
                 FetchFailureKind::RedirectBlocked => 'redirect_blocked',
@@ -340,14 +425,16 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
                 FetchFailureKind::InvalidRequest => 'connection',
             };
 
-            return $this->outcome($context, $transfers, $response->status, [$issue], $response->failure->kind, $response->effectiveUrl, $response->failure->tlsReason, $response->failure->tlsTarget);
+            return ['transfers' => $transfers, 'status' => $response->status, 'issues' => [$issue], 'failure' => $response->failure->kind,
+                'effectiveUrl' => $response->effectiveUrl, 'tlsReason' => $response->failure->tlsReason, 'tlsTarget' => $response->failure->tlsTarget];
         }
 
         $issues = [];
         if (! Str::is($config['valid_status_codes'], (string) $response->status)) {
             // A probe refusal says nothing about whether visitors can reach the site.
             if (AutomatedCheckBlock::reason($response->status, $response->headers, substr($response->body, 0, AutomatedCheckBlock::BODY_PREFIX_BYTES)) === AutomatedCheckBlockReason::BotProtection) {
-                return $this->outcome($context, $transfers, $response->status, ['bot_protection'], null, $response->effectiveUrl ?? $context->url);
+                return ['transfers' => $transfers, 'status' => $response->status, 'issues' => ['bot_protection'], 'failure' => null,
+                    'effectiveUrl' => $response->effectiveUrl ?? $context->url, 'tlsReason' => null, 'tlsTarget' => null];
             }
             $issues[] = 'status';
         }
@@ -373,7 +460,8 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             $issues[] = $assertionIssue;
         }
 
-        return $this->outcome($context, $transfers, $response->status, $issues, null, $response->effectiveUrl ?? $context->url);
+        return ['transfers' => $transfers, 'status' => $response->status, 'issues' => $issues, 'failure' => null,
+            'effectiveUrl' => $response->effectiveUrl ?? $context->url, 'tlsReason' => null, 'tlsTarget' => null];
     }
 
     /**
@@ -441,8 +529,9 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
     /** @param list<array<string, mixed>> $transfers
      * @param  list<string>  $issues
      * @param  'dns'|'network'|null  $monitorOutage
+     * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $firstAttempt
      */
-    private function outcome(CheckContext $context, array $transfers, ?int $status, array $issues, ?FetchFailureKind $failure = null, ?string $effectiveUrl = null, ?TlsFailureReason $tlsReason = null, ?string $tlsTarget = null, ?string $monitorOutage = null): CheckOutcome
+    private function outcome(CheckContext $context, array $transfers, ?int $status, array $issues, ?FetchFailureKind $failure = null, ?string $effectiveUrl = null, ?TlsFailureReason $tlsReason = null, ?string $tlsTarget = null, ?string $monitorOutage = null, ?array $firstAttempt = null): CheckOutcome
     {
         $curl = [];
         $last = $transfers === [] ? [] : array_last($transfers);
@@ -540,8 +629,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
         }
 
         $presented = $this->presentSummary($summary, $summaryParams);
-        // Local inspection limits, probe refusals and monitor outages mean we could not check; any confirmed failure still wins.
-        $checkError = $issues !== [] && array_diff($issues, ['response_too_large', 'assertion_body_too_large', 'bot_protection', 'monitor_outage']) === []
+        $checkError = $issues !== [] && array_diff($issues, self::CheckErrorIssues) === []
             ? new CheckError(ReclassifiedCheckError::class, match ($issues[0]) {
                 'bot_protection' => 'Monitored URL served a bot protection challenge.',
                 'monitor_outage' => $monitorOutage === 'dns'
@@ -553,7 +641,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
 
         return new CheckOutcome($issues === [] ? RunResult::Succeeded : ($checkError instanceof CheckError ? RunResult::Errored : RunResult::Failed), $presented->key, $presented->params, $metrics,
             new UptimeEvidence($status, $issues, $failure?->value, $config['timeout'], $effectiveUrl,
-                $config['expected_final_redirect_url'], $config['look_for_string'], $config['absent_string']),
+                $config['expected_final_redirect_url'], $config['look_for_string'], $config['absent_string'], $firstAttempt),
             error: $checkError,
             availabilityFailure: $monitorOutage !== null ? null
                 : ($failure === FetchFailureKind::Tls ? AvailabilityFailure::Tls

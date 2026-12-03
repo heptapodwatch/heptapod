@@ -11,13 +11,16 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\RunResult;
+use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Event;
 use Heptapod\Models\User;
 use Heptapod\Testing\ApiSpec;
+use Heptapod\Testing\FakeMonotonicClock;
 use Heptapod\Testing\FakeOutboundHttp;
+use Heptapod\Testing\FakeSleeper;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
@@ -31,6 +34,8 @@ beforeEach(function (): void {
 });
 
 it('discards a result from before a configuration edit and executes the replacement settings', function (array $attributes, string $url, string $header): void {
+    // The retry pause lets the revoked attempt notice the edit before it sends a second request.
+    app()->instance(Sleeper::class, new FakeSleeper(FakeMonotonicClock::use()));
     $check = Check::factory()->create();
     $definition = app(CheckRegistry::class)->get(CheckKey::Uptime)->definition();
     $claims = app(ClaimService::class);

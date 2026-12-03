@@ -6,11 +6,14 @@ use Carbon\CarbonImmutable;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Message;
 use GuzzleHttp\Psr7\Response;
+use Heptapod\Addons\Uptime\UptimeCheck;
 use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\CheckRunPresentationInput;
+use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
@@ -19,9 +22,11 @@ use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\RunResult;
+use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
+use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -56,8 +61,37 @@ function runUptimeAddon(array $config = [], string $url = 'https://probe.test/st
             $body = implode('&', array_map(static fn (array $pair): string => urlencode($pair['name']).'='.urlencode($pair['value']), $config['payload']));
             $headers['content-type'] = ['application/x-www-form-urlencoded'];
         }
-        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondWith(new FetchRequest($url, $config['http_verb'] ?? 'GET', $headers, $body, 10485760, 10485760, RedirectPolicy::Operator, $config['max_redirect_count'] ?? 5, timeoutSeconds: (float) ($config['timeout'] ?? 30), acceptedStatuses: range(100, 599), strictRedirects: false), $response));
+        $http = new FakeOutboundHttp;
+        // A failed request is retried with at most the time left in the 60 s attempt.
+        foreach (array_unique([$config['timeout'] ?? 30, min($config['timeout'] ?? 30, 60 - UptimeCheck::RetryDelaySeconds)]) as $timeout) {
+            $http->respondWith(new FetchRequest($url, $config['http_verb'] ?? 'GET', $headers, $body, 10485760, 10485760, RedirectPolicy::Operator, $config['max_redirect_count'] ?? 5, timeoutSeconds: (float) $timeout, acceptedStatuses: range(100, 599), strictRedirects: false), $response);
+        }
+        app()->instance(OutboundHttp::class, $http);
     }
+
+    return executeUptimeCheck($config, $url);
+}
+
+/**
+ * Answers each uptime request with the next response; a closure response runs while that request is in flight.
+ *
+ * @param  list<FetchResult|Closure(): FetchResult>  $responses
+ * @param  array<string, mixed>  $config
+ */
+function runUptimeRequests(array $responses, array $config = []): CheckRun
+{
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function () use (&$responses): FetchResult {
+        $next = array_shift($responses) ?? throw new LogicException('Unexpected extra uptime request.');
+
+        return $next instanceof Closure ? $next() : $next;
+    }));
+
+    return executeUptimeCheck($config, 'https://probe.test/start');
+}
+
+/** @param array<string, mixed> $config */
+function executeUptimeCheck(array $config, string $url): CheckRun
+{
     $check = Check::factory()->for(Site::factory()->state(['url' => $url]))->create([
         'config' => app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema->validateConfig($config),
     ]);
@@ -627,7 +661,8 @@ it('redacts uptime diagnostic URLs without rewriting protocol keys, issue codes 
         ->and($run->evidence['status_code'])->toBe(503)
         ->and($run->evidence['issues'])->toBe(['status'])
         ->and($run->evidence['timeout_seconds'])->toBe(1234)
-        ->and($run->evidence['effective_url'])->toBe('http://fixtures.test/fail?[redacted]');
+        ->and($run->evidence['effective_url'])->toBe('http://fixtures.test/fail?[redacted]')
+        ->and($run->evidence['first_attempt'])->toEqual(['status_code' => 503, 'issues' => ['status'], 'failure_kind' => null]);
 
     $history = app(CheckRegistry::class)->get(CheckKey::Uptime)->history($run->check_id);
     expect($history->runs[0]['reasons'])->toBe(['uptime.status']);
@@ -639,3 +674,67 @@ it('redacts uptime diagnostic URLs without rewriting protocol keys, issue codes 
         ->and($incidentEvidence->facts['timeout_seconds'])->toBe(1234)
         ->and($incidentEvidence->facts['effective_url'])->toBe('http://fixtures.test/fail?[redacted]');
 });
+
+it('asks a failed site once more 5 s later and records Up when the retry passes', function (): void {
+    $run = runUptimeRequests([new FetchResult(null, failure: new FetchFailure(FetchFailureKind::Connect)), new FetchResult(200)]);
+
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and($run->summary)->toBe('uptime.succeeded')
+        ->and($run->evidence['status_code'])->toBe(200)
+        ->and($run->evidence['first_attempt'])->toEqual(['status_code' => null, 'issues' => ['connection'], 'failure_kind' => 'connect'])
+        ->and(app(OutboundHttp::class)->requests)->toHaveCount(2)
+        ->and(app(Sleeper::class)->slept)->toBe([5])
+        ->and(Incident::query()->count())->toBe(0);
+    $owner = User::factory()->owner()->create();
+    $attempt = CheckRunAttempt::query()->where('check_run_id', $run->id)->sole();
+    $this->withToken($owner->createToken('read', ['checks:read'])->plainTextToken)->getJson('/api/runs/attempt:'.$attempt->id)
+        ->assertJsonPath('result.result', 'succeeded')
+        ->assertJsonPath('result.headline_parts.details.0.key', 'uptime.passed_on_retry')
+        ->assertJsonPath('result.headline_parts.details.1.key', 'causes.outbound.connect');
+});
+
+it('records Down with the retry evidence when the retry fails too, naming a different first failure', function (FetchResult $first, array $firstAttempt, array $details): void {
+    $run = runUptimeRequests([$first, new FetchResult(503)]);
+
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and($run->summary)->toBe('uptime.http_reason')->and($run->summary_params['status'])->toBe(503)
+        ->and($run->evidence['status_code'])->toBe(503)
+        ->and($run->evidence['issues'])->toBe(['status'])
+        ->and($run->evidence['first_attempt'])->toEqual($firstAttempt)
+        ->and(app(OutboundHttp::class)->requests)->toHaveCount(2);
+    $presentation = app(CheckRegistry::class)->get(CheckKey::Uptime)->presentRun(new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params));
+    expect(array_map(static fn (CheckRunPresentationPartData $part): string => $part->key, $presentation->details))->toBe($details);
+})->with([
+    'timeout, then HTTP 503' => [new FetchResult(null, failure: new FetchFailure(FetchFailureKind::Timeout)), ['status_code' => null, 'issues' => ['connection'], 'failure_kind' => 'timeout'], ['uptime.failed_before_retry', 'causes.outbound.timeout']],
+    'HTTP 503 twice' => [new FetchResult(503), ['status_code' => 503, 'issues' => ['status'], 'failure_kind' => null], []],
+]);
+
+it('never retries a check error or a pass', function (FetchResult $response, RunResult $result): void {
+    $run = runUptimeRequests([$response]);
+
+    expect($run->result)->toBe($result)
+        ->and($run->evidence['first_attempt'])->toBeNull()
+        ->and(app(OutboundHttp::class)->requests)->toHaveCount(1)
+        ->and(app(Sleeper::class)->slept)->toBe([]);
+})->with([
+    'up' => [new FetchResult(200), RunResult::Succeeded],
+    'bot protection' => [new FetchResult(403, headers: ['cf-mitigated' => ['challenge']]), RunResult::Errored],
+    'response too large' => [new FetchResult(null, failure: new FetchFailure(FetchFailureKind::TooLarge)), RunResult::Errored],
+]);
+
+it('shortens a retry to the time left in the attempt and skips one that cannot fit', function (int $firstRequestSeconds, ?float $retryTimeout): void {
+    $slowFailure = function () use ($firstRequestSeconds): FetchResult {
+        test()->travel($firstRequestSeconds)->seconds();
+
+        return new FetchResult(null, failure: new FetchFailure(FetchFailureKind::Timeout));
+    };
+    $run = runUptimeRequests($retryTimeout === null ? [$slowFailure] : [$slowFailure, new FetchResult(200)]);
+
+    expect(array_map(static fn (array $sent): ?float => $sent['request']->timeoutSeconds, app(OutboundHttp::class)->requests))
+        ->toBe($retryTimeout === null ? [30.0] : [30.0, $retryTimeout])
+        ->and($run->result)->toBe($retryTimeout === null ? RunResult::Failed : RunResult::Succeeded);
+})->with([
+    'full timeout fits' => [20, 30.0],
+    'shortened to the deadline' => [50, 5.0],
+    'no second left' => [55, null],
+]);

@@ -446,3 +446,26 @@ it('guards RunControlProbe against overlapping execution with WithoutOverlapping
     expect($middleware)->toHaveCount(1)
         ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class);
 });
+
+it('leaves a failure out of the burst when the uptime retry passes', function (): void {
+    $probe = FakeControlProbe::dnsFailing();
+    app()->instance(ControlProbe::class, $probe);
+    $checks = uptimeBurstChecks(4, 'blip');
+    $answers = [];
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use (&$answers): FetchResult {
+        $answers[$request->url] = ($answers[$request->url] ?? 0) + 1;
+
+        return $answers[$request->url] === 1 ? new FetchResult(null, failure: new FetchFailure(FetchFailureKind::Dns)) : new FetchResult(200);
+    }));
+    Bus::fake([RunCheck::class, RunControlProbe::class]);
+
+    foreach ($checks as $check) {
+        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+        app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 60);
+        expect(CheckRun::query()->where('check_id', $check->id)->sole()->result)->toBe(RunResult::Succeeded);
+    }
+
+    // Four first-request DNS failures would cross the three-check burst threshold if the guard saw them.
+    Bus::assertNotDispatched(RunControlProbe::class);
+    expect(Redis::connection('cache')->command('zcard', [MonitorOutageDetector::BurstKey]))->toBe(0);
+});

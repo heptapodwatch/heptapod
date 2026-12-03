@@ -10,6 +10,7 @@ use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\MonitorOutageGuard;
 use Heptapod\Contracts\OhDearImportMapping;
+use Heptapod\Contracts\Sleeper;
 use Illuminate\Support\ServiceProvider;
 
 final class UptimeServiceProvider extends ServiceProvider
@@ -19,6 +20,7 @@ final class UptimeServiceProvider extends ServiceProvider
         $this->app->bind(UptimeCheck::class, fn (): UptimeCheck => new UptimeCheck(
             $this->app->make(OutboundHttp::class),
             $this->app->make(ListPaging::class),
+            $this->app->make(Sleeper::class),
             $this->app->bound(CertificateFetcher::class) ? $this->app->make(CertificateFetcher::class) : null,
             $this->app->bound(MonitorOutageGuard::class) ? $this->app->make(MonitorOutageGuard::class) : null,
         ));

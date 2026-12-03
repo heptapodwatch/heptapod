@@ -136,6 +136,9 @@ A sensitivity has four settings. A preset fills all four; you can then change ea
 
 ### Uptime outages
 
+- A failed uptime request is asked once more 5 seconds later, in the same check. The check is **Down** only if that retry fails too. If the retry passes, the check is up, and the run notes that the first request failed.
+- The retry ends within the check's 60-second run. If the first request took most of it, the retry gets only the remaining time, or is skipped when less than a second is left.
+- **Check error** results, such as bot protection or a response over the size limit, are not retried.
 - **Alert after** counts failed minutes from the first failed check. It also applies to uptime check errors.
 - An interruption shorter than the delay stays in the incident list without an alert.
 - A short recovery without enough good checks stays in the same episode, with one opening alert per channel. Its Since time and duration cover the episode.
