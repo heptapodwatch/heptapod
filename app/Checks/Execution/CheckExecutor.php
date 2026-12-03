@@ -48,7 +48,7 @@ use Throwable;
 
 final readonly class CheckExecutor
 {
-    public function __construct(private CheckRegistry $registry, private HistoryReader $history, private ResultRecorder $recorder, private DatabaseClock $clock) {}
+    public function __construct(private CheckRegistry $registry, private HistoryReader $history, private ResultRecorder $recorder, private DatabaseClock $clock, private MonotonicClock $elapsed) {}
 
     public function execute(int $checkId, string $claimToken, int $timeout): void
     {
@@ -87,7 +87,7 @@ final readonly class CheckExecutor
         if ($type instanceof GuardsAcceptance) {
             $context = $context->withAcceptanceRevision($type->revision($checkId));
         }
-        $control = new AttemptControl($checkId, $claimToken);
+        $control = new AttemptControl($checkId, $claimToken, $this->elapsed);
         $context = $context->withRunControl($control, $control);
         $schema = $type->definition()->configSchema;
         $root = new Field(FieldType::Object, properties: $schema->fields);

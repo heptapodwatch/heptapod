@@ -44,6 +44,7 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Support\Api\ApiHeadline;
 use Heptapod\Testing\ClaimedRun;
+use Heptapod\Testing\FakeMonotonicClock;
 use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Arr;
@@ -509,13 +510,21 @@ it('reports probed URLs of its window as run progress', function (): void {
 
 it('broadcasts run progress between the chunks of one probe batch', function (): void {
     $broadcastBeforeThirdChunk = null;
-    $fake = (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use (&$broadcastBeforeThirdChunk): FetchResult {
+    $elapsed = FakeMonotonicClock::use();
+    $fake = (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use (&$broadcastBeforeThirdChunk, $elapsed): FetchResult {
         if ($request->url === 'http://fixtures.test/sitemap.xml') {
             return new FetchResult(200, sitemapXml(sitemapPages(300)));
         }
         // Each chunk of 100 probes takes longer than the one-second progress throttle.
         if (in_array($request->url, ['http://fixtures.test/page-1', 'http://fixtures.test/page-101'], true)) {
-            $this->travel(2)->seconds();
+            $elapsed->advanceSeconds(2);
+        }
+        // Page 50 refuses HEAD; it counts as checked only once its fallback GET answers, after the HEAD chunks.
+        if ($request->url === 'http://fixtures.test/page-50') {
+            if ($request->method === 'HEAD') {
+                return new FetchResult(405, failure: new FetchFailure(FetchFailureKind::HttpStatus, 405));
+            }
+            $elapsed->advanceSeconds(2);
         }
         if ($request->url === 'http://fixtures.test/page-201') {
             $broadcastBeforeThirdChunk = Queue::pushed(BroadcastLiveSignal::class)
@@ -534,7 +543,8 @@ it('broadcasts run progress between the chunks of one probe batch', function ():
     runSitemap($context);
 
     $attemptId = CheckRunAttempt::query()->where('check_id', $context->checkId)->sole()->id;
-    expect($broadcastBeforeThirdChunk)->toBe([[0, 300, $attemptId], [100, 300, $attemptId], [200, 300, $attemptId]]);
+    expect($broadcastBeforeThirdChunk)->toBe([[0, 300, $attemptId], [99, 300, $attemptId], [199, 300, $attemptId]])
+        ->and(CheckRunAttempt::query()->findOrFail($attemptId)->progress_done)->toBe(300);
 });
 
 it('reports the sitemap files as run progress while it reads them', function (): void {

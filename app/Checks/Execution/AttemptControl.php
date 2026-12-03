@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Checks\Execution;
 
-use Carbon\CarbonImmutable;
 use Heptapod\Contracts\RunCancelled;
 use Heptapod\Contracts\RunControl;
 use Heptapod\Contracts\RunProgress;
@@ -15,14 +14,13 @@ use Illuminate\Support\Facades\DB;
 
 final class AttemptControl implements RunControl, RunProgress
 {
-    /** Milliseconds on the app clock, not a monotonic one, so the throttles follow a test's travel. */
     private int $lastReport = 0;
 
     private ?string $lastPhase = null;
 
-    private int $lastActiveCheck = 0;
+    private ?int $lastActiveCheck = null;
 
-    public function __construct(private readonly int $checkId, private readonly string $claimToken) {}
+    public function __construct(private readonly int $checkId, private readonly string $claimToken, private readonly MonotonicClock $clock) {}
 
     public function assertActive(): void
     {
@@ -31,8 +29,8 @@ final class AttemptControl implements RunControl, RunProgress
 
     private function checkActive(bool $force): void
     {
-        $now = CarbonImmutable::now()->getTimestampMs();
-        if (! $force && $now - $this->lastActiveCheck < 1000) {
+        $now = $this->clock->nanoseconds();
+        if (! $force && $this->lastActiveCheck !== null && $now - $this->lastActiveCheck < 1_000_000_000) {
             return;
         }
         $active = DB::table('check_run_attempts as attempt')
@@ -55,9 +53,9 @@ final class AttemptControl implements RunControl, RunProgress
             throw new \InvalidArgumentException('Invalid run progress.');
         }
         $this->assertActive();
-        $now = CarbonImmutable::now()->getTimestampMs();
+        $now = $this->clock->nanoseconds();
         // A new phase shows at once; counters within a phase stay throttled.
-        if ($phase === $this->lastPhase && $now - $this->lastReport < 1000) {
+        if ($phase === $this->lastPhase && $now - $this->lastReport < 1_000_000_000) {
             return;
         }
         $updated = DB::table('check_run_attempts')

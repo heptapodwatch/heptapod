@@ -34,6 +34,7 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\CheckRunsReader;
 use Heptapod\Queries\RunsReader;
+use Heptapod\Testing\FakeMonotonicClock;
 use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -230,14 +231,15 @@ it('cancels Lighthouse at a checkpoint after releasing its proxy scope', functio
         throw new LogicException('Lighthouse fixture is missing.');
     }
     $calls = [];
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request) use ($check, $fixture, &$calls, $busy): FetchResult {
+    $elapsed = FakeMonotonicClock::use();
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use ($check, $fixture, &$calls, $busy, $elapsed): FetchResult {
         $calls[] = [$request->method, $request->url];
         if ($request->method === 'POST' && str_ends_with($request->url, '/scopes')) {
             return new FetchResult(200, json_encode(['token' => str_repeat('a', 64)], JSON_THROW_ON_ERROR));
         }
         if ($request->method === 'POST' && str_ends_with($request->url, '/lighthouse')) {
             app(CancelCheckRun::class)($check);
-            $this->travel(2)->seconds();
+            $elapsed->advanceSeconds(2);
 
             return $busy ? new FetchResult(429, failure: new FetchFailure(FetchFailureKind::HttpStatus, 429)) : new FetchResult(200, $fixture);
         }
@@ -483,11 +485,12 @@ it('throttles progress and rejects cancellation at addon checkpoints', function 
     $started = CarbonImmutable::now('UTC');
     $check->forceFill(['run_started_at' => $started, 'active_run_id' => 123458])->save();
     $attempt->update(['phase' => RunPhase::Running, 'started_at' => $started]);
-    $control = new AttemptControl($check->id, $attempt->claim_token);
+    $elapsed = new FakeMonotonicClock;
+    $control = new AttemptControl($check->id, $attempt->claim_token, $elapsed);
     $control->report(1, 3, 'lighthouse');
     $control->report(2, 3, 'lighthouse');
     expect($attempt->refresh()->progress_done)->toBe(1)->and($attempt->progress_total)->toBe(3);
-    $probe = new AttemptControl($check->id, $attempt->claim_token);
+    $probe = new AttemptControl($check->id, $attempt->claim_token, $elapsed);
     DB::enableQueryLog();
     DB::flushQueryLog();
     for ($index = 0; $index < 100; $index++) {
@@ -497,8 +500,10 @@ it('throttles progress and rejects cancellation at addon checkpoints', function 
     DB::disableQueryLog();
     expect($reads)->toHaveCount(1);
     app(CancelCheckRun::class)($check);
-    $this->travel(2)->seconds();
-    expect(fn (): mixed => $control->report(3, 3, 'lighthouse'))->toThrow(RunCancelled::class);
+    expect(fn (): mixed => $probe->assertActive())->not->toThrow(RunCancelled::class);
+    $elapsed->advanceSeconds(2);
+    expect(fn (): mixed => $probe->assertActive())->toThrow(RunCancelled::class)
+        ->and(fn (): mixed => $control->report(3, 3, 'lighthouse'))->toThrow(RunCancelled::class);
 });
 
 it('rejects revoked and lease-replaced attempts at addon checkpoints', function (): void {
@@ -512,18 +517,18 @@ it('rejects revoked and lease-replaced attempts at addon checkpoints', function 
 
     // 1. Lease replaced by a newer claim (without setting cancel_requested_at on the stale attempt).
     $check->forceFill(['claim_token' => (string) Str::uuid()])->save();
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token)->assertActive())
+    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
         ->toThrow(RunCancelled::class);
 
     // 2. Same claim token on check, but attempt phase is no longer running (e.g. marked failed).
     $check->forceFill(['claim_token' => $attempt->claim_token])->save();
     $attempt->update(['phase' => RunPhase::Failed]);
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token)->assertActive())
+    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
         ->toThrow(RunCancelled::class);
 
     // 3. Check claim cleared (revoked) while attempt row still says running.
     $attempt->update(['phase' => RunPhase::Running]);
     $check->forceFill(['claim_token' => null])->save();
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token)->assertActive())
+    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
         ->toThrow(RunCancelled::class);
 });
