@@ -148,6 +148,36 @@ impl CheckRunner {
             context.acceptance_revision = Some(cron_current_revision(&self.pool, check_id).await?);
         }
 
+        // Match CheckExecutor.php:96-102: refuse stored short secrets (< 4 chars) before any outbound request.
+        let has_short_secret = context.secrets.iter().any(|s| s.chars().count() < 4)
+            || context
+                .crawler_headers
+                .iter()
+                .any(|h| h.value.chars().count() < 4);
+        if has_short_secret {
+            self.http_client.evict_scope(&context);
+            let mut outcome = CheckOutcome::new(
+                RunResult::Errored,
+                "checks.secret_too_short",
+                BTreeMap::new(),
+                None,
+            );
+            outcome.error = Some(CheckError::new(
+                VALIDATION_EXCEPTION_CLASS,
+                "Secrets must be at least 4 characters.",
+            ));
+            let recordable = RecordableRun {
+                check_id,
+                claim_token,
+                started_at: context.started_at,
+                ended_at: self.clock.now(),
+                outcome: Some(RunOutcome::Completed(Box::new(outcome))),
+                acceptance_revision: context.acceptance_revision,
+            };
+            let recorded = self.recorder.record(&recordable, &NoopFinalizer).await?;
+            return Ok(Some(recorded));
+        }
+
         let control =
             AttemptControl::new(self.pool.clone(), check_id, claim_token, self.live.clone());
 

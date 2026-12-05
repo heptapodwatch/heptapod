@@ -447,14 +447,7 @@ fn builtin_whois_server(tld: &str) -> Option<WhoisServerSpec> {
         // Common gTLDs & ccTLDs
         "com" | "net" => tcp("whois.verisign-grs.com", Some("domain %s")),
         "org" => tcp("whois.publicinterestregistry.org", None),
-        "info" | "io" | "sh" | "ac" | "pro" | "mobi" | "live" | "digital" | "agency" | "studio"
-        | "media" | "works" | "world" | "today" | "email" | "solutions" | "systems"
-        | "technology" | "software" | "network" | "group" | "team" | "company" | "services"
-        | "support" | "consulting" | "ventures" | "partners" | "capital" | "finance" | "fund"
-        | "holdings" | "management" | "marketing" | "academy" | "center" | "community"
-        | "education" | "institute" | "school" | "training" | "university" | "zone" => {
-            tcp("whois.nic.io", None)
-        }
+        "io" | "sh" | "ac" => tcp("whois.nic.io", None),
         "at" => tcp("whois.nic.at", None),
         "eu" => tcp("whois.eu", None),
         "de" => tcp("whois.denic.de", Some("-T dn,ace %s")),
