@@ -253,6 +253,54 @@ services:
             timeout: 10s
             retries: 3
 
+    engine:
+        profiles: [rust-engine]
+        build:
+            context: .
+            dockerfile: engine/Dockerfile
+        init: true
+        dns_opt: ['timeout:2', 'attempts:2']
+        environment:
+            <<: *live
+            APP_NAME: ${APP_NAME:-Heptapod}
+            APP_KEY: ${APP_KEY:-}
+            APP_PREVIOUS_KEYS: ${APP_PREVIOUS_KEYS:-}
+            DB_HOST: ${DB_HOST:-postgres}
+            DB_PORT: ${DB_PORT:-5432}
+            DB_DATABASE: ${DB_DATABASE:-heptapod}
+            DB_USERNAME: ${DB_USERNAME:-heptapod}
+            DB_PASSWORD: ${DB_PASSWORD:-secret}
+            DB_SSLMODE: ${DB_SSLMODE:-prefer}
+            DB_BACKGROUND_STATEMENT_TIMEOUT: ${DB_BACKGROUND_STATEMENT_TIMEOUT:-120s}
+            REDIS_HOST: ${REDIS_HOST:-redis}
+            REDIS_PORT: ${REDIS_PORT:-6379}
+            REDIS_USERNAME: ${REDIS_USERNAME:-}
+            REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+            REDIS_DB: ${REDIS_DB:-0}
+            REDIS_CACHE_DB: ${REDIS_CACHE_DB:-1}
+            REDIS_PREFIX: ${REDIS_PREFIX:-}
+            CACHE_PREFIX: ${CACHE_PREFIX:-}
+            HEPTAPOD_VERSION: ${HEPTAPOD_VERSION:-unknown}
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-uptime,performance}
+            HEPTAPOD_FAST_CONCURRENCY: ${HEPTAPOD_FAST_CONCURRENCY:-16}
+            HEPTAPOD_CRAWL_CONCURRENCY: ${HEPTAPOD_CRAWL_CONCURRENCY:-2}
+            HEPTAPOD_CRAWL_TIMEOUT_SECONDS: ${HEPTAPOD_CRAWL_TIMEOUT_SECONDS:-1200}
+            HEPTAPOD_BROWSER_ENABLED: ${HEPTAPOD_BROWSER_ENABLED:-true}
+            HEPTAPOD_LIGHTHOUSE_URL: ${HEPTAPOD_LIGHTHOUSE_URL:-http://lighthouse:3000}
+            HEPTAPOD_LIGHTHOUSE_PROXY_CONTROL_URL: ${HEPTAPOD_LIGHTHOUSE_PROXY_CONTROL_URL:-http://lighthouse-proxy-control:3129}
+            HEPTAPOD_CONTROL_PROBE_DNS_HOSTS: ${HEPTAPOD_CONTROL_PROBE_DNS_HOSTS:-one.one.one.one,dns.google}
+            HEPTAPOD_CONTROL_PROBE_IP_TARGETS: ${HEPTAPOD_CONTROL_PROBE_IP_TARGETS:-1.1.1.1:443,8.8.8.8:443}
+            MONITORING_RAW_RETENTION_DAYS: ${MONITORING_RAW_RETENTION_DAYS:-30}
+            UPTIME_MAX_RESPONSE_BYTES: ${UPTIME_MAX_RESPONSE_BYTES:-10485760}
+            CERTIFICATE_HEALTH_CA_FILE: ${CERTIFICATE_HEALTH_CA_FILE:-}
+            RUST_LOG: ${RUST_LOG:-info}
+        networks: [default, lighthouse-browser, lighthouse-control]
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
     dispatcher:
         <<: *dev
         command: ['php', 'artisan', 'heptapod:dispatch']
