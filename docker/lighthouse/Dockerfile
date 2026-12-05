@@ -1,4 +1,5 @@
 FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS proxy-build
+# hadolint ignore=DL3018
 RUN apk add --no-cache musl-dev
 WORKDIR /repo/docker/lighthouse/proxy-rs
 # PHP config and the embedded proxy policy use the same metadata endpoint list.
