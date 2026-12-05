@@ -31,6 +31,43 @@ fn empty_body() -> BoxBody {
         .boxed()
 }
 
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    out.push(val);
+                    i += 3;
+                    continue;
+                }
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn strip_hop_by_hop_headers(headers: &mut http::HeaderMap) {
+    for name in [
+        "connection",
+        "proxy-connection",
+        "keep-alive",
+        "te",
+        "trailer",
+        "upgrade",
+    ] {
+        headers.remove(name);
+    }
+}
+
 struct Scope {
     site_host: String,
     expires: Instant,
@@ -99,7 +136,7 @@ async fn handle_control(
             .split('&')
             .filter_map(|kv| kv.split_once('='))
             .find(|(k, _)| *k == "host")
-            .map(|(_, v)| v.to_string())
+            .map(|(_, v)| percent_decode(v))
             .unwrap_or_default();
 
         let scopes = broker.scopes.lock().unwrap();
@@ -464,6 +501,7 @@ async fn handle_proxy(
         .map(|pq| pq.as_str())
         .unwrap_or("/");
     *req.uri_mut() = path_and_query.parse().unwrap_or_else(|_| "/".parse().unwrap());
+    strip_hop_by_hop_headers(req.headers_mut());
 
     match sender.send_request(req).await {
         Ok(resp) => Ok(resp.map(|b| b.boxed())),
