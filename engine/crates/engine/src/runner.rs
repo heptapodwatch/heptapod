@@ -11,7 +11,8 @@ use heptapod_checks::{
 };
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
-    ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv, LiveSignalPublisher, NoopFinalizer,
+    CheckDataMaintenance, ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv,
+    LiveSignalPublisher, NoopFinalizer, RetentionPolicy,
 };
 use heptapod_http::{
     GuardedHttpClient, GuardedHttpClientConfig, GuardedTlsFetcher, SystemTargetResolver,
@@ -36,6 +37,14 @@ pub struct DaemonConfig {
     pub crawl_concurrency: usize,
     pub browser_concurrency: usize,
     pub batch_size: i64,
+    pub enable_maintenance: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct MaintainCheckDataConfig {
+    pub from: Option<DateTime<Utc>>,
+    pub until: Option<DateTime<Utc>>,
+    pub clock: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone)]
@@ -102,8 +111,8 @@ async fn build_runtime(
         },
     ));
     let tls_fetcher = Arc::new(GuardedTlsFetcher::new(
-        resolver,
-        policy,
+        resolver.clone(),
+        policy.clone(),
         TlsFetchConfig {
             ca_file,
             ..TlsFetchConfig::default()
@@ -112,7 +121,7 @@ async fn build_runtime(
 
     let uptime = Arc::new(UptimeCheck::new(
         http_client.clone(),
-        Some(tls_fetcher),
+        Some(tls_fetcher.clone()),
         Arc::new(TokioChunkedSleeper),
         Arc::new(RedisRetryBudget::new(env.redis.clone())),
         Arc::new(RedisMonitorOutageGuard::from_env(env.redis.clone())),
@@ -136,6 +145,9 @@ async fn build_runtime(
         claim_service.clone(),
         recorder,
         http_client,
+        tls_fetcher,
+        resolver,
+        policy,
         uptime,
         performance,
         clock.clone(),
@@ -214,6 +226,20 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         run_pg_wake_listener(listener_pool, listener_wake, listener_shutdown).await;
     });
 
+    let maintenance_handle = if cfg.enable_maintenance {
+        let maint_pool = runtime.pool.clone();
+        let maint_redis = env.redis.clone();
+        let maint_policy = RetentionPolicy::from_env(&env)
+            .context("invalid monitoring retention policy for daemon maintenance")?;
+        let maint_shutdown = shutdown_rx.clone();
+        Some(tokio::spawn(async move {
+            run_hourly_maintenance_loop(maint_pool, maint_redis, maint_policy, maint_shutdown)
+                .await;
+        }))
+    } else {
+        None
+    };
+
     let mut tasks: JoinSet<()> = JoinSet::new();
     let mut tick_interval =
         tokio::time::interval(StdDuration::from_secs(DISPATCH_INTERVAL_SECONDS));
@@ -267,6 +293,9 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
 
     let _ = shutdown_tx.send(true);
     listener_handle.abort();
+    if let Some(handle) = maintenance_handle {
+        let _ = handle.await;
+    }
 
     let remaining = tasks.len();
     if remaining > 0 {
@@ -653,6 +682,70 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     });
     println!("{}", serde_json::to_string(&summary)?);
     Ok(())
+}
+
+pub async fn maintain_check_data(env: EngineEnv, cfg: MaintainCheckDataConfig) -> Result<()> {
+    let policy = RetentionPolicy::from_env(&env).context("invalid retention policy")?;
+    let pool = env.db.connect_pool(4).await?;
+    let maintenance = CheckDataMaintenance::new(pool, Some(env.redis.clone()));
+    let at = cfg.clock.unwrap_or_else(Utc::now);
+    let report = maintenance
+        .maintain(at, cfg.from, cfg.until, policy)
+        .await
+        .context("check data maintenance failed")?;
+    for skipped in &report.skipped {
+        tracing::warn!(
+            partition = %skipped.partition,
+            missing_buckets = skipped.missing_buckets,
+            "Check run retention skipped an unfinalised partition."
+        );
+    }
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}
+
+async fn run_hourly_maintenance_loop(
+    pool: PgPool,
+    redis: heptapod_db::RedisConfig,
+    policy: RetentionPolicy,
+    mut shutdown_rx: watch::Receiver<bool>,
+) {
+    let maintenance = CheckDataMaintenance::new(pool, Some(redis));
+    loop {
+        if *shutdown_rx.borrow() {
+            return;
+        }
+        let now = Utc::now();
+        let secs_into_hour = now.timestamp().rem_euclid(3600);
+        let wait_secs = u64::try_from((3600 - secs_into_hour).max(1)).unwrap_or(3600);
+        tokio::select! {
+            biased;
+            _ = shutdown_rx.changed() => {
+                if *shutdown_rx.borrow() {
+                    return;
+                }
+            }
+            _ = tokio::time::sleep(StdDuration::from_secs(wait_secs)) => {}
+        }
+        if *shutdown_rx.borrow() {
+            return;
+        }
+        let started_at = Utc::now();
+        match maintenance.maintain(started_at, None, None, policy).await {
+            Ok(report) => {
+                tracing::info!(
+                    created = report.created_partitions.len(),
+                    dropped = report.dropped_partitions.len(),
+                    skipped = report.skipped.len(),
+                    duration_seconds = report.duration_seconds,
+                    "hourly check data maintenance completed"
+                );
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "hourly check data maintenance failed");
+            }
+        }
+    }
 }
 
 fn resolve_owned_types(cli_types: &[CheckKey], env: &EngineEnv) -> Vec<CheckKey> {
