@@ -355,52 +355,52 @@ async fn dispatch_and_spawn(
             );
             continue;
         }
+        let sem = match claim.check_type.queue() {
+            "checks-crawl" => crawl_sem.clone(),
+            "checks-browser" => browser_sem.clone(),
+            _ => fast_sem.clone(),
+        };
+        // Acquire permit before spawning so queued attempts never sit in-process past lease_expires_at.
+        let Ok(permit) = sem.try_acquire_owned() else {
+            continue;
+        };
         let key = (claim.check_id, claim.claim_token);
         let inserted = in_flight
             .lock()
             .map(|mut guard| guard.insert(key))
             .unwrap_or(false);
         if !inserted {
+            drop(permit);
             continue;
         }
 
-        let sem = match claim.check_type.queue() {
-            "checks-crawl" => crawl_sem.clone(),
-            "checks-browser" => browser_sem.clone(),
-            _ => fast_sem.clone(),
-        };
         let runner = runtime.runner.clone();
         let in_flight_ref = in_flight.clone();
 
         tasks.spawn(async move {
-            let permit = sem.acquire_owned().await;
-            if permit.is_ok() {
-                match runner
-                    .execute_attempt(claim.check_id, claim.claim_token)
-                    .await
-                {
-                    Ok(Some(recorded)) => {
-                        tracing::debug!(
-                            check_id = claim.check_id,
-                            run_id = ?recorded.run_id,
-                            accepted = recorded.accepted,
-                            "check attempt recorded"
-                        );
-                    }
-                    Ok(None) => {
-                        tracing::debug!(
-                            check_id = claim.check_id,
-                            "check attempt skipped or stale"
-                        );
-                    }
-                    Err(err) => {
-                        tracing::error!(
-                            check_id = claim.check_id,
-                            claim_token = %claim.claim_token,
-                            error = %err,
-                            "check attempt execution error"
-                        );
-                    }
+            let _permit = permit;
+            match runner
+                .execute_attempt(claim.check_id, claim.claim_token)
+                .await
+            {
+                Ok(Some(recorded)) => {
+                    tracing::debug!(
+                        check_id = claim.check_id,
+                        run_id = ?recorded.run_id,
+                        accepted = recorded.accepted,
+                        "check attempt recorded"
+                    );
+                }
+                Ok(None) => {
+                    tracing::debug!(check_id = claim.check_id, "check attempt skipped or stale");
+                }
+                Err(err) => {
+                    tracing::error!(
+                        check_id = claim.check_id,
+                        claim_token = %claim.claim_token,
+                        error = %err,
+                        "check attempt execution error"
+                    );
                 }
             }
             if let Ok(mut guard) = in_flight_ref.lock() {
@@ -749,11 +749,15 @@ async fn run_hourly_maintenance_loop(
 }
 
 fn resolve_owned_types(cli_types: &[CheckKey], env: &EngineEnv) -> Vec<CheckKey> {
-    if !cli_types.is_empty() {
+    let mut types = if !cli_types.is_empty() {
         cli_types.to_vec()
     } else {
         env.rust_engine_check_types.clone()
+    };
+    if !env.browser_enabled {
+        types.retain(|k| *k != CheckKey::Lighthouse);
     }
+    types
 }
 
 fn read_hostname() -> String {

@@ -132,6 +132,7 @@ services:
             INSTALL_DEPENDENCIES: '1'
             FRANKENPHP_NUM_THREADS: ${FRANKENPHP_NUM_THREADS:-4}
             HEPTAPOD_HEAVY_SLOTS: ${HEPTAPOD_HEAVY_SLOTS:-3}
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         networks:
             default:
                 aliases: [heptapod-app]
@@ -235,6 +236,7 @@ services:
             <<: *live
             HEPTAPOD_ROLE: worker
             HEPTAPOD_WORKER_PHP_INI_SCAN_DIR: /usr/local/etc/php/conf.d:/workspace/docker/prod/worker-ini
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         networks: [default, lighthouse-browser, lighthouse-control]
         # The production worker topology: the pools of config/workers.php under supervisord.
         command:
@@ -281,7 +283,7 @@ services:
             REDIS_PREFIX: ${REDIS_PREFIX:-}
             CACHE_PREFIX: ${CACHE_PREFIX:-}
             HEPTAPOD_VERSION: ${HEPTAPOD_VERSION:-unknown}
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-uptime,performance,broken_links,mixed_content,sitemap,certificate_health,dns,domain,application_health,lighthouse,cron}
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
             HEPTAPOD_FAST_CONCURRENCY: ${HEPTAPOD_FAST_CONCURRENCY:-16}
             HEPTAPOD_CRAWL_CONCURRENCY: ${HEPTAPOD_CRAWL_CONCURRENCY:-2}
             HEPTAPOD_CRAWL_TIMEOUT_SECONDS: ${HEPTAPOD_CRAWL_TIMEOUT_SECONDS:-1200}
@@ -302,6 +304,7 @@ services:
             DNS_RESOLVER: ${DNS_RESOLVER:-}
             RUST_LOG: ${RUST_LOG:-info}
         networks: [default, lighthouse-browser, lighthouse-control]
+        stop_grace_period: 1275s
         depends_on:
             postgres:
                 condition: service_healthy
@@ -310,6 +313,8 @@ services:
 
     dispatcher:
         <<: *dev
+        environment:
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         command: ['php', 'artisan', 'heptapod:dispatch']
         depends_on:
             app:
@@ -322,6 +327,8 @@ services:
 
     scheduler:
         <<: *dev
+        environment:
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         command: ['php', 'artisan', 'schedule:work']
         depends_on:
             app:
