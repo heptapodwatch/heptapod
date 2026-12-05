@@ -18,7 +18,7 @@ pub use performance::{
     PerformanceError, PerformanceHistory, PerformanceMetrics, PerformanceResponseTimeWindow,
     PgPerformanceHistory, percentile_cont, round_php_2,
 };
-pub use registry::{CheckRunner, CheckRunnerError};
+pub use registry::{AllAddonsDiscardFinalizer, CheckRunner, CheckRunnerError};
 pub use uptime::{
     ASSERTION_MAX_BODY_BYTES, AlwaysActiveLiveness, AttemptLiveness, BodyAssertion,
     DEFAULT_MAX_RESPONSE_BYTES, ExpectedResponseHeader, FirstAttemptEvidence, HttpFetcher,

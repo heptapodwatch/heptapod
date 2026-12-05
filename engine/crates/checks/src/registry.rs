@@ -148,12 +148,13 @@ impl CheckRunner {
             context.acceptance_revision = Some(cron_current_revision(&self.pool, check_id).await?);
         }
 
-        // Match CheckExecutor.php:96-102: refuse stored short secrets (< 4 chars) before any outbound request.
-        let has_short_secret = context.secrets.iter().any(|s| s.chars().count() < 4)
+        // Match CheckExecutor.php:96-102 & SecretMinimum::tooShort(): refuse trimmed credential
+        // values shorter than 4 chars before any outbound request (uptime payload & header names excluded).
+        let has_short_secret = has_short_credential_in_config(&context.config)
             || context
                 .crawler_headers
                 .iter()
-                .any(|h| h.value.chars().count() < 4);
+                .any(|h| h.value.trim().chars().count() < 4);
         if has_short_secret {
             self.http_client.evict_scope(&context);
             let mut outcome = CheckOutcome::new(
@@ -607,6 +608,77 @@ impl CheckRunner {
             tx.commit().await.map_err(DbError::from)?;
         }
         Ok(Some(recorded))
+    }
+}
+
+fn has_short_credential_in_config(config: &Value) -> bool {
+    let Some(obj) = config.as_object() else {
+        return false;
+    };
+    if let Some(secret) = obj.get("secret").and_then(Value::as_str)
+        && secret.trim().chars().count() < 4
+    {
+        return true;
+    }
+    for key in ["headers", "run_headers"] {
+        if let Some(arr) = obj.get(key).and_then(Value::as_array) {
+            for item in arr {
+                if let Some(val) = item.get("value").and_then(Value::as_str)
+                    && val.trim().chars().count() < 4
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Discards staged addon rows when an expired lease is replaced during dispatch.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct AllAddonsDiscardFinalizer;
+
+impl PersistenceFinalizer for AllAddonsDiscardFinalizer {
+    fn finalize<'a>(
+        &'a self,
+        _tx: &'a mut sqlx::Transaction<'_, sqlx::Postgres>,
+        _run: heptapod_core::RunReference,
+        _claim_token: Uuid,
+    ) -> heptapod_db::BoxFuture<'a, Result<(), DbError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn discard<'a>(
+        &'a self,
+        tx: &'a mut sqlx::Transaction<'_, sqlx::Postgres>,
+        run_id: i64,
+        claim_token: Uuid,
+    ) -> heptapod_db::BoxFuture<'a, Result<(), DbError>> {
+        Box::pin(async move {
+            for table in [
+                "crawl_snapshots",
+                "sitemap_snapshots",
+                "dns_observations",
+                "domain_snapshots",
+                "certificate_health_snapshots",
+                "application_health_snapshots",
+                "lighthouse_reports",
+            ] {
+                let sql = format!(
+                    "DELETE FROM {table} WHERE run_id = $1 AND claim_token = $2 AND run_ended_at IS NULL"
+                );
+                sqlx::query(&sql)
+                    .bind(run_id)
+                    .bind(claim_token)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+            sqlx::query("DELETE FROM cron_run_tasks WHERE run_id = $1 AND run_ended_at IS NULL")
+                .bind(run_id)
+                .execute(&mut **tx)
+                .await?;
+            Ok(())
+        })
     }
 }
 
