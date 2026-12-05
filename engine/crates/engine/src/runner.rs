@@ -12,7 +12,7 @@ use heptapod_checks::{
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
     CheckDataMaintenance, ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv,
-    LiveSignalPublisher, NoopFinalizer, RetentionPolicy,
+    LiveSignalPublisher, RetentionPolicy,
 };
 use heptapod_http::{
     GuardedHttpClient, GuardedHttpClientConfig, GuardedTlsFetcher, SystemTargetResolver,
@@ -279,7 +279,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &owned_types,
                     cfg.batch_size,
                     &heartbeat_id,
-                    false,
+                    true,
                     &fast_sem,
                     &crawl_sem,
                     &browser_sem,
@@ -697,7 +697,12 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let heartbeat_id = format!("{}:{}", read_hostname(), std::process::id());
 
     let claimed = claim_service
-        .dispatch_due(&owned_types, cfg.batch_size, None, &NoopFinalizer)
+        .dispatch_due(
+            &owned_types,
+            cfg.batch_size,
+            None,
+            &AllAddonsDiscardFinalizer,
+        )
         .await?;
     let heartbeat_at = DbClaimService::record_heartbeat(&pool, &heartbeat_id).await?;
 

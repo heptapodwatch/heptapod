@@ -199,6 +199,7 @@ impl SecretRedactor {
                 {
                     let inner = &json_encoded[1..json_encoded.len() - 1];
                     redactions.insert(inner.replace('/', "\\/"));
+                    redactions.insert(escape_json_unicode(inner));
                     redactions.insert(inner.to_owned());
                 }
                 let raw_enc = utf8_percent_encode(&secret, RAW_URLENCODE_SET).to_string();
@@ -348,6 +349,23 @@ fn collect_matches(
             searched += 1;
         }
     }
+}
+
+fn escape_json_unicode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        if ch == '/' {
+            out.push_str("\\/");
+        } else if ch.is_ascii() {
+            out.push(ch);
+        } else {
+            let mut buf = [0u16; 2];
+            for unit in ch.encode_utf16(&mut buf) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
