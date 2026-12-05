@@ -8,15 +8,25 @@ use heptapod_db::{
     AttemptControl, DbClaimService, DbError, DbResultRecorder, LiveSignalPublisher, NoopFinalizer,
     PersistenceFinalizer, RecordableRun, RecordedRun, RedisConfig, RunOutcome,
 };
-use heptapod_http::GuardedHttpClient;
+use heptapod_http::{GuardedHttpClient, GuardedTlsFetcher, TargetAddressPolicy, TargetResolver};
 use serde_json::Value;
 use sqlx::PgPool;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::application_health::{
+    ApplicationHealthError, ApplicationHealthPersistenceFinalizer, execute_application_health,
+};
+use crate::certificate_health::{
+    CertificateHealthError, CertificatePersistenceFinalizer, execute_certificate_health,
+};
 use crate::crawl::{
     CrawlEngine, CrawlError, CrawlRuntimeConfig, execute_broken_links, execute_mixed_content,
 };
+use crate::cron::{CronError, CronPersistenceFinalizer, cron_current_revision, execute_cron};
+use crate::dns::{DnsError, DnsPersistenceFinalizer, execute_dns};
+use crate::domain::{DomainError, DomainPersistenceFinalizer, execute_domain};
+use crate::lighthouse::{LighthouseError, LighthousePersistenceFinalizer, execute_lighthouse};
 use crate::performance::{PerformanceCheck, PerformanceError};
 use crate::sitemap::{SitemapError, execute_sitemap};
 use crate::uptime::{UptimeCheck, UptimeError};
@@ -38,10 +48,14 @@ pub enum CheckRunnerError {
 pub struct CheckRunner {
     pool: PgPool,
     encrypter: LaravelEncrypter,
+    redis_config: RedisConfig,
     live: LiveSignalPublisher,
     claim_service: Arc<DbClaimService>,
     recorder: Arc<DbResultRecorder>,
     http_client: Arc<GuardedHttpClient>,
+    tls_fetcher: Arc<GuardedTlsFetcher>,
+    target_resolver: Arc<dyn TargetResolver>,
+    policy: Arc<TargetAddressPolicy>,
     uptime: Arc<UptimeCheck>,
     performance: Arc<PerformanceCheck>,
     crawl: Arc<CrawlEngine>,
@@ -62,13 +76,16 @@ impl CheckRunner {
         claim_service: Arc<DbClaimService>,
         recorder: Arc<DbResultRecorder>,
         http_client: Arc<GuardedHttpClient>,
+        tls_fetcher: Arc<GuardedTlsFetcher>,
+        target_resolver: Arc<dyn TargetResolver>,
+        policy: Arc<TargetAddressPolicy>,
         uptime: Arc<UptimeCheck>,
         performance: Arc<PerformanceCheck>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         let crawl = Arc::new(CrawlEngine::production(
             pool.clone(),
-            redis_config,
+            redis_config.clone(),
             http_client.clone(),
             encrypter.clone(),
             crawl_runtime,
@@ -77,10 +94,14 @@ impl CheckRunner {
         Self {
             pool,
             encrypter,
+            redis_config,
             live,
             claim_service,
             recorder,
             http_client,
+            tls_fetcher,
+            target_resolver,
+            policy,
             uptime,
             performance,
             crawl,
@@ -96,6 +117,12 @@ impl CheckRunner {
                 | CheckKey::BrokenLinks
                 | CheckKey::MixedContent
                 | CheckKey::Sitemap
+                | CheckKey::CertificateHealth
+                | CheckKey::ApplicationHealth
+                | CheckKey::Dns
+                | CheckKey::Domain
+                | CheckKey::Lighthouse
+                | CheckKey::Cron
         )
     }
 
@@ -104,7 +131,7 @@ impl CheckRunner {
         check_id: i64,
         claim_token: Uuid,
     ) -> Result<Option<RecordedRun>, CheckRunnerError> {
-        let Some(context) = self
+        let Some(mut context) = self
             .claim_service
             .start_attempt(&self.encrypter, check_id, claim_token, self.clock.now())
             .await?
@@ -115,6 +142,10 @@ impl CheckRunner {
         if !Self::supports(context.check_type) {
             self.http_client.evict_scope(&context);
             return Err(CheckRunnerError::UnsupportedCheckType(context.check_type));
+        }
+
+        if context.check_type.guards_acceptance() {
+            context.acceptance_revision = Some(cron_current_revision(&self.pool, check_id).await?);
         }
 
         let control =
@@ -287,6 +318,225 @@ impl CheckRunner {
                         ))))
                     }
                 },
+                CheckKey::CertificateHealth => match execute_certificate_health(
+                    self.tls_fetcher.clone(),
+                    self.pool.clone(),
+                    &context,
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(CertificateHealthError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(CertificatePersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(CertificateHealthError::PolicyRefused(failure)) => {
+                        finalizer = Box::new(CertificatePersistenceFinalizer);
+                        let (key, params) = failure.policy_summary();
+                        let mut policy_outcome =
+                            CheckOutcome::new(RunResult::Errored, key, params, None);
+                        policy_outcome.error =
+                            Some(CheckError::new(FETCH_EXCEPTION_CLASS, failure.detail()));
+                        Some(RunOutcome::Completed(Box::new(policy_outcome)))
+                    }
+                    Err(CertificateHealthError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(CertificatePersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
+                CheckKey::ApplicationHealth => match execute_application_health(
+                    self.http_client.clone(),
+                    self.pool.clone(),
+                    &context,
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(ApplicationHealthError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(ApplicationHealthPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(ApplicationHealthError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(ApplicationHealthPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
+                CheckKey::Dns => match execute_dns(
+                    self.pool.clone(),
+                    self.target_resolver.clone(),
+                    self.policy.clone(),
+                    &context,
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(DnsError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(DnsPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(DnsError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(DnsPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
+                CheckKey::Domain => match execute_domain(
+                    self.http_client.clone(),
+                    self.pool.clone(),
+                    Some(self.redis_config.clone()),
+                    &context,
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(DomainError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(DomainPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(DomainError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(DomainPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
+                CheckKey::Lighthouse => match execute_lighthouse(
+                    self.http_client.clone(),
+                    Some(self.tls_fetcher.clone()),
+                    self.pool.clone(),
+                    &context,
+                    Some(&control),
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(LighthouseError::Cancelled)
+                    | Err(LighthouseError::Db(DbError::Cancelled)) => {
+                        finalizer = Box::new(LighthousePersistenceFinalizer);
+                        None
+                    }
+                    Err(LighthouseError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(LighthousePersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(LighthouseError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(LighthousePersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
+                CheckKey::Cron => match execute_cron(self.pool.clone(), &context).await {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(CronError::StaleEvaluation) => {
+                        finalizer = Box::new(CronPersistenceFinalizer);
+                        None
+                    }
+                    Err(CronError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(CronPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(CronError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(CronPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
                 other => {
                     self.http_client.evict_scope(&context);
                     return Err(CheckRunnerError::UnsupportedCheckType(other));
@@ -319,6 +569,13 @@ impl CheckRunner {
             .recorder
             .record(&recordable, finalizer.as_ref())
             .await?;
+        if !recorded.accepted {
+            let mut tx = self.pool.begin().await.map_err(DbError::from)?;
+            finalizer
+                .discard(&mut tx, context.run_id, claim_token)
+                .await?;
+            tx.commit().await.map_err(DbError::from)?;
+        }
         Ok(Some(recorded))
     }
 }

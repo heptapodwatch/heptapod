@@ -207,6 +207,12 @@ pub struct EngineEnv {
     pub heptapod_version: String,
     pub rust_engine_check_types: Vec<CheckKey>,
     pub raw_retention_days: i64,
+    pub attempt_retention_days: i64,
+    pub hourly_rollup_retention_days: i64,
+    pub daily_rollup_retention_days: i64,
+    pub history_retention_days: i64,
+    pub failed_job_retention_days: i64,
+    pub hourly_rollup_deletion_enabled: bool,
     pub certificate_health_ca_file: Option<String>,
     pub uptime_max_response_bytes: usize,
     pub browser_enabled: bool,
@@ -259,10 +265,56 @@ impl EngineEnv {
             lookup("MONITORING_RAW_RETENTION_DAYS"),
             30,
         )?;
-        if raw_retention_days < 1 {
-            return Err(DbError::Config(
-                "MONITORING_RAW_RETENTION_DAYS must be positive".to_owned(),
-            ));
+        let attempt_retention_days = parse_i64(
+            "MONITORING_ATTEMPT_RETENTION_DAYS",
+            lookup("MONITORING_ATTEMPT_RETENTION_DAYS"),
+            7,
+        )?;
+        let hourly_rollup_retention_days = parse_i64(
+            "MONITORING_HOURLY_ROLLUP_RETENTION_DAYS",
+            lookup("MONITORING_HOURLY_ROLLUP_RETENTION_DAYS"),
+            92,
+        )?;
+        let daily_rollup_retention_days = parse_i64(
+            "MONITORING_DAILY_ROLLUP_RETENTION_DAYS",
+            lookup("MONITORING_DAILY_ROLLUP_RETENTION_DAYS"),
+            730,
+        )?;
+        let history_retention_days = parse_i64(
+            "MONITORING_HISTORY_RETENTION_DAYS",
+            lookup("MONITORING_HISTORY_RETENTION_DAYS"),
+            365,
+        )?;
+        let failed_job_retention_days = parse_i64(
+            "MONITORING_FAILED_JOB_RETENTION_DAYS",
+            lookup("MONITORING_FAILED_JOB_RETENTION_DAYS"),
+            7,
+        )?;
+        let hourly_rollup_deletion_enabled = parse_bool(
+            "MONITORING_HOURLY_ROLLUP_DELETION_ENABLED",
+            lookup("MONITORING_HOURLY_ROLLUP_DELETION_ENABLED"),
+            false,
+        )?;
+        for (name, val) in [
+            ("MONITORING_RAW_RETENTION_DAYS", raw_retention_days),
+            ("MONITORING_ATTEMPT_RETENTION_DAYS", attempt_retention_days),
+            (
+                "MONITORING_HOURLY_ROLLUP_RETENTION_DAYS",
+                hourly_rollup_retention_days,
+            ),
+            (
+                "MONITORING_DAILY_ROLLUP_RETENTION_DAYS",
+                daily_rollup_retention_days,
+            ),
+            ("MONITORING_HISTORY_RETENTION_DAYS", history_retention_days),
+            (
+                "MONITORING_FAILED_JOB_RETENTION_DAYS",
+                failed_job_retention_days,
+            ),
+        ] {
+            if val < 1 {
+                return Err(DbError::Config(format!("{name} must be positive")));
+            }
         }
 
         let certificate_health_ca_file = nullable_env(lookup("CERTIFICATE_HEALTH_CA_FILE"));
@@ -308,6 +360,12 @@ impl EngineEnv {
             heptapod_version,
             rust_engine_check_types,
             raw_retention_days,
+            attempt_retention_days,
+            hourly_rollup_retention_days,
+            daily_rollup_retention_days,
+            history_retention_days,
+            failed_job_retention_days,
+            hourly_rollup_deletion_enabled,
             certificate_health_ca_file,
             uptime_max_response_bytes,
             browser_enabled,

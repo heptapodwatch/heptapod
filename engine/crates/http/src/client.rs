@@ -92,7 +92,7 @@ impl PublicRequestProfile {
 }
 
 /// Exact 10 cURL-compatible transfer timing metrics recorded per hop.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct TransferTiming {
     pub namelookup_time: f64,
     pub connect_time: f64,
@@ -713,6 +713,7 @@ impl GuardedHttpClient {
             &hop.body,
         );
 
+        let req_start = Instant::now();
         let hop_outcome = self
             .send_single_http_request(
                 &hop,
@@ -728,6 +729,14 @@ impl GuardedHttpClient {
         let response = match hop_outcome {
             Ok(resp) => resp,
             Err(failure) => {
+                if failure.kind == FetchFailureKind::TooLarge {
+                    // Match cURL on_stats: a body-size abort after headers still records a transfer sample.
+                    hop.transfers.push(TransferTiming {
+                        namelookup_time: pinned.dns_seconds,
+                        total_time: req_start.elapsed().as_secs_f64().max(pinned.dns_seconds),
+                        ..TransferTiming::default()
+                    });
+                }
                 record_policy_refusal(context, &hop.request, &failure);
                 return HopStep::Finished(FetchResult::from_failure(*failure, hop.transfers));
             }

@@ -9,7 +9,8 @@ use clap::{Args, Parser, Subcommand};
 use heptapod_db::{EngineEnv, parse_check_types};
 
 use crate::runner::{
-    DaemonConfig, DispatchConfig, RunOnceConfig, RunOnceTarget, dispatch_once, run_daemon, run_once,
+    DaemonConfig, DispatchConfig, MaintainCheckDataConfig, RunOnceConfig, RunOnceTarget,
+    dispatch_once, maintain_check_data, run_daemon, run_once,
 };
 
 #[derive(Debug, Parser)]
@@ -31,6 +32,8 @@ enum Command {
     RunOnce(RunOnceArgs),
     /// Run the due-check dispatcher.
     Dispatch(DispatchArgs),
+    /// Create daily run partitions, recompute rollups, and prune expired history.
+    MaintainCheckData(MaintainCheckDataArgs),
 }
 
 #[derive(Debug, Args)]
@@ -54,6 +57,10 @@ struct RunArgs {
     /// Maximum checks claimed per dispatcher tick (1..=1000).
     #[arg(long, default_value_t = 100)]
     batch: i64,
+
+    /// Disable the built-in hourly check-data maintenance scheduler task.
+    #[arg(long, default_value_t = false)]
+    disable_maintenance: bool,
 }
 
 #[derive(Debug, Args)]
@@ -98,6 +105,17 @@ struct DispatchArgs {
     batch: i64,
 }
 
+#[derive(Debug, Args)]
+struct MaintainCheckDataArgs {
+    /// UTC from,to timestamps; recompute complete intersecting buckets for repair or backfill.
+    #[arg(long)]
+    recompute_range: Option<String>,
+
+    /// Optional RFC3339 timestamp to freeze the maintenance clock for deterministic runs.
+    #[arg(long)]
+    clock: Option<String>,
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let _ = dotenvy::dotenv();
@@ -117,6 +135,7 @@ async fn main() -> Result<()> {
                     crawl_concurrency: args.crawl_concurrency,
                     browser_concurrency: args.browser_concurrency,
                     batch_size: args.batch,
+                    enable_maintenance: !args.disable_maintenance,
                 },
             )
             .await
@@ -158,6 +177,34 @@ async fn main() -> Result<()> {
                 },
             )
             .await
+        }
+        Command::MaintainCheckData(args) => {
+            let (from, until) = match args.recompute_range {
+                Some(raw) => {
+                    let parts: Vec<&str> = raw.split(',').collect();
+                    if parts.len() != 2 || parts[0].trim().is_empty() || parts[1].trim().is_empty()
+                    {
+                        bail!("The recompute range must contain two UTC timestamps: from,to.");
+                    }
+                    let f = DateTime::parse_from_rfc3339(parts[0].trim())
+                        .with_context(|| format!("invalid recompute start: {}", parts[0]))?
+                        .with_timezone(&Utc);
+                    let u = DateTime::parse_from_rfc3339(parts[1].trim())
+                        .with_context(|| format!("invalid recompute end: {}", parts[1]))?
+                        .with_timezone(&Utc);
+                    (Some(f), Some(u))
+                }
+                None => (None, None),
+            };
+            let clock = match args.clock {
+                Some(raw) => {
+                    let parsed = DateTime::parse_from_rfc3339(&raw)
+                        .with_context(|| format!("invalid RFC3339 --clock value: {raw}"))?;
+                    Some(parsed.with_timezone(&Utc))
+                }
+                None => None,
+            };
+            maintain_check_data(env, MaintainCheckDataConfig { from, until, clock }).await
         }
     }
 }

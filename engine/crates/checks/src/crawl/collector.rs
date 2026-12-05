@@ -615,7 +615,8 @@ impl ParserState {
             }
             let resolved = BrowserUrl::normalize(&item.raw_url, Some(&effective_base))
                 .filter(|u| BrowserUrl::has_host_name(u));
-            let Some(normalized_url) = resolved.as_ref().filter(|u| u.len() <= MAX_URL_BYTES) else {
+            let Some(normalized_url) = resolved.as_ref().filter(|u| u.len() <= MAX_URL_BYTES)
+            else {
                 let invalid_label = resolved.as_deref().unwrap_or(&item.raw_url);
                 observer.record_invalid(
                     invalid_label,

@@ -283,9 +283,7 @@ impl GuardedTlsFetcher {
             }
         };
 
-        let mut explains_only = false;
         if !verified && captured_chain.is_empty() {
-            explains_only = true;
             // Pin the explanation capture to the exact same IP that answered handshake 1.
             if let Ok(explain_chain) =
                 capture_unverified_pinned(connected_ip, port, server_name, deadline).await
@@ -309,6 +307,11 @@ impl GuardedTlsFetcher {
             };
             Some(reason)
         };
+
+        // Match StreamCertificateFetcher: OpenSSL captures the peer chain on a name mismatch
+        // (chain & dates valid) while chain/date rejections only explain the failure.
+        let explains_only =
+            !verified && !matches!(failure_reason, Some(TlsFailureReason::NameMismatch));
 
         let (chain_pem, parsed_chain) = bounded_chain_export(&captured_chain);
 

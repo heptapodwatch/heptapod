@@ -1,5 +1,11 @@
+pub mod application_health;
 pub mod automated_block;
+pub mod certificate_health;
 pub mod crawl;
+pub mod cron;
+pub mod dns;
+pub mod domain;
+pub mod lighthouse;
 pub mod performance;
 pub mod registry;
 pub mod sitemap;
