@@ -124,9 +124,14 @@ async fn build_runtime(
         pool.clone(),
     ))));
 
+    let crawl_runtime = heptapod_checks::crawl::CrawlRuntimeConfig::from_env(&env.heptapod_version)
+        .map_err(anyhow::Error::msg)
+        .context("invalid crawl runtime configuration")?;
     let runner = Arc::new(CheckRunner::new(
         pool.clone(),
         encrypter,
+        env.redis.clone(),
+        crawl_runtime,
         live,
         claim_service.clone(),
         recorder,

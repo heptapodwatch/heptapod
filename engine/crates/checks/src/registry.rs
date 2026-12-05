@@ -6,7 +6,7 @@ use heptapod_core::{
 };
 use heptapod_db::{
     AttemptControl, DbClaimService, DbError, DbResultRecorder, LiveSignalPublisher, NoopFinalizer,
-    RecordableRun, RecordedRun, RunOutcome,
+    PersistenceFinalizer, RecordableRun, RecordedRun, RedisConfig, RunOutcome,
 };
 use heptapod_http::GuardedHttpClient;
 use serde_json::Value;
@@ -14,7 +14,11 @@ use sqlx::PgPool;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::crawl::{
+    CrawlEngine, CrawlError, CrawlRuntimeConfig, execute_broken_links, execute_mixed_content,
+};
 use crate::performance::{PerformanceCheck, PerformanceError};
+use crate::sitemap::{SitemapError, execute_sitemap};
 use crate::uptime::{UptimeCheck, UptimeError};
 
 const FETCH_EXCEPTION_CLASS: &str = "Heptapod\\Contracts\\Http\\FetchException";
@@ -40,6 +44,7 @@ pub struct CheckRunner {
     http_client: Arc<GuardedHttpClient>,
     uptime: Arc<UptimeCheck>,
     performance: Arc<PerformanceCheck>,
+    crawl: Arc<CrawlEngine>,
     clock: Arc<dyn Clock>,
 }
 
@@ -51,6 +56,8 @@ impl CheckRunner {
     pub fn new(
         pool: PgPool,
         encrypter: LaravelEncrypter,
+        redis_config: RedisConfig,
+        crawl_runtime: CrawlRuntimeConfig,
         live: LiveSignalPublisher,
         claim_service: Arc<DbClaimService>,
         recorder: Arc<DbResultRecorder>,
@@ -59,6 +66,14 @@ impl CheckRunner {
         performance: Arc<PerformanceCheck>,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let crawl = Arc::new(CrawlEngine::production(
+            pool.clone(),
+            redis_config,
+            http_client.clone(),
+            encrypter.clone(),
+            crawl_runtime,
+            clock.clone(),
+        ));
         Self {
             pool,
             encrypter,
@@ -68,12 +83,20 @@ impl CheckRunner {
             http_client,
             uptime,
             performance,
+            crawl,
             clock,
         }
     }
 
     pub const fn supports(check_type: CheckKey) -> bool {
-        matches!(check_type, CheckKey::Uptime | CheckKey::Performance)
+        matches!(
+            check_type,
+            CheckKey::Uptime
+                | CheckKey::Performance
+                | CheckKey::BrokenLinks
+                | CheckKey::MixedContent
+                | CheckKey::Sitemap
+        )
     }
 
     pub async fn execute_attempt(
@@ -97,6 +120,7 @@ impl CheckRunner {
         let control =
             AttemptControl::new(self.pool.clone(), check_id, claim_token, self.live.clone());
 
+        let mut finalizer: Box<dyn PersistenceFinalizer> = Box::new(NoopFinalizer);
         let mut outcome: Option<RunOutcome> = match control.assert_active().await {
             Err(DbError::Cancelled) => None,
             Err(err) => {
@@ -158,6 +182,111 @@ impl CheckRunner {
                         return Err(CheckRunnerError::Db(err));
                     }
                 },
+                CheckKey::BrokenLinks => {
+                    match execute_broken_links(&self.crawl, &context, &control).await {
+                        Ok((run_outcome, fin)) => {
+                            finalizer = fin;
+                            Some(run_outcome)
+                        }
+                        Err(CrawlError::Cancelled) | Err(CrawlError::Db(DbError::Cancelled)) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            None
+                        }
+                        Err(CrawlError::InvalidConfig(msg)) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                                &msg,
+                                &context.secrets,
+                                std::slice::from_ref(&context.url),
+                            ))))
+                        }
+                        Err(CrawlError::Db(err)) => {
+                            self.http_client.evict_scope(&context);
+                            return Err(CheckRunnerError::Db(err));
+                        }
+                        Err(err) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                                RUNTIME_EXCEPTION_CLASS,
+                                &err.to_string(),
+                                &context.secrets,
+                                std::slice::from_ref(&context.url),
+                            ))))
+                        }
+                    }
+                }
+                CheckKey::MixedContent => {
+                    match execute_mixed_content(&self.crawl, &context, &control).await {
+                        Ok((run_outcome, fin)) => {
+                            finalizer = fin;
+                            Some(run_outcome)
+                        }
+                        Err(CrawlError::Cancelled) | Err(CrawlError::Db(DbError::Cancelled)) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            None
+                        }
+                        Err(CrawlError::InvalidConfig(msg)) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                                &msg,
+                                &context.secrets,
+                                std::slice::from_ref(&context.url),
+                            ))))
+                        }
+                        Err(CrawlError::Db(err)) => {
+                            self.http_client.evict_scope(&context);
+                            return Err(CheckRunnerError::Db(err));
+                        }
+                        Err(err) => {
+                            finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
+                            Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                                RUNTIME_EXCEPTION_CLASS,
+                                &err.to_string(),
+                                &context.secrets,
+                                std::slice::from_ref(&context.url),
+                            ))))
+                        }
+                    }
+                }
+                CheckKey::Sitemap => match execute_sitemap(
+                    self.http_client.clone(),
+                    self.pool.clone(),
+                    &context,
+                    Some(&control),
+                    self.clock.as_ref(),
+                )
+                .await
+                {
+                    Ok((run_outcome, fin)) => {
+                        finalizer = fin;
+                        Some(run_outcome)
+                    }
+                    Err(SitemapError::Cancelled) | Err(SitemapError::Db(DbError::Cancelled)) => {
+                        finalizer = Box::new(crate::sitemap::SitemapPersistenceFinalizer);
+                        None
+                    }
+                    Err(SitemapError::InvalidConfig(msg)) => {
+                        finalizer = Box::new(crate::sitemap::SitemapPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(SitemapError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                    Err(err) => {
+                        finalizer = Box::new(crate::sitemap::SitemapPersistenceFinalizer);
+                        Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
+                            RUNTIME_EXCEPTION_CLASS,
+                            &err.to_string(),
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                },
                 other => {
                     self.http_client.evict_scope(&context);
                     return Err(CheckRunnerError::UnsupportedCheckType(other));
@@ -186,7 +315,10 @@ impl CheckRunner {
             outcome,
             acceptance_revision: context.acceptance_revision,
         };
-        let recorded = self.recorder.record(&recordable, &NoopFinalizer).await?;
+        let recorded = self
+            .recorder
+            .record(&recordable, finalizer.as_ref())
+            .await?;
         Ok(Some(recorded))
     }
 }
