@@ -148,12 +148,12 @@ Although a bit more verbose than a usual builder, this guarantees that all neces
 // ✅ Valid cases
 let person: Person = Builder::new().name("name".to_string()).age(30).build();
 let person: Person = Builder::new().age(30).name("name".to_string()).build();
-let person: Person = Builder::new().age(30).name("name".to_string()).email("myself@email.com".to_string()).build();
+let person: Person = Builder::new().age(30).name("name".to_string()).email("user@example.test".to_string()).build();
 
 // ❌ Invalid cases
 let person: Person = Builder::new().name("name".to_string()).build(); // ❌ Compile error: Age required to `build`
 let person: Person = Builder::new().age(30).build(); // ❌ Compile error:  Name required to `build`
-let person: Person = Builder::new().age(30).email("myself@email.com".to_string()).build(); // ❌ Compile error:  Name required to `build`
+let person: Person = Builder::new().age(30).email("user@example.test".to_string()).build(); // ❌ Compile error:  Name required to `build`
 let person: Person = Builder::new().age(10).age(15); // ❌ Compile error:  Age was already set
 let person: Person = Builder::new().build();// ❌ Compile error:  Name and Age required to `build`
 ```

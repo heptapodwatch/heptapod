@@ -503,12 +503,12 @@ mod tests {
     #[test]
     fn sanitizes_invalid_urls_without_credentials_or_query() {
         assert_eq!(
-            sanitize_invalid_url("https://user:pass@xaels.de'/offer?secret=s3cret#frag"),
-            "https:xaels.de'/offer?…"
+            sanitize_invalid_url("https://user:pass@example.test'/offer?secret=s3cret#frag"),
+            "https:example.test'/offer?…"
         );
         assert_eq!(
-            sanitize_invalid_url("https://xaels.de'/offer?secret=s3cret"),
-            "https://xaels.de'/offer?…"
+            sanitize_invalid_url("https://example.test'/offer?secret=s3cret"),
+            "https://example.test'/offer?…"
         );
     }
 }

@@ -16,10 +16,10 @@ export DOCKER_HOST=unix:///run/user/1000/podman/podman.sock
 mkdir -p ~/.cache/rust-engine/cargo-registry ~/.cache/rust-engine/cargo-git ~/.cache/rust-engine/target
 
 docker run --rm \
-  -v /home/jonas/dev/heptapod/heptapod.app/.worktrees/rust-engine:/workspace:Z \
-  -v /home/jonas/.cache/rust-engine/cargo-registry:/usr/local/cargo/registry \
-  -v /home/jonas/.cache/rust-engine/cargo-git:/usr/local/cargo/git \
-  -v /home/jonas/.cache/rust-engine/target:/target \
+  -v "$PWD:/workspace:Z" \
+  -v "$HOME/.cache/rust-engine/cargo-registry:/usr/local/cargo/registry" \
+  -v "$HOME/.cache/rust-engine/cargo-git:/usr/local/cargo/git" \
+  -v "$HOME/.cache/rust-engine/target:/target" \
   -e CARGO_TARGET_DIR=/target \
   -w /workspace/engine \
   rust:1-slim \
@@ -62,7 +62,7 @@ cargo test --workspace
 
 ## 4. Proof Standard per Milestone
 
-Write evidence to `/home/jonas/dev/heptapod/heptapod.app/.pi/evidence/rust-engine/m<N>/`:
+Write evidence to `<repo-root>/.pi/evidence/rust-engine/m<N>/`:
 1. Differential export (PHP vs Rust on same fixtures, seed, clock) with empty diff; list every normalized field (IDs, timestamps, durations).
 2. Failure paths tested (timeouts, DNS, TLS, refused, redirects, oversize, bot protection, rate limits, maintenance, cancellation, killed mid-run lease recovery).
 3. PHP test mapping (still passing or ported Rust counterpart).
