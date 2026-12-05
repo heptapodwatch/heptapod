@@ -32,30 +32,28 @@ fn empty_body() -> BoxBody {
 }
 
 fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
-                if let Ok(val) = u8::from_str_radix(hex, 16) {
-                    out.push(val);
-                    i += 3;
-                    continue;
-                }
-            }
-        } else if bytes[i] == b'+' {
-            out.push(b' ');
-            i += 1;
-            continue;
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    percent_encoding::percent_decode_str(input)
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 fn strip_hop_by_hop_headers(headers: &mut http::HeaderMap) {
+    let mut connection_tokens: Vec<String> = Vec::new();
+    for val in headers.get_all(http::header::CONNECTION) {
+        if let Ok(s) = val.to_str() {
+            for token in s.split(',') {
+                let t = token.trim();
+                if !t.is_empty() {
+                    connection_tokens.push(t.to_ascii_lowercase());
+                }
+            }
+        }
+    }
+    for name in connection_tokens {
+        if let Ok(header_name) = http::header::HeaderName::from_bytes(name.as_bytes()) {
+            headers.remove(&header_name);
+        }
+    }
     for name in [
         "connection",
         "proxy-connection",
@@ -199,20 +197,24 @@ async fn handle_control(
             .unwrap());
     }
 
-    let body_bytes = match req.into_body().collect().await {
-        Ok(collected) => collected.to_bytes(),
-        Err(_) => {
+    let mut body = req.into_body();
+    let mut body_bytes = Vec::new();
+    while let Some(frame_res) = body.frame().await {
+        let Ok(frame) = frame_res else {
             return Ok(Response::builder()
                 .status(StatusCode::BAD_REQUEST)
                 .body(full_body("invalid policy"))
                 .unwrap());
+        };
+        if let Some(data) = frame.data_ref() {
+            if body_bytes.len() + data.len() > 4096 {
+                return Ok(Response::builder()
+                    .status(StatusCode::BAD_REQUEST)
+                    .body(full_body("invalid policy"))
+                    .unwrap());
+            }
+            body_bytes.extend_from_slice(data);
         }
-    };
-    if body_bytes.len() > 4096 {
-        return Ok(Response::builder()
-            .status(StatusCode::BAD_REQUEST)
-            .body(full_body("invalid policy"))
-            .unwrap());
     }
 
     let Ok(input) = serde_json::from_slice::<CreateScopeInput>(&body_bytes) else {
@@ -289,10 +291,15 @@ async fn dial_validated(
         return Err("blocked metadata hostname");
     }
 
-    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
-        .await
-        .map_err(|_| "resolution failed")?
-        .collect();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let addrs: Vec<SocketAddr> = tokio::time::timeout_at(
+        deadline,
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+    .map_err(|_| "resolution timeout")?
+    .map_err(|_| "resolution failed")?
+    .collect();
     if addrs.is_empty() {
         return Err("resolution failed");
     }
@@ -343,16 +350,7 @@ async fn dial_validated(
 
     let mut last_err = "connection failed";
     for addr in addrs {
-        if let Ok(Ok(stream)) =
-            tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(addr)).await
-        {
-            let scopes = broker.scopes.lock().unwrap();
-            let Some(s) = scopes.get(token) else {
-                return Err("revoked scope");
-            };
-            if Instant::now() > s.expires {
-                return Err("expired scope");
-            }
+        if let Ok(Ok(stream)) = tokio::time::timeout_at(deadline, TcpStream::connect(addr)).await {
             return Ok(stream);
         }
         last_err = "connection failed";
@@ -448,20 +446,31 @@ async fn handle_proxy(
             }
         };
 
-        let broker_clone = broker.clone();
-        let token_clone = token.clone();
+        let mut scopes = broker.scopes.lock().unwrap();
+        let Some(s) = scopes.get_mut(&token) else {
+            return Ok(Response::builder()
+                .status(StatusCode::BAD_GATEWAY)
+                .body(full_body("Proxy request failed"))
+                .unwrap());
+        };
+        if Instant::now() > s.expires {
+            return Ok(Response::builder()
+                .status(StatusCode::BAD_GATEWAY)
+                .body(full_body("Proxy request failed"))
+                .unwrap());
+        }
         let handle = tokio::spawn(async move {
             if let Ok(upgraded) = hyper::upgrade::on(req).await {
                 let mut upgraded = TokioIo::new(upgraded);
                 let mut target = stream;
-                let _ = tokio::io::copy_bidirectional(&mut upgraded, &mut target).await;
+                let _ = tokio::time::timeout(
+                    Duration::from_secs(165),
+                    tokio::io::copy_bidirectional(&mut upgraded, &mut target),
+                )
+                .await;
             }
-            let _ = broker_clone;
-            let _ = token_clone;
         });
-        if let Some(s) = broker.scopes.lock().unwrap().get_mut(&token) {
-            s.tasks.push(handle);
-        }
+        s.tasks.push(handle);
 
         return Ok(Response::builder()
             .status(StatusCode::OK)
@@ -516,18 +525,30 @@ async fn handle_proxy(
 async fn main() {
     let broker = Broker::default();
 
+    let control_listener = TcpListener::bind("lighthouse-proxy-control:3129")
+        .await
+        .expect("failed to bind control listener");
+    let proxy_listener = match TcpListener::bind("[::]:3128").await {
+        Ok(l) => l,
+        Err(_) => TcpListener::bind("0.0.0.0:3128")
+            .await
+            .expect("failed to bind proxy listener"),
+    };
+
     let control_broker = broker.clone();
     tokio::spawn(async move {
-        let listener = TcpListener::bind("lighthouse-proxy-control:3129")
-            .await
-            .expect("failed to bind control listener");
         loop {
-            let Ok((stream, _)) = listener.accept().await else {
-                continue;
+            let stream = match control_listener.accept().await {
+                Ok((stream, _)) => stream,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    continue;
+                }
             };
             let b = control_broker.clone();
             tokio::spawn(async move {
                 let _ = http1::Builder::new()
+                    .timer(hyper_util::rt::TokioTimer::new())
                     .header_read_timeout(Duration::from_secs(5))
                     .serve_connection(
                         TokioIo::new(stream),
@@ -538,23 +559,193 @@ async fn main() {
         }
     });
 
-    let listener = TcpListener::bind("0.0.0.0:3128")
-        .await
-        .expect("failed to bind proxy listener");
-    loop {
-        let Ok((stream, _)) = listener.accept().await else {
-            continue;
-        };
-        let b = broker.clone();
+    let proxy_broker = broker.clone();
+    tokio::spawn(async move {
+        loop {
+            let stream = match proxy_listener.accept().await {
+                Ok((stream, _)) => stream,
+                Err(_) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    continue;
+                }
+            };
+            let b = proxy_broker.clone();
+            tokio::spawn(async move {
+                let _ = http1::Builder::new()
+                    .timer(hyper_util::rt::TokioTimer::new())
+                    .header_read_timeout(Duration::from_secs(5))
+                    .serve_connection(
+                        TokioIo::new(stream),
+                        service_fn(move |req| handle_proxy(b.clone(), req)),
+                    )
+                    .with_upgrades()
+                    .await;
+            });
+        }
+    });
+
+    #[cfg(unix)]
+    {
+        let mut sigterm =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("failed to install SIGTERM handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = sigterm.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    async fn spawn_test_servers() -> (SocketAddr, SocketAddr, Broker) {
+        let broker = Broker::default();
+        let control_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let control_addr = control_listener.local_addr().unwrap();
+        let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_addr = proxy_listener.local_addr().unwrap();
+
+        let cb = broker.clone();
         tokio::spawn(async move {
-            let _ = http1::Builder::new()
-                .header_read_timeout(Duration::from_secs(5))
-                .serve_connection(
-                    TokioIo::new(stream),
-                    service_fn(move |req| handle_proxy(b.clone(), req)),
-                )
-                .with_upgrades()
-                .await;
+            while let Ok((stream, _)) = control_listener.accept().await {
+                let b = cb.clone();
+                tokio::spawn(async move {
+                    let _ = http1::Builder::new()
+                        .timer(hyper_util::rt::TokioTimer::new())
+                        .header_read_timeout(Duration::from_secs(5))
+                        .serve_connection(
+                            TokioIo::new(stream),
+                            service_fn(move |req| handle_control(b.clone(), req)),
+                        )
+                        .await;
+                });
+            }
         });
+
+        let pb = broker.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = proxy_listener.accept().await {
+                let b = pb.clone();
+                tokio::spawn(async move {
+                    let _ = http1::Builder::new()
+                        .timer(hyper_util::rt::TokioTimer::new())
+                        .header_read_timeout(Duration::from_secs(5))
+                        .serve_connection(
+                            TokioIo::new(stream),
+                            service_fn(move |req| handle_proxy(b.clone(), req)),
+                        )
+                        .with_upgrades()
+                        .await;
+                });
+            }
+        });
+
+        (control_addr, proxy_addr, broker)
+    }
+
+    async fn raw_http(addr: SocketAddr, req: &str) -> String {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        stream.write_all(req.as_bytes()).await.unwrap();
+        stream.shutdown().await.unwrap();
+        let mut buf = Vec::new();
+        let _ = stream.read_to_end(&mut buf).await;
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+
+    #[tokio::test]
+    async fn health_and_auth_and_legacy_flag() {
+        let (control_addr, proxy_addr, _) = spawn_test_servers().await;
+
+        let health = raw_http(proxy_addr, "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").await;
+        assert!(health.starts_with("HTTP/1.1 200 OK"), "health failed: {health}");
+        assert!(health.ends_with("up"));
+
+        let unauth = raw_http(proxy_addr, "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n").await;
+        assert!(unauth.starts_with("HTTP/1.1 407"), "expected 407: {unauth}");
+
+        let body = r#"{"siteHost":"localhost","allowPrivateExternalTargets":true}"#;
+        let create_req = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let create_resp = raw_http(control_addr, &create_req).await;
+        assert!(create_resp.starts_with("HTTP/1.1 200 OK"), "create failed: {create_resp}");
+        let json_part = create_resp.split("\r\n\r\n").nth(1).unwrap();
+        let v: serde_json::Value = serde_json::from_str(json_part).unwrap();
+        let token = v["token"].as_str().unwrap();
+
+        let auth = base64::engine::general_purpose::STANDARD.encode(format!("run:{token}"));
+        let blocked_req = format!(
+            "GET http://0.0.0.0/ HTTP/1.1\r\nHost: 0.0.0.0\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+        );
+        let blocked_resp = raw_http(proxy_addr, &blocked_req).await;
+        assert!(blocked_resp.starts_with("HTTP/1.1 403"), "expected 403: {blocked_resp}");
+
+        let verdict_req = format!(
+            "GET /scopes/{token}?host=0.0.0.0 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        );
+        let verdict_resp = raw_http(control_addr, &verdict_req).await;
+        let verdict_json: serde_json::Value = serde_json::from_str(verdict_resp.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(verdict_json["blockedTarget"], true);
+
+        let oversized = "x".repeat(5000);
+        let big_req = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            oversized.len(),
+            oversized
+        );
+        let big_resp = raw_http(control_addr, &big_req).await;
+        assert!(big_resp.starts_with("HTTP/1.1 400"), "expected 400: {big_resp}");
+    }
+
+    #[tokio::test]
+    async fn revocation_closes_live_tunnel() {
+        let (control_addr, proxy_addr, _) = spawn_test_servers().await;
+        let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_port = target.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            if let Ok((mut s, _)) = target.accept().await {
+                let mut buf = [0u8; 16];
+                let _ = s.read(&mut buf).await;
+            }
+        });
+
+        let body = r#"{"siteHost":"127.0.0.1"}"#;
+        let create_req = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let create_resp = raw_http(control_addr, &create_req).await;
+        let token = serde_json::from_str::<serde_json::Value>(create_resp.split("\r\n\r\n").nth(1).unwrap()).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        let auth = base64::engine::general_purpose::STANDARD.encode(format!("run:{token}"));
+        let mut tunnel = TcpStream::connect(proxy_addr).await.unwrap();
+        let connect_req = format!(
+            "CONNECT 127.0.0.1:{target_port} HTTP/1.1\r\nHost: 127.0.0.1:{target_port}\r\nProxy-Authorization: Basic {auth}\r\n\r\n"
+        );
+        tunnel.write_all(connect_req.as_bytes()).await.unwrap();
+        let mut resp_buf = [0u8; 128];
+        let n = tunnel.read(&mut resp_buf).await.unwrap();
+        assert!(String::from_utf8_lossy(&resp_buf[..n]).starts_with("HTTP/1.1 200"));
+
+        let del_req = format!("DELETE /scopes/{token} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        let del_resp = raw_http(control_addr, &del_req).await;
+        assert!(del_resp.starts_with("HTTP/1.1 204"));
+
+        let mut eof_buf = [0u8; 16];
+        let read_res = tokio::time::timeout(Duration::from_secs(2), tunnel.read(&mut eof_buf)).await;
+        assert!(matches!(read_res, Ok(Ok(0)) | Ok(Err(_))), "tunnel should close on revoke");
     }
 }
