@@ -267,6 +267,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &crawl_sem,
                     &browser_sem,
                     &in_flight,
+                    &wake_notify,
                     &mut tasks,
                 ).await {
                     tracing::error!(error = %err, "dispatcher tick failed");
@@ -283,6 +284,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &crawl_sem,
                     &browser_sem,
                     &in_flight,
+                    &wake_notify,
                     &mut tasks,
                 ).await {
                     tracing::error!(error = %err, "wake pickup failed");
@@ -324,6 +326,7 @@ async fn dispatch_and_spawn(
     crawl_sem: &Arc<Semaphore>,
     browser_sem: &Arc<Semaphore>,
     in_flight: &Arc<Mutex<HashSet<(i64, Uuid)>>>,
+    wake_notify: &Arc<Notify>,
     tasks: &mut JoinSet<()>,
 ) -> Result<()> {
     let mut to_spawn: Vec<ClaimedCheck> = Vec::new();
@@ -401,6 +404,7 @@ async fn dispatch_and_spawn(
 
         let runner = runtime.runner.clone();
         let in_flight_ref = in_flight.clone();
+        let wake_ref = wake_notify.clone();
 
         tasks.spawn(async move {
             let _permit = permit;
@@ -431,6 +435,8 @@ async fn dispatch_and_spawn(
             if let Ok(mut guard) = in_flight_ref.lock() {
                 guard.remove(&key);
             }
+            drop(_permit);
+            wake_ref.notify_one();
         });
     }
 

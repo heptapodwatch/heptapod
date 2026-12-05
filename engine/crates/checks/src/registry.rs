@@ -154,7 +154,7 @@ impl CheckRunner {
             || context
                 .crawler_headers
                 .iter()
-                .any(|h| h.value.trim().chars().count() < 4);
+                .any(|h| is_short_secret(&h.value));
         if has_short_secret {
             self.http_client.evict_scope(&context);
             let mut outcome = CheckOutcome::new(
@@ -611,20 +611,27 @@ impl CheckRunner {
     }
 }
 
+fn is_short_secret(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty() && trimmed.chars().count() < 4
+}
+
 fn has_short_credential_in_config(config: &Value) -> bool {
     let Some(obj) = config.as_object() else {
         return false;
     };
-    if let Some(secret) = obj.get("secret").and_then(Value::as_str)
-        && secret.trim().chars().count() < 4
-    {
-        return true;
+    for key in ["secret", "expected_final_redirect_url"] {
+        if let Some(val) = obj.get(key).and_then(Value::as_str)
+            && is_short_secret(val)
+        {
+            return true;
+        }
     }
-    for key in ["headers", "run_headers"] {
+    for key in ["headers", "run_headers", "http_client_headers"] {
         if let Some(arr) = obj.get(key).and_then(Value::as_array) {
             for item in arr {
                 if let Some(val) = item.get("value").and_then(Value::as_str)
-                    && val.trim().chars().count() < 4
+                    && is_short_secret(val)
                 {
                     return true;
                 }

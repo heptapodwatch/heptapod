@@ -197,7 +197,9 @@ impl SecretRedactor {
                 if let Ok(json_encoded) = serde_json::to_string(&secret)
                     && json_encoded.len() >= 2
                 {
-                    redactions.insert(json_encoded[1..json_encoded.len() - 1].to_owned());
+                    let inner = &json_encoded[1..json_encoded.len() - 1];
+                    redactions.insert(inner.replace('/', "\\/"));
+                    redactions.insert(inner.to_owned());
                 }
                 let raw_enc = utf8_percent_encode(&secret, RAW_URLENCODE_SET).to_string();
                 let form_enc = raw_enc.replace("%20", "+");
