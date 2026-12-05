@@ -58,7 +58,11 @@ final readonly class ClaimService
             $lastHeartbeat = $heartbeatQuery->first()?->last_seen_at;
             $recoveryCutoff = $this->continueGapRecovery($at, $lastHeartbeat, min($limit, self::MaxReSpreadPerTick));
 
+            $rustTypes = $this->rustOwnedTypes();
             $query = $this->eligible();
+            if ($rustTypes !== []) {
+                $query->getQuery()->whereNotIn('checks.type', $rustTypes);
+            }
             $query->getQuery()->where(function (Builder $query) use ($atText, $recoveryCutoff): void {
                 $query->where(function (Builder $due) use ($atText, $recoveryCutoff): void {
                     $due->where('checks.next_run_at', '<=', $atText)->whereNull('checks.lease_expires_at');
@@ -116,7 +120,11 @@ final readonly class ClaimService
             return null;
         }
 
+        $rustTypes = $this->rustOwnedTypes();
         $query = $this->eligible();
+        if ($rustTypes !== []) {
+            $query->getQuery()->whereNotIn('checks.type', $rustTypes);
+        }
         // A fixed ID frontier bounds catch-up while other processes add checks; one bounded chunk runs per tick.
         $query->getQuery()->where('checks.id', '>', $state['last_id'])->where('checks.id', '<=', $state['max_id'])
             ->where('checks.type', '!=', CheckKey::Uptime->value)
@@ -254,6 +262,9 @@ final readonly class ClaimService
 
     private function queuedJobStillExists(Check $check): bool
     {
+        if (in_array($check->type->value, $this->rustOwnedTypes(), true)) {
+            return false;
+        }
         if ($check->claim_token === null || $check->run_started_at !== null) {
             return false;
         }
@@ -283,6 +294,17 @@ final readonly class ClaimService
         }
 
         return false;
+    }
+
+    /** @return list<string> */
+    private function rustOwnedTypes(): array
+    {
+        $types = config('heptapod.rust_engine_check_types', []);
+        if (! is_array($types)) {
+            return [];
+        }
+
+        return array_values(array_filter($types, static fn (mixed $type): bool => is_string($type) && $type !== ''));
     }
 
     /** @return EloquentBuilder<Check> */
@@ -343,6 +365,14 @@ final readonly class ClaimService
         if (! $definition instanceof CheckDefinition) {
             $at = CarbonImmutable::now('UTC');
             $this->recorder->record(new RecordableRun($checkId, $token, $at, $at, null));
+
+            return $attempt;
+        }
+
+        if (in_array($check->type->value, $this->rustOwnedTypes(), true)) {
+            DB::afterCommit(static function () use ($checkId): void {
+                DB::selectOne("SELECT pg_notify('heptapod_engine_wake', ?)", [(string) $checkId]);
+            });
 
             return $attempt;
         }

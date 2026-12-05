@@ -1,0 +1,240 @@
+mod runner;
+mod telemetry;
+
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, bail};
+use chrono::{DateTime, Utc};
+use clap::{Args, Parser, Subcommand};
+use heptapod_db::{EngineEnv, parse_check_types};
+
+use crate::runner::{
+    DaemonConfig, DispatchConfig, RunOnceConfig, RunOnceTarget, dispatch_once, run_daemon, run_once,
+};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "heptapod-engine",
+    version,
+    about = "Heptapod Rust check execution engine"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Run the full check dispatcher and concurrent worker daemon.
+    Run(RunArgs),
+    /// Execute a single check attempt or claim-and-run one check, outputting memory and timing telemetry.
+    RunOnce(RunOnceArgs),
+    /// Run the due-check dispatcher.
+    Dispatch(DispatchArgs),
+}
+
+#[derive(Debug, Args)]
+struct RunArgs {
+    /// Comma-separated check types owned by this engine instance (defaults to HEPTAPOD_RUST_ENGINE_CHECK_TYPES).
+    #[arg(long)]
+    types: Option<String>,
+
+    /// Maximum concurrent checks on the checks-fast queue.
+    #[arg(long, default_value_t = 16)]
+    fast_concurrency: usize,
+
+    /// Maximum concurrent checks on the checks-crawl queue.
+    #[arg(long, default_value_t = 2)]
+    crawl_concurrency: usize,
+
+    /// Maximum concurrent checks on the checks-browser queue.
+    #[arg(long, default_value_t = 1)]
+    browser_concurrency: usize,
+
+    /// Maximum checks claimed per dispatcher tick (1..=1000).
+    #[arg(long, default_value_t = 100)]
+    batch: i64,
+}
+
+#[derive(Debug, Args)]
+struct RunOnceArgs {
+    /// Existing check_run_attempts.id to execute.
+    #[arg(
+        long,
+        conflicts_with = "check_id",
+        required_unless_present = "check_id"
+    )]
+    attempt_id: Option<i64>,
+
+    /// Check ID to execute (reuses queued attempt if present, otherwise claims one).
+    #[arg(
+        long,
+        conflicts_with = "attempt_id",
+        required_unless_present = "attempt_id"
+    )]
+    check_id: Option<i64>,
+
+    /// Optional file path to write the JSON telemetry line (VmHWM, VmRSS, cgroup peak, wall seconds).
+    #[arg(long)]
+    peak_out: Option<PathBuf>,
+
+    /// Optional RFC3339 timestamp to freeze the engine clock for deterministic runs.
+    #[arg(long)]
+    clock: Option<String>,
+}
+
+#[derive(Debug, Args)]
+struct DispatchArgs {
+    /// Dispatch one bounded batch and exit.
+    #[arg(long)]
+    once: bool,
+
+    /// Comma-separated check types to dispatch (defaults to HEPTAPOD_RUST_ENGINE_CHECK_TYPES).
+    #[arg(long)]
+    types: Option<String>,
+
+    /// Maximum checks claimed per tick (1..=1000).
+    #[arg(long, default_value_t = 100)]
+    batch: i64,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let _ = dotenvy::dotenv();
+    telemetry::init_tracing();
+
+    let cli = Cli::parse();
+    let env = EngineEnv::from_env().context("failed to load engine environment configuration")?;
+
+    match cli.command {
+        Command::Run(args) => {
+            let owned_types = parse_check_types(args.types)?;
+            run_daemon(
+                env,
+                DaemonConfig {
+                    owned_types,
+                    fast_concurrency: args.fast_concurrency,
+                    crawl_concurrency: args.crawl_concurrency,
+                    browser_concurrency: args.browser_concurrency,
+                    batch_size: args.batch,
+                },
+            )
+            .await
+        }
+        Command::RunOnce(args) => {
+            let target = match (args.attempt_id, args.check_id) {
+                (Some(aid), None) => RunOnceTarget::AttemptId(aid),
+                (None, Some(cid)) => RunOnceTarget::CheckId(cid),
+                _ => bail!("exactly one of --attempt-id or --check-id must be provided"),
+            };
+            let clock = match args.clock {
+                Some(raw) => {
+                    let parsed = DateTime::parse_from_rfc3339(&raw)
+                        .with_context(|| format!("invalid RFC3339 --clock value: {raw}"))?;
+                    Some(parsed.with_timezone(&Utc))
+                }
+                None => None,
+            };
+            run_once(
+                env,
+                RunOnceConfig {
+                    target,
+                    peak_out: args.peak_out,
+                    clock,
+                },
+            )
+            .await
+        }
+        Command::Dispatch(args) => {
+            if !args.once {
+                bail!("dispatch currently requires --once (use `run` for the continuous daemon)");
+            }
+            let owned_types = parse_check_types(args.types)?;
+            dispatch_once(
+                env,
+                DispatchConfig {
+                    owned_types,
+                    batch_size: args.batch,
+                },
+            )
+            .await
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_run_once_attempt_and_check_cli_flags() {
+        let cli = Cli::try_parse_from([
+            "heptapod-engine",
+            "run-once",
+            "--attempt-id",
+            "42",
+            "--clock",
+            "2026-10-05T12:00:00Z",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::RunOnce(RunOnceArgs {
+                attempt_id: Some(42),
+                check_id: None,
+                ..
+            })
+        ));
+
+        let cli2 = Cli::try_parse_from([
+            "heptapod-engine",
+            "run",
+            "--types",
+            "uptime,performance",
+            "--fast-concurrency",
+            "8",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli2.command,
+            Command::Run(RunArgs {
+                fast_concurrency: 8,
+                crawl_concurrency: 2,
+                browser_concurrency: 1,
+                ..
+            })
+        ));
+
+        let cli3 = Cli::try_parse_from([
+            "heptapod-engine",
+            "dispatch",
+            "--once",
+            "--types",
+            "uptime",
+            "--batch",
+            "50",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli3.command,
+            Command::Dispatch(DispatchArgs {
+                once: true,
+                batch: 50,
+                ..
+            })
+        ));
+
+        assert!(Cli::try_parse_from(["heptapod-engine", "run-once"]).is_err());
+        assert!(
+            Cli::try_parse_from([
+                "heptapod-engine",
+                "run-once",
+                "--attempt-id",
+                "1",
+                "--check-id",
+                "2",
+            ])
+            .is_err()
+        );
+    }
+}

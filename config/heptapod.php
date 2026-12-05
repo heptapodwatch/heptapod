@@ -116,7 +116,17 @@ if ($controlProbeWorstCaseSeconds > $controlProbeMaxSeconds) {
     throw new InvalidArgumentException("Control probe worst-case runtime ({$controlProbeWorstCaseSeconds}s) exceeds the {$controlProbeMaxSeconds}s budget inside the ".RunControlProbe::TimeoutSeconds.'s probe job timeout.');
 }
 
+$rustEngineCheckTypes = [];
+$rustEngineCheckTypesValue = env('HEPTAPOD_RUST_ENGINE_CHECK_TYPES', '');
+if (is_string($rustEngineCheckTypesValue) && trim($rustEngineCheckTypesValue) !== '') {
+    $rustEngineCheckTypes = array_values(array_unique(array_filter(
+        array_map(trim(...), explode(',', $rustEngineCheckTypesValue)),
+        static fn (string $type): bool => $type !== '',
+    )));
+}
+
 return [
+    'rust_engine_check_types' => $rustEngineCheckTypes,
     'freshness' => [
         'interval_multiplier' => (int) env('HEPTAPOD_FRESHNESS_INTERVAL_MULTIPLIER', 3),
         'queues' => [
