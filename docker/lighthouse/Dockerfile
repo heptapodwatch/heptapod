@@ -1,14 +1,12 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS proxy-build
-ARG TARGETOS
-ARG TARGETARCH
-WORKDIR /proxy
-COPY --chmod=0644 docker/lighthouse/proxy/go.mod docker/lighthouse/proxy/go.sum ./
-RUN go mod download
+FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS proxy-build
+RUN apk add --no-cache musl-dev
+WORKDIR /repo/docker/lighthouse/proxy-rs
 # PHP config and the embedded proxy policy use the same metadata endpoint list.
-COPY --chmod=0644 config/outbound-metadata.json ./metadata-targets.json
-COPY docker/lighthouse/proxy/ ./
-RUN chmod -R u=rwX,go=rX /proxy \
-    && go test -v ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /lighthouse-proxy .
+COPY --chmod=0644 config/outbound-metadata.json /repo/config/outbound-metadata.json
+COPY --chmod=0644 docker/lighthouse/proxy/policy-cases.json /repo/docker/lighthouse/proxy/policy-cases.json
+COPY --chmod=0644 docker/lighthouse/proxy-rs/Cargo.toml docker/lighthouse/proxy-rs/Cargo.lock ./
+COPY --chmod=0644 docker/lighthouse/proxy-rs/src ./src
+RUN cargo test --locked --release && cargo build --locked --release && cp target/release/lighthouse-proxy /lighthouse-proxy
 
 FROM node:26-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS lighthouse
 # A daily cache key keeps Debian security updates fresh without pinning disappearing apt versions.
