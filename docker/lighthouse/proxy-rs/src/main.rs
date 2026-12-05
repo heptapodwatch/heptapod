@@ -304,49 +304,7 @@ async fn dial_validated(
         return Err("resolution failed");
     }
     let ips: Vec<IpAddr> = addrs.iter().map(|a| a.ip()).collect();
-
-    let (site_host, initial_ips) = {
-        let mut scopes = broker.scopes.lock().unwrap();
-        let Some(s) = scopes.get_mut(token) else {
-            return Err("revoked scope");
-        };
-        if Instant::now() > s.expires {
-            return Err("expired scope");
-        }
-        if host == s.site_host && s.initial_ips.is_none() {
-            s.initial_ips = Some(ips.clone());
-        }
-        (s.site_host.clone(), s.initial_ips.clone().unwrap_or_default())
-    };
-
-    for &ip in &ips {
-        let trusted_ip = initial_ips
-            .iter()
-            .any(|initial| policy::unmap_ip(*initial) == policy::unmap_ip(ip));
-        if !policy::allowed_address(ip, &host, &site_host)
-            || (host == site_host && !policy::public_address(ip) && !trusted_ip)
-        {
-            broker.record_blocked(token, &host);
-            let mut scopes = broker.scopes.lock().unwrap();
-            if let Some(s) = scopes.get_mut(token) {
-                let mut class = policy::address_class(ip);
-                if host == site_host && !policy::public_address(ip) && !trusted_ip && class == "private_network" {
-                    class = "changed_private";
-                }
-                s.blocked_classes.insert(host.clone(), class.to_string());
-                s.blocked_addresses
-                    .insert(host.clone(), policy::unmap_ip(ip).to_string());
-            }
-            return Err("blocked target");
-        }
-
-        if port == 3128 || port == 3129 {
-            if local_address(ip).map_err(|_| "local address check failed")? {
-                broker.record_blocked(token, &host);
-                return Err("blocked proxy listener");
-            }
-        }
-    }
+    validate_resolved_ips(broker, token, &host, port, &ips)?;
 
     let mut last_err = "connection failed";
     for addr in addrs {
@@ -357,6 +315,63 @@ async fn dial_validated(
     }
 
     Err(last_err)
+}
+
+fn validate_resolved_ips(
+    broker: &Broker,
+    token: &str,
+    host: &str,
+    port: u16,
+    ips: &[IpAddr],
+) -> Result<(), &'static str> {
+    let (site_host, initial_ips) = {
+        let mut scopes = broker.scopes.lock().unwrap();
+        let Some(s) = scopes.get_mut(token) else {
+            return Err("revoked scope");
+        };
+        if Instant::now() > s.expires {
+            return Err("expired scope");
+        }
+        if host == s.site_host && s.initial_ips.is_none() {
+            s.initial_ips = Some(ips.to_vec());
+        }
+        (s.site_host.clone(), s.initial_ips.clone().unwrap_or_default())
+    };
+
+    for &ip in ips {
+        let trusted_ip = initial_ips
+            .iter()
+            .any(|initial| policy::unmap_ip(*initial) == policy::unmap_ip(ip));
+        if !policy::allowed_address(ip, host, &site_host)
+            || (host == site_host && !policy::public_address(ip) && !trusted_ip)
+        {
+            broker.record_blocked(token, host);
+            let mut scopes = broker.scopes.lock().unwrap();
+            if let Some(s) = scopes.get_mut(token) {
+                let mut class = policy::address_class(ip);
+                if host == site_host
+                    && !policy::public_address(ip)
+                    && !trusted_ip
+                    && class == "private_network"
+                {
+                    class = "changed_private";
+                }
+                s.blocked_classes.insert(host.to_string(), class.to_string());
+                s.blocked_addresses
+                    .insert(host.to_string(), policy::unmap_ip(ip).to_string());
+            }
+            return Err("blocked target");
+        }
+
+        if (port == 3128 || port == 3129)
+            && local_address(ip).map_err(|_| "local address check failed")?
+        {
+            broker.record_blocked(token, host);
+            return Err("blocked proxy listener");
+        }
+    }
+
+    Ok(())
 }
 
 async fn handle_proxy(
@@ -747,5 +762,56 @@ mod tests {
         let mut eof_buf = [0u8; 16];
         let read_res = tokio::time::timeout(Duration::from_secs(2), tunnel.read(&mut eof_buf)).await;
         assert!(matches!(read_res, Ok(Ok(0)) | Ok(Err(_))), "tunnel should close on revoke");
+    }
+
+    #[tokio::test]
+    async fn connect_time_resolution_and_rebinding() {
+        let (control_addr, _, broker) = spawn_test_servers().await;
+        let body = r#"{"siteHost":"intranet.test"}"#;
+        let create_req = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let create_resp = raw_http(control_addr, &create_req).await;
+        let token = serde_json::from_str::<serde_json::Value>(create_resp.split("\r\n\r\n").nth(1).unwrap()).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+
+        // First resolution pins intranet.test -> 10.0.0.1
+        assert!(validate_resolved_ips(&broker, &token, "intranet.test", 443, &["10.0.0.1".parse().unwrap()]).is_ok());
+        // Rebinding intranet.test -> 10.0.0.2 is rejected as changed_private
+        assert_eq!(
+            validate_resolved_ips(&broker, &token, "intranet.test", 443, &["10.0.0.2".parse().unwrap()]),
+            Err("blocked target")
+        );
+        // Mixed public + private on another host is rejected
+        assert_eq!(
+            validate_resolved_ips(
+                &broker,
+                &token,
+                "other.test",
+                443,
+                &["8.8.8.8".parse().unwrap(), "10.0.0.1".parse().unwrap()]
+            ),
+            Err("blocked target")
+        );
+        // Own listener port 3128/3129 on loopback is refused (with a fresh scope pinned to 127.0.0.1)
+        let body2 = r#"{"siteHost":"localhost"}"#;
+        let create_req2 = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body2.len(),
+            body2
+        );
+        let create_resp2 = raw_http(control_addr, &create_req2).await;
+        let token2 = serde_json::from_str::<serde_json::Value>(create_resp2.split("\r\n\r\n").nth(1).unwrap()).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            validate_resolved_ips(&broker, &token2, "localhost", 3128, &["127.0.0.1".parse().unwrap()]),
+            Err("blocked proxy listener")
+        );
     }
 }
