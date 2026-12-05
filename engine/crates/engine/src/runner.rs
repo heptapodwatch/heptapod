@@ -6,8 +6,8 @@ use std::time::{Duration as StdDuration, Instant};
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Utc};
 use heptapod_checks::{
-    CheckRunner, PerformanceCheck, PgPerformanceHistory, RedisMonitorOutageGuard, RedisRetryBudget,
-    TokioChunkedSleeper, UptimeCheck,
+    AllAddonsDiscardFinalizer, CheckRunner, PerformanceCheck, PgPerformanceHistory,
+    RedisMonitorOutageGuard, RedisRetryBudget, TokioChunkedSleeper, UptimeCheck,
 };
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
@@ -328,23 +328,48 @@ async fn dispatch_and_spawn(
 ) -> Result<()> {
     let mut to_spawn: Vec<ClaimedCheck> = Vec::new();
 
-    if run_dispatcher {
+    // Only admit checks whose queue semaphore currently has free capacity so claimed
+    // attempts never sit in Postgres past lease_expires_at waiting for a worker slot.
+    let admit_types: Vec<CheckKey> = owned_types
+        .iter()
+        .copied()
+        .filter(|k| match k.queue() {
+            "checks-crawl" => crawl_sem.available_permits() > 0,
+            "checks-browser" => browser_sem.available_permits() > 0,
+            _ => fast_sem.available_permits() > 0,
+        })
+        .collect();
+    let total_permits = (fast_sem.available_permits()
+        + crawl_sem.available_permits()
+        + browser_sem.available_permits()) as i64;
+    let effective_batch = batch_size.min(total_permits);
+
+    if run_dispatcher && !admit_types.is_empty() && effective_batch > 0 {
         let dispatched = runtime
             .claim_service
-            .dispatch_due(owned_types, batch_size, None, &NoopFinalizer)
+            .dispatch_due(
+                &admit_types,
+                effective_batch,
+                None,
+                &AllAddonsDiscardFinalizer,
+            )
             .await?;
         if !dispatched.is_empty() {
             tracing::debug!(count = dispatched.len(), "dispatched due checks");
         }
         to_spawn.extend(dispatched);
+    }
+    if run_dispatcher {
         DbClaimService::record_heartbeat(&runtime.pool, heartbeat_id).await?;
     }
 
-    let queued = runtime
-        .claim_service
-        .fetch_queued_for_rust(owned_types, batch_size)
-        .await?;
-    to_spawn.extend(queued);
+    if !admit_types.is_empty() && effective_batch > 0 {
+        let queued = runtime
+            .claim_service
+            .fetch_queued_for_rust(&admit_types, effective_batch)
+            .await?;
+        to_spawn.extend(queued);
+    }
 
     for claim in to_spawn {
         if !CheckRunner::supports(claim.check_type) {
