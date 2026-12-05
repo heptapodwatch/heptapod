@@ -1,6 +1,8 @@
 pub mod automated_block;
+pub mod crawl;
 pub mod performance;
 pub mod registry;
+pub mod sitemap;
 pub mod uptime;
 
 pub use automated_block::{AutomatedCheckBlock, AutomatedCheckBlockReason, BODY_PREFIX_BYTES};
