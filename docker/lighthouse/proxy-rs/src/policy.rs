@@ -88,7 +88,12 @@ pub fn normalize_host(host: &str) -> Result<String, &'static str> {
     if trimmed.is_empty() {
         return Err("invalid host");
     }
-    Ok(trimmed.to_ascii_lowercase())
+    if let Ok(ip) = trimmed.parse::<IpAddr>() {
+        return Ok(unmap_ip(ip).to_string());
+    }
+    idna::domain_to_ascii(trimmed)
+        .map(|s| s.to_ascii_lowercase())
+        .map_err(|_| "invalid host")
 }
 
 pub fn unmap_ip(ip: IpAddr) -> IpAddr {
