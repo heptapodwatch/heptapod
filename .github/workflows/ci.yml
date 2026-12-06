@@ -51,7 +51,7 @@ jobs:
                 docker/dev/*|docker/php-extensions.txt|package.json|package-lock.json|.dockerignore|addons/*/composer.json|.hadolint.yaml|.hadolint.yml|.trivyignore|trivy.yaml|.github/workflows/ci.yml|scripts/ci-summary.sh|scripts/with-heavy-slot.sh) dev_image=true ;;
               esac
               case "$path" in
-                agent/*|.github/workflows/ci.yml) agent=true ;;
+                agent/*|.github/workflows/ci.yml|.trivyignore) agent=true ;;
               esac
             done < "$RUNNER_TEMP/changed-paths"
           fi
@@ -462,27 +462,73 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.agent == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - name: Lint the agent scripts and builder Dockerfile
+        run: |
+          shellcheck -s sh agent/install.sh agent/build.sh
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            ghcr.io/hadolint/hadolint:v2.15.1-debian@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27 \
+            hadolint agent/Dockerfile
+      - name: Format, lint, test, and build static release binaries
+        run: |
+          docker build -f agent/Dockerfile -t heptapod-agent-builder:ci agent
+          mkdir -p "$RUNNER_TEMP/agent" "$RUNNER_TEMP/agent-cache/registry" "$RUNNER_TEMP/agent-cache/target"
+          docker run --rm \
+            -v "$PWD/agent:/src:ro" \
+            -v "$RUNNER_TEMP/agent:/out" \
+            -v "$RUNNER_TEMP/agent-cache/registry:/usr/local/cargo/registry" \
+            -v "$RUNNER_TEMP/agent-cache/target:/target" \
+            -e CARGO_TARGET_DIR=/target \
+            -w /src \
+            heptapod-agent-builder:ci \
+            sh -ec '
+              cargo fmt --all -- --check
+              cargo clippy --locked --all-targets -- -D warnings
+              cargo test --locked -- --nocapture
+              sh ./build.sh 0.0.0-ci /out
+              for arch in amd64 arm64; do
+                bin="/out/heptapod-agent-linux-$arch"
+                file "$bin" | grep -Eq "statically linked|static-pie linked"
+                readelf -S "$bin" | grep -q "\.dep-v0"
+              done
+              test "$(/out/heptapod-agent-linux-amd64 --version)" = 0.0.0-ci
+              test "$(qemu-aarch64 /out/heptapod-agent-linux-arm64 --version)" = 0.0.0-ci
+              (cd /out && sha256sum -c SHA256SUMS)
+            '
+      - name: Scan agent Cargo.lock (Trivy HARD gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          go-version-file: agent/go.mod
-          cache: false
-      - name: Vet and test the server agent in random order
-        working-directory: agent
+          version: v0.75.0
+          scan-type: fs
+          scan-ref: agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-fs.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Scan agent static binaries (Trivy HARD gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: rootfs
+          scan-ref: ${{ runner.temp }}/agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-bin.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Verify Trivy scanned agent lockfile and both binaries
         run: |
-          go vet ./...
-          go test -count=1 -shuffle=on -v ./...
-      - name: Lint the agent scripts
-        run: shellcheck -s sh agent/install.sh agent/build.sh
-      - name: Build the static release binaries
-        run: |
-          sh agent/build.sh 0.0.0-ci "$RUNNER_TEMP/agent"
-          test "$("$RUNNER_TEMP/agent/heptapod-agent-linux-amd64" --version)" = 0.0.0-ci
-          (cd "$RUNNER_TEMP/agent" && sha256sum -c SHA256SUMS)
+          jq -e '[.Results[]? | select(.Type == "cargo")] | length >= 1' "$RUNNER_TEMP/trivy-agent-fs.json"
+          jq -e '[.Results[]? | select(.Type == "rustbinary")] | length == 2' "$RUNNER_TEMP/trivy-agent-bin.json"
 
   gate:
     if: always()

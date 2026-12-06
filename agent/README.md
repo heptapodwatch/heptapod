@@ -115,8 +115,8 @@ The agent logs the first accepted report and every change of state. A rejected t
 
 ```sh
 cd agent
-go vet ./... && go test ./...
-sh build.sh 0.0.0-dev /tmp/heptapod-agent   # static linux/amd64 and linux/arm64 binaries plus SHA256SUMS
+cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
+sh build.sh 0.0.0-dev /tmp/heptapod-agent   # requires musl rustup targets + zig/cargo-zigbuild (or agent/Dockerfile)
 ```
 
 The request and response format is ingest contract v1. The tests check every response row with a fake instance, and every collector with fixture files in `testdata/`.

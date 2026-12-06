@@ -112,7 +112,7 @@ final class ServerReportController
 
         return [
             'sample_id' => ['required', 'string', 'uuid'],
-            // RFC 3339 in UTC, as Go's time.RFC3339(Nano) writes it.
+            // RFC 3339 in UTC with trailing Z.
             'observed_at' => ['required', 'string', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/D', 'date'],
             'agent' => ['required', 'array'],
             'agent.version' => $text(32),

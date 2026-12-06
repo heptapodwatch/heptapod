@@ -22,7 +22,7 @@ final readonly class AgentResponses
     private const array Errors = [401 => 'unauthorized', 404 => 'not_found', 413 => 'too_large', 415 => 'unsupported_media_type',
         422 => 'invalid_report', 429 => 'too_many_reports'];
 
-    /** The agent's first failure wait (firstFailureWait in agent/send.go): soon back after maintenance ends. */
+    /** The agent's first failure wait (FIRST_FAILURE_WAIT in agent/src/send.rs): soon back after maintenance ends. */
     public const int MaintenanceRetryAfterSeconds = 30;
 
     /** @param Closure(Request): Response $next */
