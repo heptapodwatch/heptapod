@@ -2,6 +2,7 @@
 name = "heptapod-agent"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 license = "AGPL-3.0-or-later"
 
 [dependencies]
@@ -17,6 +18,14 @@ ureq = { version = "3", default-features = false, features = [
     "platform-verifier",
 ] }
 url = "2"
+
+[dev-dependencies]
+rcgen = "0.14"
+rustls = { version = "0.23", default-features = false, features = [
+    "aws_lc_rs",
+    "std",
+] }
+rustls-pki-types = "1"
 
 [lints.rust]
 future_incompatible = "warn"

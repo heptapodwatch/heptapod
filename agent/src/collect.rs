@@ -139,7 +139,7 @@ fn serialize_compact_f64<S: Serializer>(value: &f64, serializer: S) -> Result<S:
     if value.is_finite()
         && value.fract() == 0.0
         && *value >= i64::MIN as f64
-        && *value <= i64::MAX as f64
+        && *value < (1u64 << 63) as f64
     {
         serializer.serialize_i64(*value as i64)
     } else {
@@ -239,8 +239,13 @@ impl System {
         fs::read(self.join_root(path))
     }
 
+    fn read_checked(&self, path: &str) -> Result<Vec<u8>, String> {
+        let full = self.join_root(path);
+        fs::read(&full).map_err(|e| format!("{}: {e}", full.display()))
+    }
+
     pub fn cpu(&self) -> Result<(CpuTimes, usize), String> {
-        let data = self.read("proc/stat").map_err(|e| e.to_string())?;
+        let data = self.read_checked("proc/stat")?;
         parse_stat(&data)
     }
 
@@ -303,9 +308,14 @@ impl System {
         let data = match self.read("etc/os-release") {
             Ok(data) => data,
             Err(err) if err.kind() == ErrorKind::NotFound => {
-                self.read("usr/lib/os-release").map_err(|e| e.to_string())?
+                self.read_checked("usr/lib/os-release")?
             }
-            Err(err) => return Err(err.to_string()),
+            Err(err) => {
+                return Err(format!(
+                    "{}: {err}",
+                    self.join_root("etc/os-release").display()
+                ));
+            }
         };
         let text = String::from_utf8_lossy(&data);
         let mut values = HashMap::new();
@@ -323,7 +333,7 @@ impl System {
     }
 
     fn load(&self) -> Result<LoadInfo, String> {
-        let data = self.read("proc/loadavg").map_err(|e| e.to_string())?;
+        let data = self.read_checked("proc/loadavg")?;
         let text = String::from_utf8_lossy(&data);
         let fields: Vec<&str> = text.split_whitespace().collect();
         if fields.len() < 3 {
@@ -347,7 +357,7 @@ impl System {
     }
 
     fn memory(&self) -> Result<MemoryInfo, String> {
-        let data = self.read("proc/meminfo").map_err(|e| e.to_string())?;
+        let data = self.read_checked("proc/meminfo")?;
         let text = String::from_utf8_lossy(&data);
         let mut total_kib: Option<u64> = None;
         let mut available_kib: Option<u64> = None;
@@ -378,7 +388,7 @@ impl System {
     }
 
     fn uptime(&self) -> Result<u64, String> {
-        let data = self.read("proc/uptime").map_err(|e| e.to_string())?;
+        let data = self.read_checked("proc/uptime")?;
         let text = String::from_utf8_lossy(&data);
         let Some(first) = text.split_whitespace().next() else {
             return Err("proc/uptime: empty".to_owned());
@@ -406,7 +416,7 @@ impl System {
                     totals.insert(name, parsed);
                 }
                 Err(err) => {
-                    eprintln!("proc/pressure/{name}: {err}");
+                    crate::log_err(&format!("proc/pressure/{name}: {err}"));
                 }
             }
         }
@@ -448,9 +458,7 @@ impl System {
     }
 
     fn filesystems(&self) -> Result<Vec<Filesystem>, String> {
-        let data = self
-            .read("proc/self/mountinfo")
-            .map_err(|e| e.to_string())?;
+        let data = self.read_checked("proc/self/mountinfo")?;
         let mounts = real_mounts(parse_mountinfo(&data));
         let paths: Vec<PathBuf> = mounts
             .iter()
@@ -525,10 +533,10 @@ impl System {
         while outstanding > 0 {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
-                eprintln!(
+                crate::log_err(&format!(
                     "{outstanding} statfs calls did not return within {:?}; skipping those mounts",
                     self.statfs_budget
-                );
+                ));
                 return results;
             }
             match rx.recv_timeout(remaining) {
@@ -537,10 +545,10 @@ impl System {
                     outstanding -= 1;
                 }
                 Err(_) => {
-                    eprintln!(
+                    crate::log_err(&format!(
                         "{outstanding} statfs calls did not return within {:?}; skipping those mounts",
                         self.statfs_budget
-                    );
+                    ));
                     return results;
                 }
             }
@@ -710,13 +718,15 @@ fn host_interface_addrs() -> Result<Vec<IpAddr>, String> {
             // SAFETY: `ifa_addr` is non-null and points to a valid `sockaddr`.
             let family = unsafe { (*ifa.ifa_addr).sa_family } as i32;
             if family == libc::AF_INET {
-                // SAFETY: `sa_family == AF_INET` guarantees `sockaddr_in` layout.
-                let sin = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in) };
+                // SAFETY: `sa_family == AF_INET` guarantees `sockaddr_in` layout; `read_unaligned` avoids alignment assumptions.
+                let sin =
+                    unsafe { std::ptr::read_unaligned(ifa.ifa_addr as *const libc::sockaddr_in) };
                 let octets = u32::from_be(sin.sin_addr.s_addr).to_be_bytes();
                 ips.push(IpAddr::V4(Ipv4Addr::from(octets)));
             } else if family == libc::AF_INET6 {
-                // SAFETY: `sa_family == AF_INET6` guarantees `sockaddr_in6` layout.
-                let sin6 = unsafe { &*(ifa.ifa_addr as *const libc::sockaddr_in6) };
+                // SAFETY: `sa_family == AF_INET6` guarantees `sockaddr_in6` layout; `read_unaligned` avoids alignment assumptions.
+                let sin6 =
+                    unsafe { std::ptr::read_unaligned(ifa.ifa_addr as *const libc::sockaddr_in6) };
                 ips.push(IpAddr::V6(Ipv6Addr::from(sin6.sin6_addr.s6_addr)));
             }
         }
@@ -916,14 +926,16 @@ fn unescape_mount(path: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'\\' && i + 3 < bytes.len() {
-            let octal = &path[i + 1..i + 4];
-            if octal.bytes().all(|b| (b'0'..=b'7').contains(&b))
-                && let Ok(value) = u16::from_str_radix(octal, 8)
-                && value <= u8::MAX as u16
-            {
-                out.push(value as u8);
-                i += 4;
-                continue;
+            let octal = &bytes[i + 1..i + 4];
+            if octal.iter().all(|b| (b'0'..=b'7').contains(b)) {
+                let value = ((octal[0] - b'0') as u16) * 64
+                    + ((octal[1] - b'0') as u16) * 8
+                    + ((octal[2] - b'0') as u16);
+                if value <= u8::MAX as u16 {
+                    out.push(value as u8);
+                    i += 4;
+                    continue;
+                }
             }
         }
         out.push(bytes[i]);
@@ -1065,7 +1077,7 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
     {
         Ok(child) => child,
         Err(err) => {
-            eprintln!("apt-check failed, updates unknown: {err}: ");
+            crate::log_err(&format!("apt-check failed, updates unknown: {err}: "));
             return (Updates::default(), false);
         }
     };
@@ -1079,6 +1091,7 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
     });
 
     let deadline = Instant::now() + APT_CHECK_TIMEOUT;
+    let mut cancelled = false;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
@@ -1086,6 +1099,7 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
                 if shutdown.is_some_and(ShutdownSignal::is_triggered) {
                     let _ = child.kill();
                     let _ = child.wait();
+                    cancelled = true;
                     break Err("cancelled".to_owned());
                 }
                 if Instant::now() >= deadline {
@@ -1103,28 +1117,32 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
         .and_then(|h| h.join().ok())
         .unwrap_or_default();
 
+    if cancelled {
+        return (Updates::default(), false);
+    }
+
     match status {
         Ok(exit) if exit.success() => match parse_apt_check(&stderr) {
             Ok(value) => (value, true),
             Err(err) => {
-                eprintln!("apt-check: {err}");
+                crate::log_err(&format!("apt-check: {err}"));
                 (Updates::default(), false)
             }
         },
         Ok(exit) => {
             let text = String::from_utf8_lossy(&stderr);
-            eprintln!(
+            crate::log_err(&format!(
                 "apt-check failed, updates unknown: {exit}: {}",
                 cap_runes(text.trim(), 200)
-            );
+            ));
             (Updates::default(), false)
         }
         Err(err) => {
             let text = String::from_utf8_lossy(&stderr);
-            eprintln!(
+            crate::log_err(&format!(
                 "apt-check failed, updates unknown: {err}: {}",
                 cap_runes(text.trim(), 200)
-            );
+            ));
             (Updates::default(), false)
         }
     }
@@ -1734,6 +1752,16 @@ mod tests {
                 "parse_apt_check({output:?}) accepted invalid output"
             );
         }
+    }
+
+    #[test]
+    fn test_unescape_mount_handles_octal_and_utf8_after_backslash() {
+        assert_eq!(unescape_mount(r"/srv/client\040data"), "/srv/client data");
+        assert_eq!(unescape_mount(r"/mnt/back\134slash"), r"/mnt/back\slash");
+        assert_eq!(unescape_mount("/mnt/a\\12é"), "/mnt/a\\12é");
+        assert_eq!(unescape_mount("/mnt/\\😀"), "/mnt/\\😀");
+        assert_eq!(unescape_mount(r"/mnt/trunc\1"), r"/mnt/trunc\1");
+        assert_eq!(unescape_mount(r"/mnt/overflow\777"), r"/mnt/overflow\777");
     }
 
     #[test]

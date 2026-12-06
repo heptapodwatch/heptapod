@@ -97,6 +97,7 @@ impl HttpSender {
             .timeout_global(Some(timeout))
             // A redirect would resend the token somewhere the admin never configured.
             .max_redirects(0)
+            .max_redirects_will_error(false)
             .http_status_as_error(false)
             .tls_config(
                 TlsConfig::builder()
@@ -361,11 +362,17 @@ pub fn run(shutdown: &ShutdownSignal, sys: &mut System, out: &HttpSender) -> Res
         if need_fresh {
             match sys.collect(cpu, Utc::now(), Some(shutdown)) {
                 Ok((fresh, next_cpu)) => {
+                    if shutdown.is_triggered() {
+                        return Ok(());
+                    }
                     cpu = next_cpu;
                     pending = Some((fresh, mono_now));
                 }
                 Err(err) => {
-                    eprintln!("collect failed: {err}");
+                    if shutdown.is_triggered() {
+                        return Ok(());
+                    }
+                    crate::log_err(&format!("collect failed: {err}"));
                     if !shutdown.sleep(DEFAULT_INTERVAL) {
                         return Ok(());
                     }
@@ -379,7 +386,7 @@ pub fn run(shutdown: &ShutdownSignal, sys: &mut System, out: &HttpSender) -> Res
             return Ok(());
         }
         if !d.log_line.is_empty() {
-            eprintln!("{}", d.log_line);
+            crate::log_err(&d.log_line);
         }
         if !d.keep_sample {
             pending = None;
@@ -716,9 +723,93 @@ mod tests {
 
         assert!(got.keep_sample, "redirect must count as an instance error");
         assert!(
+            got.log_line.contains("instance error (HTTP 307)"),
+            "unexpected redirect log: {:?}",
+            got.log_line
+        );
+        assert!(
             elsewhere.accept().is_err(),
             "redirect was followed to another server!"
         );
+    }
+
+    #[test]
+    fn test_https_platform_verifier_trusts_ssl_cert_file_and_rejects_untrusted() {
+        let trusted = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
+        let untrusted = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
+
+        let ca_path =
+            std::env::temp_dir().join(format!("heptapod-agent-ca-{}.pem", std::process::id()));
+        fs::write(&ca_path, trusted.cert.pem()).unwrap();
+        // SAFETY: only this test touches `SSL_CERT_FILE`, and all other tests use plaintext HTTP.
+        unsafe { std::env::set_var("SSL_CERT_FILE", &ca_path) };
+
+        let serve_once = |cert_der: Vec<u8>, key_der: Vec<u8>| {
+            let server_config = Arc::new(
+                rustls::ServerConfig::builder_with_provider(Arc::new(
+                    rustls::crypto::aws_lc_rs::default_provider(),
+                ))
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(
+                    vec![rustls_pki_types::CertificateDer::from(cert_der)],
+                    rustls_pki_types::PrivateKeyDer::Pkcs8(
+                        rustls_pki_types::PrivatePkcs8KeyDer::from(key_der),
+                    ),
+                )
+                .unwrap(),
+            );
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let handle = thread::spawn(move || {
+                let (mut tcp, _) = listener.accept().unwrap();
+                let mut conn = rustls::ServerConnection::new(server_config).unwrap();
+                let mut tls = rustls::Stream::new(&mut conn, &mut tcp);
+                let mut buf = [0u8; 4096];
+                let _ = tls.read(&mut buf);
+                let resp = "HTTP/1.1 202 Accepted\r\nContent-Type: application/json\r\nContent-Length: 23\r\nConnection: close\r\n\r\n{\"interval_seconds\":90}";
+                let _ = tls.write_all(resp.as_bytes());
+                let _ = tls.flush();
+            });
+            (addr, handle)
+        };
+
+        let (trusted_addr, trusted_srv) = serve_once(
+            trusted.cert.der().to_vec(),
+            trusted.signing_key.serialize_der(),
+        );
+        let trusted_sender = HttpSender::with_timeout(
+            format!("https://{trusted_addr}/agent/v1/report"),
+            "hpa_tls_test".to_owned(),
+            Duration::from_secs(5),
+        );
+        let reply = trusted_sender.post(br#"{"sample_id":"tls"}"#);
+        let _ = trusted_srv.join();
+        assert!(reply.err.is_none(), "trusted HTTPS failed: {:?}", reply.err);
+        assert_eq!(reply.status, 202);
+        let mut plan = Schedule::default();
+        let decision = plan.next(reply, SystemTime::now());
+        assert_eq!(decision.wait, Duration::from_secs(90));
+
+        let (untrusted_addr, untrusted_srv) = serve_once(
+            untrusted.cert.der().to_vec(),
+            untrusted.signing_key.serialize_der(),
+        );
+        let untrusted_sender = HttpSender::with_timeout(
+            format!("https://{untrusted_addr}/agent/v1/report"),
+            "hpa_tls_test".to_owned(),
+            Duration::from_secs(5),
+        );
+        let bad_reply = untrusted_sender.post(br#"{"sample_id":"tls"}"#);
+        let _ = untrusted_srv.join();
+        assert!(
+            bad_reply.err.is_some(),
+            "untrusted self-signed cert must be rejected, got HTTP {}",
+            bad_reply.status
+        );
+
+        let _ = fs::remove_file(&ca_path);
     }
 
     #[test]

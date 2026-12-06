@@ -59,19 +59,18 @@ jobs:
       - name: Test and build the Rust agent assets
         if: steps.source.outputs.kind == 'rust'
         run: |
+          docker build -f agent/Dockerfile -t heptapod-agent-builder:release agent
           mkdir -p "$RUNNER_TEMP/agent" "$RUNNER_TEMP/agent-cache/registry" "$RUNNER_TEMP/agent-cache/target"
           docker run --rm \
-            -v "$PWD/agent:/src" \
+            -v "$PWD/agent:/src:ro" \
             -v "$RUNNER_TEMP/agent:/out" \
             -v "$RUNNER_TEMP/agent-cache/registry:/usr/local/cargo/registry" \
             -v "$RUNNER_TEMP/agent-cache/target:/target" \
             -e CARGO_TARGET_DIR=/target \
             -e AGENT_VERSION="${TAG#v}" \
             -w /src \
-            rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 \
+            heptapod-agent-builder:release \
             sh -ec '
-              apk add --no-cache musl-dev cargo-auditable cargo-zigbuild zig qemu-aarch64 file binutils >/dev/null
-              rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl >/dev/null
               cargo test --locked
               sh ./build.sh "$AGENT_VERSION" /out
               for arch in amd64 arm64; do
@@ -83,6 +82,39 @@ jobs:
               test "$(qemu-aarch64 /out/heptapod-agent-linux-arm64 --version)" = "$AGENT_VERSION"
               (cd /out && sha256sum -c SHA256SUMS)
             '
+      - name: Scan Rust agent Cargo.lock (Trivy HARD gate)
+        if: steps.source.outputs.kind == 'rust'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: fs
+          scan-ref: agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-fs.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Scan Rust agent static binaries (Trivy HARD gate)
+        if: steps.source.outputs.kind == 'rust'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: rootfs
+          scan-ref: ${{ runner.temp }}/agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-bin.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Verify Trivy scanned Rust agent lockfile and both binaries
+        if: steps.source.outputs.kind == 'rust'
+        run: |
+          jq -e '[.Results[]? | select(.Type == "cargo")] | length >= 1' "$RUNNER_TEMP/trivy-agent-fs.json"
+          jq -e '[.Results[]? | select(.Type == "rustbinary")] | length == 2' "$RUNNER_TEMP/trivy-agent-bin.json"
       - name: Attest the agent assets
         # Private repositories require Enterprise Cloud for GitHub attestations.
         if: steps.source.outputs.present == 'true' && github.event.repository.visibility == 'public'
