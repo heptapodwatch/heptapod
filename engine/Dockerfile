@@ -20,7 +20,8 @@ RUN chmod -R u=rwX,go=rX /src/engine \
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 
 # hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
     && addgroup -g 1000 -S heptapod \
     && adduser -u 1000 -S heptapod -G heptapod
 

@@ -26,15 +26,15 @@ beforeEach(function (): void {
     Queue::fake();
 });
 
-it('relinquishes configured check types to the rust engine only while a fresh rust heartbeat exists', function (): void {
-    config()->set('heptapod.rust_engine_check_types', [CheckKey::Uptime->value]);
+it('relinquishes configured check types to the rust engine only per-type while a fresh rust heartbeat advertises that type', function (): void {
+    config()->set('heptapod.rust_engine_check_types', [CheckKey::Uptime->value, CheckKey::Dns->value]);
 
     $uptime = Check::factory()->create(['type' => CheckKey::Uptime, 'next_run_at' => now()->subMinute()]);
     $dns = Check::factory()->create(['type' => CheckKey::Dns, 'next_run_at' => now()->subMinute()]);
 
-    // Fresh Rust engine heartbeat -> PHP skips uptime and still dispatches dns.
+    // Fresh Rust engine heartbeat advertises ONLY uptime -> PHP skips uptime and STILL dispatches dns (never stranded).
     DispatcherHeartbeat::query()->create([
-        'id' => 'rust-engine:test-host',
+        'id' => 'rust-engine:uptime:test-host',
         'last_seen_at' => now()->subSeconds(10),
     ]);
 
@@ -44,8 +44,8 @@ it('relinquishes configured check types to the rust engine only while a fresh ru
     Queue::assertPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $dns->id);
     Queue::assertNotPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $uptime->id);
 
-    // Stale Rust heartbeat (>60s old) -> PHP reclaims ownership so checks are never stranded.
-    DispatcherHeartbeat::query()->where('id', 'rust-engine:test-host')->update([
+    // Stale Rust heartbeat (>60s old) -> PHP reclaims uptime ownership so checks are never stranded.
+    DispatcherHeartbeat::query()->where('id', 'rust-engine:uptime:test-host')->update([
         'last_seen_at' => now()->subSeconds(61),
     ]);
 
@@ -59,7 +59,7 @@ it('wakes the rust engine via pg_notify for manual runs when alive and falls bac
 
     $uptimeAlive = Check::factory()->create(['type' => CheckKey::Uptime, 'next_run_at' => now()->addHour()]);
     DispatcherHeartbeat::query()->create([
-        'id' => 'rust-engine:test-host',
+        'id' => 'rust-engine:uptime:test-host',
         'last_seen_at' => now()->subSeconds(5),
     ]);
 
@@ -78,8 +78,8 @@ it('wakes the rust engine via pg_notify for manual runs when alive and falls bac
         ->and($notified)->toBe([[(string) $uptimeAlive->id]]);
     Queue::assertNotPushed(RunCheck::class);
 
-    // Without any live Rust heartbeat, manual runs fall back to the PHP queue.
-    DispatcherHeartbeat::query()->where('id', 'rust-engine:test-host')->delete();
+    // Without any live Rust heartbeat for uptime, manual runs fall back to the PHP queue.
+    DispatcherHeartbeat::query()->where('id', 'rust-engine:uptime:test-host')->delete();
     $uptimeFallback = Check::factory()->create(['type' => CheckKey::Uptime, 'next_run_at' => now()->addHour()]);
 
     $fallbackAttempt = app(ClaimService::class)->runNow($uptimeFallback->id, RunOrigin::System);
@@ -92,7 +92,7 @@ it('wakes the rust engine via pg_notify for manual runs when alive and falls bac
 it('excludes rust engine heartbeats from php dispatcher health checks', function (): void {
     // Only a fresh Rust heartbeat exists; the PHP dispatcher is down/stale.
     DispatcherHeartbeat::query()->create([
-        'id' => 'rust-engine:test-host',
+        'id' => 'rust-engine:uptime:test-host',
         'last_seen_at' => now(),
     ]);
     DispatcherHeartbeat::query()->create([

@@ -66,7 +66,10 @@ rustls-pemfile = "2.2"
 rustls-pki-types = "1.11"
 scraper = "0.29"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_json = { version = "1.0", features = [
+    "preserve_order",
+    "unbounded_depth",
+] }
 sha2 = "0.10.9"
 spatie-robots-txt = "1.0"
 sqlx = { version = "0.8", default-features = false, features = [

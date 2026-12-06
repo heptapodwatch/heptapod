@@ -332,49 +332,67 @@ async fn dispatch_and_spawn(
     let mut to_spawn: Vec<ClaimedCheck> = Vec::new();
 
     // Only admit checks whose queue semaphore currently has free capacity so claimed
-    // attempts never sit in Postgres past lease_expires_at waiting for a worker slot.
-    let admit_types: Vec<CheckKey> = owned_types
-        .iter()
-        .copied()
-        .filter(|k| match k.queue() {
-            "checks-crawl" => crawl_sem.available_permits() > 0,
-            "checks-browser" => browser_sem.available_permits() > 0,
-            _ => fast_sem.available_permits() > 0,
-        })
-        .collect();
-    let max_queue_permits = fast_sem
-        .available_permits()
-        .max(crawl_sem.available_permits())
-        .max(browser_sem.available_permits()) as i64;
-    let effective_batch = batch_size.min(max_queue_permits);
+    // Drain and dispatch per queue strictly bounded by that queue's free permit count so unused
+    // fast permits cannot over-claim crawl or browser checks and leave them waiting until lease expiry.
+    let queues: [(&str, &Arc<Semaphore>); 3] = [
+        ("checks-fast", fast_sem),
+        ("checks-crawl", crawl_sem),
+        ("checks-browser", browser_sem),
+    ];
+    for (queue_name, sem) in queues {
+        let queue_types: Vec<CheckKey> = owned_types
+            .iter()
+            .copied()
+            .filter(|k| match k.queue() {
+                "checks-crawl" => queue_name == "checks-crawl",
+                "checks-browser" => queue_name == "checks-browser",
+                _ => queue_name == "checks-fast",
+            })
+            .collect();
+        let queue_batch = batch_size.min(sem.available_permits() as i64);
+        if queue_types.is_empty() || queue_batch <= 0 {
+            continue;
+        }
 
-    // Drain older already-queued claims first so manual/previously queued work isn't starved.
-    if !admit_types.is_empty() && effective_batch > 0 {
+        // Drain older already-queued claims first so manual/previously queued work isn't starved.
         let queued = runtime
             .claim_service
-            .fetch_queued_for_rust(&admit_types, effective_batch)
+            .fetch_queued_for_rust(&queue_types, queue_batch)
             .await?;
+        let queued_count = queued.len() as i64;
         to_spawn.extend(queued);
-    }
 
-    let remaining_batch = (effective_batch - to_spawn.len() as i64).max(0);
-    if run_dispatcher && !admit_types.is_empty() && remaining_batch > 0 {
-        let dispatched = runtime
-            .claim_service
-            .dispatch_due(
-                &admit_types,
-                remaining_batch,
-                None,
-                &AllAddonsDiscardFinalizer,
-            )
-            .await?;
-        if !dispatched.is_empty() {
-            tracing::debug!(count = dispatched.len(), "dispatched due checks");
+        let remaining_batch = (queue_batch - queued_count).max(0);
+        if run_dispatcher && remaining_batch > 0 {
+            let dispatched = runtime
+                .claim_service
+                .dispatch_due(
+                    &queue_types,
+                    remaining_batch,
+                    None,
+                    &AllAddonsDiscardFinalizer,
+                )
+                .await?;
+            if !dispatched.is_empty() {
+                tracing::debug!(
+                    queue = queue_name,
+                    count = dispatched.len(),
+                    "dispatched due checks"
+                );
+            }
+            to_spawn.extend(dispatched);
         }
-        to_spawn.extend(dispatched);
     }
     if run_dispatcher && !owned_types.is_empty() {
-        DbClaimService::record_heartbeat(&runtime.pool, heartbeat_id).await?;
+        // Advertise each effectively owned check type individually (`rust-engine:{type}:{instance}`)
+        // so PHP only relinquishes types with a fresh matching Rust owner.
+        let instance_suffix = heartbeat_id
+            .strip_prefix("rust-engine:")
+            .unwrap_or(heartbeat_id);
+        for check_type in owned_types {
+            let typed_id = format!("rust-engine:{}:{instance_suffix}", check_type.as_str());
+            DbClaimService::record_heartbeat(&runtime.pool, &typed_id).await?;
+        }
     }
 
     for claim in to_spawn {
@@ -411,8 +429,10 @@ async fn dispatch_and_spawn(
 
         tasks.spawn(async move {
             let _permit = permit;
+            // Match PHP's hard-kill deadline (`timeout + 15s`), leaving 15s of running lease
+            // headroom (`timeout + 30s`) to record the errored outcome before lease expiry.
             let hard_deadline =
-                std::time::Duration::from_secs(claim.check_type.timeout_seconds() as u64 + 30);
+                std::time::Duration::from_secs(claim.check_type.timeout_seconds() as u64 + 15);
             let outcome = tokio::time::timeout(
                 hard_deadline,
                 runner.execute_attempt(claim.check_id, claim.claim_token),

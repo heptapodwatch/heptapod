@@ -309,16 +309,32 @@ final readonly class ClaimService
             return [];
         }
 
-        return $this->rustEngineAlive($at ?? $this->clock->now()) ? $configured : [];
+        $aliveTypes = $this->aliveRustEngineTypes($at ?? $this->clock->now());
+
+        return array_values(array_intersect($configured, $aliveTypes));
     }
 
-    private function rustEngineAlive(CarbonImmutable $at): bool
+    /** @return list<string> */
+    private function aliveRustEngineTypes(CarbonImmutable $at): array
     {
+        $cutoff = $at->subSeconds(60)->format('Y-m-d H:i:s.uP');
         $query = DispatcherHeartbeat::query();
-        $query->getQuery()->where('id', 'like', 'rust-engine:%')->orderByDesc('last_seen_at');
-        $seen = $query->first()?->last_seen_at;
+        $query->getQuery()
+            ->where('id', 'like', 'rust-engine:%')
+            ->where('last_seen_at', '>=', $cutoff);
 
-        return $seen instanceof CarbonImmutable && $seen->diffInSeconds($at, false) <= 60;
+        $alive = [];
+        foreach ($query->pluck('id') as $heartbeatId) {
+            if (! is_string($heartbeatId)) {
+                continue;
+            }
+            $parts = explode(':', $heartbeatId, 3);
+            if (count($parts) >= 3 && $parts[1] !== '') {
+                $alive[$parts[1]] = true;
+            }
+        }
+
+        return array_keys($alive);
     }
 
     /** @return EloquentBuilder<Check> */

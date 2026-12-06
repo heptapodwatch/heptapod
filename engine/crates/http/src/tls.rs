@@ -516,9 +516,18 @@ fn matches_openssl_cn_fallback(
     let Ok((_, cert)) = parse_x509_certificate(end_entity.as_ref()) else {
         return false;
     };
-    // OpenSSL only falls back to subject CN when the leaf carries no SAN extension at all.
-    if cert.subject_alternative_name().ok().flatten().is_some() {
-        return false;
+    // OpenSSL falls back to subject CN when the leaf carries no DNS/URI/SRV SAN identities
+    // (e.g. no SAN extension or an IP-only SAN).
+    if let Ok(Some(san)) = cert.subject_alternative_name() {
+        let has_host_san = san.value.general_names.iter().any(|gn| {
+            matches!(
+                gn,
+                GeneralName::DNSName(_) | GeneralName::URI(_) | GeneralName::OtherName(_, _)
+            )
+        });
+        if has_host_san {
+            return false;
+        }
     }
     cert.subject().iter_common_name().any(|cn| {
         let Ok(raw_cn) = cn.as_str() else {
