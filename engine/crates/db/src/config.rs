@@ -270,7 +270,13 @@ impl EngineEnv {
         let app_key = lookup("APP_KEY")
             .filter(|v| !v.is_empty())
             .ok_or_else(|| DbError::Config("APP_KEY is required".to_owned()))?;
-        let app_previous_keys = lookup("APP_PREVIOUS_KEYS").filter(|v| !v.is_empty());
+        let app_previous_keys = lookup("APP_PREVIOUS_KEYS").filter(|v| {
+            !v.is_empty()
+                && !v.eq_ignore_ascii_case("null")
+                && !v.eq_ignore_ascii_case("(null)")
+                && !v.eq_ignore_ascii_case("empty")
+                && !v.eq_ignore_ascii_case("(empty)")
+        });
         let heptapod_version =
             non_empty(lookup("HEPTAPOD_VERSION")).unwrap_or_else(|| "unknown".to_owned());
 
