@@ -745,6 +745,14 @@ impl GuardedHttpClient {
 
         hop.transfers.push(response.timing);
 
+        if response.too_large {
+            let failure = *too_large_failure(response.status);
+            record_policy_refusal(context, &hop.request, &failure);
+            let mut result = FetchResult::from_failure(failure, hop.transfers);
+            result.headers = response.headers;
+            return HopStep::Finished(result);
+        }
+
         let should_follow = hop.request.redirects != RedirectPolicy::Off
             && hop.request.max_redirects > 0
             && is_redirect_status(response.status);
@@ -1020,6 +1028,7 @@ struct RawHttpResponse {
     body: Vec<u8>,
     timing: TransferTiming,
     leaf_cert_der: Option<Vec<u8>>,
+    too_large: bool,
 }
 
 #[expect(clippy::too_many_arguments)]
@@ -1221,65 +1230,87 @@ async fn read_hyper_response(
     let headers = collect_response_headers(response.headers());
 
     // HEAD, 1xx, 204, and 304 responses describe a representation rather than an incoming body.
-    let has_body = hop.method != "HEAD" && status >= 200 && status != 204 && status != 304;
+    // Redirects that will be followed automatically also do not need their body read.
+    let auto_redirect = hop.request.redirects != RedirectPolicy::Off
+        && hop.request.max_redirects > 0
+        && is_redirect_status(status)
+        && first_header_value(&headers, "location").is_some();
+    let has_body =
+        hop.method != "HEAD" && status >= 200 && status != 204 && status != 304 && !auto_redirect;
 
-    if has_body
+    let mut wire_bytes: usize = 0;
+    let mut too_large = false;
+
+    let body = if has_body
         && let Some(content_length) = parse_content_length(&headers)
         && content_length > hop.request.max_wire_bytes as u128
     {
-        return Err(too_large_failure(status));
-    }
+        too_large = true;
+        Vec::new()
+    } else {
+        let encodings = parse_content_encodings(&headers);
+        if encodings.len() > 5 {
+            return Err(connect_reset_failure(Some(status)));
+        }
 
-    let encodings = parse_content_encodings(&headers);
-    if encodings.len() > 5 {
-        return Err(connect_reset_failure(Some(status)));
-    }
-    let mut wire_bytes: usize = 0;
+        if has_body {
+            let mut incoming = response.into_body();
+            let mut decoder = StreamingDecoder::new(&encodings, hop.request.max_decoded_bytes);
 
-    let body = if has_body {
-        let mut incoming = response.into_body();
-        let mut decoder = StreamingDecoder::new(&encodings, hop.request.max_decoded_bytes);
+            loop {
+                let next_frame = timeout_at(TokioInstant::from_std(deadline), incoming.frame())
+                    .await
+                    .map_err(|_| {
+                        let mut f = FetchFailure::new(FetchFailureKind::Timeout);
+                        f.status = Some(status);
+                        Box::new(f)
+                    })?;
 
-        loop {
-            let next_frame = timeout_at(TokioInstant::from_std(deadline), incoming.frame())
-                .await
-                .map_err(|_| {
-                    let mut f = FetchFailure::new(FetchFailureKind::Timeout);
-                    f.status = Some(status);
-                    Box::new(f)
-                })?;
-
-            match next_frame {
-                None => break,
-                Some(Ok(frame)) => {
-                    if let Some(chunk) = frame.data_ref() {
-                        if chunk.is_empty() {
-                            continue;
+                match next_frame {
+                    None => break,
+                    Some(Ok(frame)) => {
+                        if let Some(chunk) = frame.data_ref() {
+                            if chunk.is_empty() {
+                                continue;
+                            }
+                            wire_bytes = wire_bytes.saturating_add(chunk.len());
+                            if wire_bytes > hop.request.max_wire_bytes {
+                                too_large = true;
+                                break;
+                            }
+                            match decoder.write_chunk(chunk) {
+                                Ok(()) => {}
+                                Err(DecodeError::TooLarge) => {
+                                    too_large = true;
+                                    break;
+                                }
+                                Err(DecodeError::Corrupt) => {
+                                    return Err(connect_reset_failure(Some(status)));
+                                }
+                            }
                         }
-                        wire_bytes = wire_bytes.saturating_add(chunk.len());
-                        if wire_bytes > hop.request.max_wire_bytes {
-                            return Err(too_large_failure(status));
-                        }
-                        decoder.write_chunk(chunk).map_err(|err| match err {
-                            DecodeError::TooLarge => too_large_failure(status),
-                            DecodeError::Corrupt => connect_reset_failure(Some(status)),
-                        })?;
+                    }
+                    Some(Err(_)) => return Err(connect_reset_failure(Some(status))),
+                }
+            }
+
+            if too_large || wire_bytes == 0 {
+                Vec::new()
+            } else {
+                match decoder.finish() {
+                    Ok(decoded) => decoded,
+                    Err(DecodeError::TooLarge) => {
+                        too_large = true;
+                        Vec::new()
+                    }
+                    Err(DecodeError::Corrupt) => {
+                        return Err(connect_reset_failure(Some(status)));
                     }
                 }
-                Some(Err(_)) => return Err(connect_reset_failure(Some(status))),
             }
-        }
-
-        if wire_bytes == 0 {
-            Vec::new()
         } else {
-            decoder.finish().map_err(|err| match err {
-                DecodeError::TooLarge => too_large_failure(status),
-                DecodeError::Corrupt => connect_reset_failure(Some(status)),
-            })?
+            Vec::new()
         }
-    } else {
-        Vec::new()
     };
 
     let total_time = hop_start.elapsed().as_secs_f64().max(starttransfer_time);
@@ -1310,6 +1341,7 @@ async fn read_hyper_response(
         body,
         timing,
         leaf_cert_der,
+        too_large,
     })
 }
 

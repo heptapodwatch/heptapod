@@ -273,7 +273,7 @@ impl RdapWhoisLookup {
         });
 
         let has_expiry = match raw.get("events") {
-            None => false,
+            None | Some(Value::Null) => false,
             Some(Value::Array(events)) => events.iter().any(|ev| {
                 ev.as_object().is_some_and(|obj| {
                     obj.get("eventAction").and_then(Value::as_str) == Some("expiration")

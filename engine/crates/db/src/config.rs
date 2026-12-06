@@ -267,9 +267,10 @@ impl EngineEnv {
         let redis = RedisConfig::from_lookup(&lookup)?;
         let reverb = ReverbConfig::from_lookup(&lookup)?;
 
-        let app_key = non_empty(lookup("APP_KEY"))
+        let app_key = lookup("APP_KEY")
+            .filter(|v| !v.is_empty())
             .ok_or_else(|| DbError::Config("APP_KEY is required".to_owned()))?;
-        let app_previous_keys = nullable_env(lookup("APP_PREVIOUS_KEYS"));
+        let app_previous_keys = lookup("APP_PREVIOUS_KEYS").filter(|v| !v.is_empty());
         let heptapod_version =
             non_empty(lookup("HEPTAPOD_VERSION")).unwrap_or_else(|| "unknown".to_owned());
 

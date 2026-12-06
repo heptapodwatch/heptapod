@@ -282,9 +282,10 @@ impl LiveSignalPublisher {
         &self,
         redis_cfg: &RedisConfig,
     ) -> Result<(), redis::RedisError> {
+        // Laravel's cache lock_connection is `default` (REDIS_DB), matching the queue connection.
         let lock_key =
             redis_cfg.cache_key("laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:");
-        let mut cache_conn = self.get_cache_conn(redis_cfg).await?;
+        let mut queue_conn = self.get_queue_conn(redis_cfg).await?;
         let acquired: Option<String> = tokio::time::timeout(
             Duration::from_secs(2),
             redis::cmd("SET")
@@ -293,12 +294,12 @@ impl LiveSignalPublisher {
                 .arg("NX")
                 .arg("EX")
                 .arg(120)
-                .query_async(&mut cache_conn),
+                .query_async(&mut queue_conn),
         )
         .await
         .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis lock timeout")))?
         .inspect_err(|_| {
-            if let Ok(mut g) = self.cache_conn.try_lock() {
+            if let Ok(mut g) = self.queue_conn.try_lock() {
                 *g = None;
             }
         })?;
@@ -328,7 +329,6 @@ impl LiveSignalPublisher {
         .to_string();
 
         let queue_key = redis_cfg.queue_key("notifications");
-        let mut queue_conn = self.get_queue_conn(redis_cfg).await?;
         let push_res: Result<(), redis::RedisError> = tokio::time::timeout(
             Duration::from_secs(2),
             queue_conn.rpush::<_, _, ()>(&queue_key, payload),

@@ -124,7 +124,7 @@ impl DbClaimService {
         };
 
         let last_heartbeat: Option<DateTime<Utc>> = sqlx::query_scalar(
-            "SELECT last_seen_at FROM dispatcher_heartbeats ORDER BY last_seen_at DESC LIMIT 1",
+            "SELECT last_seen_at FROM dispatcher_heartbeats WHERE id LIKE 'rust-engine:%' ORDER BY last_seen_at DESC LIMIT 1",
         )
         .fetch_optional(&mut *tx)
         .await?;

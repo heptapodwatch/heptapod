@@ -2107,6 +2107,12 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
                         b"HTTP/1.1 200 OK\r\nContent-Encoding: br, br, br, br, br, br\r\nContent-Length: 0\r\n\r\n",
                     )
                     .await;
+            } else if path == "/huge-redir" {
+                let _ = stream
+                    .write_all(
+                        b"HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 99999999\r\n\r\n",
+                    )
+                    .await;
             } else {
                 let _ = stream
                     .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -2180,6 +2186,35 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
         pub_only.failure.as_ref().map(|f| f.kind),
         Some(FetchFailureKind::PrivateTarget)
     );
+
+    // Oversized redirect retains Location on TooLarge when redirects are Off,
+    // and follows directly from headers when redirects are enabled.
+    let huge_off = client
+        .fetch(
+            &FetchRequest::new(format!("{base}/huge-redir"))
+                .redirects(RedirectPolicy::Off)
+                .max_wire_bytes(64),
+            &make_context(&base, 10.0),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        huge_off.failure.as_ref().map(|f| f.kind),
+        Some(FetchFailureKind::TooLarge)
+    );
+    assert_eq!(huge_off.header_line("location").as_deref(), Some("/ok"));
+
+    let huge_follow = client
+        .fetch(
+            &FetchRequest::new(format!("{base}/huge-redir"))
+                .redirects(RedirectPolicy::Operator)
+                .max_wire_bytes(64),
+            &make_context(&base, 10.0),
+        )
+        .await
+        .unwrap();
+    assert!(huge_follow.is_ok());
+    assert_eq!(huge_follow.body, b"ok");
 
     // Excessive Content-Encoding decoder chaining (>5 layers) must be rejected before decoding.
     let ce_bomb = client

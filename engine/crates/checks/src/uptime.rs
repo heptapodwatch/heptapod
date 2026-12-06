@@ -1874,7 +1874,10 @@ pub fn evaluate_body_assertions(body: &[u8], assertions: &[BodyAssertion]) -> Op
 }
 
 fn parse_json_php_compat(body: &[u8]) -> Option<Value> {
-    let val: Value = serde_json::from_slice(body).ok()?;
+    let mut de = serde_json::Deserializer::from_slice(body);
+    de.disable_recursion_limit();
+    let val = Value::deserialize(&mut de).ok()?;
+    de.end().ok()?;
     if json_depth(&val) > 512 {
         return None;
     }
@@ -1897,16 +1900,15 @@ fn normalize_php_assoc(v: Value) -> Value {
             for (k, val) in map {
                 normalized.insert(k, normalize_php_assoc(val));
             }
+            // PHP `json_decode($json, true)` + `json_encode()` encodes a PHP array as a JSON
+            // list only when its keys are 0..len-1 in exact insertion order (or empty).
             let is_sequential_list = normalized.is_empty()
-                || (0..normalized.len()).all(|i| normalized.contains_key(&i.to_string()));
+                || normalized
+                    .keys()
+                    .enumerate()
+                    .all(|(i, k)| k.parse::<usize>().ok() == Some(i) && k == &i.to_string());
             if is_sequential_list {
-                let mut list = Vec::with_capacity(normalized.len());
-                for i in 0..normalized.len() {
-                    if let Some(val) = normalized.remove(&i.to_string()) {
-                        list.push(val);
-                    }
-                }
-                Value::Array(list)
+                Value::Array(normalized.into_values().collect())
             } else {
                 Value::Object(normalized)
             }
@@ -2908,16 +2910,28 @@ mod tests {
 
     #[test]
     fn php_json_body_comparison_matches_associative_arrays_slashes_and_unicode() {
-        let parsed =
-            parse_json_php_compat(r#"{"items":{"0":"a/b","1":"ü"},"empty":{}}"#.as_bytes())
-                .expect("valid JSON");
+        let parsed = parse_json_php_compat(
+            r#"{"items":{"0":"a/b","1":"ü"},"unordered":{"1":"b","0":"a"},"empty":{}}"#.as_bytes(),
+        )
+        .expect("valid JSON");
         let items = parsed.get("items").expect("items present");
         assert!(compare_assertion(
             items,
             "equals",
             Some(r#"["a\/b","\u00fc"]"#)
         ));
+        let unordered = parsed.get("unordered").expect("unordered present");
+        assert!(compare_assertion(
+            unordered,
+            "equals",
+            Some(r#"{"1":"b","0":"a"}"#)
+        ));
         let empty = parsed.get("empty").expect("empty present");
         assert!(compare_assertion(empty, "equals", Some("[]")));
+
+        // PHP json_decode accepts nesting depth > 128 (up to 512).
+        let depth = 150;
+        let deep = format!("{}\"ok\"{}", "[".repeat(depth), "]".repeat(depth));
+        assert!(parse_json_php_compat(deep.as_bytes()).is_some());
     }
 }

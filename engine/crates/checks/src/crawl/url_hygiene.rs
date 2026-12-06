@@ -192,9 +192,17 @@ impl BrowserUrl {
 
     /// An origin's empty path is `/`; other paths keep their trailing slash.
     pub fn page_key(raw: &str) -> String {
-        let lower_prefix_end = if raw.len() >= 8 && raw[..8].eq_ignore_ascii_case("https://") {
+        let lower_prefix_end = if raw
+            .as_bytes()
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
+        {
             8
-        } else if raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("http://") {
+        } else if raw
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
+        {
             7
         } else {
             return raw.to_owned();
