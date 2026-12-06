@@ -250,31 +250,143 @@ impl MonitorOutageGuard for NoopMonitorOutageGuard {
     }
 }
 
-/// Redis-backed port of `MonitorOutageDetector` (read-only on cached verdict + atomic burst ZSETs).
+/// Redis-backed port of `MonitorOutageDetector` (burst ZSETs, cached verdict, and background control probes).
 #[derive(Debug, Clone)]
 pub struct RedisMonitorOutageGuard {
     redis: RedisConfig,
     configured: bool,
+    dns_hosts: Vec<String>,
+    ip_targets: Vec<String>,
+    probe_timeout_seconds: u64,
 }
 
 impl RedisMonitorOutageGuard {
     pub const VERDICT_KEY: &'static str = "heptapod:monitor-outage:verdict";
+    pub const PROBE_LOCK_KEY: &'static str = "heptapod:monitor-outage:probe-lock";
     pub const BURST_KEY: &'static str = "heptapod:monitor-outage:burst";
     pub const DNS_BURST_KEY: &'static str = "heptapod:monitor-outage:burst:dns";
     pub const BURST_MIN_CHECKS: i64 = 3;
     pub const WINDOW_SECONDS: i64 = 120;
+    pub const VERDICT_SOFT_AGE_SECONDS: i64 = 60;
+    pub const VERDICT_HARD_TTL_SECONDS: u64 = 180;
 
     pub fn new(redis: RedisConfig, configured: bool) -> Self {
-        Self { redis, configured }
+        Self {
+            redis,
+            configured,
+            dns_hosts: Vec::new(),
+            ip_targets: Vec::new(),
+            probe_timeout_seconds: 5,
+        }
     }
 
     pub fn from_env(redis: RedisConfig) -> Self {
-        let dns_hosts = std::env::var("HEPTAPOD_CONTROL_PROBE_DNS_HOSTS")
+        let dns_raw = std::env::var("HEPTAPOD_CONTROL_PROBE_DNS_HOSTS")
             .unwrap_or_else(|_| "one.one.one.one,dns.google".to_owned());
-        let ip_targets = std::env::var("HEPTAPOD_CONTROL_PROBE_IP_TARGETS")
+        let ip_raw = std::env::var("HEPTAPOD_CONTROL_PROBE_IP_TARGETS")
             .unwrap_or_else(|_| "1.1.1.1:443,8.8.8.8:443".to_owned());
-        let configured = !dns_hosts.trim().is_empty() || !ip_targets.trim().is_empty();
-        Self::new(redis, configured)
+        let dns_hosts: Vec<String> = dns_raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let ip_targets: Vec<String> = ip_raw
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .collect();
+        let probe_timeout_seconds = std::env::var("HEPTAPOD_CONTROL_PROBE_TIMEOUT_SECONDS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&v| v > 0)
+            .unwrap_or(5);
+        let configured = !dns_hosts.is_empty() || !ip_targets.is_empty();
+        Self {
+            redis,
+            configured,
+            dns_hosts,
+            ip_targets,
+            probe_timeout_seconds,
+        }
+    }
+
+    fn spawn_control_probe(&self) {
+        if self.dns_hosts.is_empty() && self.ip_targets.is_empty() {
+            return;
+        }
+        let guard = self.clone();
+        tokio::spawn(async move {
+            if let Err(err) = guard.run_control_probe().await {
+                tracing::warn!(error = %err, "background control probe failed");
+            }
+        });
+    }
+
+    async fn run_control_probe(&self) -> Result<(), redis::RedisError> {
+        let client = redis::Client::open(self.redis.cache_connection_info())?;
+        let mut conn = tokio::time::timeout(
+            StdDuration::from_secs(2),
+            client.get_multiplexed_async_connection(),
+        )
+        .await
+        .map_err(|_| {
+            redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
+        })??;
+
+        let lock_key = format!("{}{}", self.redis.redis_prefix, Self::PROBE_LOCK_KEY);
+        let acquired: Option<String> = redis::cmd("SET")
+            .arg(&lock_key)
+            .arg("1")
+            .arg("NX")
+            .arg("EX")
+            .arg(30)
+            .query_async(&mut conn)
+            .await?;
+        if acquired.is_none() {
+            return Ok(());
+        }
+
+        let per_probe = StdDuration::from_secs(self.probe_timeout_seconds);
+        let mut dns_passed: i64 = 0;
+        for host in &self.dns_hosts {
+            let ok = tokio::time::timeout(per_probe, tokio::net::lookup_host((host.as_str(), 443)))
+                .await
+                .is_ok_and(|res| res.is_ok_and(|mut iter| iter.next().is_some()));
+            if ok {
+                dns_passed += 1;
+            }
+        }
+        let mut ip_passed: i64 = 0;
+        for target in &self.ip_targets {
+            let ok =
+                tokio::time::timeout(per_probe, tokio::net::TcpStream::connect(target.as_str()))
+                    .await
+                    .is_ok_and(|res| res.is_ok());
+            if ok {
+                ip_passed += 1;
+            }
+        }
+
+        let probed_at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let serialized = format!(
+            "a:5:{{s:10:\"dns_passed\";i:{};s:9:\"dns_total\";i:{};s:9:\"ip_passed\";i:{};s:8:\"ip_total\";i:{};s:9:\"probed_at\";s:{}:\"{}\";}}",
+            dns_passed,
+            self.dns_hosts.len() as i64,
+            ip_passed,
+            self.ip_targets.len() as i64,
+            probed_at.len(),
+            probed_at,
+        );
+        let verdict_key = self.redis.cache_key(Self::VERDICT_KEY);
+        let _: () = redis::cmd("SETEX")
+            .arg(&verdict_key)
+            .arg(Self::VERDICT_HARD_TTL_SECONDS)
+            .arg(&serialized)
+            .query_async(&mut conn)
+            .await?;
+        Ok(())
     }
 
     async fn evaluate_inner(
@@ -344,11 +456,21 @@ impl RedisMonitorOutageGuard {
         })??;
 
         let Some(raw) = raw_verdict else {
+            self.spawn_control_probe();
             return Ok(None);
         };
         let Some(verdict) = parse_control_probe_verdict(&raw) else {
+            self.spawn_control_probe();
             return Ok(None);
         };
+        let age_seconds = (now - verdict.probed_at).num_seconds();
+        if age_seconds >= Self::VERDICT_HARD_TTL_SECONDS as i64 {
+            self.spawn_control_probe();
+            return Ok(None);
+        }
+        if age_seconds >= Self::VERDICT_SOFT_AGE_SECONDS {
+            self.spawn_control_probe();
+        }
         Ok(verdict.covers_mode(kind))
     }
 }
@@ -386,6 +508,7 @@ struct ControlProbeVerdict {
     dns_total: i64,
     ip_passed: i64,
     ip_total: i64,
+    probed_at: DateTime<Utc>,
 }
 
 impl ControlProbeVerdict {
@@ -420,14 +543,16 @@ fn parse_control_probe_verdict(raw: &str) -> Option<ControlProbeVerdict> {
         let dns_total = map.get("dns_total")?.as_i64()?;
         let ip_passed = map.get("ip_passed")?.as_i64()?;
         let ip_total = map.get("ip_total")?.as_i64()?;
-        if !map.get("probed_at")?.is_string() {
-            return None;
-        }
+        let probed_raw = map.get("probed_at")?.as_str()?;
+        let probed_at = DateTime::parse_from_rfc3339(probed_raw)
+            .ok()?
+            .with_timezone(&Utc);
         return Some(ControlProbeVerdict {
             dns_passed,
             dns_total,
             ip_passed,
             ip_total,
+            probed_at,
         });
     }
 
@@ -443,14 +568,22 @@ fn parse_php_serialized_verdict(raw: &str) -> Option<ControlProbeVerdict> {
         let end = rest.find(';')?;
         rest[..end].parse::<i64>().ok()
     };
-    if !raw.contains("s:9:\"probed_at\";s:") {
-        return None;
-    }
+    let probed_needle = "s:9:\"probed_at\";s:";
+    let p_start = raw.find(probed_needle)? + probed_needle.len();
+    let p_rest = &raw[p_start..];
+    let colon_quote = p_rest.find(":\"")?;
+    let p_len: usize = p_rest[..colon_quote].parse().ok()?;
+    let val_start = colon_quote + 2;
+    let probed_str = p_rest.get(val_start..val_start + p_len)?;
+    let probed_at = DateTime::parse_from_rfc3339(probed_str)
+        .ok()?
+        .with_timezone(&Utc);
     Some(ControlProbeVerdict {
         dns_passed: extract_int("dns_passed")?,
         dns_total: extract_int("dns_total")?,
         ip_passed: extract_int("ip_passed")?,
         ip_total: extract_int("ip_total")?,
+        probed_at,
     })
 }
 
@@ -1692,9 +1825,9 @@ pub fn evaluate_body_assertions(body: &[u8], assertions: &[BodyAssertion]) -> Op
     if body.len() >= ASSERTION_MAX_BODY_BYTES {
         return Some("assertion_body_too_large");
     }
-    let root: Value = match serde_json::from_slice(body) {
-        Ok(v) => v,
-        Err(_) => return Some("body_not_json"),
+    let root = match parse_json_php_compat(body) {
+        Some(v) => v,
+        None => return Some("body_not_json"),
     };
 
     for assertion in assertions {
@@ -1740,6 +1873,124 @@ pub fn evaluate_body_assertions(body: &[u8], assertions: &[BodyAssertion]) -> Op
     None
 }
 
+fn parse_json_php_compat(body: &[u8]) -> Option<Value> {
+    let val: Value = serde_json::from_slice(body).ok()?;
+    if json_depth(&val) > 512 {
+        return None;
+    }
+    Some(normalize_php_assoc(val))
+}
+
+fn json_depth(v: &Value) -> usize {
+    match v {
+        Value::Array(arr) => 1 + arr.iter().map(json_depth).max().unwrap_or(0),
+        Value::Object(map) => 1 + map.values().map(json_depth).max().unwrap_or(0),
+        _ => 1,
+    }
+}
+
+fn normalize_php_assoc(v: Value) -> Value {
+    match v {
+        Value::Array(arr) => Value::Array(arr.into_iter().map(normalize_php_assoc).collect()),
+        Value::Object(map) => {
+            let mut normalized = serde_json::Map::with_capacity(map.len());
+            for (k, val) in map {
+                normalized.insert(k, normalize_php_assoc(val));
+            }
+            let is_sequential_list = normalized.is_empty()
+                || (0..normalized.len()).all(|i| normalized.contains_key(&i.to_string()));
+            if is_sequential_list {
+                let mut list = Vec::with_capacity(normalized.len());
+                for i in 0..normalized.len() {
+                    if let Some(val) = normalized.remove(&i.to_string()) {
+                        list.push(val);
+                    }
+                }
+                Value::Array(list)
+            } else {
+                Value::Object(normalized)
+            }
+        }
+        other => other,
+    }
+}
+
+fn php_json_encode(v: &Value) -> String {
+    let mut out = String::new();
+    write_php_json(v, &mut out);
+    out
+}
+
+fn write_php_json(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                out.push_str(&i.to_string());
+            } else if let Some(u) = n.as_u64() {
+                out.push_str(&u.to_string());
+            } else if let Some(f) = n.as_f64() {
+                if f.fract() == 0.0 && f.abs() < 1e15 {
+                    out.push_str(&(f as i64).to_string());
+                } else {
+                    out.push_str(&n.to_string());
+                }
+            } else {
+                out.push_str(&n.to_string());
+            }
+        }
+        Value::String(s) => write_php_json_string(s, out),
+        Value::Array(arr) => {
+            out.push('[');
+            for (i, item) in arr.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_php_json(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (k, val)) in map.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_php_json_string(k, out);
+                out.push(':');
+                write_php_json(val, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn write_php_json_string(s: &str, out: &mut String) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '/' => out.push_str("\\/"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_ascii() => out.push(c),
+            c => {
+                let mut buf = [0u16; 2];
+                for unit in c.encode_utf16(&mut buf) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
 fn parse_array_index(segment: &str) -> Option<usize> {
     if segment == "0" {
         return Some(0);
@@ -1756,7 +2007,7 @@ fn parse_array_index(segment: &str) -> Option<usize> {
 pub fn compare_assertion(actual: &Value, operator: &str, expected: Option<&str>) -> bool {
     let text: Cow<'_, str> = match actual {
         Value::String(s) => Cow::Borrowed(s.as_str()),
-        other => Cow::Owned(serde_json::to_string(other).unwrap_or_default()),
+        other => Cow::Owned(php_json_encode(other)),
     };
 
     match operator {
@@ -2653,5 +2904,20 @@ mod tests {
         assert_eq!(dns_out.summary, "uptime.monitor_dns_outage");
         assert!(dns_out.monitor_outage);
         assert_eq!(dns_out.availability_failure, None);
+    }
+
+    #[test]
+    fn php_json_body_comparison_matches_associative_arrays_slashes_and_unicode() {
+        let parsed =
+            parse_json_php_compat(r#"{"items":{"0":"a/b","1":"ü"},"empty":{}}"#.as_bytes())
+                .expect("valid JSON");
+        let items = parsed.get("items").expect("items present");
+        assert!(compare_assertion(
+            items,
+            "equals",
+            Some(r#"["a\/b","\u00fc"]"#)
+        ));
+        let empty = parsed.get("empty").expect("empty present");
+        assert!(compare_assertion(empty, "equals", Some("[]")));
     }
 }

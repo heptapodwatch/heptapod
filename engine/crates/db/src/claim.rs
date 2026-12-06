@@ -355,7 +355,7 @@ impl DbClaimService {
             *guard = next_gap_state;
         }
 
-        self.live.publish_all(&post_commit_signals).await;
+        self.live.publish_all_background(post_commit_signals);
         Ok(claimed)
     }
 

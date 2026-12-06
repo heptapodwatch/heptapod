@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -8,6 +9,8 @@ use serde::Serialize;
 use sha2::Sha256;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio::sync::Mutex as AsyncMutex;
+use uuid::Uuid;
 
 use crate::config::{RedisConfig, ReverbConfig};
 
@@ -146,21 +149,39 @@ impl LiveSignal {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LiveSignalPublisher {
     redis: Option<RedisConfig>,
     reverb: Option<ReverbConfig>,
+    cache_conn: Arc<AsyncMutex<Option<redis::aio::MultiplexedConnection>>>,
+    queue_conn: Arc<AsyncMutex<Option<redis::aio::MultiplexedConnection>>>,
+}
+
+impl std::fmt::Debug for LiveSignalPublisher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveSignalPublisher")
+            .field("redis", &self.redis.is_some())
+            .field("reverb", &self.reverb.is_some())
+            .finish()
+    }
 }
 
 impl LiveSignalPublisher {
     pub fn new(redis: Option<RedisConfig>, reverb: Option<ReverbConfig>) -> Self {
-        Self { redis, reverb }
+        Self {
+            redis,
+            reverb,
+            cache_conn: Arc::new(AsyncMutex::new(None)),
+            queue_conn: Arc::new(AsyncMutex::new(None)),
+        }
     }
 
     pub fn noop() -> Self {
         Self {
             redis: None,
             reverb: None,
+            cache_conn: Arc::new(AsyncMutex::new(None)),
+            queue_conn: Arc::new(AsyncMutex::new(None)),
         }
     }
 
@@ -187,13 +208,44 @@ impl LiveSignalPublisher {
         }
     }
 
-    async fn record_change(
+    /// Spawns live signal publication off the critical dispatch loop so slow Reverb or Redis
+    /// responses cannot stall check claiming or heartbeats.
+    pub fn publish_all_background(&self, signals: Vec<LiveSignal>) {
+        if signals.is_empty() || (self.redis.is_none() && self.reverb.is_none()) {
+            return;
+        }
+        let publisher = self.clone();
+        tokio::spawn(async move {
+            publisher.publish_all(&signals).await;
+        });
+    }
+
+    /// Wakes Laravel's `DispatchNotifications` job on the `notifications` queue (matching
+    /// `OutboxRecorded` listener) guarded by Laravel's `ShouldBeUniqueUntilProcessing` cache lock.
+    pub fn wake_notification_dispatcher_background(&self) {
+        if self.redis.is_none() {
+            return;
+        }
+        let publisher = self.clone();
+        tokio::spawn(async move {
+            if let Some(redis_cfg) = &publisher.redis
+                && let Err(err) = publisher.wake_notification_dispatcher(redis_cfg).await
+            {
+                tracing::warn!(error = %err, "failed to enqueue DispatchNotifications wake-up");
+            }
+        });
+    }
+
+    async fn get_cache_conn(
         &self,
         redis_cfg: &RedisConfig,
-        signal: &LiveSignal,
-    ) -> Result<(), redis::RedisError> {
+    ) -> Result<redis::aio::MultiplexedConnection, redis::RedisError> {
+        let mut guard = self.cache_conn.lock().await;
+        if let Some(conn) = guard.as_ref() {
+            return Ok(conn.clone());
+        }
         let client = redis::Client::open(redis_cfg.cache_connection_info())?;
-        let mut conn = tokio::time::timeout(
+        let conn = tokio::time::timeout(
             Duration::from_secs(2),
             client.get_multiplexed_async_connection(),
         )
@@ -201,6 +253,101 @@ impl LiveSignalPublisher {
         .map_err(|_| {
             redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
         })??;
+        *guard = Some(conn.clone());
+        Ok(conn)
+    }
+
+    async fn get_queue_conn(
+        &self,
+        redis_cfg: &RedisConfig,
+    ) -> Result<redis::aio::MultiplexedConnection, redis::RedisError> {
+        let mut guard = self.queue_conn.lock().await;
+        if let Some(conn) = guard.as_ref() {
+            return Ok(conn.clone());
+        }
+        let client = redis::Client::open(redis_cfg.queue_connection_info())?;
+        let conn = tokio::time::timeout(
+            Duration::from_secs(2),
+            client.get_multiplexed_async_connection(),
+        )
+        .await
+        .map_err(|_| {
+            redis::RedisError::from((redis::ErrorKind::IoError, "redis queue connect timeout"))
+        })??;
+        *guard = Some(conn.clone());
+        Ok(conn)
+    }
+
+    async fn wake_notification_dispatcher(
+        &self,
+        redis_cfg: &RedisConfig,
+    ) -> Result<(), redis::RedisError> {
+        let lock_key =
+            redis_cfg.cache_key("laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:");
+        let mut cache_conn = self.get_cache_conn(redis_cfg).await?;
+        let acquired: Option<String> = tokio::time::timeout(
+            Duration::from_secs(2),
+            redis::cmd("SET")
+                .arg(&lock_key)
+                .arg("rust-engine")
+                .arg("NX")
+                .arg("EX")
+                .arg(120)
+                .query_async(&mut cache_conn),
+        )
+        .await
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis lock timeout")))?
+        .inspect_err(|_| {
+            if let Ok(mut g) = self.cache_conn.try_lock() {
+                *g = None;
+            }
+        })?;
+
+        if acquired.is_none() {
+            return Ok(());
+        }
+
+        let job_uuid = Uuid::new_v4().to_string();
+        let payload = serde_json::json!({
+            "uuid": job_uuid,
+            "displayName": "Heptapod\\Jobs\\DispatchNotifications",
+            "job": "Illuminate\\Queue\\CallQueuedHandler@call",
+            "maxTries": null,
+            "maxExceptions": null,
+            "failOnTimeout": false,
+            "backoff": null,
+            "timeout": 60,
+            "retryUntil": null,
+            "data": {
+                "commandName": "Heptapod\\Jobs\\DispatchNotifications",
+                "command": "O:35:\"Heptapod\\Jobs\\DispatchNotifications\":2:{s:12:\"continuation\";b:0;s:5:\"queue\";s:13:\"notifications\";}"
+            },
+            "id": job_uuid,
+            "attempts": 0
+        })
+        .to_string();
+
+        let queue_key = redis_cfg.queue_key("notifications");
+        let mut queue_conn = self.get_queue_conn(redis_cfg).await?;
+        let push_res: Result<(), redis::RedisError> = tokio::time::timeout(
+            Duration::from_secs(2),
+            queue_conn.rpush::<_, _, ()>(&queue_key, payload),
+        )
+        .await
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis rpush timeout")))?;
+        if push_res.is_err() {
+            let mut g = self.queue_conn.lock().await;
+            *g = None;
+        }
+        push_res
+    }
+
+    async fn record_change(
+        &self,
+        redis_cfg: &RedisConfig,
+        signal: &LiveSignal,
+    ) -> Result<(), redis::RedisError> {
+        let mut conn = self.get_cache_conn(redis_cfg).await?;
 
         let stamp_ms = Utc::now().timestamp_millis().to_string();
         let pairs: Vec<(String, String)> = signal
@@ -214,12 +361,16 @@ impl LiveSignalPublisher {
             })
             .collect();
 
-        tokio::time::timeout(Duration::from_secs(2), conn.mset::<_, _, ()>(&pairs))
+        let res = tokio::time::timeout(Duration::from_secs(2), conn.mset::<_, _, ()>(&pairs))
             .await
             .map_err(|_| {
                 redis::RedisError::from((redis::ErrorKind::IoError, "redis mset timeout"))
-            })??;
-        Ok(())
+            })?;
+        if res.is_err() {
+            let mut g = self.cache_conn.lock().await;
+            *g = None;
+        }
+        res
     }
 
     async fn broadcast_reverb(
@@ -236,8 +387,10 @@ impl LiveSignalPublisher {
             return Ok(());
         };
         if !reverb_cfg.scheme.eq_ignore_ascii_case("http") {
-            // Internal Reverb uses plain HTTP inside the compose network; skip TLS publisher here.
-            return Ok(());
+            return Err(format!(
+                "unsupported REVERB_SCHEME '{}': internal Reverb publisher requires http",
+                reverb_cfg.scheme
+            ));
         }
 
         let data = signal

@@ -203,7 +203,7 @@ impl SecretRedactor {
                     redactions.insert(inner.to_owned());
                 }
                 let raw_enc = utf8_percent_encode(&secret, RAW_URLENCODE_SET).to_string();
-                let form_enc = raw_enc.replace("%20", "+");
+                let form_enc = raw_enc.replace("%20", "+").replace('~', "%7E");
                 redactions.insert(raw_enc);
                 redactions.insert(form_enc);
                 redactions.insert(secret);
@@ -387,5 +387,16 @@ mod tests {
         let secrets = vec!["my-secret/val".to_owned()];
         let out = SecretRedactor::redact("echo my-secret/val and my-secret%2Fval", &secrets, &[]);
         assert_eq!(out, "echo [redacted] and [redacted]");
+    }
+
+    #[test]
+    fn redacts_form_encoded_tilde_and_unicode_json_secrets() {
+        let secrets = vec!["sec~ret val".to_owned(), "päss/wörd".to_owned()];
+        let out = SecretRedactor::redact(
+            "form=sec%7Eret+val json=p\\u00e4ss\\/w\\u00f6rd",
+            &secrets,
+            &[],
+        );
+        assert_eq!(out, "form=[redacted] json=[redacted]");
     }
 }

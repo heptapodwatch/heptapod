@@ -639,7 +639,15 @@ impl ParserState {
 
             let same_site = BrowserUrl::is_same_site(&normalized_url, &self.origin);
             if same_site && item.resource_type != ResourceKind::Link {
-                if !self.resources_seen.contains(&normalized_url) {
+                if let Some(existing) = self
+                    .resources_order
+                    .iter_mut()
+                    .find(|c| c.url == normalized_url)
+                {
+                    existing.found_on_url = base_url.to_owned();
+                    existing.link_text = bounded_text;
+                    existing.resource_type = item.resource_type;
+                } else {
                     if self.resources_seen.len() >= self.resource_limit {
                         self.truncated = true;
                         self.resource_cap_reached = true;
@@ -1219,15 +1227,30 @@ impl<'a> CrawlCollector<'a> {
     ) -> Result<StartFetchOutcome, CollectorError> {
         let mut current_url = target_url.to_owned();
         let mut hops = 0usize;
+        let start_deadline = std::time::Instant::now()
+            + std::time::Duration::from_secs(self.runtime.request_timeout_seconds.max(1) as u64);
 
         loop {
+            let remaining = start_deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs_f64();
+            if remaining <= 0.0 {
+                return Ok(StartFetchOutcome {
+                    result: FetchResult::from_failure(
+                        FetchFailure::new(FetchFailureKind::Timeout),
+                        Vec::new(),
+                    ),
+                    final_url: current_url,
+                });
+            }
+
             let mut req = FetchRequest::new(&current_url)
                 .max_wire_bytes(self.runtime.max_response_bytes)
                 .max_decoded_bytes(self.runtime.max_response_bytes)
                 .redirects(RedirectPolicy::Untrusted)
                 .max_redirects(0)
                 .site_host(site_host)
-                .timeout_seconds(self.runtime.request_timeout_seconds as f64)
+                .timeout_seconds(remaining)
                 .accepted_statuses((200..=599).collect())
                 .refusal_is_finding(true);
 
@@ -1238,14 +1261,25 @@ impl<'a> CrawlCollector<'a> {
             }
 
             let result = self.http.fetch(&req, context).await?;
-            if result.failure.is_some() {
+            let status = result
+                .status
+                .or_else(|| result.failure.as_ref().and_then(|f| f.status))
+                .unwrap_or(0);
+            let is_redirect_with_location = matches!(status, 301 | 302 | 303 | 307 | 308)
+                && !result.header_values("location").is_empty();
+            if result.failure.is_some()
+                && !(is_redirect_with_location
+                    && result
+                        .failure
+                        .as_ref()
+                        .is_some_and(|f| f.kind == FetchFailureKind::TooLarge))
+            {
                 return Ok(StartFetchOutcome {
                     result,
                     final_url: current_url,
                 });
             }
 
-            let status = result.status.unwrap_or(0);
             if matches!(status, 301 | 302 | 303 | 307 | 308)
                 && let Some(location) = result.header_values("location").first().copied()
             {
@@ -1329,20 +1363,15 @@ impl<'a> CrawlCollector<'a> {
         if let Some(failure) = result.failure {
             // Failure path: mirrors CrawlFailureHandler + CrawlObserver::crawlFailed.
             if failure.kind == FetchFailureKind::TooLarge {
-                let mut head_req = FetchRequest::new(&page.url)
+                let head_req = FetchRequest::new(&page.url)
                     .method("HEAD")
                     .max_wire_bytes(self.runtime.max_response_bytes)
                     .max_decoded_bytes(self.runtime.max_response_bytes)
                     .redirects(RedirectPolicy::Untrusted)
                     .site_host(site_host)
                     .timeout_seconds(self.runtime.request_timeout_seconds as f64)
-                    .accepted_statuses((200..=599).collect())
+                    .accepted_statuses((200..=299).collect())
                     .refusal_is_finding(true);
-                if BrowserUrl::is_same_origin(target_url, &page.url) {
-                    for hdr in &context.crawler_headers {
-                        head_req = head_req.header(&hdr.name, &hdr.value);
-                    }
-                }
                 let head_result = self.http.fetch(&head_req, context).await?;
                 if page.url == target_url {
                     observer.start_page_too_large = true;

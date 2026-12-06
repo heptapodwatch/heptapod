@@ -446,7 +446,11 @@ impl DnsSnapshot {
                 Value::Array(lines.iter().cloned().map(Value::String).collect()),
             );
         }
-        map.insert("raw_dns_records".to_owned(), Value::Object(raw_map));
+        if raw_map.is_empty() {
+            map.insert("raw_dns_records".to_owned(), Value::Array(Vec::new()));
+        } else {
+            map.insert("raw_dns_records".to_owned(), Value::Object(raw_map));
+        }
         map.insert("normalized_records".to_owned(), Value::Array(Vec::new()));
         map.insert(
             "issues".to_owned(),
@@ -490,7 +494,11 @@ impl DnsSnapshot {
                 Value::Array(lines.iter().cloned().map(Value::String).collect()),
             );
         }
-        map.insert("raw_dns_records".to_owned(), Value::Object(raw_map));
+        if raw_map.is_empty() {
+            map.insert("raw_dns_records".to_owned(), Value::Array(Vec::new()));
+        } else {
+            map.insert("raw_dns_records".to_owned(), Value::Object(raw_map));
+        }
         let mut norm_map = Map::new();
         for (key, records) in &self.normalized_records {
             norm_map.insert(

@@ -459,9 +459,27 @@ impl ServerCertVerifier for CapturingServerCertVerifier {
                 guard.push(cert.clone().into_owned());
             }
         }
-        // Delegate 100% of verification decisions to WebPkiServerVerifier.
-        self.inner
-            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        // Delegate chain/date/signature verification to WebPkiServerVerifier; match OpenSSL's
+        // CN-only fallback when a trusted, time-valid leaf has no SAN extension.
+        match self.inner.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+        ) {
+            Ok(verified) => Ok(verified),
+            Err(
+                ref err @ rustls::Error::InvalidCertificate(
+                    CertificateError::NotValidForName
+                    | CertificateError::NotValidForNameContext { .. },
+                ),
+            ) if matches_openssl_cn_fallback(end_entity, server_name) => {
+                let _ = err;
+                Ok(ServerCertVerified::assertion())
+            }
+            Err(err) => Err(err),
+        }
     }
 
     fn verify_tls12_signature(
@@ -485,6 +503,41 @@ impl ServerCertVerifier for CapturingServerCertVerifier {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.inner.supported_verify_schemes()
     }
+}
+
+fn matches_openssl_cn_fallback(
+    end_entity: &CertificateDer<'_>,
+    server_name: &ServerName<'_>,
+) -> bool {
+    let ServerName::DnsName(dns) = server_name else {
+        return false;
+    };
+    let host = dns.as_ref().to_ascii_lowercase();
+    let Ok((_, cert)) = parse_x509_certificate(end_entity.as_ref()) else {
+        return false;
+    };
+    // OpenSSL only falls back to subject CN when the leaf carries no SAN extension at all.
+    if cert.subject_alternative_name().ok().flatten().is_some() {
+        return false;
+    }
+    cert.subject().iter_common_name().any(|cn| {
+        let Ok(raw_cn) = cn.as_str() else {
+            return false;
+        };
+        let pattern = raw_cn.trim().to_ascii_lowercase();
+        if pattern == host {
+            return true;
+        }
+        if let Some(suffix) = pattern.strip_prefix("*.") {
+            // Single-label wildcard match (RFC 6125 / OpenSSL default).
+            if let Some(prefix) = host.strip_suffix(suffix)
+                && let Some(label) = prefix.strip_suffix('.')
+            {
+                return !label.is_empty() && !label.contains('.');
+            }
+        }
+        false
+    })
 }
 
 #[derive(Debug)]

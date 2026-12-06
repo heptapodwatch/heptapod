@@ -1716,6 +1716,76 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hickory_udp_tc_falls_back_to_tcp_and_returns_records() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let tcp_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dual_addr = tcp_listener.local_addr().unwrap();
+        let udp_socket = tokio::net::UdpSocket::bind(dual_addr).await.unwrap();
+
+        let udp_task = tokio::spawn(async move {
+            let mut buf = [0u8; 4096];
+            if let Ok((n, peer)) = udp_socket.recv_from(&mut buf).await
+                && let Ok(req) = Message::from_vec(&buf[..n])
+            {
+                let mut resp = Message::new();
+                resp.set_id(req.id());
+                resp.set_message_type(MessageType::Response);
+                resp.set_truncated(true);
+                resp.set_response_code(ResponseCode::NoError);
+                for q in req.queries() {
+                    resp.add_query(q.clone());
+                }
+                let wire = resp.to_vec().unwrap();
+                let _ = udp_socket.send_to(&wire, peer).await;
+            }
+        });
+        let tcp_task = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = tcp_listener.accept().await {
+                let mut len_buf = [0u8; 2];
+                if stream.read_exact(&mut len_buf).await.is_ok() {
+                    let qlen = u16::from_be_bytes(len_buf) as usize;
+                    let mut qbuf = vec![0u8; qlen];
+                    if stream.read_exact(&mut qbuf).await.is_ok()
+                        && let Ok(req) = Message::from_vec(&qbuf)
+                    {
+                        let mut resp = Message::new();
+                        resp.set_id(req.id());
+                        resp.set_message_type(MessageType::Response);
+                        resp.set_authoritative(true);
+                        resp.set_response_code(ResponseCode::NoError);
+                        for q in req.queries() {
+                            resp.add_query(q.clone());
+                        }
+                        resp.add_answer(Record::from_rdata(
+                            Name::from_ascii("tcp-fallback.example.").unwrap(),
+                            300,
+                            RData::A(A(Ipv4Addr::new(192, 0, 2, 99))),
+                        ));
+                        let wire = resp.to_vec().unwrap();
+                        let rlen = (wire.len() as u16).to_be_bytes();
+                        let _ = stream.write_all(&rlen).await;
+                        let _ = stream.write_all(&wire).await;
+                    }
+                }
+            }
+        });
+
+        let resolver = HickoryDnsResolver::new(
+            Arc::new(StaticTargetResolver(HashMap::new())),
+            Arc::new(TargetAddressPolicy::from_embedded().unwrap()),
+            Some(dual_addr.to_string()),
+        );
+        let res = resolver
+            .resolve("tcp-fallback.example", "A", None)
+            .await
+            .expect("TC=1 UDP reply must fall back to TCP and succeed");
+        assert_eq!(res.records[0]["ip"], json!("192.0.2.99"));
+        udp_task.abort();
+        tcp_task.abort();
+    }
+
+    #[tokio::test]
     async fn recursive_timeout_falls_back_to_authority_and_records_diagnostic() {
         let now = Utc.with_ymd_and_hms(2026, 10, 4, 0, 30, 0).unwrap();
         let clock = FrozenClock::new(now);

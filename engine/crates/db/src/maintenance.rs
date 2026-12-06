@@ -272,9 +272,11 @@ impl CheckDataMaintenance {
             .bind(ADVISORY_LOCK_KEY)
             .execute(&mut *lock_conn)
             .await;
-        drop(lock_conn);
         if let Err(unlock_err) = unlock_res {
             tracing::warn!(error = %unlock_err, "failed to unlock maintenance advisory lock");
+            let _ = lock_conn.close().await;
+        } else {
+            drop(lock_conn);
         }
 
         let mut report = outcome?;

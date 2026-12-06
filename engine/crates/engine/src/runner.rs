@@ -188,7 +188,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         .unwrap_or(fast_concurrency as u64);
 
     let runtime = build_runtime(&env, Arc::new(SystemClock), pool_size, retry_cap).await?;
-    let heartbeat_id = format!("{}:{}", read_hostname(), std::process::id());
+    let heartbeat_id = format!("rust-engine:{}:{}", read_hostname(), std::process::id());
 
     tracing::info!(
         heartbeat_id = %heartbeat_id,
@@ -342,17 +342,28 @@ async fn dispatch_and_spawn(
             _ => fast_sem.available_permits() > 0,
         })
         .collect();
-    let total_permits = (fast_sem.available_permits()
-        + crawl_sem.available_permits()
-        + browser_sem.available_permits()) as i64;
-    let effective_batch = batch_size.min(total_permits);
+    let max_queue_permits = fast_sem
+        .available_permits()
+        .max(crawl_sem.available_permits())
+        .max(browser_sem.available_permits()) as i64;
+    let effective_batch = batch_size.min(max_queue_permits);
 
-    if run_dispatcher && !admit_types.is_empty() && effective_batch > 0 {
+    // Drain older already-queued claims first so manual/previously queued work isn't starved.
+    if !admit_types.is_empty() && effective_batch > 0 {
+        let queued = runtime
+            .claim_service
+            .fetch_queued_for_rust(&admit_types, effective_batch)
+            .await?;
+        to_spawn.extend(queued);
+    }
+
+    let remaining_batch = (effective_batch - to_spawn.len() as i64).max(0);
+    if run_dispatcher && !admit_types.is_empty() && remaining_batch > 0 {
         let dispatched = runtime
             .claim_service
             .dispatch_due(
                 &admit_types,
-                effective_batch,
+                remaining_batch,
                 None,
                 &AllAddonsDiscardFinalizer,
             )
@@ -362,16 +373,8 @@ async fn dispatch_and_spawn(
         }
         to_spawn.extend(dispatched);
     }
-    if run_dispatcher {
+    if run_dispatcher && !owned_types.is_empty() {
         DbClaimService::record_heartbeat(&runtime.pool, heartbeat_id).await?;
-    }
-
-    if !admit_types.is_empty() && effective_batch > 0 {
-        let queued = runtime
-            .claim_service
-            .fetch_queued_for_rust(&admit_types, effective_batch)
-            .await?;
-        to_spawn.extend(queued);
     }
 
     for claim in to_spawn {
@@ -408,11 +411,15 @@ async fn dispatch_and_spawn(
 
         tasks.spawn(async move {
             let _permit = permit;
-            match runner
-                .execute_attempt(claim.check_id, claim.claim_token)
-                .await
-            {
-                Ok(Some(recorded)) => {
+            let hard_deadline =
+                std::time::Duration::from_secs(claim.check_type.timeout_seconds() as u64 + 30);
+            let outcome = tokio::time::timeout(
+                hard_deadline,
+                runner.execute_attempt(claim.check_id, claim.claim_token),
+            )
+            .await;
+            match outcome {
+                Ok(Ok(Some(recorded))) => {
                     tracing::debug!(
                         check_id = claim.check_id,
                         run_id = ?recorded.run_id,
@@ -420,16 +427,53 @@ async fn dispatch_and_spawn(
                         "check attempt recorded"
                     );
                 }
-                Ok(None) => {
+                Ok(Ok(None)) => {
                     tracing::debug!(check_id = claim.check_id, "check attempt skipped or stale");
                 }
-                Err(err) => {
+                Ok(Err(err)) => {
                     tracing::error!(
                         check_id = claim.check_id,
                         claim_token = %claim.claim_token,
                         error = %err,
-                        "check attempt execution error"
+                        "check attempt execution error; recording errored outcome"
                     );
+                    if let Err(rec_err) = runner
+                        .record_infrastructure_error(
+                            claim.check_id,
+                            claim.claim_token,
+                            &err.to_string(),
+                        )
+                        .await
+                    {
+                        tracing::error!(
+                            check_id = claim.check_id,
+                            claim_token = %claim.claim_token,
+                            error = %rec_err,
+                            "failed to record infrastructure error outcome"
+                        );
+                    }
+                }
+                Err(_) => {
+                    tracing::error!(
+                        check_id = claim.check_id,
+                        claim_token = %claim.claim_token,
+                        "check attempt hit hard task deadline; recording errored outcome"
+                    );
+                    if let Err(rec_err) = runner
+                        .record_infrastructure_error(
+                            claim.check_id,
+                            claim.claim_token,
+                            "Check execution exceeded its hard deadline.",
+                        )
+                        .await
+                    {
+                        tracing::error!(
+                            check_id = claim.check_id,
+                            claim_token = %claim.claim_token,
+                            error = %rec_err,
+                            "failed to record hard deadline error outcome"
+                        );
+                    }
                 }
             }
             if let Ok(mut guard) = in_flight_ref.lock() {
@@ -694,7 +738,7 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let pool = env.db.connect_pool(4).await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
     let claim_service = DbClaimService::new(pool.clone(), live);
-    let heartbeat_id = format!("{}:{}", read_hostname(), std::process::id());
+    let heartbeat_id = format!("rust-engine:{}:{}", read_hostname(), std::process::id());
 
     let claimed = claim_service
         .dispatch_due(

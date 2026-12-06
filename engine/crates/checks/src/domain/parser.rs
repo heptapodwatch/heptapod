@@ -60,6 +60,9 @@ pub fn extract_rdap_event_date(
     let Some(events_val) = raw.get("events") else {
         return Ok(None);
     };
+    if events_val.is_null() {
+        return Ok(None);
+    }
     let Some(events) = events_val.as_array() else {
         return Err("RDAP events must be an array.".to_owned());
     };
@@ -346,8 +349,7 @@ pub fn parse_whois_day(raw: &str) -> Option<String> {
     }
 
     // Fast path for leading ISO date `YYYY-MM-DD` (covers ISO-8601 with/without offset or tz abbrev).
-    if trimmed.len() >= 10 {
-        let prefix = &trimmed[..10];
+    if let Some(prefix) = trimmed.get(..10) {
         if let Ok(date) = NaiveDate::parse_from_str(prefix, "%Y-%m-%d") {
             return Some(date.format("%Y-%m-%d").to_string());
         }
@@ -369,8 +371,7 @@ pub fn parse_whois_day(raw: &str) -> Option<String> {
     }
 
     // DD-Mon-YYYY (e.g. "13-Aug-2028", "01-Jan-2028 00:00:00 UTC")
-    if trimmed.len() >= 11 {
-        let prefix11 = &trimmed[..11];
+    if let Some(prefix11) = trimmed.get(..11) {
         if let Ok(date) = NaiveDate::parse_from_str(prefix11, "%d-%b-%Y") {
             return Some(date.format("%Y-%m-%d").to_string());
         }
@@ -513,4 +514,27 @@ fn builtin_whois_server(tld: &str) -> Option<WhoisServerSpec> {
         "watch" => tcp("whois.nic.watch", None),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod parser_regression_tests {
+    use super::*;
+
+    #[test]
+    fn non_ascii_date_strings_do_not_panic_and_rdap_null_events_are_accepted() {
+        // Multi-byte UTF-8 characters crossing byte offsets 10 and 11 must never panic.
+        assert!(parse_whois_day("2026-01-äöü").is_none());
+        assert!(parse_whois_day("äöüäöüäöüäöü").is_none());
+
+        let rdap = serde_json::json!({
+            "ldhName": "example.test",
+            "events": null,
+            "status": ["active"],
+        });
+        let map = rdap.as_object().unwrap();
+        let parsed = parse_rdap(map)
+            .expect("events: null must not error")
+            .expect("rdap record must parse");
+        assert!(parsed.expires_at.is_none());
+    }
 }

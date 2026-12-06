@@ -400,6 +400,11 @@ async fn query_udp(
                     if parsed.id() != tx_id || parsed.message_type() != MessageType::Response {
                         continue;
                     }
+                    if parsed.truncated()
+                        && let Ok(tcp_parsed) = query_tcp(addr, &wire, overall_deadline).await
+                    {
+                        return Ok(tcp_parsed);
+                    }
                     return Ok(parsed);
                 }
                 Ok(Err(_)) => {
@@ -413,6 +418,40 @@ async fn query_udp(
     Err(DnsResolveError::Timeout(
         "DNS resolver did not respond.".to_owned(),
     ))
+}
+
+async fn query_tcp(
+    addr: SocketAddr,
+    wire: &[u8],
+    overall_deadline: Instant,
+) -> Result<Message, DnsResolveError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let tokio_deadline = TokioInstant::from_std(overall_deadline);
+    let mut stream = timeout_at(tokio_deadline, tokio::net::TcpStream::connect(addr))
+        .await
+        .map_err(|_| DnsResolveError::Timeout("DNS resolver did not respond.".to_owned()))?
+        .map_err(|_| DnsResolveError::Network("DNS query failed.".to_owned()))?;
+
+    let len_prefix = u16::try_from(wire.len())
+        .map_err(|_| DnsResolveError::Network("DNS query failed.".to_owned()))?
+        .to_be_bytes();
+    timeout_at(tokio_deadline, async {
+        stream.write_all(&len_prefix).await?;
+        stream.write_all(wire).await?;
+        let mut resp_len_buf = [0u8; 2];
+        stream.read_exact(&mut resp_len_buf).await?;
+        let resp_len = u16::from_be_bytes(resp_len_buf) as usize;
+        let mut resp_buf = vec![0u8; resp_len];
+        stream.read_exact(&mut resp_buf).await?;
+        Ok::<Vec<u8>, std::io::Error>(resp_buf)
+    })
+    .await
+    .map_err(|_| DnsResolveError::Timeout("DNS resolver did not respond.".to_owned()))?
+    .map_err(|_| DnsResolveError::Network("DNS query failed.".to_owned()))
+    .and_then(|resp_buf| {
+        Message::from_vec(&resp_buf)
+            .map_err(|_| DnsResolveError::Network("Malformed DNS answer.".to_owned()))
+    })
 }
 
 pub fn parse_dns_response(

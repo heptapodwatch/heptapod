@@ -2091,16 +2091,21 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
             let path = req.path.clone();
             s.lock().unwrap().push(req);
             if path == "/slow-redir" {
-                tokio::time::sleep(Duration::from_millis(120)).await;
                 let _ = stream
                     .write_all(
                         b"HTTP/1.1 302 Found\r\nLocation: /slow-end\r\nContent-Length: 0\r\n\r\n",
                     )
                     .await;
             } else if path == "/slow-end" {
-                tokio::time::sleep(Duration::from_millis(250)).await;
+                // Hold the connection open without responding so the client's shared redirect
+                // deadline always triggers deterministically without wall-clock sleeps.
+                let mut sink = [0u8; 16];
+                while matches!(stream.read(&mut sink).await, Ok(n) if n > 0) {}
+            } else if path == "/ce-bomb" {
                 let _ = stream
-                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Encoding: br, br, br, br, br, br\r\nContent-Length: 0\r\n\r\n",
+                    )
                     .await;
             } else {
                 let _ = stream
@@ -2176,12 +2181,25 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
         Some(FetchFailureKind::PrivateTarget)
     );
 
+    // Excessive Content-Encoding decoder chaining (>5 layers) must be rejected before decoding.
+    let ce_bomb = client
+        .fetch(
+            &FetchRequest::new(format!("{base}/ce-bomb")),
+            &make_context(&base, 10.0),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ce_bomb.failure.as_ref().map(|f| f.kind),
+        Some(FetchFailureKind::Connect)
+    );
+
     // Shared request ceiling across slow redirect chain (both ordinary and paced).
     let slow_ord = client
         .fetch(
             &FetchRequest::new(format!("{base}/slow-redir"))
                 .redirects(RedirectPolicy::Operator)
-                .timeout_seconds(0.22),
+                .timeout_seconds(0.05),
             &make_context(&base, 10.0),
         )
         .await
@@ -2197,7 +2215,7 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
         .fetch(
             FetchRequest::new(format!("{base}/slow-redir"))
                 .redirects(RedirectPolicy::Operator)
-                .timeout_seconds(0.22),
+                .timeout_seconds(0.05),
         )
         .await
         .unwrap()

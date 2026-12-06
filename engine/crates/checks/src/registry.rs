@@ -23,7 +23,10 @@ use crate::certificate_health::{
 use crate::crawl::{
     CrawlEngine, CrawlError, CrawlRuntimeConfig, execute_broken_links, execute_mixed_content,
 };
-use crate::cron::{CronError, CronPersistenceFinalizer, cron_current_revision, execute_cron};
+use crate::cron::{
+    CronError, CronPersistenceFinalizer, cron_current_revision, cron_current_revision_tx,
+    cron_requires_serialization, execute_cron, execute_cron_in_tx,
+};
 use crate::dns::{DnsError, DnsPersistenceFinalizer, execute_dns};
 use crate::domain::{DomainError, DomainPersistenceFinalizer, execute_domain};
 use crate::lighthouse::{LighthouseError, LighthousePersistenceFinalizer, execute_lighthouse};
@@ -179,6 +182,113 @@ impl CheckRunner {
             return Ok(Some(recorded));
         }
 
+        if context.check_type == CheckKey::Cron
+            && cron_requires_serialization(&self.pool, check_id).await?
+        {
+            self.http_client.evict_scope(&context);
+            for attempt_no in 0..2 {
+                let mut tx = self.pool.begin().await.map_err(DbError::from)?;
+                sqlx::query("SELECT id FROM checks WHERE id = $1 FOR UPDATE")
+                    .bind(check_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(DbError::from)?;
+
+                let mut iter_ctx = context.clone();
+                iter_ctx.acceptance_revision =
+                    Some(cron_current_revision_tx(&mut tx, check_id).await?);
+
+                match execute_cron_in_tx(tx, &iter_ctx).await {
+                    Ok((tx, run_outcome)) => {
+                        let acceptance_revision = match &run_outcome {
+                            RunOutcome::Completed(co) => {
+                                co.acceptance_revision.or(iter_ctx.acceptance_revision)
+                            }
+                            RunOutcome::NoResult(_) => iter_ctx.acceptance_revision,
+                        };
+                        let recordable = RecordableRun {
+                            check_id,
+                            claim_token,
+                            started_at: iter_ctx.started_at,
+                            ended_at: self.clock.now(),
+                            outcome: Some(run_outcome),
+                            acceptance_revision,
+                        };
+                        match self
+                            .recorder
+                            .record_in_tx(tx, &recordable, &CronPersistenceFinalizer)
+                            .await
+                        {
+                            Ok(recorded) => return Ok(Some(recorded)),
+                            Err(err) if attempt_no == 0 && err.is_deadlock() => continue,
+                            Err(err) => return Err(CheckRunnerError::Db(err)),
+                        }
+                    }
+                    Err(CronError::Db(err)) if attempt_no == 0 && err.is_deadlock() => continue,
+                    Err(CronError::Db(err)) => return Err(CheckRunnerError::Db(err)),
+                    Err(CronError::StaleEvaluation) => {
+                        let recordable = RecordableRun {
+                            check_id,
+                            claim_token,
+                            started_at: iter_ctx.started_at,
+                            ended_at: self.clock.now(),
+                            outcome: None,
+                            acceptance_revision: iter_ctx.acceptance_revision,
+                        };
+                        let recorded = self
+                            .recorder
+                            .record(&recordable, &CronPersistenceFinalizer)
+                            .await?;
+                        return Ok(Some(recorded));
+                    }
+                    Err(CronError::InvalidConfig(msg)) => {
+                        let recordable = RecordableRun {
+                            check_id,
+                            claim_token,
+                            started_at: iter_ctx.started_at,
+                            ended_at: self.clock.now(),
+                            outcome: Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                                &msg,
+                                &iter_ctx.secrets,
+                                std::slice::from_ref(&iter_ctx.url),
+                            )))),
+                            acceptance_revision: iter_ctx.acceptance_revision,
+                        };
+                        let recorded = self
+                            .recorder
+                            .record(&recordable, &CronPersistenceFinalizer)
+                            .await?;
+                        return Ok(Some(recorded));
+                    }
+                    Err(err) => {
+                        let recordable = RecordableRun {
+                            check_id,
+                            claim_token,
+                            started_at: iter_ctx.started_at,
+                            ended_at: self.clock.now(),
+                            outcome: Some(RunOutcome::Completed(Box::new(
+                                generic_errored_outcome(
+                                    RUNTIME_EXCEPTION_CLASS,
+                                    &err.to_string(),
+                                    &iter_ctx.secrets,
+                                    std::slice::from_ref(&iter_ctx.url),
+                                ),
+                            ))),
+                            acceptance_revision: iter_ctx.acceptance_revision,
+                        };
+                        let recorded = self
+                            .recorder
+                            .record(&recordable, &CronPersistenceFinalizer)
+                            .await?;
+                        return Ok(Some(recorded));
+                    }
+                }
+            }
+            return Err(CheckRunnerError::Db(DbError::Invariant(
+                "serialized cron retry loop exhausted".to_owned(),
+            )));
+        }
+
         let control =
             AttemptControl::new(self.pool.clone(), check_id, claim_token, self.live.clone());
 
@@ -233,7 +343,7 @@ impl CheckRunner {
                     }
                     Err(PerformanceError::Db(err @ DbError::HistoryOverflow { .. })) => {
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            "OverflowException",
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -609,11 +719,33 @@ impl CheckRunner {
         }
         Ok(Some(recorded))
     }
+
+    pub async fn record_infrastructure_error(
+        &self,
+        check_id: i64,
+        claim_token: Uuid,
+        message: &str,
+    ) -> Result<RecordedRun, CheckRunnerError> {
+        let now = self.clock.now();
+        let outcome = generic_errored_outcome(RUNTIME_EXCEPTION_CLASS, message, &[], &[]);
+        let recordable = RecordableRun {
+            check_id,
+            claim_token,
+            started_at: now,
+            ended_at: now,
+            outcome: Some(RunOutcome::Completed(Box::new(outcome))),
+            acceptance_revision: None,
+        };
+        let recorded = self
+            .recorder
+            .record(&recordable, &AllAddonsDiscardFinalizer)
+            .await?;
+        Ok(recorded)
+    }
 }
 
 fn is_short_secret(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    !trimmed.is_empty() && trimmed.chars().count() < 4
+    !raw.is_empty() && raw.trim().chars().count() < 4
 }
 
 fn has_short_credential_in_config(config: &Value) -> bool {

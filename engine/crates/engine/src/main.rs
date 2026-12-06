@@ -42,25 +42,25 @@ struct RunArgs {
     #[arg(long)]
     types: Option<String>,
 
-    /// Maximum concurrent checks on the checks-fast queue.
-    #[arg(long, default_value_t = 16)]
-    fast_concurrency: usize,
+    /// Maximum concurrent checks on the checks-fast queue (defaults to HEPTAPOD_FAST_CONCURRENCY or 16).
+    #[arg(long)]
+    fast_concurrency: Option<usize>,
 
-    /// Maximum concurrent checks on the checks-crawl queue.
-    #[arg(long, default_value_t = 2)]
-    crawl_concurrency: usize,
+    /// Maximum concurrent checks on the checks-crawl queue (defaults to HEPTAPOD_CRAWL_CONCURRENCY or 2).
+    #[arg(long)]
+    crawl_concurrency: Option<usize>,
 
-    /// Maximum concurrent checks on the checks-browser queue.
-    #[arg(long, default_value_t = 1)]
-    browser_concurrency: usize,
+    /// Maximum concurrent checks on the checks-browser queue (defaults to HEPTAPOD_BROWSER_CONCURRENCY or 1).
+    #[arg(long)]
+    browser_concurrency: Option<usize>,
 
     /// Maximum checks claimed per dispatcher tick (1..=1000).
     #[arg(long, default_value_t = 100)]
     batch: i64,
 
-    /// Disable the built-in hourly check-data maintenance scheduler task.
+    /// Enable the built-in hourly check-data maintenance scheduler task (disabled by default while PHP scheduler owns maintenance).
     #[arg(long, default_value_t = false)]
-    disable_maintenance: bool,
+    enable_maintenance: bool,
 }
 
 #[derive(Debug, Args)]
@@ -127,15 +127,29 @@ async fn main() -> Result<()> {
     match cli.command {
         Command::Run(args) => {
             let owned_types = parse_check_types(args.types)?;
+            let fast_concurrency = args
+                .fast_concurrency
+                .or_else(|| env_usize("HEPTAPOD_FAST_CONCURRENCY"))
+                .unwrap_or(16);
+            let crawl_concurrency = args
+                .crawl_concurrency
+                .or_else(|| env_usize("HEPTAPOD_CRAWL_CONCURRENCY"))
+                .unwrap_or(2);
+            let browser_concurrency = args
+                .browser_concurrency
+                .or_else(|| env_usize("HEPTAPOD_BROWSER_CONCURRENCY"))
+                .unwrap_or(1);
+            let enable_maintenance =
+                args.enable_maintenance || env_bool("HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE");
             run_daemon(
                 env,
                 DaemonConfig {
                     owned_types,
-                    fast_concurrency: args.fast_concurrency,
-                    crawl_concurrency: args.crawl_concurrency,
-                    browser_concurrency: args.browser_concurrency,
+                    fast_concurrency,
+                    crawl_concurrency,
+                    browser_concurrency,
                     batch_size: args.batch,
-                    enable_maintenance: !args.disable_maintenance,
+                    enable_maintenance,
                 },
             )
             .await
@@ -209,6 +223,19 @@ async fn main() -> Result<()> {
     }
 }
 
+fn env_usize(name: &str) -> Option<usize> {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n > 0)
+}
+
+fn env_bool(name: &str) -> bool {
+    std::env::var(name)
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,9 +272,9 @@ mod tests {
         assert!(matches!(
             cli2.command,
             Command::Run(RunArgs {
-                fast_concurrency: 8,
-                crawl_concurrency: 2,
-                browser_concurrency: 1,
+                fast_concurrency: Some(8),
+                crawl_concurrency: None,
+                browser_concurrency: None,
                 ..
             })
         ));
