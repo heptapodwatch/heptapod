@@ -1873,7 +1873,44 @@ pub fn evaluate_body_assertions(body: &[u8], assertions: &[BodyAssertion]) -> Op
     None
 }
 
+fn json_raw_nesting_within(body: &[u8], max_container_depth: usize) -> bool {
+    let mut depth: usize = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for &b in body {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'[' | b'{' => {
+                depth += 1;
+                if depth > max_container_depth {
+                    return false;
+                }
+            }
+            b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 fn parse_json_php_compat(body: &[u8]) -> Option<Value> {
+    // Enforce PHP's 512 depth limit (at most 511 nested containers around a leaf) iteratively
+    // BEFORE invoking serde_json with `disable_recursion_limit`, preventing stack overflow DoS.
+    if !json_raw_nesting_within(body, 511) {
+        return None;
+    }
     let mut de = serde_json::Deserializer::from_slice(body);
     de.disable_recursion_limit();
     let val = Value::deserialize(&mut de).ok()?;
@@ -2929,9 +2966,15 @@ mod tests {
         let empty = parsed.get("empty").expect("empty present");
         assert!(compare_assertion(empty, "equals", Some("[]")));
 
-        // PHP json_decode accepts nesting depth > 128 (up to 512).
-        let depth = 150;
-        let deep = format!("{}\"ok\"{}", "[".repeat(depth), "]".repeat(depth));
-        assert!(parse_json_php_compat(deep.as_bytes()).is_some());
+        // PHP json_decode accepts nesting depth > 128 (up to 511 nested containers around a leaf).
+        let deep_ok = format!("{}\"ok\"{}", "[".repeat(150), "]".repeat(150));
+        assert!(parse_json_php_compat(deep_ok.as_bytes()).is_some());
+        let max_ok = format!("{}\"ok\"{}", "[".repeat(511), "]".repeat(511));
+        assert!(parse_json_php_compat(max_ok.as_bytes()).is_some());
+        let too_deep = format!("{}\"ok\"{}", "[".repeat(512), "]".repeat(512));
+        assert!(parse_json_php_compat(too_deep.as_bytes()).is_none());
+        // Pathological 100,000-level nesting must be rejected iteratively before recursion.
+        let bomb = format!("{}0{}", "[".repeat(100_000), "]".repeat(100_000));
+        assert!(parse_json_php_compat(bomb.as_bytes()).is_none());
     }
 }

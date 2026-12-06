@@ -516,16 +516,15 @@ fn matches_openssl_cn_fallback(
     let Ok((_, cert)) = parse_x509_certificate(end_entity.as_ref()) else {
         return false;
     };
-    // OpenSSL falls back to subject CN when the leaf carries no DNS/URI/SRV SAN identities
-    // (e.g. no SAN extension or an IP-only SAN).
+    // Match libcurl's ossl_verifyhost: any DNS or IP SAN disables subject CN fallback;
+    // URI/OtherName-only SANs or absent SAN allow CN fallback.
     if let Ok(Some(san)) = cert.subject_alternative_name() {
-        let has_host_san = san.value.general_names.iter().any(|gn| {
-            matches!(
-                gn,
-                GeneralName::DNSName(_) | GeneralName::URI(_) | GeneralName::OtherName(_, _)
-            )
-        });
-        if has_host_san {
+        let has_host_or_ip_san = san
+            .value
+            .general_names
+            .iter()
+            .any(|gn| matches!(gn, GeneralName::DNSName(_) | GeneralName::IPAddress(_)));
+        if has_host_or_ip_san {
             return false;
         }
     }

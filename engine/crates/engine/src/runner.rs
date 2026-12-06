@@ -758,7 +758,7 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let pool = env.db.connect_pool(4).await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
     let claim_service = DbClaimService::new(pool.clone(), live);
-    let heartbeat_id = format!("rust-engine:{}:{}", read_hostname(), std::process::id());
+    let instance_suffix = format!("{}:{}", read_hostname(), std::process::id());
 
     let claimed = claim_service
         .dispatch_due(
@@ -768,7 +768,11 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
             &AllAddonsDiscardFinalizer,
         )
         .await?;
-    let heartbeat_at = DbClaimService::record_heartbeat(&pool, &heartbeat_id).await?;
+    let mut heartbeat_at = None;
+    for check_type in &owned_types {
+        let typed_id = format!("rust-engine:{}:{instance_suffix}", check_type.as_str());
+        heartbeat_at = Some(DbClaimService::record_heartbeat(&pool, &typed_id).await?);
+    }
 
     let summary = json!({
         "claimed": claimed.len(),
@@ -777,8 +781,8 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
             "check_type": c.check_type.as_str(),
             "claim_token": c.claim_token.to_string(),
         })).collect::<Vec<_>>(),
-        "heartbeat_id": heartbeat_id,
-        "heartbeat_at": heartbeat_at.to_rfc3339(),
+        "heartbeat_id": format!("rust-engine:{instance_suffix}"),
+        "heartbeat_at": heartbeat_at.map(|ts| ts.to_rfc3339()),
     });
     println!("{}", serde_json::to_string(&summary)?);
     Ok(())
