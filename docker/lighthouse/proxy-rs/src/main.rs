@@ -11,7 +11,9 @@ use hyper_util::rt::TokioIo;
 use rand::RngCore;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
@@ -76,9 +78,34 @@ struct Scope {
     tasks: Vec<JoinHandle<()>>,
 }
 
-#[derive(Clone, Default)]
+type ResolveFn = Arc<
+    dyn Fn(String, u16) -> Pin<Box<dyn Future<Output = std::io::Result<Vec<SocketAddr>>> + Send>>
+        + Send
+        + Sync,
+>;
+
+fn system_resolver() -> ResolveFn {
+    Arc::new(|host: String, port: u16| {
+        Box::pin(async move {
+            let iter = tokio::net::lookup_host((host.as_str(), port)).await?;
+            Ok(iter.collect())
+        })
+    })
+}
+
+#[derive(Clone)]
 struct Broker {
     scopes: Arc<Mutex<HashMap<String, Scope>>>,
+    resolver: ResolveFn,
+}
+
+impl Default for Broker {
+    fn default() -> Self {
+        Self {
+            scopes: Arc::new(Mutex::new(HashMap::new())),
+            resolver: system_resolver(),
+        }
+    }
 }
 
 impl Broker {
@@ -294,12 +321,11 @@ async fn dial_validated(
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     let addrs: Vec<SocketAddr> = tokio::time::timeout_at(
         deadline,
-        tokio::net::lookup_host((host.as_str(), port)),
+        (broker.resolver)(host.clone(), port),
     )
     .await
     .map_err(|_| "resolution timeout")?
-    .map_err(|_| "resolution failed")?
-    .collect();
+    .map_err(|_| "resolution failed")?;
     if addrs.is_empty() {
         return Err("resolution failed");
     }
@@ -512,10 +538,23 @@ async fn handle_proxy(
             .body(full_body("Proxy request failed"))
             .unwrap());
     };
-    let conn_handle = tokio::spawn(async move {
-        let _ = conn.await;
-    });
-    if let Some(s) = broker.scopes.lock().unwrap().get_mut(&token) {
+    {
+        let mut scopes = broker.scopes.lock().unwrap();
+        let Some(s) = scopes.get_mut(&token) else {
+            return Ok(Response::builder()
+                .status(StatusCode::BAD_GATEWAY)
+                .body(full_body("Proxy request failed"))
+                .unwrap());
+        };
+        if Instant::now() > s.expires {
+            return Ok(Response::builder()
+                .status(StatusCode::BAD_GATEWAY)
+                .body(full_body("Proxy request failed"))
+                .unwrap());
+        }
+        let conn_handle = tokio::spawn(async move {
+            let _ = tokio::time::timeout(Duration::from_secs(165), conn).await;
+        });
         s.tasks.push(conn_handle);
     }
 
@@ -620,8 +659,7 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    async fn spawn_test_servers() -> (SocketAddr, SocketAddr, Broker) {
-        let broker = Broker::default();
+    async fn spawn_test_servers_with_broker(broker: Broker) -> (SocketAddr, SocketAddr, Broker) {
         let control_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let control_addr = control_listener.local_addr().unwrap();
         let proxy_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -665,10 +703,13 @@ mod tests {
         (control_addr, proxy_addr, broker)
     }
 
+    async fn spawn_test_servers() -> (SocketAddr, SocketAddr, Broker) {
+        spawn_test_servers_with_broker(Broker::default()).await
+    }
+
     async fn raw_http(addr: SocketAddr, req: &str) -> String {
         let mut stream = TcpStream::connect(addr).await.unwrap();
         stream.write_all(req.as_bytes()).await.unwrap();
-        stream.shutdown().await.unwrap();
         let mut buf = Vec::new();
         let _ = stream.read_to_end(&mut buf).await;
         String::from_utf8_lossy(&buf).into_owned()
@@ -813,5 +854,226 @@ mod tests {
             validate_resolved_ips(&broker, &token2, "localhost", 3128, &["127.0.0.1".parse().unwrap()]),
             Err("blocked proxy listener")
         );
+    }
+
+    async fn create_scope(control_addr: SocketAddr, site_host: &str) -> String {
+        let body = serde_json::json!({ "siteHost": site_host }).to_string();
+        let create_req = format!(
+            "POST /scopes HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let create_resp = raw_http(control_addr, &create_req).await;
+        assert!(create_resp.starts_with("HTTP/1.1 200 OK"), "create scope failed: {create_resp}");
+        serde_json::from_str::<serde_json::Value>(create_resp.split("\r\n\r\n").nth(1).unwrap())
+            .unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    #[tokio::test]
+    async fn connect_time_resolution_and_numeric_dial_end_to_end() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        for mode in ["rebinding", "mixed", "pinned", "same-host-rebinding"] {
+            let lookups = Arc::new(AtomicUsize::new(0));
+            let arrivals = Arc::new(AtomicUsize::new(0));
+
+            let target_listener = TcpListener::bind("127.0.0.2:0").await.unwrap();
+            let target_port = target_listener.local_addr().unwrap().port();
+            let arrivals_clone = arrivals.clone();
+            tokio::spawn(async move {
+                while let Ok((stream, _)) = target_listener.accept().await {
+                    let a = arrivals_clone.clone();
+                    tokio::spawn(async move {
+                        let _ = http1::Builder::new()
+                            .serve_connection(
+                                TokioIo::new(stream),
+                                service_fn(move |_req: Request<Incoming>| {
+                                    a.fetch_add(1, Ordering::SeqCst);
+                                    async {
+                                        Ok::<_, hyper::Error>(
+                                            Response::builder()
+                                                .status(StatusCode::OK)
+                                                .body(full_body("arrived"))
+                                                .unwrap(),
+                                        )
+                                    }
+                                }),
+                            )
+                            .await;
+                    });
+                }
+            });
+
+            let lookups_clone = lookups.clone();
+            let mode_str = mode.to_string();
+            let resolver: ResolveFn = Arc::new(move |_host: String, port: u16| {
+                let c = lookups_clone.fetch_add(1, Ordering::SeqCst) + 1;
+                let m = mode_str.clone();
+                Box::pin(async move {
+                    let ips: Vec<IpAddr> = match m.as_str() {
+                        "mixed" => vec!["8.8.8.8".parse().unwrap(), "127.0.0.2".parse().unwrap()],
+                        "pinned" | "same-host-rebinding" => {
+                            if c == 1 {
+                                vec!["127.0.0.2".parse().unwrap()]
+                            } else {
+                                vec!["127.0.0.1".parse().unwrap()]
+                            }
+                        }
+                        _ => vec!["127.0.0.2".parse().unwrap()],
+                    };
+                    Ok(ips.into_iter().map(|ip| SocketAddr::new(ip, port)).collect())
+                })
+            });
+
+            let broker = Broker {
+                scopes: Arc::new(Mutex::new(HashMap::new())),
+                resolver,
+            };
+            let (control_addr, proxy_addr, _) = spawn_test_servers_with_broker(broker).await;
+
+            let site_host = if mode == "pinned" || mode == "same-host-rebinding" {
+                "resource.test"
+            } else {
+                "site.test"
+            };
+            let token = create_scope(control_addr, site_host).await;
+            let auth = base64::engine::general_purpose::STANDARD.encode(format!("run:{token}"));
+
+            let req1 = format!(
+                "GET http://resource.test:{target_port}/ HTTP/1.1\r\nHost: resource.test:{target_port}\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+            );
+            let resp1 = raw_http(proxy_addr, &req1).await;
+
+            match mode {
+                "pinned" => {
+                    assert!(resp1.starts_with("HTTP/1.1 200 OK"), "pinned failed: {resp1}");
+                    assert_eq!(arrivals.load(Ordering::SeqCst), 1);
+                    assert_eq!(lookups.load(Ordering::SeqCst), 1, "must dial validated IP directly without re-resolving");
+                }
+                "same-host-rebinding" => {
+                    assert!(resp1.starts_with("HTTP/1.1 200 OK"), "first hop failed: {resp1}");
+                    assert_eq!(arrivals.load(Ordering::SeqCst), 1);
+                    // Second request for same host rebinds to 127.0.0.1 and must be blocked as changed_private
+                    let req2 = format!(
+                        "GET http://resource.test:{target_port}/final HTTP/1.1\r\nHost: resource.test:{target_port}\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+                    );
+                    let resp2 = raw_http(proxy_addr, &req2).await;
+                    assert!(resp2.starts_with("HTTP/1.1 502"), "same-host rebind admitted: {resp2}");
+                    assert_eq!(arrivals.load(Ordering::SeqCst), 1);
+                    let verdict = raw_http(
+                        control_addr,
+                        &format!("GET /scopes/{token}?host=resource.test HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"),
+                    )
+                    .await;
+                    let vj: serde_json::Value =
+                        serde_json::from_str(verdict.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+                    assert_eq!(vj["blockedTarget"], true);
+                    assert_eq!(vj["targetClass"], "changed_private");
+                    assert_eq!(vj["targetAddress"], "127.0.0.1");
+                }
+                _ => {
+                    assert!(resp1.starts_with("HTTP/1.1 502"), "mode {mode} should block: {resp1}");
+                    assert_eq!(arrivals.load(Ordering::SeqCst), 0);
+                    assert_eq!(lookups.load(Ordering::SeqCst), 1);
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn scopes_strip_headers_enforce_unspecified_403_and_decode_ipv6_query() {
+        let saw_auth = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let saw_hop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_port = target_listener.local_addr().unwrap().port();
+        let sa = saw_auth.clone();
+        let sh = saw_hop.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = target_listener.accept().await {
+                let sa = sa.clone();
+                let sh = sh.clone();
+                tokio::spawn(async move {
+                    let _ = http1::Builder::new()
+                        .serve_connection(
+                            TokioIo::new(stream),
+                            service_fn(move |req: Request<Incoming>| {
+                                if req.headers().contains_key(http::header::PROXY_AUTHORIZATION) {
+                                    sa.store(true, std::sync::atomic::Ordering::SeqCst);
+                                }
+                                if req.headers().contains_key("x-custom-hop") {
+                                    sh.store(true, std::sync::atomic::Ordering::SeqCst);
+                                }
+                                async {
+                                    Ok::<_, hyper::Error>(
+                                        Response::builder()
+                                            .status(StatusCode::OK)
+                                            .body(full_body("ok"))
+                                            .unwrap(),
+                                    )
+                                }
+                            }),
+                        )
+                        .await;
+                });
+            }
+        });
+
+        let (control_addr, proxy_addr, _) = spawn_test_servers().await;
+        let token = create_scope(control_addr, "127.0.0.1").await;
+        assert_eq!(token.len(), 64);
+        let auth = base64::engine::general_purpose::STANDARD.encode(format!("run:{token}"));
+
+        // Own private host allowed; Proxy-Authorization and Connection-listed hop header stripped
+        let ok_req = format!(
+            "GET http://127.0.0.1:{target_port}/ HTTP/1.1\r\nHost: 127.0.0.1:{target_port}\r\nProxy-Authorization: Basic {auth}\r\nConnection: close, X-Custom-Hop\r\nX-Custom-Hop: secret\r\n\r\n"
+        );
+        let ok_resp = raw_http(proxy_addr, &ok_req).await;
+        assert!(ok_resp.starts_with("HTTP/1.1 200 OK"), "own private denied: {ok_resp}");
+        assert!(!saw_auth.load(std::sync::atomic::Ordering::SeqCst), "Proxy-Authorization leaked");
+        assert!(!saw_hop.load(std::sync::atomic::Ordering::SeqCst), "Connection hop header leaked");
+
+        // Unspecified targets (0.0.0.0, [::], [::ffff:0.0.0.0]) get 403 over HTTP and CONNECT
+        for host in ["0.0.0.0", "[::]", "[::ffff:0.0.0.0]"] {
+            let http_req = format!(
+                "GET http://{host}:3128/health HTTP/1.1\r\nHost: {host}:3128\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+            );
+            let http_resp = raw_http(proxy_addr, &http_req).await;
+            assert!(http_resp.starts_with("HTTP/1.1 403"), "HTTP {host} not 403: {http_resp}");
+
+            let conn_req = format!(
+                "CONNECT {host}:3128 HTTP/1.1\r\nHost: {host}:3128\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+            );
+            let conn_resp = raw_http(proxy_addr, &conn_req).await;
+            assert!(conn_resp.starts_with("HTTP/1.1 403"), "CONNECT {host} not 403: {conn_resp}");
+        }
+
+        // Percent-encoded IPv6 host query param decodes cleanly
+        let ipv6_blocked = format!(
+            "GET http://[::1]:{target_port}/ HTTP/1.1\r\nHost: [::1]:{target_port}\r\nProxy-Authorization: Basic {auth}\r\nConnection: close\r\n\r\n"
+        );
+        let ipv6_resp = raw_http(proxy_addr, &ipv6_blocked).await;
+        assert!(ipv6_resp.starts_with("HTTP/1.1 403"), "expected 403 for ::1: {ipv6_resp}");
+
+        let verdict = raw_http(
+            control_addr,
+            &format!("GET /scopes/{token}?host=%5B%3A%3A1%5D HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        let vj: serde_json::Value =
+            serde_json::from_str(verdict.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(vj["blockedTarget"], true);
+        assert_eq!(vj["targetAddress"], "::1");
+
+        // Revoked scope returns 407 on reuse
+        let _ = raw_http(
+            control_addr,
+            &format!("DELETE /scopes/{token} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"),
+        )
+        .await;
+        let reused = raw_http(proxy_addr, &ok_req).await;
+        assert!(reused.starts_with("HTTP/1.1 407"), "revoked scope reused: {reused}");
     }
 }

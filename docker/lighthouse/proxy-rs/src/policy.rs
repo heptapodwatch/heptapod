@@ -216,9 +216,15 @@ mod tests {
 
     #[test]
     fn metadata_hosts_are_blocked() {
-        assert!(metadata_host("metadata.google.internal"));
-        assert!(!metadata_host("example.com"));
+        assert!(!METADATA.hosts.is_empty());
         let ip: IpAddr = "8.8.8.8".parse().unwrap();
-        assert!(!allowed_address(ip, "metadata.google.internal", "metadata.google.internal"));
+        for host in &METADATA.hosts {
+            assert!(metadata_host(host), "expected metadata host: {host}");
+            assert!(
+                !allowed_address(ip, host, host),
+                "metadata host admitted even as site_host: {host}"
+            );
+        }
+        assert!(!metadata_host("example.com"));
     }
 }
