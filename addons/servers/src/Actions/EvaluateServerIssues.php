@@ -33,8 +33,8 @@ final readonly class EvaluateServerIssues
 
     /**
      * After the instance was down, an agent whose last report predates that may still be in its failure backoff: its
-     * longest failure wait (maxFailureWait, 1 minute) plus its report interval (defaultInterval, 1 minute) in
-     * agent/send.go, plus a minute of headroom. The headroom covers a first retry that only resends the sample stored
+     * longest failure wait (MAX_FAILURE_WAIT, 1 minute) plus its report interval (DEFAULT_INTERVAL, 1 minute) in
+     * agent/src/send.rs, plus a minute of headroom. The headroom covers a first retry that only resends the sample stored
      * before the downtime (a duplicate does not count as a report) and request latency. Change it together with those.
      */
     public const int ResumeGraceMinutes = 1 + 1 + 1;

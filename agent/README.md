@@ -115,7 +115,7 @@ The agent logs the first accepted report and every change of state. A rejected t
 
 ```sh
 cd agent
-go vet ./... && go test ./...
+cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
 sh build.sh 0.0.0-dev /tmp/heptapod-agent   # static linux/amd64 and linux/arm64 binaries plus SHA256SUMS
 ```
 
