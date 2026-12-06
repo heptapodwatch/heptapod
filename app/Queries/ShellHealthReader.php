@@ -27,7 +27,7 @@ final readonly class ShellHealthReader
     public function read(User $user): ShellHealthData
     {
         $heartbeatQuery = DispatcherHeartbeat::query();
-        $heartbeatQuery->getQuery()->orderBy('last_seen_at', 'desc');
+        $heartbeatQuery->getQuery()->where('id', 'not like', 'rust-engine:%')->orderBy('last_seen_at', 'desc');
         $heartbeat = $heartbeatQuery->first()?->last_seen_at;
         $siteIds = Capability::ViewInstance->allows($user) ? $this->sites->visibleSiteIds($user) : [];
         $siteCount = DB::table('sites')->whereIntegerInRaw('sites.id', $siteIds)->selectRaw('count(*)');

@@ -54,11 +54,15 @@ final readonly class ClaimService
             $at = $this->clock->now();
             $atText = $at->format('Y-m-d H:i:s.uP');
             $heartbeatQuery = DispatcherHeartbeat::query();
-            $heartbeatQuery->getQuery()->orderByDesc('last_seen_at');
+            $heartbeatQuery->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
             $lastHeartbeat = $heartbeatQuery->first()?->last_seen_at;
             $recoveryCutoff = $this->continueGapRecovery($at, $lastHeartbeat, min($limit, self::MaxReSpreadPerTick));
 
+            $rustTypes = $this->rustOwnedTypes($at);
             $query = $this->eligible();
+            if ($rustTypes !== []) {
+                $query->getQuery()->whereNotIn('checks.type', $rustTypes);
+            }
             $query->getQuery()->where(function (Builder $query) use ($atText, $recoveryCutoff): void {
                 $query->where(function (Builder $due) use ($atText, $recoveryCutoff): void {
                     $due->where('checks.next_run_at', '<=', $atText)->whereNull('checks.lease_expires_at');
@@ -77,7 +81,7 @@ final readonly class ClaimService
 
             $claimed = 0;
             foreach ($checks as $check) {
-                if ($this->queuedJobStillExists($check)) {
+                if ($this->queuedJobStillExists($check, $at)) {
                     $this->extendQueuedLease($check, $at);
 
                     continue;
@@ -116,7 +120,11 @@ final readonly class ClaimService
             return null;
         }
 
+        $rustTypes = $this->rustOwnedTypes($at);
         $query = $this->eligible();
+        if ($rustTypes !== []) {
+            $query->getQuery()->whereNotIn('checks.type', $rustTypes);
+        }
         // A fixed ID frontier bounds catch-up while other processes add checks; one bounded chunk runs per tick.
         $query->getQuery()->where('checks.id', '>', $state['last_id'])->where('checks.id', '<=', $state['max_id'])
             ->where('checks.type', '!=', CheckKey::Uptime->value)
@@ -169,7 +177,7 @@ final readonly class ClaimService
         }
         $at = $this->clock->now();
         if ($check->lease_expires_at === null || $check->lease_expires_at < $at) {
-            if (! $this->queuedJobStillExists($check)) {
+            if (! $this->queuedJobStillExists($check, $at)) {
                 return null;
             }
             $this->extendQueuedLease($check, $at);
@@ -209,7 +217,7 @@ final readonly class ClaimService
             if (! $check instanceof Check) {
                 return null;
             }
-            if ($this->queuedJobStillExists($check)) {
+            if ($this->queuedJobStillExists($check, $at)) {
                 $this->extendQueuedLease($check, $at);
 
                 return null;
@@ -252,8 +260,11 @@ final readonly class ClaimService
             [$at->addSeconds(ExecutionBudget::queuedStaleTimeout($attempt->queue))->format('Y-m-d H:i:s.uP'), $check->id]);
     }
 
-    private function queuedJobStillExists(Check $check): bool
+    private function queuedJobStillExists(Check $check, CarbonImmutable $at): bool
     {
+        if (in_array($check->type->value, $this->rustOwnedTypes($at), true)) {
+            return false;
+        }
         if ($check->claim_token === null || $check->run_started_at !== null) {
             return false;
         }
@@ -283,6 +294,47 @@ final readonly class ClaimService
         }
 
         return false;
+    }
+
+    /** @return list<string> */
+    private function rustOwnedTypes(?CarbonImmutable $at = null): array
+    {
+        $types = config('heptapod.rust_engine_check_types', []);
+        if (! is_array($types)) {
+            return [];
+        }
+
+        $configured = array_values(array_filter($types, static fn (mixed $type): bool => is_string($type) && $type !== ''));
+        if ($configured === []) {
+            return [];
+        }
+
+        $aliveTypes = $this->aliveRustEngineTypes($at ?? $this->clock->now());
+
+        return array_values(array_intersect($configured, $aliveTypes));
+    }
+
+    /** @return list<string> */
+    private function aliveRustEngineTypes(CarbonImmutable $at): array
+    {
+        $cutoff = $at->subSeconds(60)->format('Y-m-d H:i:s.uP');
+        $query = DispatcherHeartbeat::query();
+        $query->getQuery()
+            ->where('id', 'like', 'rust-engine:%')
+            ->where('last_seen_at', '>=', $cutoff);
+
+        $alive = [];
+        foreach ($query->pluck('id') as $heartbeatId) {
+            if (! is_string($heartbeatId)) {
+                continue;
+            }
+            $parts = explode(':', $heartbeatId, 3);
+            if (count($parts) >= 3 && $parts[1] !== '') {
+                $alive[$parts[1]] = true;
+            }
+        }
+
+        return array_keys($alive);
     }
 
     /** @return EloquentBuilder<Check> */
@@ -343,6 +395,14 @@ final readonly class ClaimService
         if (! $definition instanceof CheckDefinition) {
             $at = CarbonImmutable::now('UTC');
             $this->recorder->record(new RecordableRun($checkId, $token, $at, $at, null));
+
+            return $attempt;
+        }
+
+        if (in_array($check->type->value, $this->rustOwnedTypes($at), true)) {
+            DB::afterCommit(static function () use ($checkId): void {
+                DB::selectOne("SELECT pg_notify('heptapod_engine_wake', ?)", [(string) $checkId]);
+            });
 
             return $attempt;
         }
