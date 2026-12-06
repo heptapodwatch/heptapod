@@ -462,27 +462,52 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.agent == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: agent/go.mod
-          cache: false
-      - name: Vet and test the server agent in random order
-        working-directory: agent
-        run: |
-          go vet ./...
-          go test -count=1 -shuffle=on -v ./...
       - name: Lint the agent scripts
         run: shellcheck -s sh agent/install.sh agent/build.sh
-      - name: Build the static release binaries
+      - name: Format, lint, test, and build static release binaries
         run: |
-          sh agent/build.sh 0.0.0-ci "$RUNNER_TEMP/agent"
-          test "$("$RUNNER_TEMP/agent/heptapod-agent-linux-amd64" --version)" = 0.0.0-ci
-          (cd "$RUNNER_TEMP/agent" && sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/agent" "$RUNNER_TEMP/agent-cache/registry" "$RUNNER_TEMP/agent-cache/target"
+          docker run --rm \
+            -v "$PWD/agent:/src" \
+            -v "$RUNNER_TEMP/agent:/out" \
+            -v "$RUNNER_TEMP/agent-cache/registry:/usr/local/cargo/registry" \
+            -v "$RUNNER_TEMP/agent-cache/target:/target" \
+            -e CARGO_TARGET_DIR=/target \
+            -w /src \
+            rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 \
+            sh -ec '
+              apk add --no-cache musl-dev cargo-auditable cargo-zigbuild zig qemu-aarch64 file binutils >/dev/null
+              rustup component add rustfmt clippy >/dev/null
+              rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl >/dev/null
+              cargo fmt --all -- --check
+              cargo clippy --locked --all-targets -- -D warnings
+              cargo test --locked -- --nocapture
+              sh ./build.sh 0.0.0-ci /out
+              for arch in amd64 arm64; do
+                bin="/out/heptapod-agent-linux-$arch"
+                file "$bin" | grep -Eq "statically linked|static-pie linked"
+                readelf -S "$bin" | grep -q "\.dep-v0"
+              done
+              test "$(/out/heptapod-agent-linux-amd64 --version)" = 0.0.0-ci
+              test "$(qemu-aarch64 /out/heptapod-agent-linux-arm64 --version)" = 0.0.0-ci
+              (cd /out && sha256sum -c SHA256SUMS)
+            '
+      - name: Scan agent dependencies and binaries (Trivy HARD gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: fs
+          scan-ref: ${{ runner.temp }}/agent
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
 
   gate:
     if: always()

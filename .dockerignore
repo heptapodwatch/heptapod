@@ -22,4 +22,6 @@ php-tests.log
 missing-snapshot.log
 addon-system-requirements
 
+agent/target
+
 /.heptapod/

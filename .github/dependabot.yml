@@ -45,6 +45,18 @@ updates:
       gomod-major:
         update-types: [major]
 
+  - package-ecosystem: cargo
+    directory: /agent
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      cargo-agent-patch-minor:
+        update-types: [patch, minor]
+      cargo-agent-major:
+        update-types: [major]
+
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/*]
     schedule:
