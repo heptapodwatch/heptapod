@@ -130,7 +130,7 @@ fn main() {
         Err(err) => fatal(&format!("install signal handlers: {err}")),
     };
 
-    eprintln!("heptapod-agent {VERSION} reporting to {endpoint}");
+    log_err(&format!("heptapod-agent {VERSION} reporting to {endpoint}"));
     let mut sys = collect::System::host();
     let sender = send::HttpSender::new(endpoint, token);
     if let Err(err) = send::run(&shutdown, &mut sys, &sender) {
@@ -153,7 +153,8 @@ pub(crate) fn load_config(
     endpoint_file: &Path,
     credentials_dir: Option<&Path>,
 ) -> Result<(String, String), String> {
-    let raw_endpoint = fs::read_to_string(endpoint_file).map_err(|e| format!("endpoint: {e}"))?;
+    let raw_endpoint = fs::read_to_string(endpoint_file)
+        .map_err(|e| format!("endpoint {}: {e}", endpoint_file.display()))?;
     let endpoint = raw_endpoint.trim().to_owned();
     if let Err(err) = validate_endpoint(&endpoint) {
         return Err(format!("endpoint {}: {err}", endpoint_file.display()));
@@ -164,7 +165,9 @@ pub(crate) fn load_config(
             "no token: run under systemd with LoadCredential=token:/etc/heptapod-agent/token"
                 .to_owned()
         })?;
-    let raw_token = fs::read_to_string(creds.join("token")).map_err(|e| format!("token: {e}"))?;
+    let token_path = creds.join("token");
+    let raw_token = fs::read_to_string(&token_path)
+        .map_err(|e| format!("token {}: {e}", token_path.display()))?;
     let token = raw_token.trim().to_owned();
     if !token.starts_with("hpa_")
         || token.len() <= 4
@@ -207,7 +210,12 @@ pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     }
 }
 
+/// Writes a diagnostic line to stderr without panicking if the log pipe is closed.
+pub(crate) fn log_err(message: &str) {
+    let _ = writeln!(io::stderr(), "{message}");
+}
+
 fn fatal(message: &str) -> ! {
-    eprintln!("heptapod-agent: {message}");
+    log_err(&format!("heptapod-agent: {message}"));
     process::exit(1);
 }

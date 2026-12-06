@@ -51,7 +51,7 @@ jobs:
                 docker/dev/*|docker/php-extensions.txt|package.json|package-lock.json|.dockerignore|addons/*/composer.json|.hadolint.yaml|.hadolint.yml|.trivyignore|trivy.yaml|.github/workflows/ci.yml|scripts/ci-summary.sh|scripts/with-heavy-slot.sh) dev_image=true ;;
               esac
               case "$path" in
-                agent/*|.github/workflows/ci.yml) agent=true ;;
+                agent/*|.github/workflows/ci.yml|.trivyignore) agent=true ;;
               esac
             done < "$RUNNER_TEMP/changed-paths"
           fi
@@ -467,23 +467,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Lint the agent scripts
-        run: shellcheck -s sh agent/install.sh agent/build.sh
+      - name: Lint the agent scripts and builder Dockerfile
+        run: |
+          shellcheck -s sh agent/install.sh agent/build.sh
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            ghcr.io/hadolint/hadolint:v2.15.1-debian@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27 \
+            hadolint agent/Dockerfile
       - name: Format, lint, test, and build static release binaries
         run: |
+          docker build -f agent/Dockerfile -t heptapod-agent-builder:ci agent
           mkdir -p "$RUNNER_TEMP/agent" "$RUNNER_TEMP/agent-cache/registry" "$RUNNER_TEMP/agent-cache/target"
           docker run --rm \
-            -v "$PWD/agent:/src" \
+            -v "$PWD/agent:/src:ro" \
             -v "$RUNNER_TEMP/agent:/out" \
             -v "$RUNNER_TEMP/agent-cache/registry:/usr/local/cargo/registry" \
             -v "$RUNNER_TEMP/agent-cache/target:/target" \
             -e CARGO_TARGET_DIR=/target \
             -w /src \
-            rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 \
+            heptapod-agent-builder:ci \
             sh -ec '
-              apk add --no-cache musl-dev cargo-auditable cargo-zigbuild zig qemu-aarch64 file binutils >/dev/null
-              rustup component add rustfmt clippy >/dev/null
-              rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl >/dev/null
               cargo fmt --all -- --check
               cargo clippy --locked --all-targets -- -D warnings
               cargo test --locked -- --nocapture
@@ -497,17 +499,36 @@ jobs:
               test "$(qemu-aarch64 /out/heptapod-agent-linux-arm64 --version)" = 0.0.0-ci
               (cd /out && sha256sum -c SHA256SUMS)
             '
-      - name: Scan agent dependencies and binaries (Trivy HARD gate)
+      - name: Scan agent Cargo.lock (Trivy HARD gate)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.75.0
           scan-type: fs
-          scan-ref: ${{ runner.temp }}/agent
+          scan-ref: agent
           scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-fs.json
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
           trivyignores: .trivyignore
+      - name: Scan agent static binaries (Trivy HARD gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: rootfs
+          scan-ref: ${{ runner.temp }}/agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-bin.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Verify Trivy scanned agent lockfile and both binaries
+        run: |
+          jq -e '[.Results[]? | select(.Type == "cargo")] | length >= 1' "$RUNNER_TEMP/trivy-agent-fs.json"
+          jq -e '[.Results[]? | select(.Type == "rustbinary")] | length == 2' "$RUNNER_TEMP/trivy-agent-bin.json"
 
   gate:
     if: always()
