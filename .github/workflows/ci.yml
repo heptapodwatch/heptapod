@@ -530,9 +530,90 @@ jobs:
           jq -e '[.Results[]? | select(.Type == "cargo")] | length >= 1' "$RUNNER_TEMP/trivy-agent-fs.json"
           jq -e '[.Results[]? | select(.Type == "rustbinary")] | length == 2' "$RUNNER_TEMP/trivy-agent-bin.json"
 
+  rust-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+        env:
+          POSTGRES_DB: heptapod_test
+          POSTGRES_USER: heptapod
+          POSTGRES_PASSWORD: secret
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U heptapod -d heptapod_test"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: heptapod_test
+      DB_USERNAME: heptapod
+      DB_PASSWORD: secret
+      REDIS_HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor
+          key: gate-composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+      - uses: ./.github/actions/setup-ci
+      - name: Migrate test database schema for Rust DB integration tests
+        run: php artisan migrate --env=testing --force
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /tmp/rust-engine-cache/cargo-registry
+            /tmp/rust-engine-cache/target
+          key: rust-engine-${{ runner.os }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: |
+            rust-engine-${{ runner.os }}-
+      - name: Run Rust fmt, clippy, and full workspace tests (including Postgres db_integration)
+        run: |
+          mkdir -p /tmp/rust-engine-cache/cargo-registry /tmp/rust-engine-cache/target
+          docker run --rm --network host \
+            -v "$PWD":/repo \
+            -v /tmp/rust-engine-cache/cargo-registry:/usr/local/cargo/registry \
+            -v /tmp/rust-engine-cache/target:/target \
+            -e CARGO_TARGET_DIR=/target \
+            -e TEST_DB_HOST=127.0.0.1 \
+            -e TEST_DB_PORT=5432 \
+            -e TEST_DB_DATABASE=heptapod_test \
+            -e TEST_DB_USERNAME=heptapod \
+            -e TEST_DB_PASSWORD=secret \
+            -w /repo/engine \
+            rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 \
+            sh -ec 'apk add --no-cache musl-dev >/dev/null && rustup component add rustfmt clippy && cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace'
+      - name: Lint and build Rust engine container image
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo \
+            ghcr.io/hadolint/hadolint:v2.15.1-debian@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27 \
+            hadolint engine/Dockerfile
+          docker build -f engine/Dockerfile -t heptapod-engine:ci .
+      - name: Scan Rust engine image vulnerabilities (Trivy HARD gate)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: docker
+        with:
+          version: v0.75.0
+          image-ref: heptapod-engine:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+
   gate:
     if: always()
-    needs: [agent, changes, checks, dev-image, php-gate, php-tests, vitest]
+    needs: [agent, changes, checks, dev-image, php-gate, php-tests, rust-engine, vitest]
     runs-on: ubuntu-latest
     steps:
       - name: Require every gate
@@ -540,7 +621,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -e '
-            ([.changes, .checks, .["php-gate"], .["php-tests"], .vitest] | all(.result == "success")) and
+            ([.changes, .checks, .["php-gate"], .["php-tests"], .["rust-engine"], .vitest] | all(.result == "success")) and
             (if .changes.outputs["dev-image"] == "true" then .["dev-image"].result == "success"
              elif .changes.outputs["dev-image"] == "false" then .["dev-image"].result == "skipped"
              else false end) and

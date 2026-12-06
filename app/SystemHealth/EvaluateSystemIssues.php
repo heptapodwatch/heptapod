@@ -360,7 +360,7 @@ final readonly class EvaluateSystemIssues
             throw new \UnexpectedValueException('Scheduler heartbeat must be an ISO-8601 string.');
         }
         $query = DispatcherHeartbeat::query();
-        $query->getQuery()->orderByDesc('last_seen_at');
+        $query->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
         $dispatcher = $query->first()?->last_seen_at;
         $stale = static fn (?CarbonImmutable $at): bool => ! $at instanceof CarbonImmutable || $at->diffInSeconds($now) > self::HeartbeatStaleAfterSeconds;
         $schedulerAt = $scheduler === null ? null : CarbonImmutable::parse($scheduler);

@@ -13,7 +13,7 @@ pub fn sitemap_locations_from_robots(body: &str, limit: usize) -> Result<Vec<Str
     static DIRECTIVE_RE: OnceLock<Option<Regex>> = OnceLock::new();
     let re = DIRECTIVE_RE
         .get_or_init(|| {
-            Regex::new(r"(?mi)^[ \t]*Sitemap[ \t]*:[ \t]*([^\r\n#]+?)[ \t]*(?:#.*)?\r?$").ok()
+            Regex::new(r"(?mi)^[ \t\x0b\x0c]*Sitemap[ \t\x0b\x0c]*:[ \t\x0b\x0c]*([^\r\n#]+?)[ \t\x0b\x0c]*(?:#.*)?\r?$").ok()
         })
         .as_ref();
 

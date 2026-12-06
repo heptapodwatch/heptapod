@@ -39,7 +39,7 @@ final readonly class ReadSystemHealth
         $urls = config()->array('heptapod.health.browser_urls');
         $browserServices = $this->browserHealth($urls);
         $query = DispatcherHeartbeat::query();
-        $query->getQuery()->orderByDesc('last_seen_at');
+        $query->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
         $dispatcherAt = $query->first()?->getAttribute('last_seen_at');
         if ($dispatcherAt !== null && ! $dispatcherAt instanceof CarbonImmutable) {
             throw new \UnexpectedValueException('Dispatcher heartbeat must be a timestamp.');

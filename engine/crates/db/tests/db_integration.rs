@@ -163,10 +163,9 @@ impl PersistenceFinalizer for CountingFinalizer {
 
 #[tokio::test]
 async fn heartbeat_claim_start_record_incident_history_lifecycle() {
-    let Some(pool) = test_pool().await else {
-        eprintln!("skipping db_integration: postgres heptapod_test unreachable");
-        return;
-    };
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
 
     let hb_id = format!("rust-test-hb-{}", Uuid::new_v4().simple());
     let hb_now = DbClaimService::record_heartbeat(&pool, &hb_id)
@@ -482,10 +481,9 @@ async fn heartbeat_claim_start_record_incident_history_lifecycle() {
 
 #[tokio::test]
 async fn cancellation_and_maintenance_suppression_work_against_postgres() {
-    let Some(pool) = test_pool().await else {
-        eprintln!("skipping db_integration: postgres heptapod_test unreachable");
-        return;
-    };
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
 
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;

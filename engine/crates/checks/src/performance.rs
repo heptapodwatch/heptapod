@@ -599,8 +599,29 @@ fn start_of_utc_hour(dt: DateTime<Utc>) -> DateTime<Utc> {
 }
 
 pub fn round_php_2(value: f64) -> f64 {
-    let rounded = (value * 100.0).round() / 100.0;
-    if rounded == 0.0 { 0.0 } else { rounded }
+    if !value.is_finite() {
+        return value;
+    }
+    let negative = value.is_sign_negative();
+    let abs = value.abs();
+    // Pre-round to 12 decimal places (matching PHP's php_math_round pre-rounding)
+    // so binary representation drift on decimal ties like 1.005 rounds half away from zero to 1.01.
+    let formatted = format!("{abs:.12}");
+    let (int_part, frac_part) = formatted.split_once('.').unwrap_or((&formatted, ""));
+    let int_val: i128 = int_part.parse().unwrap_or(0);
+    let frac_bytes = frac_part.as_bytes();
+    let d1 = i128::from(frac_bytes.first().copied().unwrap_or(b'0') - b'0');
+    let d2 = i128::from(frac_bytes.get(1).copied().unwrap_or(b'0') - b'0');
+    let d3 = frac_bytes.get(2).copied().unwrap_or(b'0') - b'0';
+    let mut hundredths = int_val * 100 + d1 * 10 + d2;
+    if d3 >= 5 {
+        hundredths += 1;
+    }
+    if hundredths == 0 {
+        return 0.0;
+    }
+    let signed = if negative { -hundredths } else { hundredths };
+    (signed as f64) / 100.0
 }
 
 fn json_rounded_2(value: f64) -> Value {
@@ -1127,5 +1148,14 @@ mod tests {
         }
         assert_eq!(events_total, 0);
         assert_eq!(prev.unwrap().result, CheckResult::Succeeded);
+    }
+
+    #[test]
+    fn round_php_2_matches_php_half_away_from_zero_on_decimal_ties() {
+        assert_eq!(round_php_2(1.005), 1.01);
+        assert_eq!(round_php_2(-1.005), -1.01);
+        assert_eq!(round_php_2(1.004), 1.0);
+        assert_eq!(round_php_2(2.675), 2.68);
+        assert_eq!(round_php_2(-0.0), 0.0);
     }
 }

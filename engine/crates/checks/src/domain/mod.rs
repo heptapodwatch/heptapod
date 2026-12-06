@@ -503,7 +503,11 @@ fn sorted_registration_subset(snapshot: &Value) -> Value {
                     sorted_flags.insert(k.to_owned(), v.clone());
                 }
             }
-            map.insert("domain_statuses".to_owned(), Value::Object(sorted_flags));
+            if sorted_flags.is_empty() {
+                map.insert("domain_statuses".to_owned(), Value::Array(Vec::new()));
+            } else {
+                map.insert("domain_statuses".to_owned(), Value::Object(sorted_flags));
+            }
         }
         if let Some(registrar) = obj.get("registrar") {
             map.insert("registrar".to_owned(), registrar.clone());

@@ -69,43 +69,71 @@ pub(crate) async fn load_instance_alert_settings(
     .fetch_all(&mut **tx)
     .await?;
 
-    let mut alert_after_minutes: i16 = 30;
-    let mut alert_recovery_checks: i16 = 3;
-    let mut alert_confirms_other_checks = true;
+    let mut alert_after_minutes: Option<i16> = None;
+    let mut alert_recovery_checks: Option<i16> = None;
+    let mut alert_confirms_other_checks: Option<bool> = None;
     let mut check_error_reclassified_at = None;
 
     for (name, payload) in rows {
         match name.as_str() {
             "alert_after_minutes" => {
-                if let Some(v) = payload.as_i64().and_then(|n| i16::try_from(n).ok()) {
-                    alert_after_minutes = v;
-                }
+                let v = payload
+                    .as_i64()
+                    .and_then(|n| i16::try_from(n).ok())
+                    .ok_or_else(|| {
+                        DbError::Invariant(
+                            "instance setting alert_after_minutes must be an integer".to_owned(),
+                        )
+                    })?;
+                alert_after_minutes = Some(v);
             }
             "alert_recovery_checks" => {
-                if let Some(v) = payload.as_i64().and_then(|n| i16::try_from(n).ok()) {
-                    alert_recovery_checks = v;
-                }
+                let v = payload
+                    .as_i64()
+                    .and_then(|n| i16::try_from(n).ok())
+                    .ok_or_else(|| {
+                        DbError::Invariant(
+                            "instance setting alert_recovery_checks must be an integer".to_owned(),
+                        )
+                    })?;
+                alert_recovery_checks = Some(v);
             }
             "alert_confirms_other_checks" => {
-                if let Some(v) = payload.as_bool() {
-                    alert_confirms_other_checks = v;
-                }
+                let v = payload.as_bool().ok_or_else(|| {
+                    DbError::Invariant(
+                        "instance setting alert_confirms_other_checks must be a boolean".to_owned(),
+                    )
+                })?;
+                alert_confirms_other_checks = Some(v);
             }
-            "check_error_reclassified_at" => {
-                if let Some(s) = payload.as_str()
-                    && let Ok(parsed) = DateTime::parse_from_rfc3339(s)
-                {
-                    check_error_reclassified_at = Some(parsed.with_timezone(&Utc));
-                }
+            "check_error_reclassified_at" if !payload.is_null() => {
+                let s = payload.as_str().ok_or_else(|| {
+                    DbError::Invariant(
+                        "instance setting check_error_reclassified_at must be a string or null"
+                            .to_owned(),
+                    )
+                })?;
+                let parsed = DateTime::parse_from_rfc3339(s).map_err(|_| {
+                    DbError::Invariant(
+                        "instance setting check_error_reclassified_at must be RFC3339".to_owned(),
+                    )
+                })?;
+                check_error_reclassified_at = Some(parsed.with_timezone(&Utc));
             }
             _ => {}
         }
     }
 
     Ok(InstanceAlertSettings {
-        alert_after_minutes,
-        alert_recovery_checks,
-        alert_confirms_other_checks,
+        alert_after_minutes: alert_after_minutes.ok_or_else(|| {
+            DbError::Invariant("missing instance setting alert_after_minutes".to_owned())
+        })?,
+        alert_recovery_checks: alert_recovery_checks.ok_or_else(|| {
+            DbError::Invariant("missing instance setting alert_recovery_checks".to_owned())
+        })?,
+        alert_confirms_other_checks: alert_confirms_other_checks.ok_or_else(|| {
+            DbError::Invariant("missing instance setting alert_confirms_other_checks".to_owned())
+        })?,
         check_error_reclassified_at,
     })
 }

@@ -962,13 +962,19 @@ fn strict_nonnegative_number(value: &Value) -> Option<f64> {
 }
 
 fn is_valid_lhr_date(value: &str) -> bool {
-    if value.trim().is_empty() {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
         return false;
     }
-    DateTime::parse_from_rfc3339(value).is_ok()
-        || DateTime::parse_from_rfc2822(value).is_ok()
-        || NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S").is_ok()
-        || NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
+    DateTime::parse_from_rfc3339(trimmed).is_ok()
+        || DateTime::parse_from_rfc2822(trimmed).is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M:%S%.f").is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M:%S").is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M").is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S%.f").is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S").is_ok()
+        || NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M").is_ok()
+        || NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").is_ok()
 }
 
 fn is_valid_header_name(name: &str) -> bool {

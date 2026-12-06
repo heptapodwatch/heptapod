@@ -406,6 +406,15 @@ pub async fn execute_cron(
     Ok((outcome, Box::new(CronPersistenceFinalizer)))
 }
 
+pub async fn execute_cron_in_tx<'t>(
+    tx: sqlx::Transaction<'t, sqlx::Postgres>,
+    context: &CheckContext,
+) -> Result<(sqlx::Transaction<'t, sqlx::Postgres>, RunOutcome), CronError> {
+    let store = persistence::TxCronStore::new(tx);
+    let outcome = CronCheck::new().execute_with(&store, context).await?;
+    Ok((store.into_inner(), outcome))
+}
+
 fn validate_cron_config(config: &Value) -> Result<(), CronError> {
     match config {
         Value::Null => Ok(()),

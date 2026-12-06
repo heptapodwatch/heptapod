@@ -441,6 +441,7 @@ impl ScopeRegistry {
 
     fn evict(&mut self, claim_token: [u8; 16]) {
         self.map.remove(&claim_token);
+        self.order.retain(|t| t != &claim_token);
     }
 }
 
@@ -1230,6 +1231,9 @@ async fn read_hyper_response(
     }
 
     let encodings = parse_content_encodings(&headers);
+    if encodings.len() > 5 {
+        return Err(connect_reset_failure(Some(status)));
+    }
     let mut wire_bytes: usize = 0;
 
     let body = if has_body {

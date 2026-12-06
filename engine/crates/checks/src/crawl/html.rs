@@ -79,8 +79,13 @@ pub fn has_non_http_scheme(raw: &str) -> bool {
     if !re.is_match(raw) {
         return false;
     }
-    !(raw.len() >= 5 && raw[..5].eq_ignore_ascii_case("http:"))
-        && !(raw.len() >= 6 && raw[..6].eq_ignore_ascii_case("https:"))
+    !raw.as_bytes()
+        .get(..5)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"http:"))
+        && !raw
+            .as_bytes()
+            .get(..6)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"https:"))
 }
 
 /// Extracts raw link/resource references from an HTML document, matching `Spatie\Crawler\UrlParsers\LinkUrlParser`.
@@ -357,8 +362,14 @@ fn resolve_mixed_resource(base: &Url, resource: &str) -> Option<Url> {
     if trimmed.is_empty() {
         return None;
     }
-    if (trimmed.len() >= 7 && trimmed[..7].eq_ignore_ascii_case("http://"))
-        || (trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("https://"))
+    if trimmed
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"http://"))
+        || trimmed
+            .as_bytes()
+            .get(..8)
+            .is_some_and(|b| b.eq_ignore_ascii_case(b"https://"))
     {
         return Url::parse(trimmed).ok();
     }
@@ -510,5 +521,21 @@ mod tests {
             sanitize_invalid_url("https://example.test'/offer?secret=s3cret"),
             "https://example.test'/offer?…"
         );
+    }
+
+    #[test]
+    fn mixed_content_scan_handles_multibyte_utf8_relative_urls_without_panicking() {
+        let html = r#"<img src="pic-ää.png"><script src="äöü.js"></script><a href="über/uns.html">link</a>"#;
+        let page = "https://example.test/page";
+        let mut found = Vec::new();
+        assert!(scan_mixed_content(page, page, html, &mut found));
+        assert!(found.is_empty());
+        let allowed = HashSet::from([
+            ResourceKind::Image,
+            ResourceKind::Script,
+            ResourceKind::Link,
+        ]);
+        let (_base, links) = extract_links(html, page, &allowed);
+        assert!(links.iter().any(|l| l.raw_url.contains("pic-ää.png")));
     }
 }

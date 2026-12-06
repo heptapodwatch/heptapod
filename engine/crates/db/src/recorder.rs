@@ -151,6 +151,15 @@ impl DbResultRecorder {
         ))
     }
 
+    pub async fn record_in_tx(
+        &self,
+        tx: Transaction<'_, Postgres>,
+        run: &RecordableRun,
+        finalizer: &dyn PersistenceFinalizer,
+    ) -> Result<RecordedRun, DbError> {
+        self.record_with_tx(tx, run, finalizer, &[]).await
+    }
+
     async fn record_once(
         &self,
         run: &RecordableRun,
@@ -181,8 +190,18 @@ impl DbResultRecorder {
             Vec::new()
         };
 
-        let mut tx = self.pool.begin().await?;
-        let check = lock_check_with_dependents(&mut tx, run.check_id, &dep_ids).await?;
+        let tx = self.pool.begin().await?;
+        self.record_with_tx(tx, run, finalizer, &dep_ids).await
+    }
+
+    async fn record_with_tx(
+        &self,
+        mut tx: Transaction<'_, Postgres>,
+        run: &RecordableRun,
+        finalizer: &dyn PersistenceFinalizer,
+        dep_ids: &[i64],
+    ) -> Result<RecordedRun, DbError> {
+        let check = lock_check_with_dependents(&mut tx, run.check_id, dep_ids).await?;
         let Some(check) = check else {
             tx.rollback().await?;
             return Ok(RecordedRun {
@@ -792,8 +811,14 @@ impl DbResultRecorder {
             .is_some_and(|i| incident_is_grouped(&i.evidence));
 
         // 8. Outbox events.
-        if from_result != current_latest_result {
-            record_outbox_event(
+        let mut recorded_outbox = incident_outcome.opened
+            || incident_outcome.cause_changed
+            || incident_outcome
+                .incident
+                .as_ref()
+                .is_some_and(|i| i.resolved_at.is_some());
+        if from_result != current_latest_result
+            && record_outbox_event(
                 &mut tx,
                 OutboxRecordParams {
                     site: &site_snapshot,
@@ -820,7 +845,10 @@ impl DbResultRecorder {
                     raw_retention_days: self.raw_retention_days,
                 },
             )
-            .await?;
+            .await?
+            .is_some()
+        {
+            recorded_outbox = true;
         }
 
         if policy_only && let Some(mark) = policy_mark {
@@ -828,7 +856,7 @@ impl DbResultRecorder {
                 .get("relabeled_ids")
                 .and_then(Value::as_array)
                 .map_or(0, Vec::len);
-            record_outbox_event(
+            if record_outbox_event(
                 &mut tx,
                 OutboxRecordParams {
                     site: &site_snapshot,
@@ -855,7 +883,11 @@ impl DbResultRecorder {
                     raw_retention_days: self.raw_retention_days,
                 },
             )
-            .await?;
+            .await?
+            .is_some()
+            {
+                recorded_outbox = true;
+            }
         }
 
         for ev in &outcome.events {
@@ -873,7 +905,7 @@ impl DbResultRecorder {
                 Value::String(format_iso_micros(run.ended_at)),
             );
 
-            record_outbox_event(
+            if record_outbox_event(
                 &mut tx,
                 OutboxRecordParams {
                     site: &site_snapshot,
@@ -897,7 +929,11 @@ impl DbResultRecorder {
                     raw_retention_days: self.raw_retention_days,
                 },
             )
-            .await?;
+            .await?
+            .is_some()
+            {
+                recorded_outbox = true;
+            }
         }
 
         // 9. Clear slot + fast confirming rerun for hourly/daily checks.
@@ -942,6 +978,10 @@ impl DbResultRecorder {
         .await?;
 
         tx.commit().await?;
+
+        if recorded_outbox {
+            self.live.wake_notification_dispatcher_background();
+        }
 
         // Ensure current_latest_result stays used cleanly in recorded signal.
         current_latest_result = to_result;

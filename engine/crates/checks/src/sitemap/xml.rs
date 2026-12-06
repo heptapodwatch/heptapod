@@ -709,6 +709,20 @@ fn looks_like_html_prefix(bytes: &[u8]) -> bool {
 }
 
 fn decode_xml_text(raw: &[u8]) -> Result<Cow<'_, str>, SitemapXmlProblem> {
+    if let Some((enc, bom_len)) = Encoding::for_bom(raw)
+        && enc != encoding_rs::UTF_8
+    {
+        let (decoded, _, had_errors) = enc.decode(&raw[bom_len..]);
+        if had_errors {
+            return Err(SitemapXmlProblem::new(
+                SitemapXmlReason::InvalidEncoding,
+                1,
+                None,
+            ));
+        }
+        return Ok(decoded);
+    }
+
     // Strip UTF-8 BOM if present; detect declared encoding in leading XML declaration.
     let without_bom = raw.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(raw);
 
@@ -1102,5 +1116,22 @@ mod tests {
         }
         let bomb = encoder.finish().expect("finish bomb");
         assert_eq!(SitemapDocumentReader.decode(&bomb), DecodeResult::TooLarge);
+    }
+
+    #[test]
+    fn utf16_bom_sitemap_decodes_and_parses_cleanly() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-16"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.test/page</loc></url></urlset>"#;
+        let mut utf16le = vec![0xFFu8, 0xFEu8];
+        for unit in xml.encode_utf16() {
+            utf16le.extend_from_slice(&unit.to_le_bytes());
+        }
+        let parsed = SitemapDocumentReader
+            .parse(&utf16le)
+            .expect("UTF-16LE BOM sitemap must parse");
+        assert_eq!(parsed.locations.len(), 1);
+        assert_eq!(
+            parsed.locations[0].as_deref(),
+            Some("https://example.test/page")
+        );
     }
 }

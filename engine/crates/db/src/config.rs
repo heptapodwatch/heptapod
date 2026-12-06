@@ -150,6 +150,22 @@ impl RedisConfig {
     pub fn cache_key(&self, key: &str) -> String {
         format!("{}{}{}", self.redis_prefix, self.cache_prefix, key)
     }
+
+    pub fn queue_connection_info(&self) -> redis::ConnectionInfo {
+        redis::ConnectionInfo {
+            addr: redis::ConnectionAddr::Tcp(self.host.clone(), self.port),
+            redis: redis::RedisConnectionInfo {
+                db: self.db,
+                username: self.username.clone(),
+                password: self.password.clone(),
+                protocol: redis::ProtocolVersion::RESP2,
+            },
+        }
+    }
+
+    pub fn queue_key(&self, queue: &str) -> String {
+        format!("{}queues:{queue}", self.redis_prefix)
+    }
 }
 
 #[derive(Debug, Clone)]

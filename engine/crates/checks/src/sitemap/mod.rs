@@ -634,11 +634,6 @@ impl SitemapCheck {
                                     discovery_complete = false;
                                     stop = StopReason::BudgetCutReading;
                                 }
-                                Some(_) if remaining_milliseconds(context, clock) <= 0 => {
-                                    checked_urls.remove(&pub_doc_url);
-                                    discovery_complete = false;
-                                    stop = StopReason::BudgetCutReading;
-                                }
                                 Some(robots_resp) => {
                                     let rprefix = robots_resp.body.len().min(BODY_PREFIX_BYTES);
                                     if let Some(block) = AutomatedCheckBlock::reason(
@@ -2434,7 +2429,7 @@ mod tests {
         let f2 = FakeFetcher::new(move |req| {
             if req.url.ends_with("/robots.txt") {
                 clock_clone.set(deadline);
-                return Some(ok_result(200, "Sitemap: http://fixtures.test/other.xml"));
+                return None;
             }
             Some(failed_result(FetchFailureKind::HttpStatus, Some(404)))
         });

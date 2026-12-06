@@ -54,7 +54,7 @@ impl LaravelEncrypter {
     ) -> Result<Self, CryptError> {
         let mut keys = vec![parse_laravel_key(app_key)?];
         if let Some(prev) = previous_keys {
-            for part in prev.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            for part in prev.split(',').filter(|s| !s.is_empty()) {
                 keys.push(parse_laravel_key(part)?);
             }
         }
@@ -124,13 +124,12 @@ impl LaravelEncrypter {
 }
 
 fn parse_laravel_key(raw: &str) -> Result<[u8; 32], CryptError> {
-    let trimmed = raw.trim();
-    let bytes = if let Some(b64) = trimmed.strip_prefix("base64:") {
+    let bytes = if let Some(b64) = raw.strip_prefix("base64:") {
         STANDARD
             .decode(b64.as_bytes())
             .map_err(|e| CryptError::InvalidKey(e.to_string()))?
     } else {
-        trimmed.as_bytes().to_vec()
+        raw.as_bytes().to_vec()
     };
     bytes
         .try_into()
