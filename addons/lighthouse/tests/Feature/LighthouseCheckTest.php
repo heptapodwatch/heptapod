@@ -232,8 +232,8 @@ it('keeps the check deadline and the proxy scope lifetime above the shared audit
     expect(app(CheckRegistry::class)->get(CheckKey::Lighthouse)->definition()->timeout)
         ->toBeGreaterThanOrEqual(HttpChromiumRenderer::ControlRequestTimeout + $audit + HttpChromiumRenderer::CleanupReserve);
     // Each admission gets a fresh proxy scope that must outlive its audit request.
-    $proxy = (string) file_get_contents(base_path('docker/lighthouse/proxy/main.go'));
-    expect(preg_match('/expires: time\.Now\(\)\.Add\((\d+) \* time\.Second\)/', $proxy, $expires))->toBe(1)
-        ->and(preg_match('/time\.AfterFunc\((\d+)\*time\.Second, func\(\) \{ b\.revoke\(token\) \}\)/', $proxy, $revoke))->toBe(1);
+    $proxy = (string) file_get_contents(base_path('docker/lighthouse/proxy-rs/src/main.rs'));
+    expect(preg_match('/expires:\s*Instant::now\(\)\s*\+\s*Duration::from_secs\((\d+)\)/', $proxy, $expires))->toBe(1)
+        ->and(preg_match('/tokio::time::sleep\(Duration::from_secs\((\d+)\)\)\.await;\s*broker_clone\.revoke\(&token_clone\);/', $proxy, $revoke))->toBe(1);
     expect((int) $expires[1])->toBeGreaterThan($audit)->and((int) $revoke[1])->toBe((int) $expires[1]);
 });
