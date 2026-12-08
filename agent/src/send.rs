@@ -94,6 +94,12 @@ impl HttpSender {
 
     fn with_timeout(endpoint: String, token: String, timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
+            // A proxy variable must never see the token of a plain-http loopback endpoint; others keep ureq's env proxy.
+            .proxy(if crate::loopback_endpoint(&endpoint) {
+                None
+            } else {
+                ureq::Proxy::try_from_env()
+            })
             .timeout_global(Some(timeout))
             // A redirect would resend the token somewhere the admin never configured.
             .max_redirects(0)

@@ -18,7 +18,7 @@ use crate::send::ShutdownSignal;
 
 const MAX_LIST_ENTRIES: usize = 16;
 const APT_CHECK_PATH: &str = "usr/lib/update-notifier/apt-check";
-const APT_CHECK_RETRY: chrono::Duration = chrono::Duration::minutes(15);
+const APT_CHECK_RETRY: Duration = Duration::from_secs(15 * 60);
 const APT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
 const PSEUDO_FILESYSTEMS: &[&str] = &[
@@ -178,7 +178,8 @@ struct PressureRead {
 struct AptCheckResult {
     key: String,
     ok: bool,
-    at: Option<DateTime<Utc>>,
+    /// Monotonic, so a wall-clock step back cannot delay the retry of a failed run.
+    at: Option<Instant>,
     updates: Updates,
 }
 
@@ -272,7 +273,7 @@ impl System {
         let addrs = (self.interface_addrs)().map_err(|e| format!("interfaces: {e}"))?;
         let ips = reportable_ips(&addrs);
         let reboot_required = self.reboot_required(distro_id, &kernel);
-        let updates = self.updates(distro_id, now, shutdown);
+        let updates = self.updates(distro_id, shutdown);
         let pressure = self.pressure();
 
         let sample = Sample {
@@ -589,12 +590,7 @@ impl System {
     }
 
     /// Runs Ubuntu's `apt-check`, the only update count available without root or network.
-    fn updates(
-        &mut self,
-        distro_id: &str,
-        now: DateTime<Utc>,
-        shutdown: Option<&ShutdownSignal>,
-    ) -> Updates {
+    fn updates(&mut self, distro_id: &str, shutdown: Option<&ShutdownSignal>) -> Updates {
         if distro_id != "ubuntu" {
             return Updates::default();
         }
@@ -605,10 +601,9 @@ impl System {
         );
         let cache_valid = key == self.apt_check.key
             && (self.apt_check.ok
-                || self
-                    .apt_check
-                    .at
-                    .is_some_and(|at| now.signed_duration_since(at) < APT_CHECK_RETRY));
+                || self.apt_check.at.is_some_and(|at| {
+                    (self.clock)().saturating_duration_since(at) < APT_CHECK_RETRY
+                }));
         if cache_valid {
             return self.apt_check.updates.clone();
         }
@@ -616,7 +611,7 @@ impl System {
         self.apt_check = AptCheckResult {
             key,
             ok,
-            at: Some(now),
+            at: Some((self.clock)()),
             updates: value.clone(),
         };
         value
@@ -1639,19 +1634,25 @@ mod tests {
         assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
 
         fs::write(&script, working).unwrap();
+        // The retry follows the monotonic clock: a wall clock stepping back an hour does not hold it back.
+        let failed_at = (sys.clock)();
+        let at = failed_at + Duration::from_secs(14 * 60);
+        sys.clock = Box::new(move || at);
         let (got, _) = sys
             .collect(
                 stat_before(),
-                observed_at() + chrono::Duration::minutes(14),
+                observed_at() - chrono::Duration::hours(1),
                 None,
             )
             .unwrap();
         assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
 
+        let at = failed_at + Duration::from_secs(15 * 60);
+        sys.clock = Box::new(move || at);
         let (got, _) = sys
             .collect(
                 stat_before(),
-                observed_at() + chrono::Duration::minutes(15),
+                observed_at() - chrono::Duration::hours(1),
                 None,
             )
             .unwrap();

@@ -194,20 +194,23 @@ pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     }
     match parsed.scheme() {
         "https" => Ok(()),
-        "http" => {
-            if host.eq_ignore_ascii_case("localhost") {
-                return Ok(());
-            }
-            let unbracketed = host.trim_start_matches('[').trim_end_matches(']');
-            if let Ok(ip) = unbracketed.parse::<IpAddr>()
-                && ip.is_loopback()
-            {
-                return Ok(());
-            }
-            Err("must use https".to_owned())
-        }
+        "http" if loopback_host(host) => Ok(()),
         _ => Err("must use https".to_owned()),
     }
+}
+
+/// True for an endpoint on this machine (`localhost` or a loopback IP); requests to it never go through a proxy.
+pub(crate) fn loopback_endpoint(endpoint: &str) -> bool {
+    Url::parse(endpoint).is_ok_and(|parsed| loopback_host(parsed.host_str().unwrap_or("")))
+}
+
+fn loopback_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Writes a diagnostic line to stderr without panicking if the log pipe is closed.
@@ -218,4 +221,29 @@ pub(crate) fn log_err(message: &str) {
 fn fatal(message: &str) -> ! {
     log_err(&format!("heptapod-agent: {message}"));
     process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{loopback_endpoint, validate_endpoint};
+
+    #[test]
+    fn test_only_loopback_endpoints_bypass_the_proxy() {
+        for endpoint in [
+            "http://localhost:8080/agent/v1/report",
+            "http://127.0.0.1:8080/agent/v1/report",
+            "http://[::1]:8080/agent/v1/report",
+        ] {
+            assert!(loopback_endpoint(endpoint), "{endpoint} is loopback");
+            assert!(validate_endpoint(endpoint).is_ok(), "{endpoint} is allowed");
+        }
+        for endpoint in [
+            "https://heptapod.example.com/agent/v1/report",
+            "http://127.0.0.1.example.com/agent/v1/report",
+            "http://localhost.example.com/agent/v1/report",
+        ] {
+            assert!(!loopback_endpoint(endpoint), "{endpoint} is not loopback");
+        }
+        assert!(validate_endpoint("http://127.0.0.1.example.com/agent/v1/report").is_err());
+    }
 }
