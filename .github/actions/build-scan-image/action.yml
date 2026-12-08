@@ -218,6 +218,12 @@ runs:
       trivyignores: .trivyignore
       format: json
       output: ${{ runner.temp }}/trivy-${{ inputs.image }}-${{ inputs.architecture }}.json
+  - name: Require the vulnerability gate to cover the Rust engine binary
+    if: inputs.image == 'app'
+    shell: bash
+    env:
+      SCAN: ${{ runner.temp }}/trivy-${{ inputs.image }}-${{ inputs.architecture }}.json
+    run: jq -e '[.Results[]? | select(.Type == "rustbinary" and .Target == "usr/local/bin/heptapod-engine")] | length == 1' "$SCAN"
   - name: Summarize native image gates
     if: always()
     shell: bash

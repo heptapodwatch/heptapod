@@ -57,7 +57,7 @@ require_worker_memory() {
     # The command's verdict goes to stderr so it stays beside a refusal when callers capture stdout.
     if ! docker compose --env-file .env.prod run --rm --no-deps -T --entrypoint sh worker -ec \
         'mkdir -p "$LARAVEL_STORAGE_PATH/framework/cache"; exec php artisan heptapod:worker-memory' >&2; then
-        echo 'Worker memory preflight did not pass; see the message above (it names the required WORKER_MEMORY_LIMIT when the cap is too small); set it in .env.prod and run the command again: https://heptapod.watch/docs/getting-started/install/#server-size' >&2
+        echo 'Worker memory preflight did not pass; see the message above (an invalid .env.prod setting, or the required WORKER_MEMORY_LIMIT when the cap is too small); fix it in .env.prod and run the command again: https://heptapod.watch/docs/getting-started/install/#server-size' >&2
         exit 1
     fi
 }
