@@ -18,11 +18,20 @@ use Heptapod\Queries\ShellHealthReader;
 use Heptapod\SystemHealth\EvaluateSystemIssues;
 use Heptapod\SystemHealth\ReadSystemHealth;
 use Heptapod\SystemHealth\SystemIssueKind;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
+    // A private Redis and cache namespace: a scheduler tick or evaluator record left by another test must not decide health here.
+    $prefix = 'rust-engine-coexistence-test:'.Str::uuid().':';
+    config(['database.redis.options.prefix' => $prefix, 'cache.prefix' => $prefix]);
+    Redis::purge('default');
+    Redis::purge('cache');
+    Cache::purge('redis');
     Queue::fake();
 });
 
