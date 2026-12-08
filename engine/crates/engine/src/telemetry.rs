@@ -120,6 +120,8 @@ pub fn init_tracing() {
         let _ = tracing_subscriber::fmt()
             .with_env_filter(filter)
             .with_writer(io::stderr)
+            // Container logs are files, not terminals: no colour escape codes there.
+            .with_ansi(io::IsTerminal::is_terminal(&io::stderr()))
             .compact()
             .try_init();
     }

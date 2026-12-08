@@ -46,7 +46,9 @@ case "${1:-}" in
             done
             test ! -e /app/.env.image-modes
             test ! -e /app/docker/.env.image-modes
-            echo "PASS: app files readable and entrypoints executable by www-data; .env sentinels excluded"
+            test "$(stat -c %a /usr/local/bin/heptapod-engine)" = 755
+            heptapod-engine --version
+            echo "PASS: app files readable and entrypoints and the Rust engine executable by www-data; .env sentinels excluded"
         '
         ;;
     lighthouse)

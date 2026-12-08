@@ -279,7 +279,7 @@ upgrade_exit() {
             echo 'Upgrade aborted before maintenance; old stack untouched.' >&2 ;;
         freezing|frozen|pinned)
             if cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod && sync . &&
-                resume_workers && dc start scheduler && dc start dispatcher && write_phase resumed && dc exec -T app php artisan up; then
+                resume_workers && dc start scheduler && dc start dispatcher && resume_engine && write_phase resumed && dc exec -T app php artisan up; then
                 rm -f "$state/phase"
                 echo 'Upgrade aborted before any data change; old version resumed.' >&2
             else
@@ -299,8 +299,13 @@ upgrade_exit() {
     exit "$status"
 }
 trap upgrade_exit EXIT
+# The engine is a writer too: it claims and records checks until it stops.
 stop_writers() {
-    dc stop worker dispatcher scheduler && stop_legacy_worker "$(cat "$previous/project")"
+    dc stop worker dispatcher scheduler engine && stop_legacy_worker "$(cat "$previous/project")"
+}
+# Restarts the old engine only where the old stack ran one; releases before the engine have none.
+resume_engine() {
+    [ "$(cat "$previous/engine")" != true ] || dc start engine
 }
 # Restarts what stop_writers stopped: the legacy horizon service container(s) of a release before the rename, or worker.
 resume_workers() {
@@ -446,6 +451,7 @@ if [ "$resume" = false ]; then
     fi
     cp .env.prod "$previous/.env.prod"
     printf '%s\n' "$browser" > "$previous/browser"
+    if [ -n "$(dc ps -q engine)" ]; then echo true; else echo false; fi > "$previous/engine"
     printf '%s\n' "$release_sha" > "$previous/checkout-sha"
     dc exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*)||'"'"':'"'"'||coalesce(max(id),0) from migrations"' > "$previous/migrations"
     : > "$previous/compose.files"
@@ -564,7 +570,7 @@ else
     echo "WARNING: could not remove the Horizon Redis keys ($horizon_prefix* in Redis DB $redis_db); they are unused and only take memory." >&2
 fi
 write_phase starting-writers
-dc up -d --wait --wait-timeout 300 worker scheduler dispatcher
+dc up -d --wait --wait-timeout 300 worker scheduler dispatcher engine
 require_workers_running
 printf 'releasing\n' > "$state/release-intent.tmp"
 persist_lifecycle_file "$state/release-intent"

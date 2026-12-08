@@ -19,12 +19,14 @@ use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Database\DatabaseTransactionsManager;
+use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as FrameworkEvent;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
@@ -123,6 +125,34 @@ it('coalesces notification scans until the queued scan completes then accepts an
         DispatchNotifications::dispatch();
         expect(Queue::connection('redis')->size('notifications'))->toBe(1);
         $this->artisan('queue:work', ['connection' => 'redis', '--queue' => 'notifications', '--once' => true])->assertSuccessful();
+        DispatchNotifications::dispatch();
+        expect(Queue::connection('redis')->size('notifications'))->toBe(1);
+    } finally {
+        Queue::connection('redis')->clear('notifications');
+        Cache::forget('laravel_unique_job:'.DispatchNotifications::class.':');
+    }
+});
+
+it('runs the rust engine notification wake-up once on a real worker and releases its unique lock', function (): void {
+    notificationWakeQueue();
+    // The engine hand-writes this job; its own test pins the same fixture (engine/crates/db/src/live.rs).
+    $fixture = json_decode((string) file_get_contents(base_path('tests/Fixtures/rust-engine-dispatch-notifications-job.json')), true, flags: JSON_THROW_ON_ERROR);
+    $processed = [];
+    FrameworkEvent::listen(JobProcessed::class, function (JobProcessed $event) use (&$processed): void {
+        $processed[] = $event->job->resolveName();
+    });
+    try {
+        // What the engine writes: the unique lock on the cache store's lock connection, then the raw payload.
+        Redis::connection('notification_wake')->set(config('cache.prefix').$fixture['unique_lock_key'], 'rust-engine', 'EX', 120, 'NX');
+        Queue::connection('redis')->pushRaw(json_encode($fixture['payload'], JSON_THROW_ON_ERROR), 'notifications');
+        // The engine's lock is Laravel's: a PHP wake-up coalesces into the queued one.
+        DispatchNotifications::dispatch();
+        expect(Queue::connection('redis')->size('notifications'))->toBe(1);
+
+        $this->artisan('queue:work', ['connection' => 'redis', '--queue' => 'notifications', '--once' => true])->assertSuccessful();
+
+        expect($processed)->toBe([DispatchNotifications::class])
+            ->and(Queue::connection('redis')->size('notifications'))->toBe(0);
         DispatchNotifications::dispatch();
         expect(Queue::connection('redis')->size('notifications'))->toBe(1);
     } finally {

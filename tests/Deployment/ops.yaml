@@ -121,6 +121,24 @@ services:
             <<: *url-environment
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: scheduler
+    engine:
+        healthcheck: *image-health
+        env_file: !reset []
+        image: ${APP_IMAGE}
+        build: !reset null
+        pull_policy: never
+        read_only: true
+        tmpfs: ['/tmp:mode=1777']
+        environment:
+            <<: *url-environment
+            RUN_MIGRATIONS: '0'
+            HEPTAPOD_ROLE: engine
+            # The engine reads the split connection keys, not DB_URL or REDIS_URL.
+            DB_HOST: postgres
+            DB_DATABASE: heptapod
+            DB_USERNAME: heptapod
+            DB_PASSWORD: ops-test-password
+            REDIS_HOST: redis
     all-in-one-worker:
         extends:
             service: worker

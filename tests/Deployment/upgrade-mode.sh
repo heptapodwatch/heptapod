@@ -285,7 +285,7 @@ awk '
     /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/ || $0 !~ / -e BACKUP_COMPRESSION_LEVEL=1 /) exit 1; backup=1 }
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
-    /up -d --wait --wait-timeout 300 worker scheduler dispatcher/ { if (!up) exit 1; writers=1 }
+    /up -d --wait --wait-timeout 300 worker scheduler dispatcher engine/ { if (!up) exit 1; writers=1 }
     END { if (!writers) exit 1 }
 ' all-operations.log
 # An install of a Horizon release without either memory key ran at that release's 1990m default; the upgrade keeps it.

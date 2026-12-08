@@ -283,8 +283,7 @@ impl LiveSignalPublisher {
         redis_cfg: &RedisConfig,
     ) -> Result<(), redis::RedisError> {
         // Laravel's cache lock_connection is `default` (REDIS_DB), matching the queue connection.
-        let lock_key =
-            redis_cfg.cache_key("laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:");
+        let lock_key = redis_cfg.cache_key(DISPATCH_NOTIFICATIONS_UNIQUE_LOCK);
         let mut queue_conn = self.get_queue_conn(redis_cfg).await?;
         let acquired: Option<String> = tokio::time::timeout(
             Duration::from_secs(2),
@@ -308,25 +307,7 @@ impl LiveSignalPublisher {
             return Ok(());
         }
 
-        let job_uuid = Uuid::new_v4().to_string();
-        let payload = serde_json::json!({
-            "uuid": job_uuid,
-            "displayName": "Heptapod\\Jobs\\DispatchNotifications",
-            "job": "Illuminate\\Queue\\CallQueuedHandler@call",
-            "maxTries": null,
-            "maxExceptions": null,
-            "failOnTimeout": false,
-            "backoff": null,
-            "timeout": 60,
-            "retryUntil": null,
-            "data": {
-                "commandName": "Heptapod\\Jobs\\DispatchNotifications",
-                "command": "O:35:\"Heptapod\\Jobs\\DispatchNotifications\":2:{s:12:\"continuation\";b:0;s:5:\"queue\";s:13:\"notifications\";}"
-            },
-            "id": job_uuid,
-            "attempts": 0
-        })
-        .to_string();
+        let payload = dispatch_notifications_job_payload(&Uuid::new_v4().to_string()).to_string();
 
         let queue_key = redis_cfg.queue_key("notifications");
         let push_res: Result<(), redis::RedisError> = tokio::time::timeout(
@@ -552,9 +533,52 @@ fn md5_hex(input: &[u8]) -> String {
     hex::encode(digest)
 }
 
+/// Laravel's `ShouldBeUnique` lock of `DispatchNotifications`, which the PHP worker releases when the job starts.
+const DISPATCH_NOTIFICATIONS_UNIQUE_LOCK: &str =
+    "laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:";
+
+/// Laravel's RedisQueue payload of `DispatchNotifications` (no continuation). The fixture
+/// `tests/Fixtures/rust-engine-dispatch-notifications-job.json` pins it and the lock key; a Pest test
+/// (`NotificationWakeTest`) runs that fixture on a real PHP worker.
+fn dispatch_notifications_job_payload(job_uuid: &str) -> serde_json::Value {
+    serde_json::json!({
+        "uuid": job_uuid,
+        "displayName": "Heptapod\\Jobs\\DispatchNotifications",
+        "job": "Illuminate\\Queue\\CallQueuedHandler@call",
+        "maxTries": null,
+        "maxExceptions": null,
+        "failOnTimeout": false,
+        "backoff": null,
+        "timeout": 60,
+        "retryUntil": null,
+        "data": {
+            "commandName": "Heptapod\\Jobs\\DispatchNotifications",
+            "command": "O:35:\"Heptapod\\Jobs\\DispatchNotifications\":2:{s:12:\"continuation\";b:0;s:5:\"queue\";s:13:\"notifications\";}"
+        },
+        "id": job_uuid,
+        "attempts": 0
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispatch_notifications_payload_matches_the_php_round_trip_fixture() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/Fixtures/rust-engine-dispatch-notifications-job.json"
+        ))
+        .expect("fixture is JSON");
+        assert_eq!(
+            dispatch_notifications_job_payload("00000000-0000-4000-8000-000000000000"),
+            fixture["payload"]
+        );
+        assert_eq!(
+            DISPATCH_NOTIFICATIONS_UNIQUE_LOCK,
+            fixture["unique_lock_key"]
+        );
+    }
 
     #[test]
     fn md5_matches_rfc1321_vectors() {

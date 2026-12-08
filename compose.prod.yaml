@@ -114,6 +114,25 @@ services:
             HEPTAPOD_ROLE: scheduler
         stop_grace_period: 150s
 
+    # The Rust check engine (the app image, HEPTAPOD_ROLE=engine). It runs the check types listed in
+    # HEPTAPOD_RUST_ENGINE_CHECK_TYPES and idles with an empty list; PHP keeps every type without a fresh engine heartbeat.
+    engine:
+        <<: *app
+        # Idle it uses about 10 MiB; one crawl at a time stays below 128 MiB. The cap counts in the install and upgrade
+        # memory preflight like every other service's.
+        mem_limit: 256m
+        memswap_limit: 256m
+        environment:
+            <<: *app-environment
+            HEPTAPOD_ROLE: engine
+            # The engine's own concurrency: async checks cost little memory, and the PHP pool keys size PHP workers only.
+            HEPTAPOD_FAST_CONCURRENCY: '16'
+            HEPTAPOD_CRAWL_CONCURRENCY: '1'
+            HEPTAPOD_BROWSER_CONCURRENCY: '1'
+        volumes: []
+        # In-flight checks drain on stop: the longest (a crawl) ends within its 1200 s deadline plus 15 s.
+        stop_grace_period: 1275s
+
     reverb:
         <<: *app
         mem_limit: 192m

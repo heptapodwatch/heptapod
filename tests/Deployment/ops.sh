@@ -70,7 +70,7 @@ cleanup() {
         fi
         dc logs --tail=100 s3 >&2 || true
         dc exec -T app sh -c 'cat /etc/resolv.conf; getent hosts s3' >&2 || true
-        dc logs --tail=50 app reverb worker dispatcher all-in-one-worker >&2 || true
+        dc logs --tail=50 app reverb worker dispatcher engine all-in-one-worker >&2 || true
     fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone"; fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone-undersized" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone-undersized"; fi
@@ -105,10 +105,16 @@ for cold in 1; do
         dc exec -T app php /tmp/ops.php "$1"
         exit
     fi
-    for service in app reverb worker dispatcher scheduler; do
+    for service in app reverb worker dispatcher scheduler engine; do
         dc exec -T "$service" sh /app/docker/prod/healthcheck.sh
     done
-    echo 'PASS: web, Reverb, worker, dispatcher and scheduler image role healthchecks'
+    echo 'PASS: web, Reverb, worker, dispatcher, scheduler and engine image role healthchecks'
+    # With HEPTAPOD_RUST_ENGINE_CHECK_TYPES empty the engine runs no PHP and advertises no type: PHP keeps every check.
+    engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
+    printf '%s\n' "$engine_processes" | grep -qx heptapod-engine
+    if printf '%s\n' "$engine_processes" | grep -q '^php'; then echo 'The engine role started PHP' >&2; exit 1; fi
+    [ "$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM dispatcher_heartbeats WHERE id LIKE '\''rust-engine:%'\''"')" = 0 ]
+    echo 'PASS: the idle engine runs no PHP process and advertises no check type'
     assert_worker_cli_cache worker
     assert_worker_cli_cache scheduler
     dc exec -T app php -r '
@@ -206,7 +212,7 @@ echo 'PASS: upgrade entry point sets shared maintenance, HTTP 503, independent S
 # Report-only: memory.peak already holds each cgroup's maximum since boot, so one read
 # after the upgrade covers the boot, probe and upgrade load without a timed sampling loop.
 total=0
-for service in app reverb worker dispatcher scheduler postgres redis nginx; do
+for service in app reverb worker dispatcher scheduler engine postgres redis nginx; do
     counters=$(dc exec -T "$service" cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.max)
     # Three whitespace-separated numeric counters, not one argument.
     # shellcheck disable=SC2086

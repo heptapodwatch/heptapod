@@ -483,3 +483,15 @@ it('prunes dispatcher heartbeats older than a day but keeps the newest one', fun
 
     expect(DispatcherHeartbeat::query()->pluck('id')->all())->toBe(['recent']);
 });
+
+it('keeps the newest PHP dispatcher heartbeat while newer Rust engine heartbeats exist', function (): void {
+    // The PHP dispatcher measures its downtime from its own newest row; Rust rows must not push it out.
+    DispatcherHeartbeat::factory()->create(['id' => 'php-old', 'last_seen_at' => '2026-10-10T00:00:00Z']);
+    DispatcherHeartbeat::factory()->create(['id' => 'php-newest', 'last_seen_at' => '2026-10-12T00:00:00Z']);
+    DispatcherHeartbeat::factory()->create(['id' => 'rust-engine:uptime:old', 'last_seen_at' => '2026-10-14T00:00:00Z']);
+    DispatcherHeartbeat::factory()->create(['id' => 'rust-engine:uptime:newest', 'last_seen_at' => '2026-10-15T00:00:00Z']);
+
+    $this->artisan('model:prune', ['--model' => [DispatcherHeartbeat::class]])->assertSuccessful();
+
+    expect(DispatcherHeartbeat::query()->orderBy('id')->pluck('id')->all())->toBe(['php-newest', 'rust-engine:uptime:newest']);
+});

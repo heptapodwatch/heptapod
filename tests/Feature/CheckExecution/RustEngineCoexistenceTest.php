@@ -84,7 +84,10 @@ it('wakes the rust engine via pg_notify for manual runs when alive and falls bac
     expect($attempt)->toBeInstanceOf(CheckRunAttempt::class)
         ->and($attempt->phase)->toBe(RunPhase::Queued)
         ->and($uptimeAlive->refresh()->claim_token)->toBe($attempt->claim_token)
-        ->and($notified)->toBe([[(string) $uptimeAlive->id]]);
+        ->and($notified)->toBe([[(string) $uptimeAlive->id]])
+        // Held only as long as a heartbeat counts: if the engine died just before, PHP takes the run over after 60 s,
+        // instead of the check waiting out the 600 s queued lease.
+        ->and($uptimeAlive->dispatched_at->diffInSeconds($uptimeAlive->lease_expires_at))->toEqual(60);
     Queue::assertNotPushed(RunCheck::class);
 
     // Without any live Rust heartbeat for uptime, manual runs fall back to the PHP queue.

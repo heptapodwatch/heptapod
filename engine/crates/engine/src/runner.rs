@@ -12,7 +12,7 @@ use heptapod_checks::{
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
     CheckDataMaintenance, ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv,
-    LiveSignalPublisher, RetentionPolicy,
+    LiveSignalPublisher, RedisConfig, RetentionPolicy,
 };
 use heptapod_http::{
     GuardedHttpClient, GuardedHttpClientConfig, GuardedTlsFetcher, SystemTargetResolver,
@@ -29,6 +29,10 @@ use crate::telemetry::{MemorySnapshot, RunOnceReport};
 
 const WAKE_CHANNEL: &str = "heptapod_engine_wake";
 const DISPATCH_INTERVAL_SECONDS: u64 = 5;
+/// Touched after every successful dispatcher tick; the container healthcheck requires it fresh.
+const TICK_FILE: &str = "/tmp/heptapod-engine-tick";
+/// Laravel's cache-driver maintenance flag (`APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=redis`).
+const MAINTENANCE_CACHE_KEY: &str = "illuminate:foundation:down";
 
 #[derive(Debug, Clone)]
 pub struct DaemonConfig {
@@ -71,6 +75,44 @@ struct EngineRuntime {
     claim_service: Arc<DbClaimService>,
     runner: Arc<CheckRunner>,
     clock: Arc<dyn Clock>,
+    maintenance: MaintenanceFlag,
+}
+
+/// Reads `php artisan down`, as the PHP dispatcher and queue workers do: no new work while the app is down.
+struct MaintenanceFlag {
+    redis: RedisConfig,
+    conn: tokio::sync::Mutex<Option<redis::aio::MultiplexedConnection>>,
+}
+
+impl MaintenanceFlag {
+    async fn is_down(&self) -> Result<bool> {
+        let mut guard = self.conn.lock().await;
+        if guard.is_none() {
+            let client = redis::Client::open(self.redis.cache_connection_info())?;
+            let conn = tokio::time::timeout(
+                StdDuration::from_secs(2),
+                client.get_multiplexed_async_connection(),
+            )
+            .await
+            .context("redis connect timeout")??;
+            *guard = Some(conn);
+        }
+        let Some(conn) = guard.as_mut() else {
+            bail!("redis connection unavailable");
+        };
+        let exists: Result<bool, redis::RedisError> = tokio::time::timeout(
+            StdDuration::from_secs(2),
+            redis::cmd("EXISTS")
+                .arg(self.redis.cache_key(MAINTENANCE_CACHE_KEY))
+                .query_async(conn),
+        )
+        .await
+        .context("redis maintenance read timeout")?;
+        if exists.is_err() {
+            *guard = None;
+        }
+        Ok(exists?)
+    }
 }
 
 async fn build_runtime(
@@ -158,6 +200,10 @@ async fn build_runtime(
         claim_service,
         runner,
         clock,
+        maintenance: MaintenanceFlag {
+            redis: env.redis.clone(),
+            conn: tokio::sync::Mutex::new(None),
+        },
     })
 }
 
@@ -202,7 +248,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
 
     if owned_types.is_empty() {
         tracing::warn!(
-            "no check types configured via --types or HEPTAPOD_RUST_ENGINE_CHECK_TYPES; idling with heartbeat"
+            "no check types configured via --types or HEPTAPOD_RUST_ENGINE_CHECK_TYPES; idle, PHP runs every check type"
         );
     }
 
@@ -257,7 +303,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                 }
             }
             _ = tick_interval.tick() => {
-                if let Err(err) = dispatch_and_spawn(
+                match dispatch_and_spawn(
                     &runtime,
                     &owned_types,
                     cfg.batch_size,
@@ -270,7 +316,12 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &wake_notify,
                     &mut tasks,
                 ).await {
-                    tracing::error!(error = %err, "dispatcher tick failed");
+                    Ok(()) => {
+                        if let Err(err) = std::fs::write(TICK_FILE, b"") {
+                            tracing::warn!(error = %err, path = TICK_FILE, "could not record the dispatcher tick");
+                        }
+                    }
+                    Err(err) => tracing::error!(error = %err, "dispatcher tick failed"),
                 }
             }
             _ = wake_notify.notified() => {
@@ -330,6 +381,8 @@ async fn dispatch_and_spawn(
     tasks: &mut JoinSet<()>,
 ) -> Result<()> {
     let mut to_spawn: Vec<ClaimedCheck> = Vec::new();
+    // While the app is down for maintenance (an upgrade), claim nothing but keep advertising ownership, as PHP does.
+    let maintenance = !owned_types.is_empty() && runtime.maintenance.is_down().await?;
 
     // Only admit checks whose queue semaphore currently has free capacity so claimed
     // Drain and dispatch per queue strictly bounded by that queue's free permit count so unused
@@ -350,7 +403,7 @@ async fn dispatch_and_spawn(
             })
             .collect();
         let queue_batch = batch_size.min(sem.available_permits() as i64);
-        if queue_types.is_empty() || queue_batch <= 0 {
+        if maintenance || queue_types.is_empty() || queue_batch <= 0 {
             continue;
         }
 
@@ -757,9 +810,9 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let owned_types = resolve_owned_types(&cfg.owned_types, &env);
     let pool = env.db.connect_pool(4).await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
-    let claim_service = DbClaimService::new(pool.clone(), live);
-    let instance_suffix = format!("{}:{}", read_hostname(), std::process::id());
+    let claim_service = DbClaimService::new(pool, live);
 
+    // A debug claim must not advertise ownership: PHP would give these types up for 60 s with no daemon running them.
     let claimed = claim_service
         .dispatch_due(
             &owned_types,
@@ -768,11 +821,6 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
             &AllAddonsDiscardFinalizer,
         )
         .await?;
-    let mut heartbeat_at = None;
-    for check_type in &owned_types {
-        let typed_id = format!("rust-engine:{}:{instance_suffix}", check_type.as_str());
-        heartbeat_at = Some(DbClaimService::record_heartbeat(&pool, &typed_id).await?);
-    }
 
     let summary = json!({
         "claimed": claimed.len(),
@@ -781,8 +829,6 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
             "check_type": c.check_type.as_str(),
             "claim_token": c.claim_token.to_string(),
         })).collect::<Vec<_>>(),
-        "heartbeat_id": format!("rust-engine:{instance_suffix}"),
-        "heartbeat_at": heartbeat_at.map(|ts| ts.to_rfc3339()),
     });
     println!("{}", serde_json::to_string(&summary)?);
     Ok(())

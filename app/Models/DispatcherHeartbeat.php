@@ -37,16 +37,19 @@ final class DispatcherHeartbeat extends Model
     }
 
     /**
-     * Each dispatcher start adds a row (hostname:pid). The newest row stays even when old: the dispatcher measures its
-     * downtime from it, and System health shows its age.
+     * Each dispatcher start adds a row (hostname:pid), the Rust engine one per owned type (rust-engine:type:host:pid).
+     * The newest row of each engine stays even when old: each measures its own downtime from it, and System health
+     * shows the PHP dispatcher's age.
      *
      * @return Builder<self>
      */
     public function prunable(): Builder
     {
+        $newest = static fn (string $operator) => DB::table('dispatcher_heartbeats')->select('id')
+            ->where('id', $operator, 'rust-engine:%')->orderByDesc('last_seen_at')->limit(1);
         $query = self::query();
         $query->getQuery()->where('last_seen_at', '<', now()->subDay())
-            ->whereNotIn('id', DB::table('dispatcher_heartbeats')->select('id')->orderByDesc('last_seen_at')->limit(1));
+            ->whereNotIn('id', $newest('not like'))->whereNotIn('id', $newest('like'));
 
         return $query;
     }

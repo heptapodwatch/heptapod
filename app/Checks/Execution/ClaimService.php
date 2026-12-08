@@ -39,6 +39,12 @@ final readonly class ClaimService
 
     private const string GapRecoveryCacheKey = 'heptapod:dispatcher:gap_recovery';
 
+    /**
+     * A Rust engine owns a type while its heartbeat for that type is this fresh. A run handed to the engine holds its
+     * claim no longer: the engine takes it within one 5 s tick, and if it died just before, PHP takes the check back.
+     */
+    private const int RustEngineHeartbeatSeconds = 60;
+
     /** Outstanding manual attempts per heavy queue, so manual work cannot crowd out scheduled monitoring. */
     private const array ManualHeavyOutstanding = ['checks-crawl' => 2, 'checks-browser' => 1];
 
@@ -317,7 +323,7 @@ final readonly class ClaimService
     /** @return list<string> */
     private function aliveRustEngineTypes(CarbonImmutable $at): array
     {
-        $cutoff = $at->subSeconds(60)->format('Y-m-d H:i:s.uP');
+        $cutoff = $at->subSeconds(self::RustEngineHeartbeatSeconds)->format('Y-m-d H:i:s.uP');
         $query = DispatcherHeartbeat::query();
         $query->getQuery()
             ->where('id', 'like', 'rust-engine:%')
@@ -365,7 +371,9 @@ final readonly class ClaimService
             }
         }
         $definition = $type?->definition();
-        $lease = ExecutionBudget::queuedLease($definition->timeout ?? ExecutionBudget::MaximumTimeout, $definition->queue ?? 'checks-fast');
+        $toRustEngine = $definition instanceof CheckDefinition && in_array($check->type->value, $this->rustOwnedTypes($at), true);
+        $lease = $toRustEngine ? self::RustEngineHeartbeatSeconds
+            : ExecutionBudget::queuedLease($definition->timeout ?? ExecutionBudget::MaximumTimeout, $definition->queue ?? 'checks-fast');
         $token = (string) Str::uuid();
         $nextRunAt = $check->next_run_at <= $at
             ? CheckSchedule::nextSlot($checkId, $check->interval_seconds, $at)
@@ -399,7 +407,7 @@ final readonly class ClaimService
             return $attempt;
         }
 
-        if (in_array($check->type->value, $this->rustOwnedTypes($at), true)) {
+        if ($toRustEngine) {
             DB::afterCommit(static function () use ($checkId): void {
                 DB::selectOne("SELECT pg_notify('heptapod_engine_wake', ?)", [(string) $checkId]);
             });

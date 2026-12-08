@@ -725,13 +725,26 @@ impl CheckRunner {
         check_id: i64,
         claim_token: Uuid,
         message: &str,
-    ) -> Result<RecordedRun, CheckRunnerError> {
+    ) -> Result<Option<RecordedRun>, CheckRunnerError> {
+        // PHP `CheckExecutor::failed` parity: only a started attempt of the current claim records, from its real start.
+        let run_started_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
+            "SELECT run_started_at FROM checks WHERE id = $1 AND claim_token = $2",
+        )
+        .bind(check_id)
+        .bind(claim_token)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(DbError::from)?
+        .flatten();
+        let Some(started_at) = run_started_at else {
+            return Ok(None);
+        };
         let now = self.clock.now();
         let outcome = generic_errored_outcome(RUNTIME_EXCEPTION_CLASS, message, &[], &[]);
         let recordable = RecordableRun {
             check_id,
             claim_token,
-            started_at: now,
+            started_at,
             ended_at: now,
             outcome: Some(RunOutcome::Completed(Box::new(outcome))),
             acceptance_revision: None,
@@ -740,7 +753,7 @@ impl CheckRunner {
             .recorder
             .record(&recordable, &AllAddonsDiscardFinalizer)
             .await?;
-        Ok(recorded)
+        Ok(Some(recorded))
     }
 }
 
