@@ -41,6 +41,8 @@ services:
         healthcheck: *fast-health
     reverb:
         healthcheck: *fast-health
+    engine:
+        healthcheck: *fast-health
 YAML
 # shellcheck source=tests/Deployment/release-fixture.sh
 . "$root/tests/Deployment/release-fixture.sh"
@@ -240,7 +242,7 @@ SH
 chmod +x "$fresh/fail-extract-bin/docker"
 run_fail extracted-restore-failure env PATH="$fresh/fail-extract-bin:$PATH" ./scripts/rollback.sh --restore-backup "$current_backup"
 grep -q 'holds\|hold decrypted data' "$evidence/extracted-restore-failure.log"
-[ -z "$(dc ps -q app reverb worker scheduler dispatcher)" ]
+[ -z "$(dc ps -q app reverb worker scheduler dispatcher engine)" ]
 temp_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
 docker volume ls --filter "name=$temp_volume" --format '{{.Name}}' > "$evidence/temporary-volume-after-failure.log"
 grep -qxF "$temp_volume" "$evidence/temporary-volume-after-failure.log"

@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
+# The Rust check engine shares this image and its environment but runs no PHP: no migrations, caches or Artisan.
+if [ "${HEPTAPOD_ROLE:-web}" = engine ]; then exec heptapod-engine run; fi
 worker_ini_scan_dir="${PHP_INI_SCAN_DIR:-}:/app/docker/prod/worker-ini"
 export HEPTAPOD_WORKER_PHP_INI_SCAN_DIR="$worker_ini_scan_dir"
 # Artisan writes its package/service manifests below /tmp/heptapod; create it before the first Artisan call.

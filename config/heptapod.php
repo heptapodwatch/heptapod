@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use Heptapod\Checks\Execution\WorkerMemoryBudget;
+use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\Http\TargetHost;
 use Heptapod\Jobs\RunControlProbe;
 
@@ -123,6 +124,12 @@ if (is_string($rustEngineCheckTypesValue) && trim($rustEngineCheckTypesValue) !=
         array_map(trim(...), explode(',', $rustEngineCheckTypesValue)),
         static fn (string $type): bool => $type !== '',
     )));
+    // The engine refuses the same list at its start; failing here too stops an upgrade before maintenance.
+    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => $key !== CheckKey::MailDelivery));
+    $unknownRustEngineTypes = array_diff($rustEngineCheckTypes, $rustEngineTypes);
+    if ($unknownRustEngineTypes !== []) {
+        throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists unknown check types: '.implode(', ', $unknownRustEngineTypes).'. Use a comma list of: '.implode(', ', $rustEngineTypes).'.');
+    }
 }
 
 return [

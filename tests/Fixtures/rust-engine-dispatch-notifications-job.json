@@ -1,0 +1,20 @@
+{
+    "unique_lock_key": "laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:",
+    "payload": {
+        "uuid": "00000000-0000-4000-8000-000000000000",
+        "displayName": "Heptapod\\Jobs\\DispatchNotifications",
+        "job": "Illuminate\\Queue\\CallQueuedHandler@call",
+        "maxTries": null,
+        "maxExceptions": null,
+        "failOnTimeout": false,
+        "backoff": null,
+        "timeout": 60,
+        "retryUntil": null,
+        "data": {
+            "commandName": "Heptapod\\Jobs\\DispatchNotifications",
+            "command": "O:35:\"Heptapod\\Jobs\\DispatchNotifications\":2:{s:12:\"continuation\";b:0;s:5:\"queue\";s:13:\"notifications\";}"
+        },
+        "id": "00000000-0000-4000-8000-000000000000",
+        "attempts": 0
+    }
+}

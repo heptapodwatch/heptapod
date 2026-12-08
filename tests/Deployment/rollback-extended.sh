@@ -11,7 +11,7 @@ cat > "$fresh/bin/docker" <<'SH'
 #!/bin/sh
 set -eu
 case "$*" in
-    *'up -d --wait --wait-timeout 300 worker scheduler dispatcher')
+    *'up -d --wait --wait-timeout 300 worker scheduler dispatcher engine')
         if [ "${OPS_PAUSE_WRITERS:-0}" = 1 ]; then
             touch "$OPS_FIXTURE_ROOT/writers-starting"
             while [ ! -f "$OPS_FIXTURE_ROOT/release-writers" ]; do sleep 0.1; done

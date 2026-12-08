@@ -1,5 +1,23 @@
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS node
 FROM composer:2@sha256:50ea4d33fdcde1adb0f045547295faa1548b33872e5f789dae5b02ce2fb5de93 AS composer
+
+# The Rust check engine ships in this image (HEPTAPOD_ROLE=engine), so it always runs the revision of the PHP code it
+# mirrors. Only engine inputs enter this stage, so PHP-only changes reuse its cache.
+FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS engine
+# hadolint ignore=DL3018
+RUN apk add --no-cache musl-dev cargo-auditable
+WORKDIR /src/engine
+COPY --chmod=0644 config/outbound-metadata.json /src/config/outbound-metadata.json
+COPY --chmod=0644 config/credential-parameters.json /src/config/credential-parameters.json
+COPY --chmod=0644 resources/public_suffix_list.dat /src/resources/public_suffix_list.dat
+COPY --chmod=0644 addons/dns/config/cloudflare-proxy-ranges.json /src/addons/dns/config/cloudflare-proxy-ranges.json
+COPY --chmod=0644 docker/lighthouse/audit-budget.json /src/docker/lighthouse/audit-budget.json
+COPY --chmod=0644 docker/lighthouse/proxy/policy-cases.json /src/docker/lighthouse/proxy/policy-cases.json
+COPY --chmod=0644 engine/Cargo.toml engine/Cargo.lock ./
+COPY engine/crates ./crates
+RUN chmod -R u=rwX,go=rX /src/engine \
+    && cargo auditable build --release --locked --bin heptapod-engine
+
 FROM dunglas/frankenphp:1.13.6-php8.5.13@sha256:17ff6554ba6de527d17aa5ec37e2a3bc3b182d7dbea9362f9a02eb5b4a1c4b95 AS php
 
 COPY --chmod=0644 docker/php-extensions.txt /usr/local/etc/php/extensions.txt
@@ -35,6 +53,7 @@ COPY --from=node /usr/local/ /usr/local/
 RUN npm ci --ignore-scripts && npm run build
 
 FROM php AS runtime
+COPY --from=engine --chmod=0755 /src/engine/target/release/heptapod-engine /usr/local/bin/heptapod-engine
 COPY --from=dependencies --chown=www-data:www-data /app /app
 COPY --from=assets --chown=www-data:www-data /app/public/build /app/public/build
 COPY --chmod=0644 docker/prod/Caddyfile /etc/caddy/Caddyfile
