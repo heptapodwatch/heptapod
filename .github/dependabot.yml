@@ -57,6 +57,18 @@ updates:
       cargo-agent-major:
         update-types: [major]
 
+  - package-ecosystem: cargo
+    directory: /engine
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      cargo-engine-patch-minor:
+        update-types: [patch, minor]
+      cargo-engine-major:
+        update-types: [major]
+
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/*]
     schedule:
@@ -71,7 +83,7 @@ updates:
 
   # Tag and digest pins in the Dockerfiles. One PR per image across all Dockerfiles.
   - package-ecosystem: docker
-    directories: [/agent, /docker/dev, /docker/lighthouse, /docker/php-base, /docker/prod]
+    directories: [/agent, /docker/dev, /docker/lighthouse, /docker/php-base, /docker/prod, /engine]
     schedule:
       interval: weekly
     commit-message:
