@@ -171,7 +171,9 @@ while [ "$waited" -lt 90 ]; do
             echo "Heptapod agent $version installed and reporting to $endpoint."
             exit 0
             ;;
-        *'heptapod-agent: '* | *'rejected'* | *'not found'* | *'send failed'* | *'collect failed'* | *'rate limited'* | *'instance error'*)
+        # 'rate limited' is not here: a reinstall sends its first report within the instance's 20-second window, the
+        # instance answers 429 and the agent's next report goes through, so keep waiting.
+        *'heptapod-agent: '* | *'rejected'* | *'not found'* | *'send failed'* | *'collect failed'* | *'instance error'*)
             printf '%s\n' "$log" >&2
             fail "installed, but the first report did not go through (see above); the service keeps retrying"
             ;;
