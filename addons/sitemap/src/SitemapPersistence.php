@@ -16,6 +16,7 @@ use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 use Heptapod\Contracts\FindingsExportProvider;
 use Heptapod\Contracts\FindingsQueryProvider;
+use Heptapod\Contracts\HistoryCompaction;
 use Heptapod\Contracts\HistoryPrune;
 use Heptapod\Contracts\Http\AutomatedCheckBlockReason;
 use Heptapod\Contracts\Http\FetchFailureKind;
@@ -30,7 +31,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
-final readonly class SitemapPersistence implements FindingsExportProvider, FindingsQueryProvider, RunPersistence
+final readonly class SitemapPersistence implements FindingsExportProvider, FindingsQueryProvider, HistoryCompaction, RunPersistence
 {
     /** Issues that describe how far the check got, not a broken URL. */
     private const array CoverageLimitTypes = ['sitemap.issue.time_limit', 'sitemap.issue.url_limit', 'sitemap.issue.recursion_limit'];
@@ -417,6 +418,31 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
         return [new HistoryPrune('sitemap_snapshots', baselinePer: 'check_id', baselineFilters: [
             static fn (Builder $accepted): Builder => $accepted,
             static fn (Builder $accepted): Builder => $accepted->whereNotNull('comparison_issues')->whereJsonDoesntContain('snapshot->issues', [['type' => 'sitemap.issue.time_limit']])])];
+    }
+
+    /**
+     * The unchecked URLs of a rotating check (one row per listed URL the run did not reach) only stay with the check's two
+     * latest finished snapshots; an older snapshot keeps its other findings and says that its unchecked rows are gone.
+     */
+    public function compactHistory(): int
+    {
+        return DB::transaction(static function (): int {
+            // A snapshot an export or findings page still share-locks is skipped until a later run; it is never waited for.
+            $id = DB::scalar(<<<'SQL'
+                SELECT snapshot.id FROM sitemap_snapshots AS snapshot
+                WHERE snapshot.run_ended_at IS NOT NULL AND (snapshot.findings_coverage->>'unchecked_rows_available')::boolean
+                    AND EXISTS (SELECT 1 FROM sitemap_findings AS finding WHERE finding.snapshot_id = snapshot.id AND finding.status = 'unchecked')
+                    AND (SELECT count(*) FROM (SELECT 1 FROM sitemap_snapshots AS newer WHERE newer.check_id = snapshot.check_id
+                        AND (newer.run_ended_at, newer.run_id) > (snapshot.run_ended_at, snapshot.run_id) LIMIT 2) AS newer) = 2
+                ORDER BY snapshot.id LIMIT 1 FOR UPDATE OF snapshot SKIP LOCKED
+                SQL);
+            if (! is_int($id)) {
+                return 0;
+            }
+            DB::update("UPDATE sitemap_snapshots SET findings_coverage = jsonb_set(findings_coverage, '{unchecked_rows_available}', 'false') WHERE id = ?", [$id]);
+
+            return DB::delete("DELETE FROM sitemap_findings WHERE snapshot_id = ? AND status = 'unchecked'", [$id]);
+        });
     }
 
     public function discard(int $runId, string $claimToken): void

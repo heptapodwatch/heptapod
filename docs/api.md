@@ -135,6 +135,7 @@ Select the run with `incident_id` plus `snapshot` (`opening` or `current`), or w
 - Optional: `status`, `limit` (1–200) and `only_new_since`.
 - `only_new_since` takes `opening` for incidents, or `baseline` with `baseline_run_ref`.
 - `source.coverage` tells whether the stored rows are complete.
+- Sitemap runs keep their `unchecked` rows for the check's two latest runs only. Older runs report `unchecked_rows_available: false` and refuse the `unchecked` filter.
 
 ### Paging
 

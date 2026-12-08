@@ -74,6 +74,7 @@ A run that reaches one of Heptapod's limits leaves the rest of the sitemap unrea
 - A structure-only run requests no listed page. Its page findings clear only when the sitemap stops listing the URL, or after you switch to a mode that checks URLs.
 - A Failed incident resolves only when every known broken URL is reachable again or has left the sitemap.
 - URLs outside the current window are unchecked, not healthy or broken. So are refused requests and requests cut short by the run time.
+- The findings export lists unchecked URLs as **Not checked** for the check's two latest runs only. An export of an older run keeps its findings and leaves them out.
 
 ## Runs that reach the time limit
 
