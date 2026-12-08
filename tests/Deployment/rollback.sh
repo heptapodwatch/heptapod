@@ -80,16 +80,23 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
+# A printed recovery command can be pasted at once: no child of a lifecycle script may keep its lock after it exits.
+require_lock_released() {
+    [ -e "$fresh/.heptapod/lifecycle.lock" ] || return 0
+    flock -n "$fresh/.heptapod/lifecycle.lock" true || { echo "Lifecycle lock still held right after $proof_name exited" >&2; lsof -w -F p "$fresh/.heptapod/lifecycle.lock" | sed -n "s/^p//p" | xargs -r ps -o pid,ppid,etimes,args -p >&2; return 1; }
+}
 run_ok() {
     proof_name=$1; shift
     ( "$@" ) > "$evidence/$proof_name.log" 2>&1 &
     proof_pid=$!
     if wait "$proof_pid"; then cat "$evidence/$proof_name.log"; else cat "$evidence/$proof_name.log" >&2; return 1; fi
+    require_lock_released
 }
 run_fail() {
     proof_name=$1; shift
     if "$@" > "$evidence/$proof_name.log" 2>&1; then cat "$evidence/$proof_name.log" >&2; echo "Expected failure: $proof_name" >&2; return 1; fi
     cat "$evidence/$proof_name.log"
+    require_lock_released
 }
 publish_fixture_release release-a > "$evidence/publish-a.log" 2>&1
 cat "$evidence/publish-a.log"
