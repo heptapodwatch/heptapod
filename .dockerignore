@@ -25,3 +25,4 @@ addon-system-requirements
 agent/target
 
 /.heptapod/
+docker/lighthouse/proxy-rs/target
