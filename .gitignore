@@ -43,6 +43,7 @@ yarn-error.log
 /opencode.json
 /opencode.jsonc
 
+/agent/target
 /.heptapod/
 
 **/*.local.md

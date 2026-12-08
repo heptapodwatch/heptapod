@@ -35,23 +35,86 @@ jobs:
       - name: Detect the server agent in the tag
         id: source
         run: |
-          if [ -f agent/go.mod ]; then
+          if [ -f agent/Cargo.toml ]; then
             echo present=true >> "$GITHUB_OUTPUT"
+            echo kind=rust >> "$GITHUB_OUTPUT"
+          elif [ -f agent/go.mod ]; then
+            echo present=true >> "$GITHUB_OUTPUT"
+            echo kind=go >> "$GITHUB_OUTPUT"
           else
             echo "::notice::$TAG predates the server agent; no agent assets attached."
             echo present=false >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.source.outputs.present == 'true'
+        if: steps.source.outputs.kind == 'go'
         with:
           go-version-file: agent/go.mod
           cache: false
-      - name: Test and build the agent assets
-        if: steps.source.outputs.present == 'true'
+      - name: Test and build the Go agent assets
+        if: steps.source.outputs.kind == 'go'
         run: |
           (cd agent && go vet ./... && go test -count=1 -shuffle=on ./...)
           sh agent/build.sh "${TAG#v}" "$RUNNER_TEMP/agent"
           test "$("$RUNNER_TEMP/agent/heptapod-agent-linux-amd64" --version)" = "${TAG#v}"
+      - name: Test and build the Rust agent assets
+        if: steps.source.outputs.kind == 'rust'
+        run: |
+          docker build -f agent/Dockerfile -t heptapod-agent-builder:release agent
+          mkdir -p "$RUNNER_TEMP/agent" "$RUNNER_TEMP/agent-cache/registry" "$RUNNER_TEMP/agent-cache/target"
+          docker run --rm \
+            -v "$PWD/agent:/src:ro" \
+            -v "$RUNNER_TEMP/agent:/out" \
+            -v "$RUNNER_TEMP/agent-cache/registry:/usr/local/cargo/registry" \
+            -v "$RUNNER_TEMP/agent-cache/target:/target" \
+            -e CARGO_TARGET_DIR=/target \
+            -e AGENT_VERSION="${TAG#v}" \
+            -w /src \
+            heptapod-agent-builder:release \
+            sh -ec '
+              cargo test --locked
+              sh ./build.sh "$AGENT_VERSION" /out
+              for arch in amd64 arm64; do
+                bin="/out/heptapod-agent-linux-$arch"
+                file "$bin" | grep -Eq "statically linked|static-pie linked"
+                readelf -S "$bin" | grep -q "\.dep-v0"
+              done
+              test "$(/out/heptapod-agent-linux-amd64 --version)" = "$AGENT_VERSION"
+              test "$(qemu-aarch64 /out/heptapod-agent-linux-arm64 --version)" = "$AGENT_VERSION"
+              (cd /out && sha256sum -c SHA256SUMS)
+            '
+      - name: Scan Rust agent Cargo.lock (Trivy HARD gate)
+        if: steps.source.outputs.kind == 'rust'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: fs
+          scan-ref: agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-fs.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Scan Rust agent static binaries (Trivy HARD gate)
+        if: steps.source.outputs.kind == 'rust'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.75.0
+          scan-type: rootfs
+          scan-ref: ${{ runner.temp }}/agent
+          scanners: vuln
+          format: json
+          output: ${{ runner.temp }}/trivy-agent-bin.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          trivyignores: .trivyignore
+      - name: Verify Trivy scanned Rust agent lockfile and both binaries
+        if: steps.source.outputs.kind == 'rust'
+        run: |
+          jq -e '[.Results[]? | select(.Type == "cargo")] | length >= 1' "$RUNNER_TEMP/trivy-agent-fs.json"
+          jq -e '[.Results[]? | select(.Type == "rustbinary")] | length == 2' "$RUNNER_TEMP/trivy-agent-bin.json"
       - name: Attest the agent assets
         # Private repositories require Enterprise Cloud for GitHub attestations.
         if: steps.source.outputs.present == 'true' && github.event.repository.visibility == 'public'

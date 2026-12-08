@@ -45,6 +45,18 @@ updates:
       gomod-major:
         update-types: [major]
 
+  - package-ecosystem: cargo
+    directory: /agent
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      cargo-agent-patch-minor:
+        update-types: [patch, minor]
+      cargo-agent-major:
+        update-types: [major]
+
   - package-ecosystem: github-actions
     directories: [/, /.github/actions/*]
     schedule:
@@ -57,9 +69,9 @@ updates:
       github-actions-major:
         update-types: [major]
 
-  # Tag and digest pins in the Dockerfiles. One PR per image across all four Dockerfiles.
+  # Tag and digest pins in the Dockerfiles. One PR per image across all Dockerfiles.
   - package-ecosystem: docker
-    directories: [/docker/dev, /docker/lighthouse, /docker/php-base, /docker/prod]
+    directories: [/agent, /docker/dev, /docker/lighthouse, /docker/php-base, /docker/prod]
     schedule:
       interval: weekly
     commit-message:
