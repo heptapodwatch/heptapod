@@ -40,9 +40,9 @@ updates:
     commit-message:
       prefix: chore(deps)
     groups:
-      gomod-patch-minor:
+      cargo-proxy-patch-minor:
         update-types: [patch, minor]
-      gomod-major:
+      cargo-proxy-major:
         update-types: [major]
 
   - package-ecosystem: cargo
