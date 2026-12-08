@@ -388,8 +388,9 @@ if [ "$storage_disk" != local ]; then
     echo "WARNING: $storage_disk media objects are NOT in the backup. rollback.sh --restore-backup restores the database only; protect remote media separately." >&2
 fi
 # Diagnostics must not block recovery or print raw engine errors.
+# Without fd 9: its probe timers can outlive this script and would keep the lifecycle lock held.
 capture_diagnostics() {
-    if ! bash "$release_dir/scripts/retain-diagnostics.sh" snapshot; then
+    if ! bash "$release_dir/scripts/retain-diagnostics.sh" snapshot 9>&-; then
         echo 'WARNING: retained worker stderr and container exit/OOM diagnostics are incomplete; upgrade continues.' >&2
     fi
 }
