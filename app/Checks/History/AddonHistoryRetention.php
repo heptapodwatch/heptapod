@@ -6,6 +6,7 @@ namespace Heptapod\Checks\History;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\HistoryCompaction;
 use Heptapod\Contracts\HistoryPrune;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,19 @@ final readonly class AddonHistoryRetention
         foreach ($this->registry->keys() as $key) {
             foreach ($this->registry->get($key)->persistence()?->historyPrunes() ?? [] as $prune) {
                 $this->pruneTable($prune, $before->format('Y-m-d H:i:s.uP'));
+            }
+        }
+    }
+
+    /** Runs the HistoryCompaction of every addon to the end, one committed batch at a time. */
+    public function compact(): void
+    {
+        foreach ($this->registry->keys() as $key) {
+            $persistence = $this->registry->get($key)->persistence();
+            if ($persistence instanceof HistoryCompaction) {
+                do {
+                    $removed = $persistence->compactHistory();
+                } while ($removed > 0);
             }
         }
     }

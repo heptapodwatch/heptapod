@@ -213,6 +213,7 @@ final readonly class CheckDataMaintenance
         // history; a failed prune is repeated by every later run.
         $retained = array_values(array_filter($partitions, static fn (array $partition): bool => ! ($dropped[$partition['name']] ?? false)));
         $this->addonHistory->prune($cutoff->startOfDay()->min($retained[0]['start']));
+        $this->addonHistory->compact();
 
         $retention = $this->retention->pruneHourly($at, $policy);
         Log::info('Hourly rollup retention completed.', $retention);

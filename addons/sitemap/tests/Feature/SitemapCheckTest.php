@@ -1902,6 +1902,44 @@ it('exports carried-forward broken issues, unchecked URLs and all not-verifiable
         ->and(array_values(array_filter($urls, static fn (string $url): bool => str_contains($url, '/blocked-'))))->toHaveCount(55);
 });
 
+it('keeps the unchecked URLs of the two latest runs only once check data maintenance compacts older snapshots', function (): void {
+    $context = sitemapContext(['speed' => 'fastest', 'urls_per_run' => '100']);
+    $pages = array_map(static fn (int $index): string => 'http://fixtures.test/page-'.$index, range(1, 300));
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
+        'http://fixtures.test/sitemap.xml' => new FetchResult(200, sitemapXml(['http://fixtures.test/broken', ...$pages])),
+        'http://fixtures.test/broken' => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
+        default => new FetchResult(200),
+    }));
+    $runs = [runSitemap($context), runSitemap($context), runSitemap($context)];
+    $snapshots = array_map(static fn (CheckRun $run): int => DB::table('sitemap_snapshots')->where('run_id', $run->id)->value('id'), $runs);
+    $counts = static fn (string $status): array => array_map(static fn (int $snapshot): int => DB::table('sitemap_findings')->where('snapshot_id', $snapshot)->where('status', $status)->count(), $snapshots);
+    $uncheckedAvailable = static fn (): array => array_map(static fn (int $snapshot): bool => json_decode(DB::table('sitemap_snapshots')->where('id', $snapshot)->value('findings_coverage'), true)['unchecked_rows_available'], $snapshots);
+    $user = User::factory()->owner()->create();
+    // URL|Result of each exported row.
+    $export = function (CheckRun $run) use ($context, $user): array {
+        $csv = $this->actingAs($user)->get(route('sites.checks.findings', [
+            'site' => $context->siteId, 'check' => $context->checkId, 'format' => 'csv', 'run' => $run->id, 'observed_at' => $run->ended_at->format('Y-m-d\TH:i:s.uP'),
+        ]))->assertOk()->streamedContent();
+
+        return array_map(static fn (string $line): string => implode('|', array_slice(str_getcsv($line, escape: '\\'), 0, 2)),
+            array_slice(explode("\r\n", rtrim(substr($csv, 3), "\r\n")), 1));
+    };
+    // 301 listed URLs, 100 checked per run before the rotation wraps: every run leaves 201 unchecked.
+    expect($counts('unchecked'))->toBe([201, 201, 201]);
+
+    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
+    $this->artisan('heptapod:maintain-check-data')->assertSuccessful();
+
+    expect($counts('unchecked'))->toBe([0, 201, 201])
+        ->and($counts('broken'))->toBe([1, 1, 1])
+        ->and($uncheckedAvailable())->toBe([false, true, true]);
+    $oldest = $export($runs[0]);
+    $latest = $export($runs[2]);
+    expect($oldest)->toBe(['http://fixtures.test/broken|404 · URL did not return HTTP 200.'])
+        ->and($latest)->toContain('http://fixtures.test/broken|404 · URL did not return HTTP 200.')
+        ->and(array_filter($latest, static fn (string $row): bool => str_ends_with($row, '|Not checked')))->toHaveCount(201);
+});
+
 /** A sitemap index of valid sitemap files with ten URLs each, the shape of a large real site; `$respond` overrides single URLs. */
 function sitemapIndexSite(int $files = 14, ?Closure $respond = null): FakeOutboundHttp
 {
