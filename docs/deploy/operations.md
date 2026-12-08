@@ -5,7 +5,7 @@ sidebar:
     order: 2
 ---
 
-Release images are `ghcr.io/heptapodwatch/heptapod-app` and `ghcr.io/heptapodwatch/heptapod-lighthouse`. The release's `compose.prod.yaml` defines the image defaults.
+Release images are `ghcr.io/heptapodwatch/heptapod-app` (which also carries the Rust check engine) and `ghcr.io/heptapodwatch/heptapod-lighthouse`. The release's `compose.prod.yaml` defines the image defaults.
 
 # Production operations
 
@@ -707,10 +707,77 @@ alerted, `POST /mail/canary` answers 404 and the served OpenAPI document does no
 server refuses canary reports above 8 KiB on `/mail/canary`; a reverse proxy in front without that image needs the same
 limit. User documentation: `docs/checks/mail-delivery.md`.
 
+## Rust check engine
+
+The app image also contains `heptapod-engine`, a Rust implementation of check execution. It claims due checks, runs
+them and records results, incidents, alerts and live updates in the same tables as the PHP workers. `compose.prod.yaml`
+runs it as the `engine` service (`HEPTAPOD_ROLE=engine`, no PHP process). It ships in the app image, not as its own
+image, so it always runs the revision of the PHP code whose schema and queue payloads it mirrors.
+
+`HEPTAPOD_RUST_ENGINE_CHECK_TYPES` in `.env.prod` selects the check types it runs, as a comma list. Empty (the default)
+keeps every type on the PHP workers; the engine then idles: it claims nothing, writes no heartbeat and holds one
+database connection. Notification delivery, reports, backups, maintenance and the dispatcher's health duties stay in PHP.
+
+Switch types on with one line in `.env.prod`, for example
+`HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,certificate_health,dns,domain,cron,application_health`, then either
+run the next upgrade (`sudo ./scripts/upgrade.sh`) or apply it now with
+`sudo docker compose --env-file .env.prod up -d --wait`. Compose recreates every app role with the new list; the worker
+drains its running jobs first (up to 1275 s while a crawl runs). Valid types are `uptime`, `performance`,
+`certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `lighthouse`, `cron`, `application_health` and
+`sitemap`; keep `lighthouse` on PHP, it is not proven on the engine yet. An unknown type stops every PHP role at boot and
+the engine at start; an upgrade refuses it in the candidate check, before maintenance. Switch off by emptying the list
+and running the same command: PHP takes the types back as soon as its roles run with the empty list.
+
+Ownership and failures:
+
+- The engine writes a heartbeat per owned type after every 5-second dispatcher tick (`dispatcher_heartbeats`, ids
+  `rust-engine:<type>:<host>:<pid>`). PHP leaves a listed type to the engine only while that heartbeat is younger than
+  60 s. If the engine stops or crashes, PHP runs its types again within about 65 s.
+- Checks the engine had started when it died stay running until their running lease (the check's timeout plus 30 s)
+  expires; PHP then records them as lost attempts and runs them again. Claims are fenced by a token: no check runs twice.
+- A "Run now" handed to the engine in the minute after it died waits about a minute (a 60 s claim plus one dispatcher
+  tick), then PHP runs the check.
+- While the app is down for maintenance (`php artisan down`, every upgrade) the engine claims nothing, like the PHP
+  dispatcher and workers.
+- `upgrade.sh` stops the engine with the workers before its backup and starts it with them after the migrations, waiting
+  for its healthcheck (a successful dispatcher tick in the last 60 s). `rollback.sh` stops it with the other roles and
+  starts it again only if the restored generation ran it. Rolling back to a release before the engine removes its
+  container; PHP then runs every type, also those still listed, because no engine heartbeat is fresh.
+- PaaS: run the `engine` role from the same image. It reads `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
+  `DB_PASSWORD` and `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, not `DB_URL` or `REDIS_URL`. Without the role, PHP keeps
+  every type, whatever the list says.
+
+What to watch:
+
+- `dc ps engine` shows it healthy; `dc logs --since 30m engine` shows its log (plain text;
+  `RUST_LOG=info,heptapod_engine=debug` in `.env.prod` adds one line per recorded run).
+- Each listed type has a heartbeat younger than 60 s:
+  `dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select id, now() - last_seen_at from dispatcher_heartbeats where id like '\''rust-engine:%'\'' order by last_seen_at desc limit 20"'`.
+- System health's check freshness and "No check has finished" issues catch an engine that runs but records nothing.
+- PostgreSQL connections: the engine's pool grows to 22 connections under load (16 fast, 1 crawl and 1 browser check at
+  a time, plus 4). With three types on 12 checks the PostgreSQL container used about 40 MiB more (130 to 170 MiB).
+
+Memory: the engine's container is capped at 256 MiB, which the install and upgrade memory preflight counts. It used 8.5 MiB on average (11.6 MiB peak) running uptime,
+performance and DNS for 12 checks every minute, and its crawl benchmark (2,000 pages, 20,000 assets) runs within a
+hard 128 MiB cap. Moving types does not shrink the
+PHP worker by itself: its cap is the budget of its pools (`php artisan heptapod:worker-memory`), and every pool keeps at
+least one process. Size the pools down in `.env.prod` with the types:
+
+| Types on the engine                                                               | `HEPTAPOD_FAST_CONCURRENCY` | `HEPTAPOD_CRAWL_CONCURRENCY` | `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` | `WORKER_MEMORY_LIMIT` |
+| --------------------------------------------------------------------------------- | --------------------------- | ---------------------------- | -------------------------------- | --------------------- |
+| none (default)                                                                    | 2                           | 1                            | 768                              | 1640m                 |
+| the fast types (all but `broken_links`, `mixed_content`, `sitemap`, `lighthouse`) | 1                           | 1                            | 768                              | 1560m                 |
+| all but `lighthouse`                                                              | 1                           | 1                            | 256                              | 920m                  |
+
+The last row frees 720 MiB of worker cap for the engine's 256 MiB. During an engine outage PHP runs the engine's types
+with these smaller pools: more slowly, and a crawl above the 256 MiB PHP limit ends as a check error, not a killed
+container. Raise the pools again before switching types back to PHP for good.
+
 ## Running on a PaaS: roles, env, storage
 
 Use the same production app image for every role. Set `HEPTAPOD_ROLE` to `web`
-(default), `worker` (the queue worker pools under supervisord), `dispatcher`, `scheduler`, `reverb`, or `all-in-one-worker`.
+(default), `worker` (the queue worker pools under supervisord), `dispatcher`, `scheduler`, `reverb`, `engine` (the Rust
+check engine, see above), or `all-in-one-worker`.
 Unknown roles exit nonzero. Only the web service sets `RUN_MIGRATIONS=1`; other
 roles start after migrations complete. The consolidated role uses Debian
 supervisord like the `worker` role, with a required 1800 MiB memory/swap cap at one crawl worker (2800 MiB for two); it refuses to start below that and 1275-second stop grace.
