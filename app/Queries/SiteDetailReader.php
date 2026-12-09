@@ -46,6 +46,7 @@ use Heptapod\Data\Ui\MaintenanceSiteHeaderData;
 use Heptapod\Data\Ui\MetricSeriesData;
 use Heptapod\Data\Ui\MonthlyUptimeData;
 use Heptapod\Data\Ui\PerformanceNoiseData;
+use Heptapod\Data\Ui\PerformanceSlowResponsesData;
 use Heptapod\Data\Ui\ResponsePointData;
 use Heptapod\Data\Ui\ResponseTimeSeriesData;
 use Heptapod\Data\Ui\RunAllCheckData;
@@ -385,6 +386,8 @@ final readonly class SiteDetailReader
             history: Lazy::closure(fn (): ?CheckHistoryData => $this->checkHistory($user, $check, charts: true, findingsView: $findingsView)),
             maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $storedSite)),
             performance_noise: Lazy::closure(fn (): ?PerformanceNoiseData => $check->type === CheckKey::Performance ? $this->performanceNoise($check, $getRuns()) : null),
+            performance_slow_responses: Lazy::closure(fn (): ?PerformanceSlowResponsesData => $check->type === CheckKey::Performance && $p95CheckId !== null
+                ? $this->performanceSlowResponses($check, $p95CheckId) : null),
             performance_unavailable: Lazy::closure(fn (): ?CheckRunPresentationPartData => $this->performanceAvailability->forCheck($check, $suppression)),
             freshness_suppressed_by: Lazy::closure(static fn (): ?FreshnessSuppression => $suppression?->reason),
             freshness_suppressed_since: Lazy::closure(static fn (): ?string => $suppression?->sinceAt()?->toIso8601String()),
@@ -431,6 +434,19 @@ final readonly class SiteDetailReader
         }
 
         return new PerformanceNoiseData($minimum, $points);
+    }
+
+    private function performanceSlowResponses(Check $check, int $uptimeCheckId): PerformanceSlowResponsesData
+    {
+        $limit = $check->config['slow_response_limit_in_ms']
+            ?? $this->registry->get(CheckKey::Performance)->definition()->configSchema->defaults()['slow_response_limit_in_ms'];
+        if (! is_int($limit)) {
+            throw new \LogicException('Performance slow response limit must be an integer.');
+        }
+        $until = CarbonImmutable::now('UTC');
+        $slow = $this->rollupReader->slowResponses($uptimeCheckId, $until->subDay(), $until, $limit);
+
+        return new PerformanceSlowResponsesData($limit, $slow['sample_count'], $slow['slow_count'], $slow['slowest']);
     }
 
     /** @return list<MetricSeriesData> */

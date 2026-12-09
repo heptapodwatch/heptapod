@@ -10,11 +10,14 @@ use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\Schema\ValidatedConfig;
+use Heptapod\Contracts\SummaryParameters;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Jobs\RunCheck;
+use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Delivery;
@@ -23,8 +26,10 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -96,7 +101,98 @@ it('derives response-time warnings from successful uptime windows without anothe
     'falling times' => [[0.5, 0.5, 0.5], array_fill(0, 9, 1.0), [], RunResult::Succeeded, 'performance.succeeded', 500.0, -50.0],
     'missing metric is not zero' => [[null, 1.0], [], [], RunResult::Succeeded, 'performance.succeeded', 1000.0, null],
     'observed zero is sample' => [[0.0, 1.0], [], [], RunResult::Succeeded, 'performance.succeeded', 500.0, null],
+    'slow share' => [[...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0], [], [], RunResult::Warning, 'performance.slow_responses', 1325.0, null],
+    'two slow responses are no share' => [[...array_fill(0, 18, 0.5), 6.0, 6.0], [], ['slow_share_percentage' => 1], RunResult::Succeeded, 'performance.succeeded', 1050.0, null],
+    'slow share is inclusive' => [[...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0], [], ['slow_share_percentage' => 15], RunResult::Warning, 'performance.slow_responses', 1325.0, null],
+    'slow share below configured' => [[...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0], [], ['slow_share_percentage' => 16], RunResult::Succeeded, 'performance.succeeded', 1325.0, null],
+    'slow limit is strict' => [[...array_fill(0, 17, 0.5), 5.0, 5.0, 5.0], [], [], RunResult::Succeeded, 'performance.succeeded', 1175.0, null],
+    'configured slow limit' => [array_fill(0, 20, 0.5), [], ['slow_response_limit_in_ms' => 400], RunResult::Warning, 'performance.slow_responses', 500.0, null],
+    'share 0 turns the rule off' => [[...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0], [], ['slow_share_percentage' => 0], RunResult::Succeeded, 'performance.succeeded', 1325.0, null],
 ]);
+
+// The Rust engine asserts the same stored result for this window (performance.rs, slow_share_warning_matches_php).
+it('names the slow share in the summary, not the median', function (): void {
+    $run = runPerformanceAddon([...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0]);
+
+    expect($run->result)->toBe(RunResult::Warning)
+        ->and($run->summary)->toBe('performance.slow_responses')
+        ->and($run->summary_params)->toEqual(['average' => 1325, 'slow_count' => 3, 'sample_count' => 20, 'slow_limit' => 5000])
+        ->and($run->metrics)->toEqual([
+            'average_response_time_in_ms' => 1325, 'previous_average_response_time_in_ms' => null, 'change_percentage' => null,
+            'sample_count' => 20, 'previous_sample_count' => 0, 'consecutive_warning_samples' => 3, 'consecutive_good_samples' => 0,
+            'consecutive_improved_samples' => 0, 'consecutive_normal_samples' => 0,
+        ])
+        ->and(__($run->summary, SummaryParameters::localizedMeasurements($run->summary_params, 'en'), 'en'))
+        ->toBe('3 of 20 responses took longer than 5,000 ms (average 1,325 ms).');
+    $history = app(CheckRunPresentations::class)->forRun(Check::findOrFail($run->check_id), $run)->history_label;
+    expect(__($history->key, SummaryParameters::localizedMeasurements($history->params, 'en'), 'en'))->toBe('3 of 20 responses over 5,000 ms');
+});
+
+/**
+ * Evaluates once per window, 61 minutes apart so no window sees the previous one's samples. A window lists the
+ * response time in seconds of each uptime sample, all within the last 60 minutes.
+ *
+ * @param  list<list<float>>  $windows
+ * @param  array<string, int>  $config
+ * @return list<CheckRun>
+ */
+function evaluateSlowResponseWindows(array $windows, array $config = []): array
+{
+    $site = Site::factory()->create();
+    $uptime = Check::factory()->for($site)->create();
+    $check = Check::factory()->for($site)->create(['type' => CheckKey::Performance,
+        'config' => app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->configSchema->validateConfig($config)]);
+    Bus::fake([RunCheck::class]);
+    foreach ($windows as $samples) {
+        test()->travel(61)->minutes();
+        foreach ($samples as $index => $seconds) {
+            $endedAt = CarbonImmutable::now()->subMinutes($index + 1);
+            CheckRun::factory()->for($uptime)->create(['started_at' => $endedAt->subSecond(), 'ended_at' => $endedAt, 'metrics' => ['total_time_in_seconds' => $seconds]]);
+        }
+        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+        app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 10);
+    }
+
+    return CheckRun::query()->where('check_id', $check->id)->orderBy('id')->get()->all();
+}
+
+it('holds a slow-share warning until the share stays below the recovery margin three times', function (): void {
+    $entry = [...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0];
+    // 3 of 21 is 14.29 %: below the 15 % entry share, above its recovery bound of 15 % × 0.95 = 14.25 %.
+    $band = [...array_fill(0, 18, 0.5), 6.0, 6.0, 6.0];
+    $good = [...array_fill(0, 19, 0.5), 6.0, 6.0, 6.0];
+    $runs = evaluateSlowResponseWindows([$entry, $entry, $entry, $band, $good, $good, $good], ['slow_share_percentage' => 15]);
+
+    expect(array_map(static fn (CheckRun $run): array => [$run->result, $run->summary], $runs))->toBe([
+        [RunResult::Succeeded, 'performance.confirming_warning'],
+        [RunResult::Succeeded, 'performance.confirming_warning'],
+        [RunResult::Warning, 'performance.slow_responses'],
+        [RunResult::Warning, 'performance.slow_responses_recovery_band'],
+        [RunResult::Warning, 'performance.confirming_recovery'],
+        [RunResult::Warning, 'performance.confirming_recovery'],
+        [RunResult::Succeeded, 'performance.recovered_below'],
+    ])->and($runs[3]->summary_params)->toEqual(['average' => 1285.71, 'slow_count' => 3, 'sample_count' => 21, 'slow_limit' => 5000, 'recovery_share' => 14.25]);
+    $band = app(CheckRunPresentations::class)->forRun(Check::findOrFail($runs[3]->check_id), $runs[3])->history_label;
+    expect(__($band->key, SummaryParameters::localizedMeasurements($band->params, 'de'), 'de'))->toBe('3 von 21 über 5.000 ms · Entwarnung unter 14,25 %');
+});
+
+it('says in the warning mail that responses were slow', function (): void {
+    $transport = new ArrayTransport;
+    Mail::mailer()->setSymfonyTransport($transport);
+    $entry = [...array_fill(0, 17, 0.5), 6.0, 6.0, 6.0];
+    $runs = evaluateSlowResponseWindows([$entry, $entry, $entry]);
+    $warning = Event::query()->where('check_id', $runs[2]->check_id)->where('to_result', CheckResult::Warning)->sole();
+    $mail = NotificationDestination::factory()->create(['channel' => 'mail', 'locale' => 'en',
+        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@performance.example'])]);
+    $delivery = Delivery::query()->create(['event_id' => $warning->id, 'destination_id' => $mail->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
+
+    app()->call(new SendNotification($delivery->id)->handle(...));
+
+    $message = $transport->messages()->sole()->getOriginalMessage();
+    expect($message->getSubject())->toContain('3 of 20 responses over 5,000 ms')
+        ->and($message->getTextBody())->toContain('3 of 20 responses took longer than 5,000 ms (average 1,325 ms).')
+        ->and($message->getTextBody())->not->toContain('median');
+});
 
 it('labels a successful run in the check history with its average', function (): void {
     $run = runPerformanceAddon([2.0]);
@@ -286,6 +382,8 @@ it('rejects invalid performance settings at their exact field', function (array 
     [['threshold_in_ms' => -1], 'values.threshold_in_ms'],
     [['change_percentage' => -1], 'values.change_percentage'],
     [['threshold_in_ms' => '2000'], 'values.threshold_in_ms'],
+    [['slow_response_limit_in_ms' => 0], 'values.slow_response_limit_in_ms'],
+    [['slow_share_percentage' => 101], 'values.slow_share_percentage'],
 ]);
 
 it('loads performance translations in both locales with matching keys', function (): void {
@@ -298,4 +396,30 @@ it('loads performance translations in both locales with matching keys', function
             expect(__($key))->toBe($value);
         }
     }
+});
+
+it('shows the slow uptime responses of the last 24 hours on the performance check page', function (): void {
+    $site = Site::factory()->create();
+    $uptime = Check::factory()->for($site)->create();
+    $performance = Check::factory()->for($site)->create(['type' => CheckKey::Performance,
+        'config' => app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->configSchema->validateConfig(['slow_response_limit_in_ms' => 3000])]);
+    $samples = [[1, 0.4], [2, 0.6], [5 * 60, 3.5], [23 * 60, 9.25], [10, 3.0], [20, 4.0], [21, 4.0], [22, 4.0], [23, 4.0], [24, 4.0], [25 * 60, 12.0]];
+    foreach ($samples as [$minutesAgo, $seconds]) {
+        $endedAt = CarbonImmutable::now()->subMinutes($minutesAgo);
+        CheckRun::factory()->for($uptime)->create(['started_at' => $endedAt->subSecond(), 'ended_at' => $endedAt, 'metrics' => ['total_time_in_seconds' => $seconds]]);
+    }
+    // A failed run and another site's run are no samples.
+    CheckRun::factory()->for($uptime)->create(['result' => RunResult::Failed, 'started_at' => now()->subMinutes(3)->subSecond(), 'ended_at' => now()->subMinutes(3), 'metrics' => ['total_time_in_seconds' => 30.0]]);
+    CheckRun::factory()->create(['started_at' => now()->subMinutes(4)->subSecond(), 'ended_at' => now()->subMinutes(4), 'metrics' => ['total_time_in_seconds' => 30.0]]);
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+
+    $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$performance->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('performance_slow_responses', ['limit_ms' => 3000, 'sample_count' => 10, 'slow_count' => 7, 'slowest' => [
+            ['time' => '2026-10-04T13:30:00+00:00', 'ms' => 9250], ['time' => '2026-10-05T12:10:00+00:00', 'ms' => 4000],
+            ['time' => '2026-10-05T12:09:00+00:00', 'ms' => 4000], ['time' => '2026-10-05T12:08:00+00:00', 'ms' => 4000],
+            ['time' => '2026-10-05T12:07:00+00:00', 'ms' => 4000],
+        ]]));
+    $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$uptime->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('performance_slow_responses', null));
 });

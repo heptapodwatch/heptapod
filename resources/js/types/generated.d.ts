@@ -1398,6 +1398,7 @@ readonly client: Heptapod.Data.Ui.ClientData,
 readonly history: Heptapod.Contracts.CheckHistoryData | null,
 readonly maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null,
 readonly performance_noise: Heptapod.Data.Ui.PerformanceNoiseData | null,
+readonly performance_slow_responses: Heptapod.Data.Ui.PerformanceSlowResponsesData | null,
 readonly performance_unavailable: Heptapod.Contracts.CheckRunPresentationPartData | null,
 readonly freshness_suppressed_by: Heptapod.Enums.FreshnessSuppression | null,
 readonly freshness_suppressed_since: string | null,
@@ -2013,6 +2014,15 @@ baseline: number,
 median: number,
 threshold: number,
 marked: boolean,
+}[],
+};
+export type PerformanceSlowResponsesData = {
+readonly limit_ms: number,
+readonly sample_count: number,
+readonly slow_count: number,
+readonly slowest: {
+time: string,
+ms: number,
 }[],
 };
 export type PickerResultsData = {

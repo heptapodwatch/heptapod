@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { AbsoluteTime } from '@/components/absolute-time';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { lazyChart, LazyChart } from '@/components/lazy-chart';
 import type { PerformancePoint } from '@/components/performance-plot';
@@ -64,6 +65,7 @@ export function PerformanceEvidence({
             };
         });
     const latest = data.findLast((point) => point.average !== null);
+    const slow = page.performance_slow_responses;
     return (
         <Card className="overflow-hidden" data-performance-evidence>
             <CardHeader>
@@ -106,6 +108,54 @@ export function PerformanceEvidence({
                                     : `${format.milliseconds(latest.usual)} ${t('ms')}`,
                             mono: latest?.usual != null,
                         },
+                        ...(slow
+                            ? [
+                                  {
+                                      label: t('Slow responses, 24 h'),
+                                      hint: t('slow_responses.hint'),
+                                      value:
+                                          slow.sample_count === 0
+                                              ? '—'
+                                              : t('slow_responses.count', {
+                                                    slow: format.number(
+                                                        slow.slow_count,
+                                                    ),
+                                                    total: format.number(
+                                                        slow.sample_count,
+                                                    ),
+                                                    limit: format.milliseconds(
+                                                        slow.limit_ms,
+                                                    ),
+                                                }),
+                                      mono: true,
+                                  },
+                              ]
+                            : []),
+                        ...(slow?.slowest.length
+                            ? [
+                                  {
+                                      label: t('Slowest'),
+                                      value: (
+                                          <ul className="space-y-0.5">
+                                              {slow.slowest.map((sample) => (
+                                                  <li key={sample.time}>
+                                                      <AbsoluteTime
+                                                          value={sample.time}
+                                                          mode="listTime"
+                                                      />{' '}
+                                                      ·{' '}
+                                                      {format.milliseconds(
+                                                          sample.ms,
+                                                      )}{' '}
+                                                      {t('ms')}
+                                                  </li>
+                                              ))}
+                                          </ul>
+                                      ),
+                                      mono: true,
+                                  },
+                              ]
+                            : []),
                     ]}
                 />
                 <p className="text-xs text-muted-foreground">

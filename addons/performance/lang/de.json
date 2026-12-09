@@ -36,5 +36,13 @@
     "performance.mail_median": "60-Minuten-Median",
     "performance.mail_recovers_below": "Entwarnung unter",
     "performance.presentation.improved": "Schneller geworden: :from s → :to s (:change %)",
-    "performance.mail_event.performance.improved": "schnellere Antwortzeiten"
+    "performance.mail_event.performance.improved": "schnellere Antwortzeiten",
+    "performance.slow_response_limit": "Grenzwert für langsame Antworten",
+    "performance.slow_response_limit_help": "Eine Antwort, die länger dauert, gilt als langsam. Langsame Antworten gelten nie als Ausfall.",
+    "performance.slow_share": "Anteil langsamer Antworten",
+    "performance.slow_share_help": "Eine Warnung setzt voraus, dass mindestens dieser Anteil der Messwerte und mindestens 3 Antworten über dem Grenzwert für langsame Antworten liegen. 0 schaltet diese Regel aus.",
+    "performance.slow_responses": ":slow_count von :sample_count Antworten dauerten länger als :slow_limit ms (Durchschnitt :average ms).",
+    "performance.slow_responses_recovery_band": ":slow_count von :sample_count Antworten dauerten länger als :slow_limit ms. Entwarnung erst unter :recovery_share %.",
+    "performance.presentation.slow_responses_short": ":slow_count von :sample_count Antworten über :slow_limit ms",
+    "performance.presentation.slow_responses_band_short": ":slow_count von :sample_count über :slow_limit ms · Entwarnung unter :recovery_share %"
 }

@@ -225,6 +225,34 @@ final class RollupReader implements DailyRollupReader
     }
 
     /**
+     * Response times above the limit among the samples the performance check reads: succeeded or warning runs with a
+     * numeric total time. The slowest five, slowest first.
+     *
+     * @return array{sample_count: int, slow_count: int, slowest: list<array{time: string, ms: float}>}
+     */
+    public function slowResponses(int $checkId, CarbonImmutable $from, CarbonImmutable $until, int $limitMs): array
+    {
+        $this->validateRecentWindow($from, $until);
+        /** @var object{sample_count: int, slow_count: int, slowest: string|null} $row */
+        $row = DB::selectOne(<<<'SQL'
+            WITH samples AS (
+                SELECT ended_at, 1000 * (metrics->>'total_time_in_seconds')::double precision AS ms
+                FROM check_runs WHERE check_id = ? AND ended_at >= ? AND ended_at < ?
+                    AND result IN ('succeeded', 'warning') AND jsonb_typeof(metrics->'total_time_in_seconds') = 'number'
+            )
+            SELECT count(*)::int AS sample_count, count(*) FILTER (WHERE ms > ?)::int AS slow_count,
+                (SELECT json_agg(json_build_object('time', ended_at, 'ms', ms) ORDER BY ms DESC, ended_at DESC)
+                    FROM (SELECT ended_at, ms FROM samples WHERE ms > ? ORDER BY ms DESC, ended_at DESC LIMIT 5) slowest) AS slowest
+            FROM samples
+            SQL, [$checkId, $from, $until, $limitMs, $limitMs]);
+        /** @var list<array{time: string, ms: int|float}> $slowest */
+        $slowest = $row->slowest === null ? [] : json_decode($row->slowest, true, flags: JSON_THROW_ON_ERROR);
+
+        return ['sample_count' => $row->sample_count, 'slow_count' => $row->slow_count, 'slowest' => array_map(
+            static fn (array $sample): array => ['time' => CarbonImmutable::parse($sample['time'])->utc()->toIso8601String(), 'ms' => (float) $sample['ms']], $slowest)];
+    }
+
+    /**
      * @param  list<int>  $checkIds
      * @return array<int, float|null> Check IDs to the weighted recent response time in milliseconds.
      */
