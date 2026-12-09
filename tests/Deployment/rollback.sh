@@ -160,6 +160,13 @@ curl -fsS -D "$evidence/unpublished-up-after.headers" "http://localhost:$port/up
 dc exec -T app php -r 'require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if ($a->isDownForMaintenance()) { exit(1); }'
 printf 'container before=%s after=%s; backups before=%s after=%s\n' "$container_before" "$(dc ps -q app)" "$backup_before" "$(dc exec -T app sh -ec 'find /backups -type f -name "*.zip" | wc -l')" > "$evidence/unpublished-state.log"
 echo 'PASS case 1: unpublished release leaves HTTP 200 throughout, container and backup count unchanged, maintenance off'
+# A release before the engine default: no engine list, the PHP pools of its default profile. The failing upgrade of case
+# 2 writes the engine default after its snapshot; rollback.sh must bring these values back.
+sed -e '/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=/d' -e 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=2/' \
+    -e 's/^HEPTAPOD_CRAWL_CONCURRENCY=.*/HEPTAPOD_CRAWL_CONCURRENCY=1/' -e 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' \
+    -e 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/' .env.prod > php-pools.env
+cp php-pools.env .env.prod
+run_ok php-pools-start dc up -d --wait --wait-timeout 300
 # Original case 2: a transactional failure leaves the fingerprint unchanged, allowing Mode A.
 cat > release-layer/migrations/2099_01_01_000001_transactional_failure.php <<'PHP'
 <?php
@@ -189,6 +196,16 @@ run_ok image-only-rollback sh "$evidence/generated-image-recovery.sh"
 [ "$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")" = "$image_a" ]
 curl -fsS "http://localhost:$port/login" > /dev/null
 echo 'PASS original case 2: transactional failure is data-neutral; Mode A allowed with unchanged fingerprint'
+grep -q '^Rust check engine: set the PHP worker pools in .env.prod to ' "$evidence/transactional-upgrade.log"
+cmp php-pools.env .env.prod
+for attempt in $(seq 1 60); do
+    dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$evidence/rolled-back-workers.log" || true
+    if grep -q '^workers:checks-heavy-0  *RUNNING' "$evidence/rolled-back-workers.log" && grep -q '^workers:checks-fast-1  *RUNNING' "$evidence/rolled-back-workers.log"; then break; fi
+    sleep 1
+done
+cat "$evidence/rolled-back-workers.log"
+grep -q '^workers:checks-heavy-0  *RUNNING' "$evidence/rolled-back-workers.log" && grep -q '^workers:checks-fast-1  *RUNNING' "$evidence/rolled-back-workers.log"
+echo 'PASS: rollback.sh restores the pre-upgrade .env.prod without the engine list, and the PHP crawl and second fast worker run again'
 rm release-layer/migrations/*.php
 # A completed migration changes the fingerprint before a nontransactional failure writes a probe table.
 cat > release-layer/migrations/2099_01_01_000001_completed.php <<'PHP'
@@ -312,9 +329,10 @@ YAML
 dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml up -d --no-deps horizon
 legacy_horizon=$(dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml ps -q horizon)
 [ -n "$legacy_horizon" ]
-sed -i 's/^WORKER_MEMORY_LIMIT=/HORIZON_MEMORY_LIMIT=/' .env.prod
+# Their default cap was 1990m, no profile value: the engine default leaves the pools of such an install as they are.
+sed -i 's/^WORKER_MEMORY_LIMIT=.*/HORIZON_MEMORY_LIMIT=1990m/' .env.prod
 legacy_cap=$(sed -n 's/^HORIZON_MEMORY_LIMIT=//p' .env.prod)
-[ -n "$legacy_cap" ]
+[ "$legacy_cap" = 1990m ]
 # Horizon names closure job metrics after the closure, so a key can contain spaces.
 dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors "job:Closure (routes/console.php:12)"; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
 [ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 4 ]
@@ -334,6 +352,7 @@ chmod +x "$fresh/legacy-stop-bin/docker"
 run_ok successful-upgrade env PATH="$fresh/legacy-stop-bin:$PATH" LEGACY_STOP_RECORD="$fresh/legacy-stop" ./scripts/upgrade.sh
 grep -qx "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=$legacy_cap" "$evidence/successful-upgrade.log"
 [ "$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || true)" = 0 ]
+grep -q '^Rust check engine: your PHP worker pool values in .env.prod stay.' "$evidence/successful-upgrade.log"
 grep -q '^Stopping the legacy horizon worker container' "$evidence/successful-upgrade.log"
 # A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
 grep -qx 'stop=0 exit=0' "$fresh/legacy-stop"
