@@ -244,7 +244,7 @@ Per-service default caps total 4760 MiB with browser services and 3096 MiB witho
 | Lighthouse |             1536 |
 | Proxy      |              128 |
 
-The worker service runs supervisord and seven `php artisan queue:work` processes by default, one supervisord program per pool in `config/workers.php`: two isolated `checks-fast`, one `checks-crawl`, one dedicated `checks-browser`, one dedicated `notifications`, one shared `icons,reports`, and one dedicated `broadcasts`. `HEPTAPOD_CRAWL_CONCURRENCY` sizes only the crawl pool. `HEPTAPOD_FAST_CONCURRENCY` (default 2) sizes the `checks-fast` pool, which runs uptime, performance, certificate, DNS, domain, cron and application health checks one at a time per worker. Raise it when these checks queue up; each extra worker adds 80 MiB to the worker budget. The browser pool stays at one worker because the Lighthouse service admits one audit at a time. `WORKER_MEMORY_LIMIT` sets the shared worker service cap (these variables live in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once):
+The worker service runs supervisord and seven `php artisan queue:work` processes by default, one supervisord program per pool in `config/workers.php`: two isolated `checks-fast`, one `checks-crawl`, one dedicated `checks-browser`, one dedicated `notifications`, one shared `icons,reports`, and one dedicated `broadcasts`. `HEPTAPOD_CRAWL_CONCURRENCY` sizes only the crawl pool; 0 is allowed only while the Rust check engine runs every crawl type (see [Rust check engine](#rust-check-engine)). `HEPTAPOD_FAST_CONCURRENCY` (default 2) sizes the `checks-fast` pool, which runs uptime, performance, certificate, DNS, domain, cron and application health checks one at a time per worker. Raise it when these checks queue up; each extra worker adds 80 MiB to the worker budget. The browser pool stays at one worker because the Lighthouse service admits one audit at a time. `WORKER_MEMORY_LIMIT` sets the shared worker service cap (these variables live in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once):
 
 | Host RAM                | Profile | Crawl processes | `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` | `WORKER_MEMORY_LIMIT` | All-service caps without/with browser |
 | ----------------------- | ------- | --------------: | -------------------------------: | --------------------: | ------------------------------------: |
@@ -765,18 +765,31 @@ What to watch:
 Memory: the engine's container is capped at 256 MiB, which the install and upgrade memory preflight counts. It used 8.5 MiB on average (11.6 MiB peak) running uptime,
 performance and DNS for 12 checks every minute, and its crawl benchmark (2,000 pages, 20,000 assets) runs within a
 hard 128 MiB cap. Moving types does not shrink the
-PHP worker by itself: its cap is the budget of its pools (`php artisan heptapod:worker-memory`), and every pool keeps at
-least one process. Size the pools down in `.env.prod` with the types:
+PHP worker by itself: its cap is the budget of its pools (`php artisan heptapod:worker-memory`). Size the pools down in
+`.env.prod` with the types:
 
 | Types on the engine                                                               | `HEPTAPOD_FAST_CONCURRENCY` | `HEPTAPOD_CRAWL_CONCURRENCY` | `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` | `WORKER_MEMORY_LIMIT` |
 | --------------------------------------------------------------------------------- | --------------------------- | ---------------------------- | -------------------------------- | --------------------- |
 | none (default)                                                                    | 2                           | 1                            | 768                              | 1640m                 |
 | the fast types (all but `broken_links`, `mixed_content`, `sitemap`, `lighthouse`) | 1                           | 1                            | 768                              | 1560m                 |
 | all but `lighthouse`                                                              | 1                           | 1                            | 256                              | 920m                  |
+| all but `lighthouse`, crawl pool off                                              | 1                           | 0                            | any (unused)                     | 560m                  |
 
-The last row frees 720 MiB of worker cap for the engine's 256 MiB. During an engine outage PHP runs the engine's types
+The third row frees 720 MiB of worker cap for the engine's 256 MiB. During an engine outage PHP runs the engine's types
 with these smaller pools: more slowly, and a crawl above the 256 MiB PHP limit ends as a check error, not a killed
 container. Raise the pools again before switching types back to PHP for good.
+
+`HEPTAPOD_CRAWL_CONCURRENCY=0` (the last row) starts no crawl worker: measured idle on the worker, that is one process of
+about 62 MiB less, and its budget drops from 920m to 560m. The worker refuses to start, and an upgrade refuses before
+maintenance, unless `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` lists `broken_links`, `mixed_content` and `sitemap`.
+`HEPTAPOD_FAST_CONCURRENCY` stays at least 1: PHP alone runs mail delivery checks and the monitor outage control probe in
+that pool, and `lighthouse` keeps its browser worker. With no crawl worker PHP never takes these three types back. During
+an engine outage their due checks wait, and a "Run now" waits too, until the engine runs again; it then runs the
+overdue checks, spread out as after any gap of more than five minutes. When the engine has not run them for ten minutes,
+System health opens `checks_waiting_for_engine` (mail to Owners and opted-in Admins); it resolves once the engine runs
+them again. For a longer outage, let PHP run them: set `HEPTAPOD_CRAWL_CONCURRENCY=1` and `WORKER_MEMORY_LIMIT=920m`
+and run `sudo docker compose --env-file .env.prod up -d --wait`, which recreates the worker and the dispatcher with the
+crawl pool.
 
 ## Running on a PaaS: roles, env, storage
 

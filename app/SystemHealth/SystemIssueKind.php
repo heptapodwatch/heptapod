@@ -26,6 +26,7 @@ enum SystemIssueKind: string
     case ChannelFailing = 'channel_failing';
     case MonitorOutage = 'monitor_outage';
     case SiteDeletionStuck = 'site_deletion_stuck';
+    case ChecksWaitingForEngine = 'checks_waiting_for_engine';
 
     /** @param array<string, int|string|null> $details */
     public function titleKey(array $details = []): string
@@ -46,6 +47,7 @@ enum SystemIssueKind: string
                 ? 'system_issue.monitor_outage.dns.title'
                 : 'system_issue.monitor_outage.network.title',
             self::SiteDeletionStuck => 'A site deletion is not finishing',
+            self::ChecksWaitingForEngine => 'Checks wait for the stopped check engine',
         };
     }
 
@@ -68,6 +70,7 @@ enum SystemIssueKind: string
                 ? 'system_issue.monitor_outage.dns.action'
                 : 'system_issue.monitor_outage.network.action',
             self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
+            self::ChecksWaitingForEngine => 'Broken link, mixed content and sitemap checks wait until the check engine runs again, because no PHP worker runs them. Start the engine service, or set HEPTAPOD_CRAWL_CONCURRENCY to 1 or more.',
         };
     }
 

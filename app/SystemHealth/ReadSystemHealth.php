@@ -29,6 +29,10 @@ final readonly class ReadSystemHealth
                 $depth = Queue::connection($pool->connection)->size($queue);
                 $queues[$pool->connection.':'.$queue] = new HealthMetric($depth >= config()->integer('heptapod.health.queue_down_depth') ? HealthStatus::Down : ($depth >= config()->integer('heptapod.health.queue_warn_depth') ? HealthStatus::Warn : HealthStatus::Ok), $depth);
             }
+            if ($pool->processes === 0) {
+                // A pool of 0 processes starts no program (heptapod:worker-memory); checks_waiting_for_engine covers its types.
+                continue;
+            }
             $running = $live[$pool->name] ?? 0;
             $runningWorkers += $running;
             $workerPools[$pool->name] = new HealthMetric($running === 0 ? HealthStatus::Down : ($running < $pool->processes ? HealthStatus::Warn : HealthStatus::Ok), $running);

@@ -82,6 +82,29 @@ it('refuses an added permanent worker or a raised fast or crawl concurrency with
     $this->artisan('heptapod:worker-memory')->assertSuccessful();
 });
 
+it('runs a crawl pool of 0 only while the engine list names every crawl type, and then starts and budgets no crawl worker', function (): void {
+    file_put_contents($this->cgroup.'/memory.max', "max\n");
+    $path = $this->cgroup.'/workers.conf';
+    config(['workers.pools.checks-heavy.processes' => 0, 'heptapod.rust_engine_check_types' => ['uptime', 'broken_links', 'mixed_content']]);
+    $this->artisan('heptapod:worker-memory', ['--programs' => $path])
+        ->expectsOutputToContain('No PHP worker runs sitemap, and HEPTAPOD_RUST_ENGINE_CHECK_TYPES does not list them')->assertFailed();
+    expect($path)->not->toBeFile();
+
+    config(['heptapod.rust_engine_check_types' => ['broken_links', 'mixed_content', 'sitemap']]);
+    // supervisord and the six other default workers at 64 MiB each, 64 MiB of active jobs, 25% headroom: no crawl reserve.
+    $budgetMiB = (int) ceil((7 * 64 + 64) * 1.25);
+    file_put_contents($this->cgroup.'/memory.max', ($budgetMiB * 1024 * 1024)."\n");
+    $this->artisan('heptapod:worker-memory', ['--programs' => $path])->expectsOutputToContain('HEPTAPOD_CRAWL_CONCURRENCY=0')->assertSuccessful();
+    $programs = parse_ini_file($path, true, INI_SCANNER_RAW);
+    expect($programs)->not->toHaveKey('program:checks-heavy')
+        ->and($programs['group:workers']['programs'])->toBe('checks-fast,checks-browser,delivery,icons-reports,broadcasts');
+    file_put_contents($this->cgroup.'/memory.max', (($budgetMiB - 1) * 1024 * 1024)."\n");
+    $this->artisan('heptapod:worker-memory')->expectsOutputToContain("needs at least {$budgetMiB}m")->assertFailed();
+
+    config(['workers.pools.delivery.processes' => 0]);
+    $this->artisan('heptapod:worker-memory')->expectsOutputToContain('Worker pool delivery runs 0 processes, but only a check pool may')->assertFailed();
+});
+
 it('counts the consolidated role processes that share the worker container', function (): void {
     file_put_contents($this->cgroup.'/memory.max', shippedWorkerCapBytes()."\n");
     $this->artisan('heptapod:worker-memory', ['--all-in-one' => true])->expectsOutputToContain('WORKER_MEMORY_LIMIT is '.intdiv(shippedWorkerCapBytes(), 1024 * 1024).'m')->assertFailed();

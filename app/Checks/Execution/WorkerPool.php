@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Checks\Execution;
 
+use Heptapod\Contracts\CheckRegistry;
 use InvalidArgumentException;
 
 /** One queue worker pool of config/workers.php: `processes` identical `php artisan queue:work` processes. */
@@ -51,10 +52,33 @@ final readonly class WorkerPool
             };
             /** @var non-empty-list<string> $queues */
             /** @var list<int> $backoff */
-            $pools[$name] = new self($name, $options['connection'], $queues, $integer('processes', 1), $integer('memory', 1), $integer('tries', 1), $integer('timeout', 1), $integer('sleep', 0, 3), $backoff, $integer('nice', 0, 0));
+            $pools[$name] = new self($name, $options['connection'], $queues, $integer('processes', 0), $integer('memory', 1), $integer('tries', 1), $integer('timeout', 1), $integer('sleep', 0, 3), $backoff, $integer('nice', 0, 0));
         }
 
         return $pools;
+    }
+
+    /**
+     * Check types whose queue no PHP worker reads, because every pool serving it runs 0 processes.
+     *
+     * @return list<string>
+     */
+    public static function checkTypesWithoutWorkers(CheckRegistry $registry): array
+    {
+        $servedQueues = [];
+        foreach (self::all() as $pool) {
+            if ($pool->processes > 0) {
+                $servedQueues = [...$servedQueues, ...$pool->queues];
+            }
+        }
+        $types = [];
+        foreach ($registry->keys() as $key) {
+            if (! in_array($registry->definition($key)->queue, $servedQueues, true)) {
+                $types[] = $key->value;
+            }
+        }
+
+        return $types;
     }
 
     /**

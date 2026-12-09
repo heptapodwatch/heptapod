@@ -316,8 +316,11 @@ final readonly class ClaimService
         }
 
         $aliveTypes = $this->aliveRustEngineTypes($at ?? $this->clock->now());
+        // A listed type that no PHP worker runs stays with the engine while it is away: its checks wait for the engine
+        // instead of a queue nobody reads, and System health opens checks_waiting_for_engine.
+        $withoutWorkers = WorkerPool::checkTypesWithoutWorkers($this->registry);
 
-        return array_values(array_intersect($configured, $aliveTypes));
+        return array_values(array_intersect($configured, [...$aliveTypes, ...$withoutWorkers]));
     }
 
     /** @return list<string> */

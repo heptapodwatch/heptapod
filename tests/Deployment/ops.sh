@@ -309,6 +309,27 @@ grep -q 'stopped: checks-heavy-0' "$upgrade_root/standalone-stop.log"
 grep -q 'stopped: dispatcher' "$upgrade_root/standalone-stop.log"
 docker rm "$worker"
 echo 'PASS: standalone image without --init stops gracefully with exit0 and no fatal marker'
+# A crawl pool of 0 starts only while the engine list names every crawl type; the worker then renders no crawl program,
+# so its healthcheck passes on the programs it started.
+docker run -d --name "$standalone-zero-refused" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1800m --memory-swap=1800m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" -e HEPTAPOD_CRAWL_CONCURRENCY=0 -e HEPTAPOD_RUST_ENGINE_CHECK_TYPES=broken_links,mixed_content "$APP_IMAGE" > /dev/null
+docker wait "$standalone-zero-refused" > /dev/null
+docker logs "$standalone-zero-refused" > "$upgrade_root/zero-refused.log" 2>&1
+cat "$upgrade_root/zero-refused.log"
+[ "$(docker inspect --format '{{.State.ExitCode}}' "$standalone-zero-refused")" = 1 ]
+grep -q 'No PHP worker runs sitemap, and HEPTAPOD_RUST_ENGINE_CHECK_TYPES does not list them' "$upgrade_root/zero-refused.log"
+if grep -qi 'supervisord started' "$upgrade_root/zero-refused.log"; then echo 'Zero crawl pool without the crawl types started supervisord' >&2; exit 1; fi
+docker rm "$standalone-zero-refused"
+run_standalone -e HEPTAPOD_CRAWL_CONCURRENCY=0 -e HEPTAPOD_RUST_ENGINE_CHECK_TYPES=broken_links,mixed_content,sitemap "$APP_IMAGE"
+worker=$standalone
+wait_worker_health
+docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/zero-pool.status" || true
+cat "$upgrade_root/zero-pool.status"
+grep -q '^workers:checks-fast-0 ' "$upgrade_root/zero-pool.status"
+if grep -q 'checks-heavy' "$upgrade_root/zero-pool.status"; then echo 'Zero crawl pool started a crawl program' >&2; exit 1; fi
+docker stop -t 375 "$worker"
+[ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
+docker rm "$worker"
+echo 'PASS: a crawl pool of 0 refuses without the crawl types on the engine, and with them starts no crawl program and is healthy'
 # External process stand-ins exercise supervisor's parallel drain, not domain jobs.
 cat > "$upgrade_root/delayed-drain.sh" <<'SH'
 #!/bin/sh
