@@ -62,6 +62,11 @@ services:
             AWS_USE_PATH_STYLE_ENDPOINT: 'true'
             XDG_DATA_HOME: /tmp/heptapod/data
             XDG_CONFIG_HOME: /tmp/heptapod/config
+            # Without env_file, the engine default the upgrade writes into .env.prod reaches the roles only from here.
+            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
+            HEPTAPOD_FAST_CONCURRENCY: ${HEPTAPOD_FAST_CONCURRENCY:-2}
+            HEPTAPOD_CRAWL_CONCURRENCY: ${HEPTAPOD_CRAWL_CONCURRENCY:-1}
+            HEPTAPOD_CRAWL_MEMORY_LIMIT_MB: ${HEPTAPOD_CRAWL_MEMORY_LIMIT_MB:-768}
         depends_on:
             postgres:
                 condition: service_healthy
@@ -133,6 +138,9 @@ services:
             <<: *url-environment
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: engine
+            # compose.prod.yaml's own engine concurrency, over the PHP pool keys above.
+            HEPTAPOD_FAST_CONCURRENCY: '16'
+            HEPTAPOD_CRAWL_CONCURRENCY: '1'
             # The engine reads the split connection keys, not DB_URL or REDIS_URL.
             DB_HOST: postgres
             DB_DATABASE: heptapod
