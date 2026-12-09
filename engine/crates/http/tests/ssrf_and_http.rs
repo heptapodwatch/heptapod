@@ -192,6 +192,8 @@ struct RecordedHttpRequest {
     method: String,
     path: String,
     headers: HashMap<String, String>,
+    /// Header names as sent, in their case.
+    header_names: Vec<String>,
     body: Vec<u8>,
 }
 
@@ -222,8 +224,10 @@ async fn read_http_request<S: tokio::io::AsyncRead + Unpin>(
     let path = parts.next()?.to_owned();
 
     let mut headers = HashMap::new();
+    let mut header_names = Vec::new();
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
+            header_names.push(k.trim().to_owned());
             headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
         }
     }
@@ -246,6 +250,7 @@ async fn read_http_request<S: tokio::io::AsyncRead + Unpin>(
         method,
         path,
         headers,
+        header_names,
         body,
     })
 }
@@ -2310,11 +2315,11 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
 // =========================================================================
 
 /// PHP's request on the wire (Guzzle with decode_content and no Accept-Encoding header, HTTP/1.1): Host plus the
-/// public profile, no encoding offer (servers would compress per request, inflating the measured server time) and no
-/// Connection header; TLS offers only http/1.1 in ALPN.
+/// public profile in cURL's title case, no encoding offer (servers would compress per request, inflating the measured
+/// server time) and no Connection header; TLS offers only http/1.1 in ALPN.
 #[tokio::test]
 async fn requests_carry_php_headers_and_negotiate_http11() {
-    const PHP_HEADER_NAMES: [&str; 4] = ["accept", "accept-language", "host", "user-agent"];
+    const PHP_HEADER_NAMES: [&str; 4] = ["Accept", "Accept-Language", "Host", "User-Agent"];
     let policy = Arc::new(TargetAddressPolicy::from_embedded().unwrap());
     let resolver = FakeTargetResolver::new();
     resolver.respond_ips("fixtures.test", vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
@@ -2386,7 +2391,7 @@ async fn requests_carry_php_headers_and_negotiate_http11() {
     let header_names = |seen: &Mutex<Vec<RecordedHttpRequest>>| {
         let requests = seen.lock().unwrap();
         assert_eq!(requests.len(), 1);
-        let mut names: Vec<String> = requests[0].headers.keys().cloned().collect();
+        let mut names = requests[0].header_names.clone();
         names.sort_unstable();
         names
     };
