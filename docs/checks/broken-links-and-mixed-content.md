@@ -1,146 +1,129 @@
 ---
 title: Broken links and mixed content
-description: Crawl a site once a day for broken links and for HTTP resources on HTTPS pages.
-sidebar:
-    order: 1
+description: Crawl your site daily to find broken links, unreachable assets, and insecure HTTP resources on HTTPS pages.
 ---
 
-The broken-links check crawls the HTML pages of a site and checks every link, image, script and stylesheet it finds. The mixed-content check uses the same crawl and reports HTTP resources on HTTPS pages.
+The broken-links check crawls your site's HTML pages and checks every link, image, script, stylesheet, and Open Graph image it finds. The mixed-content check reuses the same daily crawl to flag insecure `http://` resources loaded on `https://` pages. Sharing one crawl gives you both reports without hitting your site twice.
 
-## Results
+## At a glance
 
-| Result      | Broken links                                                                  | Mixed content                                |
-| ----------- | ----------------------------------------------------------------------------- | -------------------------------------------- |
-| **OK**      | No broken links found.                                                        | No HTTP resources on HTTPS pages.            |
-| **Warning** | Broken external links, links that could not be checked, or rate-limited URLs. | —                                            |
-| **Failed**  | Broken internal links.                                                        | At least one HTTP resource on an HTTPS page. |
+| Property | Value                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------- |
+| Default  | On (Mixed content requires an HTTPS site)                                                                           |
+| Schedule | Every 24 hours (presets: 6 hours, 12 hours, 24 hours, 7 days)                                                       |
+| Queue    | `checks-crawl` (can be cancelled while queued or running)                                                           |
+| States   | Broken links: **OK**, **Warning**, **Failed**, **Check error** · Mixed content: **OK**, **Failed**, **Check error** |
 
-A finding stays until a later crawl checks the link again and finds it fixed.
+## How both checks work
 
-## What counts as broken
+### Broken links
 
-- An HTTP error status, an unreachable link or a malformed HTTP(S) URL. A malformed URL shows the page it was found on.
-- An external link is broken only on hard evidence: a 404, 410, other client error or server error. An expired or not-yet-valid certificate, or a certificate for another host, also counts. A server error may first be retried (see below).
-- An external host name that does not resolve, or a TLS handshake that fails, counts once the same failure has lasted at least 3 days, for example "The domain has not resolved for 4 days". Until then the link is not verifiable: the cause may be a short network problem.
-- The 3 days start again when a crawl gets any other answer for the link, a timeout included, or does not reach the link.
-- Links with `javascript:`, `mailto:`, `tel:` or `data:` are ignored.
-- Spaces in a link path are encoded like a browser does before the check. A host name with a character it cannot contain, such as a quote, is malformed and not looked up.
-- Cloudflare's email-protection path `/cdn-cgi/l/email-protection` on the site's host or its `www`/apex alias is ignored by default. Other 404s still count.
-- A page or resource is never broken only because of its size. Above 2 MiB, Heptapod retries the URL with HEAD to get its status. Links inside an oversized page are not read.
+Heptapod starts from your site's configured URL, follows same-origin HTML links up to your depth and page limits, and status-checks the discovered URLs.
 
-## Retries
+- **Internal links** are checked strictly: any HTTP error, DNS failure, TLS error, or malformed URL marks the check **Failed**.
+- **External links** are checked for status only; external pages are never crawled. They are marked broken only on HTTP 4xx/5xx responses, malformed URLs, or invalid TLS certificates.
+- **Persistent external DNS and TLS errors:** An external hostname that fails DNS resolution or a TLS handshake is first treated as **Not verifiable** to avoid alerting on brief internet glitches. Once the exact same failure lasts at least 3 days across runs, it becomes a broken external link (for example, `"The domain has not resolved for 4 days"`). Any other response (including a timeout) or a run that does not reach the link resets the 3-day counter.
+- **Ignored schemes and paths:** Links using `javascript:`, `mailto:`, `tel:`, or `data:` are skipped. Cloudflare's `/cdn-cgi/l/email-protection` path on your site's host (or its `www`/apex alias) is also skipped by default. Spaces in link paths are percent-encoded like a browser does; invalid characters in hostnames (such as quotes) are reported as malformed URLs along with the page where they appeared.
+- **Oversized responses:** A large response is not marked broken on its own. When a response exceeds 2 MiB, Heptapod retries with a `HEAD` request to confirm its status code, without extracting links from the body.
 
-A failure that looks temporary may be checked again, within the limits below, before it is reported. Only a conclusive answer replaces the first result.
+### Mixed content
 
-- May be retried: a timeout, a failed or reset connection, and a server error other than 503.
-- A 429 or 503 may be retried only on resources and external links, and only if its `Retry-After` asks for at most 60 seconds. Accepted are a whole number of seconds, such as `30`, or an HTTP date in exactly this form: `Sun, 06 Nov 1994 08:49:37 GMT`. Any other value, including older date formats, means the link is not asked again.
-- The start page is never retried.
-- A retry answer is conclusive only if it is a working answer (2xx, after following redirects) or a missing page (404 or 410) that counts as broken. It then replaces the first result.
-- Any other retry answer keeps the first result. That includes a redirect that was not followed, a refusal such as 401 or 403, bot protection and a rate limit. It also includes a server error, a timeout, a failed connection and an oversized body; an oversized retry gets no HEAD request.
-- A page that a retry finds missing (404 or 410) counts like a missing page in the first pass: a finding, not lost coverage.
-- Retries start after all other links. A link gets at most two retries.
-- The first retry comes at least 2 seconds after the first answer, the second at least 10 seconds after the next. A link's own latest `Retry-After` can make the wait longer.
-- Retries go out one at a time, host by host, with three times the normal request timeout. A host gets at most 10 retries in one crawl.
-- A retry is sent only if it can finish within the crawl's run time.
-- A page that answers only on a retry is not read for links, so the crawl is incomplete.
+Mixed content requires an HTTPS site URL. During the shared crawl, it inspects images, scripts, stylesheets, frames, media sources, and embedded objects on every HTTPS page and fails if any resource loads over `http://`. Malformed resource URLs are reported under **Broken links**, not here.
 
-## Links that are not broken
+Both checks inspect static HTML only and do not execute JavaScript. For User-Agent and header rules during crawls, see [Request headers](./runs.md#request-headers).
 
-These links appear in their own group and do not count as broken:
+### When a fresh crawl runs
 
-- **Could not be checked**: the first request timed out, could not connect or was reset, and no retry was conclusive (`unchecked (timeout)`, `unchecked (connect)`, `unchecked (connection reset)`). They make an otherwise clean run a Warning.
-- **Not verifiable**: the site blocks automated checks (bot protection), is rate-limited, or the link points to a private network address.
-- **Not verifiable, external links only**: the site requires a login, refuses the request, its host name does not resolve, its certificate chain cannot be verified, or the TLS handshake fails. The same cause on an internal link is broken. A host name that does not resolve or a failing TLS handshake becomes broken after 3 days (above).
+Both checks run once a day by default and share any recent matching crawl.
 
-Identifying the client does not get past a challenge or WAF rule. Ignore links you know are fine.
+- Changing crawl scope settings (depth, page cap, resource types, crawl lists, external link checking, or `robots.txt`) triggers a fresh crawl.
+- Editing **Ignored URLs** re-evaluates the latest crawl if it is still cached, or starts a new crawl if not.
+- Selecting **Run check** on either check always runs a fresh crawl.
 
 ## Settings
 
-| Setting                  | Default | Range                                                                 | Effect                                                                                 |
-| ------------------------ | ------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| **Maximum pages**        | 2,000   | 1–10,000                                                              | Same-origin pages crawled. Mixed content shares this crawl.                            |
-| **Maximum depth**        | 5       | 0–20                                                                  | Link steps from the start page.                                                        |
-| **Check external links** | On      | —                                                                     | Checks the status of external links. External pages are never crawled.                 |
-| **Resource types**       | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | What the broken-links check status-checks. Mixed content always inspects resources.    |
-| **Respect robots.txt**   | On      | —                                                                     | Applies robots.txt to same-origin pages and resources.                                 |
-| **Only new links**       | Off     | —                                                                     | Has no effect on crawls or results.                                                    |
-| **Exclude patterns**     | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
-| **Do not crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns that are never crawled.                                           |
-| **Always crawl URLs**    | Empty   | Up to 1,000                                                           | URLs or `*` patterns crawled even when robots.txt or another rule skips them.          |
-| **Ignored URLs**         | Empty   | Up to 1,000                                                           | Full HTTP(S) URLs or wildcard patterns that are left out of the report and its result. |
+Configure crawl scope and filters in **Broken links** settings (mixed content shares the crawl scope automatically).
 
-### Ignore a link
+| Setting                  | API key                        | Default | Values / limit                                                        | Effect                                                                                          |
+| ------------------------ | ------------------------------ | ------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Maximum pages**        | `max_pages`                    | `2,000` | `1–10,000`                                                            | Maximum same-origin HTML pages crawled per run.                                                 |
+| **Maximum depth**        | `max_depth`                    | `5`     | `0–20`                                                                | Maximum link hops from the start page.                                                          |
+| **Check external links** | `check_include_external_links` | On      | Boolean                                                               | Status-check links to external domains (external pages are never crawled).                      |
+| **Resource types**       | `types`                        | All     | **Link**, **Image**, **Script**, **Stylesheet**, **Open Graph image** | Element types status-checked by Broken links. Mixed content always inspects all resource types. |
+| **Respect robots.txt**   | `respect_robots`               | On      | Boolean                                                               | Follow `robots.txt` rules for same-origin pages and resources.                                  |
+| **Do not crawl URLs**    | `do_not_crawl_urls`            | Empty   | Up to `2,000` entries                                                 | Full URLs or `*` wildcard patterns skipped during crawling.                                     |
+| **Always crawl URLs**    | `force_crawl_urls`             | Empty   | Up to `1,000` entries                                                 | Full URLs or `*` patterns crawled even if `robots.txt` or another rule excludes them.           |
+| **Ignored URLs**         | `whitelisted_urls`             | Empty   | Up to `1,000` entries                                                 | Full HTTP(S) URLs or `*` patterns excluded from Broken links findings and results.              |
+| **Only new links**       | `new_links_only`               | Off     | Boolean                                                               | Kept for Oh Dear API compatibility; does not affect crawls or results.                          |
 
-1. On the **Broken links** check, select **Ignore** next to the link. This works for broken links, links that could not be checked and links that are not verifiable. The link leaves the current report immediately.
-2. To bring a link back into the report, switch to **Ignored** and select **Stop ignoring**. For links ignored by a pattern, change the pattern in **Check settings** instead.
+### Ignoring specific links
 
-Only people who can change the check's settings can ignore or restore links. The check result updates on the next evaluation, usually within a minute. If that result resolves an incident, the normal recovery alert rules apply. **Send to client** does not include ignored links.
+Some links—such as pages behind aggressive bot protection or vendor portals—cannot be checked reliably. You can exclude them directly from the report:
 
-### Ignored URLs
+1. On the **Broken links** check page, select **Ignore** next to any broken, unchecked, or not-verifiable link. It disappears from the current report immediately.
+2. To restore it later, switch the findings view to **Ignored** and select **Stop ignoring**. Links excluded by a wildcard pattern must be edited in **Check settings**.
 
-- Entries match the full URL. Scheme and host case, path spaces and trailing slashes are normalized. Path and query keep their case, and fragments are ignored.
-- `*` matches across path and query, for example `*/news/sample?edition=*`. An exact entry needs an exact query.
-- In a pattern that starts with `*`, write the host in lowercase.
-- An entry that is not a valid URL matches as a glob, without its fragment and with spaces as `%20`.
-- An invalid exact entry is ignored and noted in the run evidence, without showing the entry.
+Only users who can edit the check's settings can ignore or restore links. The check status re-evaluates within about a minute, and normal recovery alert rules apply if ignoring a link resolves an incident. **Send to client** reports omit ignored links.
 
-## Limits and incomplete crawls
+Pattern matching rules for **Ignored URLs**:
 
-| Limit                                         | Default       | Change it with                             |
-| --------------------------------------------- | ------------- | ------------------------------------------ |
-| Pages                                         | 2,000         | **Maximum pages**, up to 10,000            |
-| Same-origin resources and external URLs, each | 10,000        | `HEPTAPOD_CRAWL_MAX_STATUS_URLS`, 1–25,000 |
-| Comparison of pages, resources and findings   | 25,000 items  | Fixed                                      |
-| Run time                                      | 1,200 seconds | `HEPTAPOD_CRAWL_TIMEOUT_SECONDS`, 1–1,200  |
-| Malformed URLs per page                       | 100           | Fixed                                      |
-| Response body                                 | 2 MiB         | Fixed                                      |
-| Parallel requests                             | 5             | Fixed                                      |
+- Entries match the full URL. Scheme and host casing, spaces in paths, and trailing slashes are normalized; path and query casing stay intact, and `#fragments` are ignored.
+- `*` matches across path and query characters (for example, `*/news/sample?edition=*`). Exact entries require an exact query string.
+- If a pattern begins with `*`, write the hostname in lowercase.
+- Invalid exact entries are skipped and noted in the run details without echoing the invalid text.
 
-To raise an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. Larger budgets cost crawl time and memory; size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
+## Results
 
-A crawl that hits a limit is incomplete and says so, for example "Crawl incomplete (cap 2000 reached)". An incomplete crawl does not resolve an incident about findings, except for rate-limited external links (below). It can resolve an incident that only ever had check errors, if it checked at least one link and its result is OK or Warning. It clears findings it checked again and broken links that are gone from the page they were found on. It keeps the rest.
+| Result          | Broken links                                                                                                                           | Mixed content                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| **OK**          | No broken links found.                                                                                                                 | No `http://` resources found on HTTPS pages.    |
+| **Warning**     | Broken external links, links that could not be checked, or rate-limited URLs.                                                          | —                                               |
+| **Failed**      | One or more broken internal links.                                                                                                     | One or more `http://` resources on HTTPS pages. |
+| **Check error** | The start page could not be crawled (network error, login wall, non-HTML, `robots.txt` disallow, bot protection, or crawl time limit). | Same as Broken links.                           |
 
-- A page or resource limit still opens or escalates an incident for confirmed failures and reports new findings.
-- A time limit or the comparison limit opens nothing, escalates nothing and sends no change events. It keeps every earlier finding, even links it saw fixed, and records `time_limit_reached` or the comparison flag in the run evidence.
-- A clean run that hit a limit is OK but incomplete.
-- A 404 or 410 link does not make a crawl incomplete. Unavailable pages, timeouts and limits do.
-- A rate-limited link makes a crawl incomplete unless it is ignored. If the only rate-limited links are external and none of them was broken before, the crawl can still resolve an incident.
+Findings stay open until a later crawl checks the URL again and confirms it is fixed or removed from that page.
 
-Progress reads "N pages checked · M URLs discovered · limit reached". M includes resources and external URLs, so it is not a page count.
+### Links not counted as broken
 
-## When a new crawl runs
+Links that could not be conclusively verified appear in separate groups rather than as broken links:
 
-Both checks run once a day and share one recent crawl.
+- **Could not be checked:** The request timed out, failed to connect, or was reset, and retries were inconclusive. These turn an otherwise clean Broken links run into a **Warning**.
+- **Not verifiable:** Links blocked by bot protection or rate limiting, or pointing to a private network address. For external links only, this group also covers login requirements (`401`/`403`), untrusted certificate chains, and DNS or TLS handshake failures during their first 3 days. (Those same errors on internal links count as broken.)
 
-- A change to depth, limits, resource types, crawl lists, external checking or robots.txt starts a new crawl.
-- A change to **Ignored URLs** schedules an evaluation that reuses a recent crawl if it is still available. If there is no reusable crawl, the check collects a new one.
-- **Run check** on either check always starts a new crawl.
+### Reading check details
 
-## Mixed content
+Findings are paginated on the check page—50 rows per page by default, selectable between 10, 20, 50, and 100 per page. Each broken link displays when it was first seen within retained history. Once a crawl from at least 7 days earlier exists, the check also shows counts of new and fixed findings.
 
-- Mixed content checks the images, scripts and stylesheets of HTTPS pages. An HTTP resource is a finding.
-- A malformed resource URL is reported by broken links, not here.
-- Both checks read HTML only. They do not run JavaScript.
+## Retries and limits
 
-## Check detail
+### Automatic retries
 
-- Detail shows up to 50 findings from the last accepted crawl.
-- `observed_at` and the cap flags describe that crawl. `run_ended_at` and the comparison flag describe the latest run, which may not have replaced it.
-- Each broken link shows its first observation in retained history.
-- New and fixed counts appear once a crawl from at least seven days ago exists.
+Temporary network hiccups are retried at the end of a crawl before reporting a finding:
 
-## Request headers
+- **What gets retried:** Timeouts, connection failures or resets, and HTTP 5xx errors other than `503`. HTTP `429` and `503` are retried only on resources and external links with a `Retry-After` header of 60 seconds or less (whole seconds or an IMF HTTP date). The start page is never retried.
+- **Timing and caps:** Each URL gets up to **2 retries**, waiting at least **2 seconds** before the first and **10 seconds** before the second (longer if `Retry-After` requests it). Retries use a **30-second** timeout (three times the normal 10-second timeout) and run one at a time per host. Retries stop at **10 retries per host** or when the remaining crawl time budget would be exceeded.
+- **Outcomes:** Only a conclusive `2xx` (after redirects) or a missing page (`404`/`410`) replaces the original result. Anything else keeps the first outcome, and oversized retry responses do not trigger a `HEAD` fallback. Pages that only respond on a retry are not parsed for further links, so the crawl is marked incomplete.
 
-All HTTP requests from Heptapod (checks, crawls, sitemaps, site icons, RDAP lookups, update checks and HTTP notifications) send `User-Agent: HeptapodBot/<version> (+https://heptapod.watch/bot)`.
+### Limits and environment variables
 
-Check requests also send these defaults unless the request sets its own:
+| Limit                                           | Default                                   | How to change                                    |
+| ----------------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
+| Pages per crawl                                 | `2,000`                                   | **Maximum pages** check setting (up to `10,000`) |
+| Same-origin resources and external URLs (each)  | `10,000`                                  | `HEPTAPOD_CRAWL_MAX_STATUS_URLS` (`1–25,000`)    |
+| Run time budget                                 | `1,200` seconds                           | `HEPTAPOD_CRAWL_TIMEOUT_SECONDS` (`1–1,200`)     |
+| Request timeout                                 | `10` seconds (`30` seconds on retry)      | Fixed                                            |
+| Parallel requests                               | `5`                                       | Fixed                                            |
+| Response body size                              | `2 MiB` (falls back to `HEAD` for status) | Fixed                                            |
+| Malformed URLs per page                         | `100`                                     | Fixed                                            |
+| Comparison cap (pages, resources, and findings) | `25,000` items                            | Fixed                                            |
 
-| Header            | Value                                             |
-| ----------------- | ------------------------------------------------- |
-| `Accept`          | `text/html,application/xhtml+xml;q=0.9,*/*;q=0.8` |
-| `Accept-Language` | `en,de;q=0.9,*;q=0.5`                             |
+To raise an environment limit, update `.env.prod`, refresh the configuration cache, and restart your workers. Larger crawl budgets increase memory usage and run duration; see [Configuration](../deploy/configuration.md) for worker sizing.
 
-- Update checks and RDAP lookups ask for JSON instead.
-- Site crawler headers and check headers can override them on same-origin requests.
-- After a redirect leaves the origin, only these public headers are sent, even if a later hop returns. Credentials never go to other origins.
-- Lighthouse sends the headless Chrome User-Agent. Certificate, DNS and WHOIS checks make no HTTP requests.
+### Incomplete crawls
+
+When a crawl stops early because of a limit, timeout, unavailable page, or rate limit, Heptapod marks it incomplete (for example, `"Crawl incomplete (cap 2000 reached)"`). During a run, progress displays `"N pages checked · M URLs discovered · limit reached"`, where `M` counts pages, resources, and external URLs together.
+
+- **Page or resource limit reached:** Confirmed new failures still report and can open or escalate incidents. Existing findings that were rechecked and fixed (or removed from their source page) clear; unreached findings stay open.
+- **Time limit or comparison limit reached:** Heptapod preserves all previous findings without opening new incidents, escalating, or sending change events, so partial data does not cause alert churn.
+- **Rate-limited links:** Rate limiting makes a crawl incomplete unless those URLs are ignored. However, if only external links were rate-limited and none of them were already broken, the crawl can still resolve an existing incident.
+- **Clean but incomplete runs:** A crawl that hits a limit with no broken links reports **OK** with an incomplete note. It resolves an earlier incident containing only check errors, provided it verified at least one link.

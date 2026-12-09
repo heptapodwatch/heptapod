@@ -1,109 +1,64 @@
 ---
 title: Mail delivery
-description: Prove that a site's mail really arrives: the site sends a canary mail on a schedule, and Heptapod checks that it arrived.
-sidebar:
-    order: 6
+description: Verify that a site's outbound mail actually arrives by sending scheduled canary messages and checking SPF, DKIM, and DMARC.
 ---
 
-:::note
-Mail delivery is experimental and off by default. Your administrator enables it with `HEPTAPOD_MAIL_DELIVERY_ENABLED=true`; an Owner then switches it on in **Settings → General**.
+:::caution
+Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`), and enable **Mail delivery (experimental)** in **Settings → General**.
 :::
 
-The mail delivery check answers one question: can this site send mail? The site sends one canary mail through its real mail path on a schedule. A sent mail proves only that the site handed it off; an arrived mail proves the whole path works: credentials, provider account, queue worker and DNS.
+Sending an email from your app only proves that the app handed the message to an SMTP server or mail API. The mail delivery check verifies the full delivery path by having your site send a scheduled canary email to a mail relay that reports each arrival back to Heptapod. If a provider account locks up, SMTP credentials expire, a queue worker stalls, or DNS authentication breaks, Heptapod catches it.
 
-## What the results mean
+## At a glance
 
-| Situation                                                     | Result                                 |
-| ------------------------------------------------------------- | -------------------------------------- |
-| A mail arrived within the expected interval plus grace        | **OK**                                 |
-| No mail arrived within the expected interval plus grace       | **Failed**: "No mail received since …" |
-| The last mail arrived, but SPF, DKIM or DMARC reported `fail` | **Warning**, naming the failed check   |
-| The receiving server reported no SPF, DKIM or DMARC result    | **OK**, shown as Not reported          |
+| Property | Value                                                                                           |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| Default  | Off (experimental)                                                                              |
+| Schedule | Evaluated every 5 minutes (fixed); expects a canary every hour, 6 hours, day (default), or week |
+| Queue    | `checks-fast`                                                                                   |
+| States   | **OK**, **Warning**, **Failed**                                                                 |
 
-Before the first mail arrives, the check waits one expected interval plus grace before it fails. Failures open incidents and send alerts like every other check.
+## 1. Set up the mail relay
 
-The check page and the site overview show the last mail: when it arrived and its delay after its `Date` header. They also show the SPF, DKIM and DMARC results of the receiving server. A result the server did not report is never a failure. Each result shows the domain it was checked for: SPF the envelope sender's domain, each DKIM signature its signing domain, and DMARC the sender domain with its policy.
+Heptapod does not receive email directly. A lightweight mail relay receives each canary message and sends a small JSON summary back to Heptapod. These steps use Cloudflare Email Routing and an Email Worker, though any relay that implements the [relay HTTP contract](#relay-http-contract) works.
 
-Heptapod never receives the mail. The relay reports its arrival time, envelope sender, `Date`, `Message-ID`, the three results and the domains they were checked for, and Heptapod keeps only the latest of these per check.
-
-## Why DMARC can fail when SPF and DKIM pass
-
-DMARC passes only when SPF or DKIM passes for a domain that matches the sender domain in the mail's `From`. Under relaxed alignment, the default, a subdomain matches: DKIM for `mail.example.com` counts for `example.com`. A domain with strict alignment needs the exact domain.
-
-For example, a shop sends as `shop@example.com` through a mail provider. SPF passes for `bounces.mailprovider.example`, which authorizes the provider's server, and DKIM for `mailprovider.example`. DMARC fails because neither is `example.com`. Set up the provider's domain authentication, usually a DKIM key for `example.com`.
-
-The DMARC policy is what the domain owner requests for failing mail. `none` requests no action, `quarantine` asks receivers to treat it as spam, and `reject` asks them to refuse it. Each receiver decides itself.
-
-## Add the check
-
-1. [Set up the relay](#set-up-the-relay) first: until the instance has a canary mail address and a relay secret, the check shows **Mail canary not set up** and does not run.
-2. In the site's **Settings → Checks**, turn on **Mail delivery** and **Save**.
-3. Select **Configure Mail delivery**. Set **Expected every** to how often the site sends its canary: hour, 6 hours, day or week (default day). Set the **Grace period** a late mail may take (default 60 minutes).
-4. Open the check. Its **Canary address** is `canary+<token>@example.com`. Owners and Admins see the address; Members see it masked.
-5. **Show email setup** has the snippets below with the address filled in. **Rotate address** replaces the address; the old one stops working at once.
-
-The check evaluates every 5 minutes, so a missing mail and a recovery show soon after they happen. Time while the check is turned off, paused or not set up never counts as missing mail.
-
-## Set up the relay
-
-A mail relay receives the canaries and reports each one to Heptapod. These steps use Cloudflare Email Routing and an Email Worker. Another relay works if it follows the [relay contract](#relay-contract).
-
-1. As an Owner, in **Settings → General → Mail canary**, enter the **Canary mail address**, such as `canary@example.com`, and **Save**. Use an address without a plus.
-2. Select **Generate secret** and copy the **Relay secret**. It is shown once. **Replace secret** issues a new one; canaries are refused until the relay uses it.
-3. In Cloudflare, enable **Email Routing** for the domain and turn on **Subaddressing** in its settings.
-4. Deploy the [example worker](https://github.com/heptapodwatch/heptapod/tree/main/docs/examples/mail-canary-worker). Set `HEPTAPOD_CANARY_URL` to the **Relay endpoint** shown in the settings, then store the secret:
+1. As an Owner, open **Settings → General → Mail canary**, enter a **Canary mail address** without a `+` (for example `canary@example.com`), and select **Save**.
+2. Select **Generate secret** and copy the **Relay secret**. It is shown once. Use **Replace secret** if you ever need to rotate it; canary reports are rejected until the relay uses the new secret.
+3. In Cloudflare, enable **Email Routing** for your domain and turn on **Subaddressing** in its settings.
+4. Deploy the [example Cloudflare worker](https://github.com/heptapodwatch/heptapod/tree/main/docs/examples/mail-canary-worker). Set `HEPTAPOD_CANARY_URL` to the **Relay endpoint** shown in Heptapod, then store the secret and deploy:
 
     ```bash
     npx wrangler secret put HEPTAPOD_SECRET
     npx wrangler deploy
     ```
 
-5. Add a routing rule: custom address `canary@example.com`, action **Send to a Worker**, the worker `heptapod-mail-canary`.
+5. Add an Email Routing rule in Cloudflare for `canary@example.com` with action **Send to a Worker** pointing to `heptapod-mail-canary`.
 
-Each mail delivery check receives mail at its own address, `canary+<token>@example.com`.
+Each mail delivery check gets its own subaddress (`canary+<token>@example.com`). To disable the canary relay instance-wide, clear **Canary mail address** in **Settings → General**; mail delivery checks then show **Mail canary not set up** and stop evaluating.
 
-The worker reads the mail's raw header block. It takes SPF, DKIM, DMARC and their domains only from the first `Authentication-Results` field, and only if its identifier is exactly `mx.cloudflare.net`. SPF is the result for the envelope sender (`smtp.mailfrom`), the one DMARC uses. Cloudflare adds that field above the sender's; anything else is shown as Not reported. When Heptapod refuses a report, the worker rejects the mail, and the sending server returns it as undeliverable.
+## 2. Enable the check in Heptapod
 
-Leave the address empty to turn the canary off: mail delivery checks then show **Mail canary not set up** and stop running.
+Once the relay is configured, turn the check on for each site you want to monitor.
 
-## Relay contract
+1. Open the site's **Settings → Checks**, enable **Mail delivery**, and select **Save**.
+2. Select **Configure** next to **Mail delivery** to choose how often the site sends its canary and how much grace time to allow.
+3. Open the **Mail delivery** check page to copy the site's unique **Canary address** (`canary+<token>@example.com`). Owners and Admins see the full address; Members see it masked.
+4. Select **Show email setup** for copy-paste snippets with the canary address already filled in. If an address leaks, select **Rotate address** to generate a new one; the old address stops working immediately.
 
-The relay posts one JSON object per received mail to the **Relay endpoint**, with `Authorization: Bearer <relay secret>` and `Content-Type: application/json`. The body is at most 8 KB. The domain keys are optional and come together: send all four or none. Every other key is required:
+| Setting            | API key             | Default         | Values                                                                         | Effect                                                                 |
+| ------------------ | ------------------- | --------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| **Expected every** | `expected_interval` | `Day` (`daily`) | `Hour` (`hourly`), `6 hours` (`six_hours`), `Day` (`daily`), `Week` (`weekly`) | How often your site sends its canary email.                            |
+| **Grace period**   | `grace_minutes`     | `60` min        | `5–1,440` min                                                                  | Extra time allowed after the expected interval before the check fails. |
 
-| Key                    | Value                                                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `recipient`            | The SMTP envelope recipient, such as `canary+<token>@example.com`                                                           |
-| `received_at`          | When the relay received the mail, ISO 8601, such as `2026-11-29T10:00:00.000Z`                                              |
-| `from`                 | The envelope sender, or `null`                                                                                              |
-| `date`                 | The mail's `Date` header as ISO 8601, or `null`                                                                             |
-| `message_id`           | The mail's `Message-ID` header, or `null`                                                                                   |
-| `spf`, `dkim`, `dmarc` | The receiving server's result: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror` or `null`            |
-| `spf_domain`           | The domain of the envelope sender SPF was checked for (`smtp.mailfrom`), or `null`                                          |
-| `dkim_domains`         | Each DKIM signature as `{"domain": …, "verdict": …}`: its signing domain (`header.d`) or `null`, and its result; at most 10 |
-| `from_domain`          | The sender domain DMARC checked (`header.from`), or `null`                                                                  |
-| `dmarc_policy`         | The domain's DMARC policy (`policy.dmarc`): `none`, `quarantine`, `reject` or `null`                                        |
+Heptapod evaluates the check every 5 minutes so missed emails and recoveries show up quickly. Time while the check is disabled, paused, or waiting for relay setup does not count toward a missing canary.
 
-A domain is lowercase, has at least two labels, at most 253 characters, and is never an address. A relay without the domain keys still works; the check page then shows its results without domains.
+## 3. Send canary mail from your site
 
-Report only results the relay's own receiving server wrote; never copy headers the sender could set. Other keys, and empty strings instead of `null`, are refused.
+Configure your site to send a small email to its canary address on the schedule you chose above. Always send through the same mail transport your users rely on.
 
-Heptapod trusts the relay: anyone with the relay secret and a check's address can report a mail with any results. Keep the secret in the relay only, and replace it if it leaks.
+### Laravel
 
-The bundled web server refuses bodies above 8 KB on `/mail/canary` before the app reads them. Behind your own proxy or web server, set the same 8 KB request body limit for `/mail/canary`.
-
-| Answer | Meaning                                                             |
-| ------ | ------------------------------------------------------------------- |
-| `204`  | Recorded as the check's last mail                                   |
-| `401`  | Wrong secret                                                        |
-| `404`  | No check has this address, or the canary is off                     |
-| `413`  | Body larger than 8 KB                                               |
-| `415`  | Not JSON                                                            |
-| `422`  | A key is missing, unknown or has a wrong value                      |
-| `429`  | More than 600 reports per minute; retry after `Retry-After` seconds |
-
-## Send the canary from Laravel
-
-Add a mailable and schedule it in the site's Laravel project:
+Create a mailable and schedule it in your Laravel project:
 
 ```php
 <?php
@@ -126,20 +81,23 @@ class HeptapodCanary extends Mailable
         return new Content(htmlString: '<p>Heptapod mail canary</p>');
     }
 }
+```
 
+```php
 // routes/console.php
 use App\Mail\HeptapodCanary;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
 
-// queue() sends through your queue worker like your other mail; use send() if your app sends without a queue.
+// Use queue() to test your queue worker too, or send() if your app sends synchronously.
 Schedule::call(fn () => Mail::to('canary+<token>@example.com')->queue(new HeptapodCanary))
-    ->daily()->name('heptapod-mail-canary');
+    ->daily()
+    ->name('heptapod-mail-canary');
 ```
 
-## Send the canary from WordPress
+### WordPress
 
-Save this as `wp-content/mu-plugins/heptapod-mail-canary.php`:
+Save this must-use plugin to `wp-content/mu-plugins/heptapod-mail-canary.php`:
 
 ```php
 <?php
@@ -154,70 +112,126 @@ add_action('init', function () {
 });
 ```
 
-WP-Cron runs on page visits. On a site with few visitors, trigger `wp-cron.php` from a system cron job.
+WP-Cron only runs on page visits. On low-traffic WordPress sites, trigger `wp-cron.php` from a system cron job so canary emails go out on time.
 
-## Report send errors through application health
+### Test a missing canary
 
-The canary shows a missing mail only after the grace time. A Laravel site that uses [application health](application-health.md) can also report why the last send failed, such as a refused SMTP login, within minutes.
+To verify alerting end to end, pause your site's scheduled send (or point it at a different address) and wait past the grace period. Confirm the check turns **Failed**, then restore the schedule and confirm it recovers.
 
-1. Send the canary synchronously and keep its last outcome in the cache. Store only the exception class and code: exception messages can contain addresses or credentials:
+### Optional: report send errors through application health
 
-    ```php
-    // routes/console.php
-    use App\Mail\HeptapodCanary;
-    use Illuminate\Support\Facades\Cache;
-    use Illuminate\Support\Facades\Mail;
-    use Illuminate\Support\Facades\Schedule;
+The canary check only detects a missing email after the grace period passes. On a Laravel site using [Application health](./application-health.md), you can also catch SMTP or API send exceptions within minutes. Cache the last send outcome with only the exception class and code so credentials never leak:
 
-    Schedule::call(function () {
-        try {
-            Mail::to('canary+<token>@example.com')->send(new HeptapodCanary);
-            Cache::forever('heptapod-canary', ['at' => now()->toIso8601String(), 'error' => null]);
-        } catch (Throwable $exception) {
-            Cache::forever('heptapod-canary', ['at' => now()->toIso8601String(),
-                'error' => class_basename($exception).' (code '.$exception->getCode().')']);
-            throw $exception;
-        }
-    })->daily()->name('heptapod-mail-canary');
-    ```
+```php
+// routes/console.php
+use App\Mail\HeptapodCanary;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schedule;
 
-2. Add a health check that reports the outcome:
-
-    ```php
-    <?php
-    // app/Health/MailCanaryCheck.php
-    namespace App\Health;
-
-    use Illuminate\Support\Carbon;
-    use Illuminate\Support\Facades\Cache;
-    use Spatie\Health\Checks\Check;
-    use Spatie\Health\Checks\Result;
-
-    class MailCanaryCheck extends Check
-    {
-        public function run(): Result
-        {
-            $last = Cache::get('heptapod-canary');
-            $result = Result::make();
-            if ($last === null) {
-                return $result->warning('No canary mail sent yet.');
-            }
-            if ($last['error'] !== null) {
-                return $result->failed('Canary mail failed: '.$last['error']);
-            }
-            if (Carbon::parse($last['at'])->lt(now()->subHours(25))) {
-                return $result->warning('No canary mail sent for more than a day.');
-            }
-
-            return $result->ok('Canary mail sent at '.$last['at'].'.');
-        }
+Schedule::call(function () {
+    try {
+        Mail::to('canary+<token>@example.com')->send(new HeptapodCanary);
+        Cache::forever('heptapod-canary', ['at' => now()->toIso8601String(), 'error' => null]);
+    } catch (Throwable $exception) {
+        Cache::forever('heptapod-canary', [
+            'at' => now()->toIso8601String(),
+            'error' => class_basename($exception).' (code '.$exception->getCode().')',
+        ]);
+        throw $exception;
     }
-    ```
+})->daily()->name('heptapod-mail-canary');
+```
 
-3. Register it with the other checks: `Health::checks([MailCanaryCheck::new(), ...])`.
+```php
+<?php
+// app/Health/MailCanaryCheck.php
+namespace App\Health;
 
-A failed send then shows as **Failed** in the site's application health check. Whether the mail arrived is still judged by the canary.
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Spatie\Health\Checks\Check;
+use Spatie\Health\Checks\Result;
 
-## Test a missing canary
+class MailCanaryCheck extends Check
+{
+    public function run(): Result
+    {
+        $last = Cache::get('heptapod-canary');
+        $result = Result::make();
 
-Pause the site's scheduled send, or point it at another address, and wait past the grace time. Confirm the check turns **Failed**, then restore the send and confirm the recovery.
+        if ($last === null) {
+            return $result->warning('No canary mail sent yet.');
+        }
+        if ($last['error'] !== null) {
+            return $result->failed('Canary mail failed: '.$last['error']);
+        }
+        if (Carbon::parse($last['at'])->lt(now()->subHours(25))) {
+            return $result->warning('No canary mail sent for more than a day.');
+        }
+
+        return $result->ok('Canary mail sent at '.$last['at'].'.');
+    }
+}
+```
+
+Register `MailCanaryCheck::new()` alongside your other Spatie Health checks. Send errors then appear in **Application health**, while actual inbox arrival continues to be verified by **Mail delivery**.
+
+## Results
+
+| Result      | When it happens                                                                                            | What to check                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **OK**      | A canary arrived within the expected interval plus grace, and none of SPF, DKIM, or DMARC reported `fail`. | Unreported authentication verdicts show as **Not reported** and do not cause a warning or failure. |
+| **Warning** | The latest canary arrived, but SPF, DKIM, or DMARC reported `fail`.                                        | Check the failed authentication verdict and domain shown on the check page.                        |
+| **Failed**  | No canary arrived within the expected interval plus grace (`"No mail since …"`).                           | Inspect your app's scheduler, mail queue, SMTP/API credentials, and mail relay logs.               |
+
+Before the first canary arrives, Heptapod waits one full expected interval plus grace before failing. Failures open incidents and send alerts like any other check.
+
+The check page and site overview show when the latest canary arrived and its delivery delay after the `Date` header. They also display SPF, DKIM, and DMARC verdicts with each checked domain. Heptapod keeps only metadata for the latest canary per check and never stores message bodies.
+
+### Why DMARC can fail when SPF and DKIM pass
+
+DMARC only passes when SPF or DKIM passes for a domain that aligns with the address in the mail's `From` header. Under relaxed alignment (the default), a subdomain matches: DKIM signed for `mail.example.com` satisfies DMARC for `example.com`. Strict alignment requires an exact domain match.
+
+For example, suppose a shop sends as `shop@example.com` through a third-party mail provider. SPF passes for `bounces.mailprovider.example` (the provider's envelope domain), and DKIM passes for `mailprovider.example`. DMARC still fails because neither domain aligns with `example.com`. Configure custom domain authentication with your mail provider—typically a DKIM record for `example.com`—so the signature aligns with your `From` domain.
+
+The displayed DMARC policy (`none`, `quarantine`, or `reject`) is the action the domain owner asks receiving servers to take on failing mail.
+
+## Relay HTTP contract
+
+Custom relays report each received canary by sending a `POST` request to the **Relay endpoint** (`/mail/canary`) with:
+
+- `Authorization: Bearer <relay secret>`
+- `Content-Type: application/json`
+- Body size of at most `8 KB` (the bundled Caddy web server enforces this limit before PHP; configure the same 8 KB limit if you run your own reverse proxy)
+
+The JSON object must include all required keys below. The four domain keys (`spf_domain`, `dkim_domains`, `from_domain`, `dmarc_policy`) are optional, but must be sent either all together or omitted together. Unknown keys and empty strings (`""`) are rejected; use `null` for missing values.
+
+| Key                    | Type and rules                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recipient`            | Required. SMTP envelope recipient, such as `canary+<token>@example.com` (max 320 chars).                                                                |
+| `received_at`          | Required. Arrival timestamp in ISO 8601 with `Z` or UTC offset (for example `2026-11-29T10:00:00.000Z`). Must not be more than 5 minutes in the future. |
+| `from`                 | Required (nullable). SMTP envelope sender (max 320 chars) or `null`.                                                                                    |
+| `date`                 | Required (nullable). Mail `Date` header as ISO 8601 with `Z` or offset, or `null`.                                                                      |
+| `message_id`           | Required (nullable). `Message-ID` header (max 998 chars) or `null`.                                                                                     |
+| `spf`, `dkim`, `dmarc` | Required (nullable). Receiving server verdict: `pass`, `fail`, `softfail`, `neutral`, `none`, `temperror`, `permerror`, or `null`.                      |
+| `spf_domain`           | Optional group (nullable). Envelope sender domain checked by SPF (`smtp.mailfrom`), lowercase with at least two labels (max 253 chars), or `null`.      |
+| `dkim_domains`         | Optional group. JSON array of up to 10 objects: `{"domain": "<lowercase domain or null>", "verdict": "<verdict>"}`.                                     |
+| `from_domain`          | Optional group (nullable). Sender domain checked by DMARC (`header.from`), or `null`.                                                                   |
+| `dmarc_policy`         | Optional group (nullable). `none`, `quarantine`, `reject`, or `null`.                                                                                   |
+
+:::note
+Only report authentication verdicts added by your own receiving mail server—never copy `Authentication-Results` headers supplied by the sender. The example Cloudflare worker reads only the first `Authentication-Results` header and accepts it only when its identifier is `mx.cloudflare.net`. Keep the relay secret inside your relay; anyone holding the secret and a check's canary address can submit reports.
+:::
+
+### Relay responses
+
+| Status | Meaning                                                                                                                |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `204`  | Accepted and recorded as the check's latest canary.                                                                    |
+| `401`  | Invalid relay secret.                                                                                                  |
+| `404`  | Unknown canary address, or Mail delivery / Mail canary is turned off.                                                  |
+| `413`  | Request body exceeds 8 KB.                                                                                             |
+| `415`  | `Content-Type` is not JSON.                                                                                            |
+| `422`  | Missing, unknown, blank, or invalid field (including `received_at` more than 5 minutes ahead).                         |
+| `429`  | Rate limit exceeded (more than 600 authenticated reports per minute per relay secret); wait for `Retry-After` seconds. |
