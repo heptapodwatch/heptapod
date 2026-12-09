@@ -108,8 +108,9 @@ it('leaves listed types of a pool without processes to the engine while it is aw
     $sitemap = Check::factory()->create(['type' => CheckKey::Sitemap, 'next_run_at' => now()->subMinute()]);
     $manual = Check::factory()->create(['type' => CheckKey::Sitemap, 'next_run_at' => now()->addHour()]);
     // The engine stopped eleven minutes ago.
+    $stoppedAt = now()->subMinutes(11)->toImmutable();
     foreach (['uptime', 'sitemap', 'broken_links', 'mixed_content'] as $type) {
-        DispatcherHeartbeat::query()->create(['id' => "rust-engine:{$type}:test-host:1", 'last_seen_at' => now()->subMinutes(11)]);
+        DispatcherHeartbeat::query()->create(['id' => "rust-engine:{$type}:test-host:1", 'last_seen_at' => $stoppedAt]);
     }
 
     // PHP takes uptime back as before; the sitemap check stays due for the engine instead of a queue no worker reads.
@@ -124,8 +125,11 @@ it('leaves listed types of a pool without processes to the engine while it is aw
     Queue::assertPushed(RunCheck::class, 1);
 
     app(EvaluateSystemIssues::class)(now()->toImmutable());
+    $this->travel(EvaluateSystemIssues::EngineStartGraceSeconds)->seconds();
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
     $issue = SystemIssue::query()->where('kind', SystemIssueKind::ChecksWaitingForEngine)->whereNull('resolved_at')->sole();
-    expect($issue->details)->toBe(['check_types' => 'broken_links, mixed_content, sitemap', 'engine_seen_at' => now()->subMinutes(11)->toIso8601String()])
+    expect($issue->details)->toBe(['check_types' => 'broken_links, mixed_content, sitemap, uptime', 'engine_seen_at' => $stoppedAt->toIso8601String(),
+        'waiting_check_types' => 'broken_links, mixed_content, sitemap'])
         // The pool starts no program, so System health does not report it as a pool without workers.
         ->and(app(ReadSystemHealth::class)()->workerPools)->not->toHaveKey('checks-heavy');
 
@@ -134,6 +138,32 @@ it('leaves listed types of a pool without processes to the engine while it is aw
     $this->travel(5)->minutes();
     app(EvaluateSystemIssues::class)(now()->toImmutable());
     expect($issue->refresh()->resolved_at)->not->toBeNull();
+});
+
+it('opens a System issue when the engine stops running types PHP takes over, but not while a restarted engine writes its first heartbeat', function (): void {
+    config()->set('heptapod.rust_engine_check_types', [CheckKey::Uptime->value, CheckKey::Dns->value]);
+    foreach (['uptime', 'dns'] as $type) {
+        DispatcherHeartbeat::query()->create(['id' => "rust-engine:{$type}:test-host:1", 'last_seen_at' => now()->subMinutes(11)]);
+    }
+    $open = static fn () => SystemIssue::query()->where('kind', SystemIssueKind::ChecksWaitingForEngine)->whereNull('resolved_at');
+
+    // After a host reboot the dispatcher evaluates on its first tick; the engine's first heartbeat follows seconds later.
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    $restartedAt = now()->addSeconds(3)->toImmutable();
+    foreach (['uptime', 'dns'] as $type) {
+        DispatcherHeartbeat::query()->create(['id' => "rust-engine:{$type}:test-host:2", 'last_seen_at' => $restartedAt]);
+    }
+    $this->travel(5)->minutes();
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    expect($open()->exists())->toBeFalse();
+
+    // The engine stops for good. PHP runs both types meanwhile; the issue opens once the silence outlasts the grace.
+    $this->travel(10)->minutes();
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    expect($open()->exists())->toBeFalse();
+    $this->travel(EvaluateSystemIssues::EngineStartGraceSeconds)->seconds();
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    expect($open()->sole()->details)->toBe(['check_types' => 'dns, uptime', 'engine_seen_at' => $restartedAt->toIso8601String(), 'waiting_check_types' => null]);
 });
 
 it('excludes rust engine heartbeats from php dispatcher health checks', function (): void {

@@ -470,18 +470,20 @@ it('logs the original rollup failure before a subsequent hourly prune failure', 
     expect($errors[1]->context['exception'])->toContain('prune fixture failed');
 });
 
-it('prunes dispatcher heartbeats older than a day but keeps the newest one', function (): void {
-    DispatcherHeartbeat::factory()->create(['id' => 'old', 'last_seen_at' => '2026-10-10T00:00:00Z']);
-    DispatcherHeartbeat::factory()->create(['id' => 'newest', 'last_seen_at' => '2026-10-15T00:00:00Z']);
+it('prunes dispatcher heartbeats older than an hour but keeps the newest one', function (): void {
+    // A restart an hour ago left its row behind; the row of a process stopped 59 minutes ago stays for now.
+    DispatcherHeartbeat::factory()->create(['id' => 'restarted', 'last_seen_at' => '2026-10-19T22:59:00Z']);
+    DispatcherHeartbeat::factory()->create(['id' => 'recent', 'last_seen_at' => '2026-10-19T23:01:00Z']);
+    DispatcherHeartbeat::factory()->create(['id' => 'newest', 'last_seen_at' => '2026-10-19T23:59:55Z']);
+
+    $this->artisan('model:prune', ['--model' => [DispatcherHeartbeat::class]])->assertSuccessful();
+
+    expect(DispatcherHeartbeat::query()->orderBy('id')->pluck('id')->all())->toBe(['newest', 'recent']);
+    $this->travel(1)->day();
 
     $this->artisan('model:prune', ['--model' => [DispatcherHeartbeat::class]])->assertSuccessful();
 
     expect(DispatcherHeartbeat::query()->pluck('id')->all())->toBe(['newest']);
-    DispatcherHeartbeat::factory()->create(['id' => 'recent', 'last_seen_at' => '2026-10-19T12:00:00Z']);
-
-    $this->artisan('model:prune', ['--model' => [DispatcherHeartbeat::class]])->assertSuccessful();
-
-    expect(DispatcherHeartbeat::query()->pluck('id')->all())->toBe(['recent']);
 });
 
 it('keeps the newest PHP dispatcher heartbeat while newer Rust engine heartbeats exist', function (): void {
