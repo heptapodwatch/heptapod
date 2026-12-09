@@ -1,137 +1,183 @@
 ---
-title: Channel setup
-description: Connect Slack, Discord, Microsoft Teams, Telegram, Pushover or ntfy to Heptapod and check the channel with Send test.
-sidebar:
-    order: 6.5
+title: Notification channels
+description: Connect Slack, Discord, Google Chat, Microsoft Teams, Telegram, Pushover or ntfy to Heptapod and test delivery.
 ---
 
-Add a channel under **Settings → Notifications**, **Settings → My notifications** or **Client → Notifications** with **Add channel**, then open it and press **Send test**. Heptapod uses a token or webhook URL that you create, not an "Add to Slack" sign-in: a self-hosted instance has no fixed sign-in address, and the token stays on your instance.
+Heptapod connects directly to your chat and push tools using a bot token or webhook URL you create. Because self-hosted instances do not share a central OAuth callback, your credentials stay inside your own instance.
 
-If a test fails, the channel sheet shows the provider's reason, as listed in the tables below. Failed alerts show it in the incident's **Timeline**.
+Add any channel under **Settings → Notifications** (team), **Settings → My notifications** (personal), or **Client → Notifications** (client) using **Add channel**, then select **Send test** to verify it. For email channels, see [email setup](./email-and-client-updates.md#email-setup). For generic JSON webhooks, see [webhook receivers](./webhook-receivers.md).
 
-Email: see [Email setup](./notifications.md#email-setup). Webhook: see [Verify webhook deliveries](./webhook-receivers.md).
+## Before you start
 
-ntfy and Microsoft Teams channels need an `https://` address. Plain `http://` works only for a private host that the instance Owner lists in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`. After the upgrade that introduced this rule, a channel that was on with another `http://` address is paused and shown as needing attention. Its address is kept. Save an `https://` address, or ask the Owner to list the host and then save the channel again, to resume it.
+Every HTTP-based chat and push channel shares the same delivery safeguards:
 
-### Slack
+- **Timeouts and limits:** Outbound requests use a 5-second connect timeout and a 20-second total timeout, do not follow redirects, and cap provider responses at 1 MiB.
+- **Secret length:** Saved tokens and secrets must be at least 4 characters long (generic webhooks require at least 32 characters).
+- **Private networks (SSRF protection):** Heptapod blocks delivery to private, loopback, link-local, and cloud metadata IP addresses by default. To reach a self-hosted service on a private network (such as ntfy or Mattermost), the instance Owner must list its exact host name or IP in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS` (see [configuration](./deploy/configuration.md)).
+- **HTTPS requirement:** **Slack webhook**, **Discord webhook**, and **Google Chat** always require `https://`, even for hosts in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`. **ntfy** and **Microsoft Teams** require `https://` for public hosts and allow plain `http://` only for private hosts listed in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`.
 
-Heptapod needs a bot token and a channel ID.
+If a test fails, the channel sheet shows the provider's error message. Failed alert deliveries show the same reason in the incident's **Timeline**.
 
-1. Open https://api.slack.com/apps and choose **Create New App → Blank app**. Pick a name and your workspace.
-2. In **OAuth & Permissions → Bot Token Scopes**, add `chat:write`.
-3. Choose **Install to Workspace**, then **Allow**.
-4. Copy the **Bot User OAuth Token**. Leave token rotation off; rotated tokens expire after 12 hours.
-5. In the Slack channel, type `/invite @YourAppName`.
-6. Click the channel name and copy the **Channel ID**.
+## Slack
 
-| Field   | Value                | Format        |
-| ------- | -------------------- | ------------- |
-| Channel | Channel ID           | `C0123456789` |
-| Token   | Bot User OAuth Token | `xoxb-…`      |
+Posts to a Slack channel using a Slack app bot token and channel ID.
 
-| Heptapod shows                 | Fix                                                     |
-| ------------------------------ | ------------------------------------------------------- |
-| `HTTP 200 — not_in_channel`    | Invite the app to the channel (step 5).                 |
-| `HTTP 200 — channel_not_found` | Check the channel ID; private channels need the invite. |
-| `HTTP 200 — invalid_auth`      | Copy the token again from **OAuth & Permissions**.      |
+1. Open `https://api.slack.com/apps` and choose **Create New App → Blank app**, then pick a name and workspace.
+2. Under **OAuth & Permissions → Bot Token Scopes**, add `chat:write`.
+3. Select **Install to Workspace** and click **Allow**.
+4. Copy the **Bot User OAuth Token** (`xoxb-…`). Leave token rotation off because rotated tokens expire after 12 hours.
+5. In Slack, invite the bot to your target channel by typing `/invite @YourAppName`.
+6. Click the channel name and copy its **Channel ID** (`C0123456789`).
 
-### Discord
+Enter these values in Heptapod:
 
-Heptapod needs a bot token and a channel ID.
+- **Channel:** The Slack channel ID (`C0123456789`).
+- **Token:** Your Bot User OAuth Token (`xoxb-…`).
 
-1. Open https://discord.com/developers/applications and choose **New Application**.
+### Troubleshooting Slack
+
+| Error shown in Heptapod        | Fix                                                               |
+| ------------------------------ | ----------------------------------------------------------------- |
+| `HTTP 200 — not_in_channel`    | Invite the app to the channel with `/invite @YourAppName`.        |
+| `HTTP 200 — channel_not_found` | Verify the channel ID; private channels require the invite.       |
+| `HTTP 200 — invalid_auth`      | Copy the Bot User OAuth Token again from **OAuth & Permissions**. |
+
+## Slack webhook
+
+Posts to Slack or any Slack-compatible incoming webhook (such as Mattermost) using a single HTTPS URL. Slack renders Block Kit blocks; Mattermost falls back cleanly to the plain `text` payload.
+
+1. In Slack, enable **Incoming Webhooks** for an app and select **Add New Webhook to Workspace** (or create an incoming webhook in Mattermost under **Integrations → Incoming Webhooks**).
+2. Choose the target channel and copy the generated `https://` webhook URL.
+
+Enter this value in Heptapod:
+
+- **Webhook URL:** Any valid `https://` incoming webhook URL (up to 2,048 characters), such as `https://hooks.slack.com/services/…` or your Mattermost HTTPS webhook URL.
+
+Plain `http://` URLs are rejected. If your Slack-compatible server runs on a private network over HTTPS, ask the instance Owner to add its host to `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`.
+
+## Discord
+
+Posts rich embeds to a Discord channel using a bot token and channel ID.
+
+1. Open `https://discord.com/developers/applications` and select **New Application**.
 2. Copy the **Application ID** from **General Information**.
-3. In **Bot**, choose **Reset Token** and copy the token.
-4. Open `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=19456` with your Application ID, pick your server and choose **Authorize**. This grants View Channels, Send Messages and Embed Links. You need **Manage Server** on that server.
-5. In Discord, turn on **User Settings → Advanced → Developer Mode**.
-6. Right-click the channel and choose **Copy Channel ID**.
+3. Open **Bot**, select **Reset Token**, and copy the bot token.
+4. Visit `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=19456` with your Application ID, pick your server, and select **Authorize** (requires **Manage Server**). This grants View Channels, Send Messages, and Embed Links.
+5. In Discord, enable **User Settings → Advanced → Developer Mode**.
+6. Right-click the target channel and select **Copy Channel ID**.
 
-| Field   | Value      | Format                          |
-| ------- | ---------- | ------------------------------- |
-| Channel | Channel ID | `123456789012345678`            |
-| Token   | Bot token  | the token only, no `Bot` prefix |
+Enter these values in Heptapod:
 
-| Heptapod shows                                             | Fix                                                            |
+- **Channel:** The numeric channel ID (`123456789012345678`).
+- **Token:** The bot token alone, without a `Bot` prefix.
+
+### Troubleshooting Discord
+
+| Error shown in Heptapod                                    | Fix                                                            |
 | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| `HTTP 403 — RequestException — 50001; Missing Access`      | Invite the bot again (step 4) or let its role see the channel. |
-| `HTTP 403 — RequestException — 50013; Missing Permissions` | Allow Send Messages and Embed Links in the channel.            |
-| `HTTP 401 — RequestException — 0; 401: Unauthorized`       | Reset the token and paste the new one.                         |
+| `HTTP 403 — RequestException — 50001; Missing Access`      | Authorize the bot again or allow its role to view the channel. |
+| `HTTP 403 — RequestException — 50013; Missing Permissions` | Grant **Send Messages** and **Embed Links** in that channel.   |
+| `HTTP 401 — RequestException — 0; 401: Unauthorized`       | Reset the bot token in Discord and paste the new token.        |
 
-### Microsoft Teams
+## Discord webhook
 
-Heptapod needs a Workflows webhook URL. Office 365 connector URLs do not work.
+Posts rich embeds to a Discord channel without creating a bot application.
 
-1. In Teams, open **Workflows** and pick the template **Send webhook alerts to a channel**. The "from specific people" and "from people in an org" variants do not work with Heptapod.
-2. Choose the team and channel, then **Save**.
-3. Copy the webhook URL from the workflow's details page.
+1. In Discord, open **Edit Channel → Integrations → Webhooks** on the target channel.
+2. Select **New Webhook**, name it, and click **Copy Webhook URL**.
 
-| Field | Value       | Format      |
-| ----- | ----------- | ----------- |
-| URL   | Webhook URL | `https://…` |
+Enter this value in Heptapod:
 
-| Heptapod shows                      | Fix                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| "Use an HTTPS address. …"           | Teams workflow URLs use `https://`. Copy the URL again from the workflow's details page.                         |
-| `HTTP 429 — RequestException`       | Teams is throttling requests. Wait a minute and send the test again.                                             |
-| Other `HTTP 4xx — RequestException` | Check the URL. In Workflows, turn the workflow on and repair its connection; if it was deleted, create it again. |
-| Test sent, but nothing in Teams     | Open the workflow's run history in Workflows.                                                                    |
+- **Webhook URL:** An `https://` Discord webhook URL on `discord.com`, `ptb.discord.com`, `canary.discord.com`, or `discordapp.com` matching `/api/webhooks/<id>/<token>` (or `/api/vN/webhooks/<id>/<token>`).
 
-### Telegram
+## Google Chat
 
-Heptapod needs a bot token and a chat ID.
+Posts alert cards to a Google Chat space using an incoming webhook.
 
-1. In Telegram, send `/newbot` to @BotFather and follow the prompts. Copy the token it replies with.
-2. Add the bot to your group. For a channel, make it an admin that can post messages.
-3. In the group, send `/start@your_bot_name`. In a channel, publish any post.
-4. Open `https://api.telegram.org/bot<token>/getUpdates` in a browser (the URL contains your token; keep it private). Find the last entry whose `"title"` is your group or channel and copy its `"chat":{"id":…}` number.
+1. Open the target space in Google Chat, click the space name, and open **Apps & integrations → Webhooks**.
+2. Select **Add webhook**, give it a name, and copy the webhook URL.
 
-| Field   | Value     | Format                                                   |
-| ------- | --------- | -------------------------------------------------------- |
-| Chat ID | Chat ID   | groups are negative, e.g. `-1001234567890`; keep the `-` |
-| Token   | Bot token | `123456789:AA…`                                          |
+Enter this value in Heptapod:
 
-| Heptapod shows                                              | Fix                                                                   |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `HTTP 400 — RequestException — Bad Request: chat not found` | Check the chat ID and that the bot is in the group.                   |
-| `HTTP 400 — … group chat was upgraded to a supergroup chat` | Repeat steps 3–4; the last entry has the new ID starting with `-100`. |
-| `HTTP 401 — RequestException — Unauthorized`                | Send `/token` to @BotFather and paste the new token.                  |
+- **Webhook URL:** An `https://chat.googleapis.com/v1/spaces/<space>/messages` URL that includes both `key` and `token` query parameters.
 
-### Pushover
+## Microsoft Teams
 
-Heptapod needs your user key and an application token.
+Posts alerts through a Microsoft Teams Workflows webhook. Older Office 365 Connector URLs do not work.
 
-1. Sign in at https://pushover.net and copy your user key from the dashboard.
-2. Choose **Create an Application/API Token**, name it and copy its token.
-3. Install the Pushover app on your device and sign in.
+1. In Teams, open **Workflows** and choose **Send webhook alerts to a channel**. Avoid the "from specific people" and "from people in an org" templates.
+2. Select the team and channel, then select **Save**.
+3. Copy the generated webhook URL from the workflow details page.
 
-| Field    | Value                 | Format        |
-| -------- | --------------------- | ------------- |
-| User key | User or group key     | 30 characters |
-| Token    | Application API token | 30 characters |
+Enter this value in Heptapod:
 
-| Heptapod shows                                             | Fix                               |
-| ---------------------------------------------------------- | --------------------------------- |
-| `HTTP 400 — RequestException — user identifier is invalid` | Copy the user key again.          |
-| `HTTP 400 — RequestException` and a token error            | Copy the application token again. |
+- **URL:** The Workflows `https://` webhook URL.
 
-### ntfy
+### Troubleshooting Microsoft Teams
 
-Heptapod needs a server URL and a topic, plus an access token for protected topics.
+| Error shown in Heptapod             | Fix                                                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `Use an HTTPS address. …`           | Copy the `https://` URL from the workflow's details page.                                                 |
+| `HTTP 429 — RequestException`       | Teams is rate-limiting requests. Wait a minute and send another test.                                     |
+| Other `HTTP 4xx — RequestException` | Verify the URL, confirm the workflow is turned on, and repair its connection (or recreate it if deleted). |
+| Test accepted, nothing in Teams     | Inspect the workflow's run history inside Teams **Workflows**.                                            |
 
-1. Choose a server, for example `https://ntfy.sh`.
-2. Choose a hard-to-guess topic; anyone who knows it can read it.
-3. Subscribe to the topic in the ntfy app.
-4. For a protected topic, create an access token under **Account** in the ntfy web app.
+## Telegram
 
-| Field  | Value                   | Format                               |
-| ------ | ----------------------- | ------------------------------------ |
-| Server | Server base URL         | `https://ntfy.sh`, without the topic |
-| Topic  | Topic name              | letters, digits, `_`, `-`; up to 64  |
-| Token  | Access token (optional) | `tk_…`                               |
+Sends alerts to a Telegram group or channel through a Telegram bot.
 
-| Heptapod shows                                | Fix                                                                                                                                     |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `HTTP 403 — RequestException — forbidden`     | Add a token that may write to the topic.                                                                                                |
-| `HTTP 401 — RequestException — unauthorized`  | Create a new token and paste it.                                                                                                        |
-| "Not sent: … private, loopback, link-local …" | The server is on a private network; the instance Owner allows it with `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`.                                |
-| "Use an HTTPS address. …"                     | Enter an `https://` server URL. Plain HTTP works only for a private host the instance Owner lists in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`. |
+1. Message `@BotFather` with `/newbot`, follow the prompts, and copy the bot token.
+2. Add the bot to your group, or add it as an admin with permission to post in a channel.
+3. In a group, send `/start@your_bot_name`. In a channel, publish any message.
+4. Open `https://api.telegram.org/bot<token>/getUpdates` in your browser (keep the URL private because it contains your token), find the matching `"title"`, and copy its `"chat":{"id":…}` number.
+
+Enter these values in Heptapod:
+
+- **Chat ID:** The numeric chat ID. Group and channel IDs are negative (for example, `-1001234567890`); keep the leading `-`.
+- **Token:** The bot token (`123456789:AA…`).
+
+### Troubleshooting Telegram
+
+| Error shown in Heptapod                                     | Fix                                                                              |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `HTTP 400 — RequestException — Bad Request: chat not found` | Check the chat ID and confirm the bot is still a member of the group or channel. |
+| `HTTP 400 — … group chat was upgraded to a supergroup chat` | Repeat steps 3–4 to copy the new ID starting with `-100`.                        |
+| `HTTP 401 — RequestException — Unauthorized`                | Send `/token` to `@BotFather` and paste the new token into Heptapod.             |
+
+## Pushover
+
+Sends mobile and desktop push notifications through Pushover.
+
+1. Sign in at `https://pushover.net` and copy **Your User Key** from the dashboard.
+2. Select **Create an Application/API Token**, name it, and copy the token.
+3. Install the Pushover app on your devices and sign in.
+
+Enter these values in Heptapod:
+
+- **User key:** Your 30-character user or group key.
+- **Token:** Your 30-character application API token.
+
+If Heptapod returns `HTTP 400 — RequestException`, check whether the message reports an invalid user identifier or token and copy that value again from Pushover.
+
+## ntfy
+
+Publishes notifications to a hosted (`https://ntfy.sh`) or self-hosted ntfy topic.
+
+1. Choose your ntfy server URL and pick a hard-to-guess topic name (anyone who knows an unprotected topic name can subscribe to it).
+2. Subscribe to that topic in the ntfy app.
+3. For a protected topic, generate an access token under **Account** in the ntfy web app.
+
+Enter these values in Heptapod:
+
+- **Server:** Base server URL without the topic path (for example, `https://ntfy.sh`).
+- **Topic:** Topic name using letters, digits, `_`, or `-` (up to 64 characters).
+- **Token:** Optional access token (`tk_…`) with write permission on the topic.
+
+### Troubleshooting ntfy
+
+| Error shown in Heptapod                       | Fix                                                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `HTTP 403 — RequestException — forbidden`     | Add an access token with write permission for the topic.                                           |
+| `HTTP 401 — RequestException — unauthorized`  | Generate a fresh access token in ntfy and paste it in Heptapod.                                    |
+| `Not sent: … private, loopback, link-local …` | Add the private ntfy host to `HEPTAPOD_DELIVERY_PRIVATE_HOSTS`.                                    |
+| `Use an HTTPS address. …`                     | Use `https://`, or list the private host in `HEPTAPOD_DELIVERY_PRIVATE_HOSTS` for plain `http://`. |

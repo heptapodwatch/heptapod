@@ -1,146 +1,165 @@
 ---
 title: Servers
-description: Watch disk, memory, load and reports of your own servers with a small agent, get alerts and link the sites they host.
+description: Monitor disk, memory, CPU pressure, and availability of your Linux servers with a lightweight agent, and link them to the sites they host.
 ---
 
 :::caution
-Servers are experimental. The feature, its agent, its data and its API may change or be removed. Their data will not be migrated.
+Servers is experimental. The feature, its agent, its stored data, and its API may change or be removed without data migration.
 :::
 
-## What it is
+When a site slows down or stops responding, the fastest way to narrow down the cause is knowing whether the server itself ran out of disk space, memory, or CPU. Servers adds a lightweight host monitoring layer next to your site checks. Install a small read-only Linux agent on each host, link its sites, and get alerted before a full disk or runaway process takes them offline.
 
-Servers are an optional host layer next to your sites. You install a small agent on each Linux server. It reports one sample per minute: disk, memory, CPU and load, plus a few system facts.
+## What Servers monitors
 
-- Where the kernel offers it, the agent also reports pressure (PSI): the share of time since the previous sample in which tasks waited for CPU, memory or disk. PSI needs Linux 4.20 or later, or a kernel with it backported: RHEL and AlmaLinux 8 have it but switch it off, so add the kernel parameter `psi=1` there. Load is reported either way.
-- Heptapod shows the current values and the last 14 days, and alerts when a value stays too high or reports stop.
-- The agent only sends. It opens no port, runs no remote commands and does not update itself.
-- Servers are not application performance monitoring. Heptapod collects no logs, traces, process lists or file contents.
+The Rust agent sends one small metric sample every minute over HTTPS and keeps 14 days of history in Heptapod:
 
-The [agent README](https://github.com/heptapodwatch/heptapod/blob/main/agent/README.md) lists what the agent reads, what it never does and how it is sandboxed.
+- **Resources:** Disk usage per mount (up to 16 local filesystems), RAM usage and 24-hour peaks, CPU usage, and 5-minute load average. Reports Linux pressure stall information (PSI) where the kernel supports it.
+- **System facts:** Uptime, hostname, OS and kernel version, and agent version. Also reports reboot-required status (Ubuntu and Debian), pending OS and security updates (Ubuntu), and public IPs (used only to suggest site links).
+- **Capacity trends:** Automatic 14-day usage verdicts per resource and disk-full forecasts once a mount grows steadily for a week.
 
-## Turn it on
+The agent is strictly outbound and read-only:
 
-Two switches must both be on.
+- It does not open any listening ports, accept remote commands, or update itself automatically.
+- It is not an APM tool: it does not collect logs, traces, process lists, or file contents.
 
-1. The instance Owner sets `HEPTAPOD_SERVERS_ENABLED=true` in `.env.prod` and recreates the containers that read it: `docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`. The default is `false`, a hard off.
-2. An Owner opens **Settings → General** and checks **Servers (experimental)** under **Experimental**, then saves.
+See the [agent README](https://github.com/heptapodwatch/heptapod/blob/main/agent/README.md) for the exact files read, filesystem exclusions, proxy environment variables, and systemd sandboxing rules.
 
-Result: Owners and Admins see **Servers** in the sidebar. Members never see servers, server alerts or the server card on a site.
+## Enable Servers
+
+Turning Servers on takes two steps:
+
+1. Add `HEPTAPOD_SERVERS_ENABLED=true` to `.env.prod` and recreate the containers that read it:
+
+    ```bash
+    docker compose --env-file .env.prod up -d --force-recreate app worker scheduler
+    ```
+
+2. As an Owner, open **Settings → General**, check **Servers (experimental)** under **Experimental**, and select **Save**.
+
+Once enabled, **Servers** appears in the sidebar for Owners and Admins. Members do not see servers, server alerts, or the server card on sites.
 
 ## Add a server and install the agent
 
-The server needs systemd on amd64 or arm64, `curl` and `sha256sum`, and it must reach your Heptapod address over HTTPS.
+Each host needs Linux with systemd on `amd64` or `arm64`, `curl`, `sha256sum`, and outbound HTTPS access to your Heptapod instance.
 
 1. Open **Servers** and select **Add server**.
-2. Enter a name and select **Add server**.
-3. Under **Install the agent**, copy the **Install command** and run it on the server.
-4. When the installer asks for the agent token, paste the **Agent token** from the page. The page shows the token once.
+2. Enter a name for the server and select **Add server**.
+3. Under **Install the agent**, copy the **Install command** and run it on the target host.
+4. When prompted, paste the **Agent token** shown on the page (input is hidden, and the token is displayed only once).
 
-The install command has this form:
+The install command follows this shape:
 
 ```sh
 d=$(mktemp -d) \
   && cd "$d" \
   && curl -fsSLO --proto '=https' https://github.com/heptapodwatch/heptapod/releases/download/vX.Y.Z/install.sh \
-  && sudo sh install.sh --version vX.Y.Z --endpoint https://heptapod.example.com/agent/v1/report
+  && sudo sh install.sh --version vX.Y.Z --endpoint https://monitor.example.com/agent/v1/report
 ```
 
-Result: the server changes from **Awaiting first report** to **Reporting**, and the page shows its values.
+Once the first sample arrives, the server switches from **Awaiting first report** to **Reporting** and metrics appear on the page.
 
-- The script and the agent come from the GitHub release of your Heptapod version, never from your instance. **Download, verify the checksum, then run** shows a variant that checks the checksum first.
-- An instance that runs no release installs the agent of the latest release. Without a known release, the page shows no command.
-- Lost the token? Select **Rotate token…** on the server page and run the installer again. The old token stops working at once.
-- **Remove server…** deletes the server and its samples. Uninstall the agent on the server with `sudo sh install.sh --uninstall`.
+### Verifying downloads
+
+The installer script and binary always download from the matching GitHub release, never from your Heptapod instance. The script verifies `SHA256SUMS` automatically, and **Download, verify the checksum, then run** on the server page shows a variant that checks the script's checksum before running it.
+
+If you have the [GitHub CLI](https://cli.github.com/), you can also verify build provenance before running `install.sh` and after installing the binary:
+
+```sh
+gh attestation verify install.sh --repo heptapodwatch/heptapod \
+  --signer-workflow heptapodwatch/heptapod/.github/workflows/release-bundle.yml
+
+gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapod \
+  --signer-workflow heptapodwatch/heptapod/.github/workflows/release-bundle.yml
+```
+
+### Upgrading, rotating tokens, and troubleshooting
+
+- **Upgrade the agent:** Download the new version's `install.sh` and run it with the new `--version vX.Y.Z`. Omit `--endpoint` to keep the existing endpoint, and press Enter at the token prompt to keep the existing token.
+- **Rotate a token:** Select **Rotate token…** on the server page, then re-run the installer with the new token. The old token stops working immediately.
+- **Inspect agent logs or test a sample:**
+
+    ```sh
+    heptapod-agent --once --dry-run   # print the sample that would be sent, then exit
+    heptapod-agent --version
+    journalctl -u heptapod-agent      # delivery status, rejections, and retry backoff
+    ```
+
+- **Remove a server and uninstall:** Select **Remove server…** on the server page to delete the server, unlink its sites, delete its 14 days of samples, and revoke its token immediately. Then remove the binary, config, and systemd unit on the host with:
+
+    ```sh
+    sudo sh install.sh --uninstall
+    ```
 
 ## Link sites
 
-Link each site to the server it runs on. A linked site shows the server on its Overview, and the server page lists its sites.
+Link each site to the server it runs on so every site's **Overview** shows its host card and each server page lists its hosted sites with problem sites sorted first.
 
-- Select **Link site…** on the server page, or pick the **Server** in a site's settings.
-- A site runs on one server. Linking it to another server moves it there.
-- **Suggested from DNS** lists sites on no server whose DNS check resolves the site's host name to an address this server reports. A site behind a CDN is never suggested.
+- Select **Link site…** on a server page, or choose **Server** in a site's settings.
+- Each site belongs to one server at a time; linking it to another server moves it there.
+- **Suggested from DNS** lists unlinked sites whose DNS check resolves to a public IP address reported by the server. Sites behind a CDN resolve to the CDN's IP instead and will not appear in suggestions.
 
-## Read the values
+## Reading server metrics
 
-The list shows each server's last 24 hours; the server page adds 7 or 14 days of history and what the last 14 days say.
+The **Servers** list summarizes each host over the last 24 hours. Opening a server adds 7-day and 14-day charts plus capacity summaries.
 
-- **Waiting** is the share of the last 24 hours in which processes waited for CPU, memory or disk, with the main cause; the dashed line marks 10 %. Without PSI the column shows the load per vCPU instead, as the share of the day at or over its threshold, and sorts after the servers with PSI.
-- **RAM peak** is the highest RAM use in 24 hours; the ring marks the current use. **Disk used** is the fullest disk at the last report; the ring marks its 24-hour peak.
-- Red with **Low memory** or **Almost full** means the alert is open. Orange with **Near threshold** means the level held for the alert's duration is within 10 points of the threshold; a short peak never colours a meter.
-- Once a disk's daily low points grow for 7 days, the list says when it is full at that rate.
-- Per resource, the server page says when the last 14 days were mostly unused, tight at peaks, short or over the threshold all day. **Usage over 14 days** filters the list by these.
+- **Waiting (PSI):** Shows the share of the last 24 hours processes waited for CPU, memory, or disk I/O, with the main bottleneck and a 10% dashed line. On kernels without PSI, Heptapod falls back to 5-minute load per vCPU (as the share of the day at or above threshold) and sorts those hosts after PSI-capable ones.
+- **RAM peak and Disk used:** **RAM peak** shows the highest RAM usage in the last 24 hours, with a ring marking current usage. **Disk used** shows current usage on the fullest watched mount, with a ring marking its 24-hour peak.
+- **Meter colors:** Grey means healthy. Orange (**Near threshold**) means the level sustained across the alert's duration is within 10 percentage points of the alert threshold—brief spikes do not turn a meter orange. Red (**Low memory** or **Almost full**) means an alert is open.
+- **Disk-full forecast:** Once a mount's daily low point rises for at least 7 consecutive days, Heptapod estimates how many days remain until the disk fills at that rate.
+- **14-day usage summaries:** Each server page summarizes every resource over the last 14 days (for example, _mostly unused_, _tight at peaks_, _short_, or _over the threshold all day_). Use **Usage over 14 days** on the Servers list to filter hosts that are running tight or have spare capacity.
 
-## Alerts
+:::note
+PSI requires Linux 4.20 or later (or a kernel with PSI backported). RHEL 8 and AlmaLinux 8 include PSI but disable it by default—add `psi=1` to your kernel boot parameters there if you want **Waiting** metrics. Load averages are always reported regardless of kernel version.
+:::
 
-A server issue opens when a value stays at or above its threshold in every sample for the whole duration. A missed report breaks the streak. The first sample below the threshold resolves the issue.
+## Alerts, thresholds, and snoozing
 
-| Issue                | Default threshold                   | Default duration |
-| -------------------- | ----------------------------------- | ---------------- |
-| **Disk almost full** | 90 % used, on each mount            | 15 min           |
-| **Low memory**       | 90 % of RAM used                    | 10 min           |
-| **High load**        | 5-minute load of 2 × the vCPU count | 15 min           |
-| **No report**        | No report for 2 min                 | None             |
+A resource issue opens when every sample across the configured duration stays at or above the threshold. A missed report breaks the streak, and the first sample back below the threshold resolves the issue.
 
-- Heptapod looks for missing reports every five minutes. The next report resolves **No report**.
-- Sometimes Heptapod itself is down for more than about 90 seconds, or in maintenance mode during an upgrade. When it notices this, **No report** waits 3 minutes after Heptapod is back for the next report. A longer threshold of the server applies instead. Agents from Heptapod 0.21 or earlier can take up to 10 minutes to report again after a long outage, so they can trigger a false **No report**; upgrade them. Heptapod notices this through its container healthcheck. Without a healthcheck, or when the web app stays down for more than 15 minutes, **No report** uses the normal threshold.
-- To change thresholds for one server, open **Settings…** on its page. Under **Alert thresholds**, set each value and duration; disks can differ per mount. **Reset** restores the default.
-- Under **Mounts**, clear a mount to ignore it. It never alerts, and its open issue ends without a recovery alert.
+| Issue                            | Default threshold         | Allowed threshold | Default duration | Allowed duration |
+| -------------------------------- | ------------------------- | ----------------- | ---------------- | ---------------- |
+| **Disk almost full** (per mount) | `90%` used                | `1–100%`          | `15 min`         | `1–1,440 min`    |
+| **Low memory**                   | `90%` of RAM used         | `1–100%`          | `10 min`         | `1–1,440 min`    |
+| **High load**                    | `2.0 × vCPU` (5-min load) | `0.1–100 × vCPU`  | `15 min`         | `1–1,440 min`    |
+| **No report**                    | `2 min` without a report  | `2–60 min`        | —                | —                |
+
+To customize thresholds for a single server, select **Settings…** on its page. Under **Alert thresholds**, edit any value or duration (each disk mount can have its own threshold) or select **Reset** to restore the default. Under **Mounts**, clear a mount's checkbox to ignore it; ignored mounts stop alerting and close any open disk issue without sending a recovery alert.
+
+Heptapod checks for missing reports every 5 minutes, and the next arriving report resolves **No report**.
+
+:::note
+**Heptapod downtime grace window:** If Heptapod goes down for over 90 seconds or enters maintenance mode during an upgrade, **No report** pauses briefly. After Heptapod returns, it waits at least 3 minutes (or the server's own threshold, if longer) before alerting. This grace window relies on the container healthcheck and applies to outages up to 15 minutes. Keep your agents upgraded so they retry within one minute after an outage.
+:::
 
 ### Snooze a server
 
-Select **Snooze** on the server page and choose 1 hour, 1 day, 7 days or **Until a date…**. **End snooze** ends it early.
+Select **Snooze** on a server page to silence alerts for 1 hour, 1 day, 7 days, or **Until a date…** (select **End snooze** to cancel early). Samples continue arriving and issues still open and resolve normally:
 
-- The server keeps reporting, and issues keep opening and resolving.
-- An issue that opens during the snooze is sent when the snooze ends, if it is still open.
-- A recovery during the snooze sends no alert.
+- Any issue still open when the snooze ends sends its alert at that time.
+- Issues that resolve before the snooze ends do not send a recovery alert.
 
 ### Who gets server alerts
 
-Server alerts use the **Servers** category in the notification settings: **Immediately**, **Digest** or **Off**.
+Server alerts are controlled by the **Servers** category in notification settings (**Immediately**, **Digest**, or **Off**):
 
-| Channel                                | Servers                                       |
-| -------------------------------------- | --------------------------------------------- |
-| Personal channels of Owners and Admins | On by default                                 |
-| Team channels                          | Off by default; turn **Servers** on to opt in |
-| Team channels limited to one client    | Never                                         |
-| Client channels and Members' channels  | Never                                         |
+| Channel                                | Servers category        |
+| -------------------------------------- | ----------------------- |
+| Personal channels of Owners and Admins | On by default           |
+| Team channels (all sites)              | Off by default (opt in) |
+| Team channels scoped to one client     | Not available           |
+| Client channels and Members' channels  | Not available           |
 
-- Quiet hours hold server alerts until they end. Digests work as for site alerts; see [quiet hours and digests](./notifications.md#quiet-hours-and-digests).
-- A recovery goes to the channels that received the problem on its own.
-- Webhook channels receive a `server` object; see [server alerts](./webhook-receivers.md#server-alerts).
+Quiet hours hold server alerts until quiet hours end, and digests group server alerts alongside site alerts; see [Notifications](./notifications.md). Recovery alerts go to every channel that received the original problem immediately. For webhook payloads, see [Webhook receivers](./webhook-receivers.md).
 
-## API
+## API access
 
-The API reads servers and snoozes them. Both abilities need an Owner or Admin token for all clients; a token for one client cannot get them. The form offers them only while servers are on.
-
-| Endpoint                          | Ability          | Effect                                                                                                                                                 |
-| --------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/servers`                | `servers:read`   | Lists servers with their state, open issue count and current values, paged. `filter[state]` takes `awaiting`, `reporting`, `no_report` or `attention`. |
-| `GET /api/servers/{id}`           | `servers:read`   | One server with its thresholds, facts, open issues and the linked sites the token can see.                                                             |
-| `GET /api/servers/{id}/issues`    | `servers:read`   | The server's issues, open and resolved, paged.                                                                                                         |
-| `POST /api/servers/{id}/snooze`   | `servers:snooze` | Snoozes alerts: `{"minutes": 30}` (1–525600), or `snooze_until` with a `Z` or offset, at most 365 days ahead.                                          |
-| `POST /api/servers/{id}/unsnooze` | `servers:snooze` | Ends the snooze.                                                                                                                                       |
-
-Snooze a server around a deploy, then end the snooze:
-
-```sh
-curl -X POST https://heptapod.example.com/api/servers/3/snooze \
-  -H "Authorization: Bearer $HEPTAPOD_TOKEN" -H "Accept: application/json" \
-  -H "Content-Type: application/json" -d '{"minutes": 30}'
-# deploy
-curl -X POST https://heptapod.example.com/api/servers/3/unsnooze \
-  -H "Authorization: Bearer $HEPTAPOD_TOKEN" -H "Accept: application/json"
-```
-
-- Snooze and unsnooze return only the server id and the snooze end (`id`, `snoozed_until`).
-- While servers are off, every server endpoint returns 404.
-- Every operation and field is in the [API reference](https://heptapod.watch/docs/reference/api/endpoints/) and the [OpenAPI document](./api.md#openapi-document).
+Owner and Admin API tokens scoped to all clients can read servers and issues (`servers:read`) and snooze or unsnooze server alerts (`servers:snooze`), such as around a deployment. These abilities are offered only while Servers is enabled, and every server endpoint returns `404` while Servers is off. See the [API guide](./api.md) and the [API endpoint reference](https://heptapod.watch/docs/reference/api/endpoints/) for request and response schemas.
 
 ## Turn it off
 
-Clear **Servers (experimental)** in **Settings → General**, or set `HEPTAPOD_SERVERS_ENABLED=false` in `.env.prod` and recreate the containers: `docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`.
+Clear **Servers (experimental)** in **Settings → General**, or set `HEPTAPOD_SERVERS_ENABLED=false` in `.env.prod` and recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`).
 
-- **Servers**, the server pages, the server card on sites and the **Servers** notification category disappear.
-- The server endpoints of the API and the agent endpoint return 404. Agents retry every 15 minutes.
-- Heptapod keeps servers, samples, site links and issues. It deletes no samples while servers are off.
-- Alerts not yet sent wait. When servers are on again, an alert goes out if its issue is still open.
+- **Servers**, individual server pages, site server cards, and the **Servers** notification category are hidden from the UI.
+- Server API endpoints and the agent ingest endpoint return `404` (installed agents back off and retry every 15 minutes).
+- Existing servers, samples, site links, and issues stay intact in the database, and samples are not pruned while Servers is off.
+- Unsent alerts wait until Servers is turned back on and fire then if their issue is still open.

@@ -1,87 +1,74 @@
 ---
-title: Maintenance
-description: Mute alerts during planned work and get one catch-up alert for anything still failing at the end.
-sidebar:
-    order: 7
+title: Maintenance windows
+description: Mute alerts during planned work on sites, clients or tags, and send one catch-up alert for anything still failing afterward.
 ---
 
-A maintenance window marks planned work on one site, a client's sites or every site with a tag. Checks keep running during the window, and you choose whether its alerts are muted.
+A maintenance window marks planned work on a single site, all sites for a client, or every site with a tag. Checks keep running and recording incidents throughout the window, while you choose whether to mute notifications.
 
 ## Schedule a window
 
-Owners and Admins schedule windows.
+Owners and Admins can create maintenance windows.
 
-1. Open **Maintenance** and select **New window**. On a site, **Schedule maintenance** in the header opens the same sheet for that site.
-2. Choose the **Target**: **Site**, **Client** or **Tag**, then the record.
-3. Enter **Starts** and **Ends** in 24-hour format and choose the **Timezone**. Site and client windows default to the client's time zone; tag windows default to your time zone.
-4. Choose **Repeats**: **Once**, **Daily**, **Weekly** or **Monthly**.
-5. Set **Mute alerts during the window** and **Alert if still failing at the end**. Both are on by default.
-6. Select **Schedule maintenance**.
+1. Open **Maintenance** and select **New window** (or select **Schedule maintenance** from any site's header to prefill that site).
+2. Choose the **Target**: **Site**, **Client**, or **Tag**, then pick the record.
+3. Enter **Starts** and **Ends** in 24-hour format and pick the **Timezone**. Site and client windows default to the client's time zone; tag windows default to your profile time zone.
+4. Optionally enter a **Reason** describing the planned work.
+5. Under **Repeats**, pick **Once**, **Daily**, **Weekly**, or **Monthly**.
+6. Keep or toggle **Mute alerts during the window** and **Alert if still failing at the end** (both are on by default).
+7. Select **Schedule maintenance**.
 
-The list shows 50 windows per page, each **Planned**, **Active** or **Done**. Filter it by **Window state** and client. A site's **Overview** links to that site's windows; a shared window the site left early shows as **Done** with its departure time.
+The **Maintenance** list defaults to 50 windows per page (you can switch between 10, 20, 50, and 100) and labels each window **Planned**, **Active**, or **Done**. Filter the list by **Window state** or client. A site's **Overview** links straight to its windows; if a site leaves a shared client or tag window early, that window shows as **Done** at the departure time.
 
 ## What happens during a window
 
-- A window is active from its start, inclusive, until its end, exclusive. It ends on its own.
-- Incidents open, recover and stay visible as usual.
-- A muted window sends no opening or recovery alerts. It also stops all reminders for its sites, including reminders for incidents that opened before the window.
-- An unmuted window changes no notifications.
-- Client and tag windows include the sites that belong to the client or tag at check time. Sites added later join automatically.
-- A site's **Overview** shows the active or next window, muted or not, on its **Maintenance** action. The site's section list marks an active window with **Maintenance**.
+- A window is active from its start time (inclusive) until its end time (exclusive) and closes automatically.
+- Checks keep running, and incidents open, resolve, and stay visible in history as normal.
+- A muted window suppresses opening alerts, recovery alerts, and all **Down** reminders for covered sites, including reminders for incidents opened before the window started.
+- An unmuted window marks planned work without changing alert delivery.
+- Client and tag windows match dynamically at check time, so sites added to that client or tag later join automatically.
+- A site's **Overview** displays the active or upcoming window on its **Maintenance** control, and the site navigation marks active maintenance with **Maintenance**.
 
 ## Catch-up alerts
 
-With **Alert if still failing at the end** on, each incident that opened during a muted window and is still open at its end gets one alert. It follows the normal routing of each channel: categories, site mutes, quiet hours and digests.
+When **Alert if still failing at the end** is on, any incident that opened during a muted window and is still open when the window ends triggers a catch-up alert. Catch-up alerts follow each channel's normal categories, site exceptions, quiet hours, and digests.
 
-- Each uptime outage (Down) gets its own opening alert per channel, with its saved alert sensitivity. Its note reads "Maintenance has ended. This interruption is still ongoing."
-- All other failing checks of a site share one message per channel, titled `[After maintenance] <site> is still failing`. It waits for the latest due time among its checks. Uptime delays do not hold it back.
-- An uptime incident without saved alert sensitivity joins this shared message.
-- A channel gets only the checks whose categories it receives. A site with no matching channel sends nothing.
-- A check grouped under the site's uptime outage is covered by the outage alert.
-- An incident that recovered before the end gets no catch-up. A waiting catch-up is dropped when all its incidents recover.
-- Active check snoozes still suppress their incidents.
-- While another muted window on the site is still active, the catch-up waits for it.
-- When overlapping muted windows cover an incident, the catch-up belongs to the window with catch-up on, then the window ending first.
-- A site that leaves a shared window early gets its catch-up when it leaves. The other sites wait for the window's end.
-- The catch-up counts as the opening alert. Later reminders and the recovery alert follow from it.
+- **Uptime outages:** Each open uptime outage sends its normal opening alert per channel with the note "Maintenance has ended. This interruption is still ongoing." Any check grouped under that outage is covered by the uptime alert.
+- **Other failing checks:** All other failing checks on the same site combine into one message per channel titled `[After maintenance] <site> is still failing`. Each channel includes only the categories it subscribes to.
+- **No false catch-ups:** Incidents that recovered before the window ended do not trigger a catch-up. Active check snoozes still suppress their incidents.
+- **Overlapping or shared windows:** If another muted window still covers the site, the catch-up waits until that window ends too. When overlapping muted windows cover an incident, the earliest-ending window with catch-up enabled owns it. A site leaving a shared window early gets its catch-up immediately while remaining sites wait for the window to finish.
+- **Follow-up alerts:** The catch-up counts as the opening alert, so later reminders and the recovery alert follow from it.
 
-Catch-up alerts need the notification worker. Sent means the mail server or chat service accepted the message, not that someone read it.
+If **Alert if still failing at the end** is off, a still-open uptime outage sends its opening alert at the window end or its alert-sensitivity deadline, whichever is later, and reminders follow the site's [reminder schedule](./alert-sensitivity.md#reminders).
 
-With **Alert if still failing at the end** off, a still-open Down incident sends its first alert at the window end or its alert-sensitivity due time, whichever is later. Reminders then follow the site's [reminder schedule](./notifications.md#reminders). See [notifications](./notifications.md) for channels, alert sensitivity and reminders.
+## Edit, end, skip, or delete a window
 
-## End, skip or delete a window
+Owners and Admins manage windows from the row actions in the **Maintenance** list:
 
-Owners and Admins use the row actions in the list:
+| Action              | Applies to                       | Effect                                                                                                                                                           |
+| ------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Edit**            | Any window that has not ended    | Updates a one-time window directly, or updates future occurrences of a recurring series while leaving active and past runs unchanged. Repeat type cannot change. |
+| **End window**      | An active window                 | Takes its sites out of maintenance immediately. Other active windows keep running.                                                                               |
+| **Skip occurrence** | A planned occurrence in a series | Removes only that single occurrence while keeping the rest of the series.                                                                                        |
+| **Delete window**   | A planned one-time window        | Permanently deletes the planned window.                                                                                                                          |
+| **Delete series**   | A recurring series               | Deletes future occurrences; an occurrence already running finishes on schedule.                                                                                  |
 
-| Action              | Applies to                       | Effect                                                                                                                                         |
-| ------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Edit**            | A window that has not ended      | A one-time window changes itself. A recurring window changes its future occurrences; active and past ones stay. The repeat type cannot change. |
-| **End window**      | An active window                 | Its sites leave maintenance at once. Other windows keep running.                                                                               |
-| **Skip occurrence** | A planned occurrence of a series | Deletes only this occurrence. The series keeps its other dates.                                                                                |
-| **Delete window**   | A planned one-time window        | Deletes the window. This cannot be undone.                                                                                                     |
-| **Delete series**   | A series                         | Deletes future occurrences. A running occurrence keeps going until it ends.                                                                    |
-
-Every change is audited.
-
-## Who sees which window
-
-- Owners and Admins see and change every window.
-- Members see every window without write controls.
-- Members limited to assigned clients see only the site and client windows of those clients. They never see tag windows, because sites outside their clients may join the tag later.
-- For a site in an active tag window, such a Member's site **Overview** shows only that maintenance is active and whether alerts are muted.
+Every change is recorded in the audit log.
 
 ## Recurring windows
 
-- **Daily** repeats every N days, **Weekly** every N weeks on the chosen **Weekdays**, **Monthly** every N months. N is 1 to 52, counted from the start date.
-- **Monthly** repeats on a **Day of month** or on an **Nth weekday**, for example the second Tuesday.
-- One occurrence lasts at most 24 hours.
-- An ambiguous wall time during a DST change uses the first occurrence. A wall time skipped in spring moves forward.
-- Imported schedules are muted and use catch-up.
+- **Daily** repeats every N days, **Weekly** every N weeks on chosen **Weekdays**, and **Monthly** every N months (either on a **Day of month** or an **Nth weekday**, such as the second Tuesday). N ranges from 1 to 52.
+- One-time windows can span any length of time. Each occurrence of a **recurring** window can last up to 24 hours.
+- Heptapod generates upcoming recurring occurrences ahead of time up to the configured horizon (`heptapod.maintenance.horizon_days`, 30 days by default).
+- During daylight saving changes, an ambiguous local clock time uses its first occurrence, and a skipped spring time moves forward.
 
-## Live updates
+## Visibility by role
 
-The list and the site pages update when a window starts or ends. They are sent every minute, best-effort; a page reload always shows the current state. On the list, changes from window boundaries or another tab wait behind **N new changes**; a site's **Overview** shows them in place. Your own edits appear at once. See [interface behavior](./ui.md) for buffering limits.
+- Owners and Admins can view and edit every maintenance window.
+- Members with access to all clients can view every window read-only.
+- Members limited to assigned clients see only site and client windows for those clients. They do not see tag windows because sites from other clients can share a tag. On an affected site's **Overview**, they see only that maintenance is active and whether alerts are muted.
 
-## API
+## Live updates and API
 
-The [API](./api.md#maintenance-periods) schedules, ends and lists site windows with the `maintenance:read` and `maintenance:write` abilities. Client and tag windows are managed in the UI.
+The **Maintenance** list and site pages refresh on window boundaries (best-effort every minute). On the list, incoming changes from window boundaries or other tabs buffer behind **N new changes** while your own edits appear right away.
+
+To schedule, list, start, or stop site maintenance windows from CI or deploy scripts, use the [Heptapod API](./api.md) (`maintenance:read` and `maintenance:write`). Client and tag windows are managed in the web UI.

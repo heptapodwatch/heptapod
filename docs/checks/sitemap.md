@@ -1,87 +1,89 @@
 ---
 title: Sitemap
-description: Validate a site's sitemap once a day and check a rotating share of its URLs on each run.
-sidebar:
-    order: 2
+description: Validate your XML sitemaps and sitemap indexes daily, and check listed URLs for errors on a rotating schedule.
 ---
 
-The sitemap check reads the site's sitemap, follows sitemap indexes and checks that the listed URLs are reachable. Large sitemaps are covered over several runs.
+The sitemap check fetches your site's XML sitemap, follows nested sitemap indexes (including `.xml.gz` files), validates the XML against the sitemap protocol, and verifies that listed URLs return HTTP 200. For large sites, Heptapod rotates through the URL list across consecutive runs so you get full coverage without overloading your server.
+
+## At a glance
+
+| Property | Value                                                         |
+| -------- | ------------------------------------------------------------- |
+| Default  | On                                                            |
+| Schedule | Every 24 hours (presets: 6 hours, 12 hours, 24 hours, 7 days) |
+| Queue    | `checks-crawl` (cannot be cancelled once started)             |
+| States   | **OK**, **Failed**, **Check error**                           |
 
 ## Settings
 
-| Setting                               | API key        | Default           | Values                                                                                  |
-| ------------------------------------- | -------------- | ----------------- | --------------------------------------------------------------------------------------- |
-| **Sitemap path**                      | `path`         | `/sitemap.xml`    | A site-relative path starting with `/`                                                  |
-| **URLs checked per run**              | `urls_per_run` | `500`             | `0`, `100`, `500`, `1000`, `max`                                                        |
-| **Additional delay between requests** | `speed`        | `default` (25 ms) | `fastest` (0 ms), `fast` (10 ms), `default` (25 ms), `slow` (50 ms), `slowest` (100 ms) |
+| Setting                               | API key        | Default                       | Values                                                                                                                                        | Effect                                                                                                               |
+| ------------------------------------- | -------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Sitemap path**                      | `path`         | `/sitemap.xml`                | Site-relative path starting with `/` (cannot contain `?` or `#`)                                                                              | Location of the root sitemap or sitemap index. Send credentials via site crawler headers rather than a query string. |
+| **URLs checked per run**              | `urls_per_run` | `500`                         | `0` (**Structure only (no page requests)**), `100`, `500`, `1,000` (`1000`), `max` (**As many as fit**)                                       | How many listed URLs to request per run.                                                                             |
+| **Additional delay between requests** | `speed`        | `Default (25 ms)` (`default`) | `Fastest (0 ms)` (`fastest`), `Fast (10 ms)` (`fast`), `Default (25 ms)` (`default`), `Slow (50 ms)` (`slow`), `Slowest (100 ms)` (`slowest`) | Extra pause added on top of Heptapod's 110 ms base spacing between requests.                                         |
 
-**URLs checked per run**:
+Choosing **Structure only (no page requests)** (`0`) validates the sitemap XML files without requesting any listed pages; a clean run reports `"Sitemap is valid. URLs were not requested (structure only)."`
 
-- **Structure only (no page requests)** (`0`) fetches and validates the sitemap files only. Its OK result reads "Sitemap is valid. URLs were not requested (structure only)."
-- `100`, `500` or `1000` checks that many listed URLs per run.
-- **As many as fit** (`max`) checks URLs in batches of 100 while the run time allows. A new batch starts only while the remaining time is at least twice the last batch plus 10 seconds. Stopping there is planned, not an error, and the run notes how many URLs it checked. A batch can still take longer than planned, for example when many URLs answer slowly; see [Runs that reach the time limit](#runs-that-reach-the-time-limit).
+Choosing **As many as fit** (`max`) checks URLs in batches of 100 for as long as the 300-second run budget allows. Heptapod starts a new batch only when the remaining time is at least twice the duration of the previous batch plus 10 seconds. Stopping at that point is planned and not an error.
 
-## Limits
+## Results
 
-| Limit                       | Default                                   | Change it with                               |
-| --------------------------- | ----------------------------------------- | -------------------------------------------- |
-| URLs read per run           | 50,000                                    | `HEPTAPOD_SITEMAP_MAX_URLS`, 1–1,000,000     |
-| Sitemap files per run       | 100                                       | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`, 1–50,000    |
-| Sitemap file data per run   | 100 MiB of XML                            | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB`, 1–4,096 |
-| Listed URL data per run     | 16 MiB                                    | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB`, 1–1,024 |
-| Size read per sitemap file  | 50 MB                                     | Fixed                                        |
-| Download of robots.txt      | 2 MiB                                     | Fixed                                        |
-| Index depth                 | 5                                         | Fixed                                        |
-| Run time                    | 300 seconds                               | Fixed                                        |
-| Time per request            | 10 seconds, within the remaining run time | Fixed                                        |
-| Requests in flight per host | 4                                         | Fixed                                        |
-| Gap between request starts  | 110 ms plus the additional delay          | Fixed                                        |
+| Result          | When it happens                                                                                                                                                                                                                          | Notes                                                                                                                                                                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **OK**          | The sitemap is valid and every checked URL returned HTTP 200.                                                                                                                                                                            | Also **OK** (`"No sitemap published."`) when using the default `/sitemap.xml` path and both `/sitemap.xml` and `robots.txt` list no sitemap. Bot-protected or rate-limited listed URLs appear under **Not verifiable** rather than failing the run. |
+| **Failed**      | A custom sitemap path returns `404`, a sitemap has invalid XML or HTML, or a single file exceeds 50,000 entries. Also fails when a listed URL is not HTTP 200, contains credentials, exceeds 2,048 bytes, or has a `<loc>` over 8 KB.    | Issues stay open until a later run confirms the URL is reachable again or removed from the sitemap.                                                                                                                                                 |
+| **Check error** | The root sitemap or `robots.txt` could not be read due to a network error, bot protection, or rate limiting. Also occurs when a file exceeds the size cap (50 MB sitemap, 2 MiB `robots.txt`) or the time budget expires during reading. | Existing open findings stay open.                                                                                                                                                                                                                   |
 
-To change an environment limit, set it in the production environment, rebuild the configuration cache and restart the workers. A value outside its range stops the configuration from loading. Higher limits cost run time and crawl worker memory: with the defaults, a crawl worker peaks at about 260 MiB on a 50 MB sitemap file with 50,000 URLs. Size workers with the [capacity table](../deploy/operations.md#installation-and-capacity).
+:::note
+When **Sitemap path** is left at the default `/sitemap.xml` and that URL returns `404`, Heptapod automatically checks `/robots.txt` for `Sitemap:` directives. If you configure a custom path instead and it returns `404`, the check fails immediately.
+:::
 
-Sitemap file data counts the uncompressed XML, for `.xml.gz` files and compressed responses alike. A file larger than 50 MB, compressed or not, is not read. The sitemap documents, redirects and HEAD-to-GET retries share the request gap. The sitemap check requests listed URLs without applying robots.txt.
+The sitemap check does not apply `robots.txt` disallow rules when requesting listed URLs. For User-Agent and header handling, see [Request headers](./runs.md#request-headers).
 
-### Sitemap protocol limits
+## How large sitemaps rotate
 
-A single sitemap file may list up to 50,000 URLs and be up to 50 MB uncompressed, as the [sitemap protocol](https://www.sitemaps.org/protocol.html) allows. A file that lists more than 50,000 URLs is a sitemap issue, and the run is Failed.
+When a sitemap lists more URLs than **URLs checked per run**, Heptapod spreads coverage evenly across runs instead of rechecking only the top of the file:
 
-### When a run reaches a limit of Heptapod
+- **Open findings get priority:** Each run first rechecks URLs with an open finding, using up to half of its URL budget. In **As many as fit** mode, that cap is 50 URLs per 100-URL batch. Fixed URLs clear on the very next run.
+- **The rotation continues where it left off:** The remaining budget checks the next unchecked URLs in discovery order and wraps back to the beginning at the end. At 500 URLs per daily run, a 1,663-URL sitemap finishes a full pass in 4 days (up to twice as long while half the budget rechecks open findings).
+- **Duplicates and malformed entries:** Each unique URL counts once in its first listed position. Entries with credentials or URLs over 2,048 bytes are reported on every run without being requested and do not use up rotation slots.
+- **When the sitemap changes:** The next run resumes at the same offset in the updated list, or resets to the start if the list shrank. A check error leaves the cursor unchanged; a run stopped mid-batch by the time budget resumes from the start of that unfinished batch.
 
-A run that reaches one of Heptapod's limits leaves the rest of the sitemap unread and says so in a note, for example "Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read · Heptapod's limit: 50,000 URLs per run". When an index stopped before all its entries were counted, the note says "of at least N sitemap files".
+### Carried findings and exports
 
-- The note is no issue of the site. A sitemap whose only finding is the note is OK.
-- A file larger than the size read per file is not read and proves nothing about the file. If that is the sitemap itself or robots.txt, the run says Not checked.
-- Real issues in the files that were read still make the run Failed.
-- Findings on URLs and files that were not read stay open.
+Sometimes a run cannot recheck an earlier broken URL. This happens when it hits the 50% recheck share, bot protection, rate limiting, structure-only mode, or the time budget. That finding stays open as **Not rechecked in this run**. A **Failed** incident only resolves once every known broken URL is confirmed reachable or removed from the sitemap.
 
-## How runs cover the sitemap
+URLs outside the current run's rotation window are unchecked (neither healthy nor broken). Findings exports include unchecked URLs (marked **Not checked**) for the check's two latest runs; exports of older runs contain findings only.
 
-- Each run first rechecks the listed URLs that have an open finding, in the order of the sitemap. They count against the URLs checked per run and take at most half of them.
-- **As many as fit** (`max`) works in batches of 100: each batch rechecks at most 50 open findings and fills the rest from the rotation.
-- The rotation fills the remaining places with the next URLs not yet checked in this run. It continues where the previous accepted run stopped and starts again at the first URL at the end of the list.
-- With N URLs, S per run and no open findings, every URL is checked within ⌈N/S⌉ runs. At 500 per run and one run a day, 1,663 URLs take 4 days. Open findings slow the rotation to at most ⌈2N/S⌉ runs.
-- URLs keep the order of their first listing. Each URL counts once.
-- When the sitemap changes, the next run continues at the same position in the new list, or at the start if the list got shorter.
-- A run that ends with a check error does not move the position. A run cut short while checking URLs moves it to the start of the unfinished batch. A run cut short while reading the files keeps it.
-- Over-long URLs and URLs with credentials are reported as sitemap issues on every run. They are never requested and take no place in the window.
+### Reaching the 300-second time budget
 
-## When a finding clears
+If a run reaches its 300-second time budget, it stops cleanly and adds a coverage note (for example, `"Time budget reached after checking 900 of 18,000 URLs; the rest was not checked in this run"`). Any real issues already discovered still mark the run **Failed**, and unreached findings stay open as **Not rechecked in this run**. Requests cut short by the run timer are left unchecked, unlike URLs that hit their own 10-second timeout and count as findings. A time-limited run never resolves an existing incident and does not open an incident on its own.
 
-- A broken URL stays open until a later run finds it reachable, or the sitemap stops listing it. Because open findings are rechecked first, a fixed URL clears in the next run.
-- A still-broken URL that is rechecked counts as a finding of that run.
-- A rechecked URL that answers with a rate limit or bot protection proves nothing. Its finding stays open and is marked **Not rechecked in this run**.
-- Open findings beyond the recheck share, and all page findings of a structure-only run, stay open. The run lists them with its own issues, marked **Not rechecked in this run**, and counts them in its result.
-- A structure-only run requests no listed page. Its page findings clear only when the sitemap stops listing the URL, or after you switch to a mode that checks URLs.
-- A Failed incident resolves only when every known broken URL is reachable again or has left the sitemap.
-- URLs outside the current window are unchecked, not healthy or broken. So are refused requests and requests cut short by the run time.
-- The findings export lists unchecked URLs as **Not checked** for the check's two latest runs only. An export of an older run keeps its findings and leaves them out.
+## Limits and environment variables
 
-## Runs that reach the time limit
+### Configurable limits
 
-The run time of 300 seconds is one of Heptapod's limits, not an error. A run that reaches it ends with the result of what it found so far and a note, for example "Time budget reached after checking 900 of 18,000 URLs; the rest was not checked in this run". When the time runs out while the sitemap files are read, the note names the files read instead, and no listed URL is checked in that run.
+You can adjust four per-run reading limits in `.env.prod`. After changing them, refresh the configuration cache and restart your workers. Out-of-range values stop the configuration from loading.
 
-- Real issues found before the time ran out make the run Failed, as in any other run.
-- Findings on files and URLs the run did not reach stay open, marked **Not rechecked in this run**.
-- A request that the run time cut short is unchecked. A URL that does not answer within its own 10 seconds is a finding.
-- Such a run never resolves an incident, and a run that only reached the time limit opens none.
-- While the run reads the sitemap files, its progress counts the files read; then it counts the checked URLs.
+| Limit                                         | Default   | Environment variable                | Allowed range |
+| --------------------------------------------- | --------- | ----------------------------------- | ------------- |
+| URLs read per run                             | `50,000`  | `HEPTAPOD_SITEMAP_MAX_URLS`         | `1–1,000,000` |
+| Sitemap files per run                         | `100`     | `HEPTAPOD_SITEMAP_MAX_SITEMAPS`     | `1–50,000`    |
+| Total sitemap XML read per run (uncompressed) | `100 MiB` | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB` | `1–4,096`     |
+| Total listed URL bytes read per run           | `16 MiB`  | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB` | `1–1,024`     |
+
+Higher limits increase crawl worker memory and run duration. With the defaults, a crawl worker peaks at around 260 MiB on a 50 MB sitemap containing 50,000 URLs. See [Configuration](../deploy/configuration.md) for worker memory sizing.
+
+When a run hits one of Heptapod's reading limits, it leaves the remaining files unread and records a coverage note (for example, `"Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read"`). The coverage note is not a site error. A sitemap with no other issues stays **OK**, real issues in read files still mark the run **Failed**, and earlier findings in unread files stay open.
+
+### Fixed safety limits
+
+| Limit                           | Value                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Sitemap protocol cap per file   | `50,000` entries and `50 MB` uncompressed (files over 50,000 entries fail the check; files over 50 MB are not read) |
+| `robots.txt` download size      | `2 MiB`                                                                                                             |
+| Sitemap index nesting depth     | `5` levels                                                                                                          |
+| Run time budget                 | `300` seconds                                                                                                       |
+| Timeout per HTTP request        | `10` seconds (bounded by remaining run time)                                                                        |
+| Concurrent requests per host    | `4`                                                                                                                 |
+| Base gap between request starts | `110 ms` plus the configured speed delay (shared across sitemaps, redirects, and `HEAD`-to-`GET` retries)           |
