@@ -1,7 +1,7 @@
 use std::io::Cursor;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -185,6 +185,9 @@ pub struct GuardedTlsFetcher {
     resolver: Arc<dyn TargetResolver>,
     policy: Arc<TargetAddressPolicy>,
     config: TlsFetchConfig,
+    /// Loaded on the first fetch, not per fetch: parsing the CA bundle blocks a runtime thread and would delay
+    /// the timed I/O of every other check in flight.
+    root_store: OnceLock<Result<Arc<RootCertStore>, TlsConfigError>>,
 }
 
 impl GuardedTlsFetcher {
@@ -197,6 +200,7 @@ impl GuardedTlsFetcher {
             resolver,
             policy,
             config,
+            root_store: OnceLock::new(),
         }
     }
 
@@ -224,7 +228,10 @@ impl GuardedTlsFetcher {
             .assert_host_allowed(&host)
             .map_err(TlsFetchError::PolicyRefused)?;
 
-        let root_store = load_root_store(self.config.ca_file.as_deref())?;
+        let root_store = self
+            .root_store
+            .get_or_init(|| load_root_store(self.config.ca_file.as_deref()))
+            .clone()?;
 
         let resolution =
             self.resolver
@@ -558,7 +565,12 @@ struct UnverifiedCaptureVerifier {
     reason = "workspace pins rustls ring backend without aws-lc-rs"
 )]
 fn ring_provider() -> CryptoProvider {
-    rustls::crypto::ring::default_provider()
+    use rustls::crypto::ring::kx_group::{SECP256R1, SECP384R1, X25519};
+    let mut provider = rustls::crypto::ring::default_provider();
+    // X25519 first, as cURL/OpenSSL offer it: ring's default leads with P-384, which most servers answer with a
+    // HelloRetryRequest, one more round trip in every TLS handshake.
+    provider.kx_groups = vec![X25519, SECP256R1, SECP384R1];
+    provider
 }
 
 impl ServerCertVerifier for UnverifiedCaptureVerifier {

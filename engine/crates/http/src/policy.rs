@@ -79,13 +79,16 @@ impl TargetResolver for SystemTargetResolver {
                 });
             }
 
-            let started = Instant::now();
             let lookup_host = host.clone();
             let task = tokio::task::spawn_blocking(move || {
+                // Timed around getaddrinfo alone, as PHP times its lookup: a wait for a blocking thread or for the
+                // runtime to resume this task is not DNS time.
+                let started = Instant::now();
                 // getaddrinfo honours system NSS (/etc/hosts as well as DNS).
                 let addrs = (lookup_host.as_str(), 0u16)
                     .to_socket_addrs()
                     .map_err(|err| ResolveError::DnsFailed(err.to_string()))?;
+                let dns_seconds = started.elapsed().as_secs_f64();
                 let mut deduped = Vec::new();
                 for socket_addr in addrs {
                     let ip = socket_addr.ip();
@@ -98,10 +101,13 @@ impl TargetResolver for SystemTargetResolver {
                         "target lookup returned no addresses".to_owned(),
                     ));
                 }
-                Ok(deduped)
+                Ok(TargetResolution {
+                    addresses: deduped,
+                    dns_seconds,
+                })
             });
 
-            let result = if let Some(limit) = deadline {
+            let resolution = if let Some(limit) = deadline {
                 let tokio_deadline = TokioInstant::from_std(limit);
                 match timeout_at(tokio_deadline, task).await {
                     Ok(joined) => {
@@ -120,10 +126,7 @@ impl TargetResolver for SystemTargetResolver {
                 return Err(ResolveError::Timeout);
             }
 
-            Ok(TargetResolution {
-                addresses: result,
-                dns_seconds: started.elapsed().as_secs_f64(),
-            })
+            Ok(resolution)
         })
     }
 }

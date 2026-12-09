@@ -2304,3 +2304,148 @@ async fn untrusted_initial_origin_stripping_shared_redirect_deadline_connect_ref
 
     handle.abort();
 }
+
+// =========================================================================
+// Timing parity with PHP's Guzzle/cURL request
+// =========================================================================
+
+/// PHP's request on the wire (Guzzle with decode_content and no Accept-Encoding header, HTTP/1.1): Host plus the
+/// public profile, no encoding offer (servers would compress per request, inflating the measured server time) and no
+/// Connection header; TLS offers only http/1.1 in ALPN.
+#[tokio::test]
+async fn requests_carry_php_headers_and_negotiate_http11() {
+    const PHP_HEADER_NAMES: [&str; 4] = ["accept", "accept-language", "host", "user-agent"];
+    let policy = Arc::new(TargetAddressPolicy::from_embedded().unwrap());
+    let resolver = FakeTargetResolver::new();
+    resolver.respond_ips("fixtures.test", vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
+
+    let plain_seen = Arc::new(Mutex::new(Vec::<RecordedHttpRequest>::new()));
+    let plain_record = Arc::clone(&plain_seen);
+    let (plain_addr, plain_handle) = spawn_raw_http_server(move |req, mut stream| {
+        plain_record.lock().unwrap().push(req);
+        async move {
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .await;
+            let _ = stream.shutdown().await;
+        }
+    })
+    .await;
+
+    let cert_pem = std::fs::read(fixture_tls_path("valid.crt")).unwrap();
+    let key_pem = std::fs::read(fixture_tls_path("valid.key")).unwrap();
+    let certs: Vec<CertificateDer<'static>> = rustls_pemfile::certs(&mut Cursor::new(cert_pem))
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let key = rustls_pemfile::private_key(&mut Cursor::new(key_pem))
+        .unwrap()
+        .expect("private key");
+    #[expect(deprecated, reason = "test server matches workspace ring provider")]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut server_config = ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .unwrap();
+    // The server prefers h2, so the client's offer decides the protocol.
+    server_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    let acceptor = TlsAcceptor::from(Arc::new(server_config));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let tls_addr = listener.local_addr().unwrap();
+    let negotiated = Arc::new(Mutex::new(Vec::<Option<Vec<u8>>>::new()));
+    let tls_seen = Arc::new(Mutex::new(Vec::<RecordedHttpRequest>::new()));
+    let (negotiated_record, tls_record) = (Arc::clone(&negotiated), Arc::clone(&tls_seen));
+    let tls_handle = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let Ok(mut tls_stream) = acceptor.accept(stream).await else {
+                continue;
+            };
+            negotiated_record
+                .lock()
+                .unwrap()
+                .push(tls_stream.get_ref().1.alpn_protocol().map(<[u8]>::to_vec));
+            if let Some(req) = read_http_request(&mut tls_stream).await {
+                tls_record.lock().unwrap().push(req);
+                let _ = tls_stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .await;
+            }
+            let _ = tls_stream.shutdown().await;
+        }
+    });
+
+    let client = GuardedHttpClient::new(
+        resolver,
+        policy,
+        GuardedHttpClientConfig {
+            version: "1.2.3".to_owned(),
+            ca_file: Some(fixture_tls_path("ca.crt")),
+        },
+    );
+    let header_names = |seen: &Mutex<Vec<RecordedHttpRequest>>| {
+        let requests = seen.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        let mut names: Vec<String> = requests[0].headers.keys().cloned().collect();
+        names.sort_unstable();
+        names
+    };
+    for (url, seen) in [
+        (
+            format!("http://fixtures.test:{}/", plain_addr.port()),
+            &plain_seen,
+        ),
+        (
+            format!("https://fixtures.test:{}/", tls_addr.port()),
+            &tls_seen,
+        ),
+    ] {
+        let result = client
+            .fetch(&FetchRequest::new(&url), &make_context(&url, 10.0))
+            .await
+            .unwrap();
+        assert!(result.is_ok(), "{url}: {:?}", result.failure);
+        assert_eq!(header_names(seen), PHP_HEADER_NAMES, "{url}");
+    }
+    assert_eq!(
+        negotiated.lock().unwrap().as_slice(),
+        [Some(b"http/1.1".to_vec())]
+    );
+
+    plain_handle.abort();
+    tls_handle.abort();
+}
+
+/// PHP times getaddrinfo alone. On a busy engine a lookup can wait for a free blocking thread first; that wait is not
+/// DNS time and must not reach `namelookup_time`.
+#[test]
+fn dns_time_excludes_the_wait_for_a_blocking_thread() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (occupied_tx, occupied_rx) = std::sync::mpsc::channel();
+        // Holds the only blocking thread, as other checks' lookups and file reads do.
+        let occupant = tokio::task::spawn_blocking(move || {
+            occupied_tx.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        occupied_rx.recv().unwrap();
+
+        let queued_at = Instant::now();
+        let resolution = SystemTargetResolver
+            .resolve("localhost", None)
+            .await
+            .unwrap();
+        assert!(queued_at.elapsed() >= Duration::from_millis(400));
+        assert!(
+            resolution.dns_seconds < 0.2,
+            "dns_seconds {} includes the queue wait",
+            resolution.dns_seconds
+        );
+        occupant.await.unwrap();
+    });
+}
