@@ -101,6 +101,41 @@ it('wakes the rust engine via pg_notify for manual runs when alive and falls bac
     Queue::assertPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $uptimeFallback->id);
 });
 
+it('leaves listed types of a pool without processes to the engine while it is away, and opens a System issue for them', function (): void {
+    config()->set('heptapod.rust_engine_check_types', [CheckKey::Uptime->value, CheckKey::Sitemap->value, CheckKey::BrokenLinks->value, CheckKey::MixedContent->value]);
+    config()->set('workers.pools.checks-heavy.processes', 0);
+    $uptime = Check::factory()->create(['type' => CheckKey::Uptime, 'next_run_at' => now()->subMinute()]);
+    $sitemap = Check::factory()->create(['type' => CheckKey::Sitemap, 'next_run_at' => now()->subMinute()]);
+    $manual = Check::factory()->create(['type' => CheckKey::Sitemap, 'next_run_at' => now()->addHour()]);
+    // The engine stopped eleven minutes ago.
+    foreach (['uptime', 'sitemap', 'broken_links', 'mixed_content'] as $type) {
+        DispatcherHeartbeat::query()->create(['id' => "rust-engine:{$type}:test-host:1", 'last_seen_at' => now()->subMinutes(11)]);
+    }
+
+    // PHP takes uptime back as before; the sitemap check stays due for the engine instead of a queue no worker reads.
+    expect(app(ClaimService::class)->dispatchDue())->toBe(1)
+        ->and($uptime->refresh()->claim_token)->not->toBeNull()
+        ->and($sitemap->refresh()->claim_token)->toBeNull();
+    Queue::assertPushed(RunCheck::class, 1);
+    Queue::assertPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $uptime->id);
+    // A manual run waits for the engine too.
+    $attempt = app(ClaimService::class)->runNow($manual->id, RunOrigin::System);
+    expect($attempt?->phase)->toBe(RunPhase::Queued);
+    Queue::assertPushed(RunCheck::class, 1);
+
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    $issue = SystemIssue::query()->where('kind', SystemIssueKind::ChecksWaitingForEngine)->whereNull('resolved_at')->sole();
+    expect($issue->details)->toBe(['check_types' => 'broken_links, mixed_content, sitemap', 'engine_seen_at' => now()->subMinutes(11)->toIso8601String()])
+        // The pool starts no program, so System health does not report it as a pool without workers.
+        ->and(app(ReadSystemHealth::class)()->workerPools)->not->toHaveKey('checks-heavy');
+
+    // The engine is back: the sitemap check is its again, and the issue resolves.
+    DispatcherHeartbeat::query()->where('id', 'like', 'rust-engine:%')->update(['last_seen_at' => now()->subSeconds(5)]);
+    $this->travel(5)->minutes();
+    app(EvaluateSystemIssues::class)(now()->toImmutable());
+    expect($issue->refresh()->resolved_at)->not->toBeNull();
+});
+
 it('excludes rust engine heartbeats from php dispatcher health checks', function (): void {
     // Only a fresh Rust heartbeat exists; the PHP dispatcher is down/stale.
     DispatcherHeartbeat::query()->create([

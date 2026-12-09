@@ -7,20 +7,39 @@ namespace Heptapod\Console\Commands;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\WorkerMemoryBudget;
 use Heptapod\Checks\Execution\WorkerPool;
+use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckRegistry;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
-#[Description('Refuse a worker container whose memory cap is below the budget of its worker pools, and render its supervisord programs')]
+#[Description('Refuse a worker container whose memory cap is below the budget of its worker pools or whose empty pool would strand check types, and render its supervisord programs')]
 #[Signature('heptapod:worker-memory
     {--all-in-one : The dispatcher and scheduler run in this container too}
     {--programs= : Write the supervisord programs of this container to this file}')]
 final class CheckWorkerMemoryCommand extends Command
 {
-    public function handle(): int
+    public function handle(CheckRegistry $registry): int
     {
         $pools = WorkerPool::all();
+        $checkQueues = array_map(static fn (CheckKey $key): string => $registry->definition($key)->queue, $registry->keys());
+        foreach ($pools as $pool) {
+            if ($pool->processes === 0 && array_intersect($pool->queues, $checkQueues) === []) {
+                $this->error("Worker pool {$pool->name} runs 0 processes, but only a check pool may: its jobs have no other runner.");
+
+                return self::FAILURE;
+            }
+        }
+        // The dispatcher leaves these types to the engine for good (ClaimService), so the engine must be meant to run them.
+        /** @var list<string> $engineTypes Validated in config/heptapod.php. */
+        $engineTypes = config()->array('heptapod.rust_engine_check_types');
+        $phpOnly = array_diff(WorkerPool::checkTypesWithoutWorkers($registry), $engineTypes);
+        if ($phpOnly !== []) {
+            $this->error('No PHP worker runs '.implode(', ', $phpOnly).', and HEPTAPOD_RUST_ENGINE_CHECK_TYPES does not list them. Add them to the list, or set HEPTAPOD_CRAWL_CONCURRENCY to 1 or more in .env.prod.');
+
+            return self::FAILURE;
+        }
         $allInOne = $this->option('all-in-one');
         $crawlLimit = config()->integer('heptapod.worker_memory.crawl_php_limit_mib');
         $required = WorkerMemoryBudget::requiredMiB($pools, $crawlLimit, $allInOne ? 2 : 0);
@@ -64,7 +83,8 @@ final class CheckWorkerMemoryCommand extends Command
         $artisan = base_path('artisan');
         $workerIni = 'environment=PHP_INI_SCAN_DIR="%(ENV_HEPTAPOD_WORKER_PHP_INI_SCAN_DIR)s"';
         $sections = [];
-        foreach ($pools as $pool) {
+        // A pool of 0 processes gets no program, so the healthcheck never waits for it.
+        foreach (array_filter($pools, static fn (WorkerPool $pool): bool => $pool->processes > 0) as $pool) {
             $command = implode(' ', [...($pool->nice > 0 ? ['nice', '-n', (string) $pool->nice] : []), 'php', $artisan, ...$pool->workArguments()]);
             $sections[$pool->name] = [
                 "command={$command}",

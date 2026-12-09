@@ -8,6 +8,8 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\SendNotificationDelivery;
+use Heptapod\Checks\Execution\WorkerPool;
+use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
@@ -61,7 +63,7 @@ final readonly class EvaluateSystemIssues
     /** A site deletion purges a site's history in minutes (PurgeDeletedSite); one still pending after an hour keeps failing. */
     public const int SiteDeletionStuckAfterSeconds = 3600;
 
-    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage) {}
+    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private CheckRegistry $registry) {}
 
     public function __invoke(CarbonImmutable $now): void
     {
@@ -216,7 +218,7 @@ final readonly class EvaluateSystemIssues
                 }
             });
             Log::warning('System issue opened.', ['kind' => $kind->value, 'details' => $details]);
-        } elseif (in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::MailLogOnly, SystemIssueKind::MonitorOutage, SystemIssueKind::SiteDeletionStuck], true) && $details !== null && $previousDetails !== $details) {
+        } elseif (in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::MailLogOnly, SystemIssueKind::MonitorOutage, SystemIssueKind::SiteDeletionStuck, SystemIssueKind::ChecksWaitingForEngine], true) && $details !== null && $previousDetails !== $details) {
             $open->update(['details' => $details]);
             Log::warning('System issue updated.', ['kind' => $kind->value, 'issue_id' => $open->id, 'details' => $details]);
         } elseif ($details === null && $open instanceof SystemIssue) {
@@ -252,7 +254,38 @@ final readonly class EvaluateSystemIssues
             SystemIssueKind::NotificationsStalled => $this->notificationsStalled($now),
             SystemIssueKind::MonitorOutage => $this->monitorOutage->evaluateSystemIssue($now, $open?->details),
             SystemIssueKind::SiteDeletionStuck => $this->siteDeletionStuck($now),
+            SystemIssueKind::ChecksWaitingForEngine => $this->checksWaitingForEngine($now),
         };
+    }
+
+    /**
+     * Listed check types without a PHP worker run only on the Rust engine; the dispatcher leaves them due while the
+     * engine is away, so no claim and no freshness episode would show it.
+     *
+     * @return array<string, string|null>|null
+     */
+    private function checksWaitingForEngine(CarbonImmutable $now): ?array
+    {
+        /** @var list<string> $listed Validated in config/heptapod.php. */
+        $listed = config()->array('heptapod.rust_engine_check_types');
+        $types = array_intersect($listed, WorkerPool::checkTypesWithoutWorkers($this->registry));
+        if ($types === []) {
+            return null;
+        }
+        // Heartbeat ids are rust-engine:<type>:<host>:<pid>; the newest row per engine survives pruning.
+        /** @var array<string, string> $seen */
+        $seen = DB::table('dispatcher_heartbeats')->where('id', 'like', 'rust-engine:%')
+            ->selectRaw("split_part(id, ':', 2) AS type, max(last_seen_at) AS seen_at")->groupByRaw("split_part(id, ':', 2)")
+            ->pluck('seen_at', 'type')->all();
+        $cutoff = $now->subSeconds(self::HeartbeatStaleAfterSeconds);
+        $waiting = array_filter($types, static fn (string $type): bool => ! isset($seen[$type]) || CarbonImmutable::parse($seen[$type])->lessThan($cutoff));
+        if ($waiting === []) {
+            return null;
+        }
+        sort($waiting);
+        $lastSeen = array_map(CarbonImmutable::parse(...), array_values(array_intersect_key($seen, array_flip($waiting))));
+
+        return ['check_types' => implode(', ', $waiting), 'engine_seen_at' => $lastSeen === [] ? null : max($lastSeen)->toIso8601String()];
     }
 
     /** @return array<string, int|string|null>|null */
