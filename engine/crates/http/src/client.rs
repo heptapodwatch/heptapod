@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
@@ -17,7 +17,7 @@ use heptapod_core::{
 use http::header::{HeaderName, HeaderValue};
 use http::{Method, Request, StatusCode, Uri};
 use http_body_util::{BodyExt, Full};
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioIo;
 use rustls::RootCertStore;
 use rustls_pki_types::ServerName;
 use serde::{Deserialize, Serialize};
@@ -450,6 +450,9 @@ pub struct GuardedHttpClient {
     policy: Arc<TargetAddressPolicy>,
     config: GuardedHttpClientConfig,
     scopes: Mutex<ScopeRegistry>,
+    /// Loaded on the first fetch, not per fetch: parsing the CA bundle blocks a runtime thread and would delay
+    /// the timed I/O of every other check in flight.
+    root_store: OnceLock<Result<Arc<RootCertStore>, HttpConfigError>>,
 }
 
 impl GuardedHttpClient {
@@ -463,6 +466,7 @@ impl GuardedHttpClient {
             policy,
             config,
             scopes: Mutex::new(ScopeRegistry::default()),
+            root_store: OnceLock::new(),
         }
     }
 
@@ -539,8 +543,13 @@ impl GuardedHttpClient {
         let initial_url = request.validate()?;
 
         // Validate CA file eagerly so malformed operator CA always fails loud as config error.
-        let root_store = load_root_store(self.config.ca_file.as_deref())
-            .map_err(|err| HttpConfigError::InvalidCaFile(err.to_string()))?;
+        let root_store = self
+            .root_store
+            .get_or_init(|| {
+                load_root_store(self.config.ca_file.as_deref())
+                    .map_err(|err| HttpConfigError::InvalidCaFile(err.to_string()))
+            })
+            .clone()?;
 
         if let Err(failure) = validate_configured_headers(&request.headers) {
             return Ok(Err(FetchResult::from_failure(*failure, Vec::new())));
@@ -719,7 +728,6 @@ impl GuardedHttpClient {
             .send_single_http_request(
                 &hop,
                 &pinned,
-                &authority,
                 is_https,
                 tls_target,
                 request_headers,
@@ -864,12 +872,10 @@ impl GuardedHttpClient {
         HopStep::Redirect(hop)
     }
 
-    #[expect(clippy::too_many_arguments)]
     async fn send_single_http_request(
         &self,
         hop: &HopExecution,
         pinned: &PinnedHop,
-        authority: &str,
         is_https: bool,
         tls_target: Option<String>,
         request_headers: Vec<(String, String)>,
@@ -893,11 +899,10 @@ impl GuardedHttpClient {
         })?;
 
         if is_https {
-            let (tls_config, captured_chain) = build_verified_tls_config(
-                Arc::clone(&hop.root_store),
-                vec![b"h2".to_vec(), b"http/1.1".to_vec()],
-            )
-            .map_err(|_| Box::new(FetchFailure::new(FetchFailureKind::Tls)))?;
+            // HTTP/1.1 only, as PHP's cURL path (CURL_HTTP_VERSION_1_1): the timing fields keep one protocol's meaning.
+            let (tls_config, captured_chain) =
+                build_verified_tls_config(Arc::clone(&hop.root_store), vec![b"http/1.1".to_vec()])
+                    .map_err(|_| Box::new(FetchFailure::new(FetchFailureKind::Tls)))?;
 
             let connector = TlsConnector::from(tls_config);
             let server_name =
@@ -931,43 +936,24 @@ impl GuardedHttpClient {
             };
 
             let appconnect_time = hop_start.elapsed().as_secs_f64().max(connect_time);
-            let is_h2 = tls_stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice());
             let leaf_cert_der = captured_chain
                 .lock()
                 .ok()
                 .and_then(|g| g.first().map(|c| c.as_ref().to_vec()));
 
-            let io = TokioIo::new(tls_stream);
-            if is_h2 {
-                execute_http2(
-                    io,
-                    hop,
-                    method,
-                    authority,
-                    request_headers,
-                    hop_start,
-                    pinned.dns_seconds,
-                    connect_time,
-                    appconnect_time,
-                    leaf_cert_der,
-                    deadline,
-                )
-                .await
-            } else {
-                execute_http1(
-                    io,
-                    hop,
-                    method,
-                    request_headers,
-                    hop_start,
-                    pinned.dns_seconds,
-                    connect_time,
-                    appconnect_time,
-                    leaf_cert_der,
-                    deadline,
-                )
-                .await
-            }
+            execute_http1(
+                TokioIo::new(tls_stream),
+                hop,
+                method,
+                request_headers,
+                hop_start,
+                pinned.dns_seconds,
+                connect_time,
+                appconnect_time,
+                leaf_cert_der,
+                deadline,
+            )
+            .await
         } else {
             let io = TokioIo::new(tcp_stream);
             execute_http1(
@@ -1069,101 +1055,6 @@ where
 
     let mut req_builder = Request::builder().method(method).uri(uri);
     for (name, value) in &request_headers {
-        let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| {
-            let mut f = FetchFailure::new(FetchFailureKind::InvalidRequest);
-            f.exception_class = Some("InvalidArgumentException".to_owned());
-            Box::new(f)
-        })?;
-        let header_value = HeaderValue::from_bytes(value.as_bytes()).map_err(|_| {
-            let mut f = FetchFailure::new(FetchFailureKind::InvalidRequest);
-            f.exception_class = Some("InvalidArgumentException".to_owned());
-            Box::new(f)
-        })?;
-        req_builder = req_builder.header(header_name, header_value);
-    }
-
-    let req = req_builder
-        .body(Full::new(Bytes::from(hop.body.clone())))
-        .map_err(|_| {
-            let mut f = FetchFailure::new(FetchFailureKind::InvalidRequest);
-            f.exception_class = Some("InvalidArgumentException".to_owned());
-            Box::new(f)
-        })?;
-
-    let pretransfer_time = hop_start
-        .elapsed()
-        .as_secs_f64()
-        .max(appconnect_time.max(connect_time));
-
-    let response = timeout_at(TokioInstant::from_std(deadline), sender.send_request(req))
-        .await
-        .map_err(|_| Box::new(FetchFailure::new(FetchFailureKind::Timeout)))?
-        .map_err(|_| connect_reset_failure(None))?;
-
-    let starttransfer_time = hop_start.elapsed().as_secs_f64().max(pretransfer_time);
-
-    read_hyper_response(
-        response,
-        hop,
-        hop_start,
-        dns_seconds,
-        connect_time,
-        appconnect_time,
-        pretransfer_time,
-        starttransfer_time,
-        leaf_cert_der,
-        deadline,
-    )
-    .await
-}
-
-#[expect(clippy::too_many_arguments)]
-async fn execute_http2<T>(
-    io: TokioIo<T>,
-    hop: &HopExecution,
-    method: Method,
-    authority: &str,
-    request_headers: Vec<(String, String)>,
-    hop_start: Instant,
-    dns_seconds: f64,
-    connect_time: f64,
-    appconnect_time: f64,
-    leaf_cert_der: Option<Vec<u8>>,
-    deadline: Instant,
-) -> Result<RawHttpResponse, Box<FetchFailure>>
-where
-    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    let (mut sender, conn) = timeout_at(
-        TokioInstant::from_std(deadline),
-        hyper::client::conn::http2::handshake(TokioExecutor::new(), io),
-    )
-    .await
-    .map_err(|_| Box::new(FetchFailure::new(FetchFailureKind::Timeout)))?
-    .map_err(|_| connect_reset_failure(None))?;
-
-    let conn_task = tokio::spawn(async move {
-        let _ = conn.await;
-    });
-    let _abort_guard = AbortOnDrop(conn_task);
-
-    let full_uri = format!(
-        "{}://{}{}",
-        hop.current_url.scheme(),
-        authority,
-        request_target(&hop.current_url)
-    );
-    let uri = Uri::try_from(full_uri.as_str()).map_err(|_| {
-        let mut f = FetchFailure::new(FetchFailureKind::InvalidRequest);
-        f.exception_class = Some("InvalidArgumentException".to_owned());
-        Box::new(f)
-    })?;
-
-    let mut req_builder = Request::builder().method(method).uri(uri);
-    for (name, value) in &request_headers {
-        if name.eq_ignore_ascii_case("host") || name.eq_ignore_ascii_case("connection") {
-            continue;
-        }
         let header_name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| {
             let mut f = FetchFailure::new(FetchFailureKind::InvalidRequest);
             f.exception_class = Some("InvalidArgumentException".to_owned());
@@ -1362,7 +1253,14 @@ async fn connect_pinned_tcp(
         )
         .await
         {
-            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Ok(stream)) => {
+                // As cURL (CURLOPT_TCP_NODELAY): without it Nagle holds the request behind the ACK of the TLS
+                // Finished, adding a round trip to the measured server time.
+                stream
+                    .set_nodelay(true)
+                    .map_err(|_| connect_reset_failure(None))?;
+                return Ok(stream);
+            }
             Ok(Err(_)) => had_connect_error = true,
             Err(_) => return Err(Box::new(FetchFailure::new(FetchFailureKind::Timeout))),
         }
@@ -1492,8 +1390,6 @@ fn build_hop_headers(
         for (name, value) in PublicRequestProfile::headers(version) {
             out.push((name, value));
         }
-        out.push(("Accept-Encoding".to_owned(), "gzip, deflate, br".to_owned()));
-        out.push(("Connection".to_owned(), "close".to_owned()));
         return out;
     }
 
@@ -1512,26 +1408,14 @@ fn build_hop_headers(
         }
     }
 
-    if !configured
-        .iter()
-        .any(|(k, _)| k.eq_ignore_ascii_case("Accept-Encoding"))
-    {
-        out.push(("Accept-Encoding".to_owned(), "gzip, deflate, br".to_owned()));
-    }
-
+    // No default Accept-Encoding or Connection, as PHP's Guzzle/cURL request: an encoding offer makes servers
+    // compress per request, which lands in the measured server time.
     if !body.is_empty()
         && !configured
             .iter()
             .any(|(k, _)| k.eq_ignore_ascii_case("Content-Length"))
     {
         out.push(("Content-Length".to_owned(), body.len().to_string()));
-    }
-
-    if !configured
-        .iter()
-        .any(|(k, _)| k.eq_ignore_ascii_case("Connection"))
-    {
-        out.push(("Connection".to_owned(), "close".to_owned()));
     }
 
     out
