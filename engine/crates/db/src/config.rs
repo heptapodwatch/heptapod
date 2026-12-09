@@ -7,6 +7,13 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 
 use crate::error::DbError;
 
+/// Checks hold a pool connection only for their SQL statements, never during HTTP, so the pool does not scale with
+/// check concurrency: a few connections serve every check.
+const DEFAULT_POOL_MAX_CONNECTIONS: u32 = 6;
+/// The wake listener holds one connection for good; enabled maintenance holds its advisory lock on a second and
+/// works on a third, which leaves at least one for checks.
+const MIN_POOL_MAX_CONNECTIONS: u32 = 4;
+
 #[derive(Debug, Clone)]
 pub struct DbConfig {
     pub host: String,
@@ -16,6 +23,7 @@ pub struct DbConfig {
     pub password: String,
     pub sslmode: String,
     pub statement_timeout: String,
+    pub pool_max_connections: u32,
 }
 
 impl DbConfig {
@@ -35,6 +43,18 @@ impl DbConfig {
         let sslmode = non_empty(lookup("DB_SSLMODE")).unwrap_or_else(|| "prefer".to_owned());
         let statement_timeout = non_empty(lookup("DB_BACKGROUND_STATEMENT_TIMEOUT"))
             .unwrap_or_else(|| "120s".to_owned());
+        let pool_max_connections = match non_empty(lookup("HEPTAPOD_ENGINE_DB_POOL_MAX")) {
+            None => DEFAULT_POOL_MAX_CONNECTIONS,
+            Some(v) => v
+                .parse::<u32>()
+                .ok()
+                .filter(|n| *n >= MIN_POOL_MAX_CONNECTIONS)
+                .ok_or_else(|| {
+                    DbError::Config(format!(
+                        "invalid HEPTAPOD_ENGINE_DB_POOL_MAX: {v} (a whole number of at least {MIN_POOL_MAX_CONNECTIONS})"
+                    ))
+                })?,
+        };
 
         Ok(Self {
             host,
@@ -44,6 +64,7 @@ impl DbConfig {
             password,
             sslmode,
             statement_timeout,
+            pool_max_connections,
         })
     }
 
@@ -81,10 +102,10 @@ impl DbConfig {
         Ok(opts)
     }
 
-    pub async fn connect_pool(&self, max_connections: u32) -> Result<PgPool, DbError> {
+    pub async fn connect_pool(&self) -> Result<PgPool, DbError> {
         let opts = self.connect_options()?;
         let pool = PgPoolOptions::new()
-            .max_connections(max_connections.max(1))
+            .max_connections(self.pool_max_connections)
             .acquire_timeout(Duration::from_secs(15))
             .connect_with(opts)
             .await?;
@@ -530,6 +551,39 @@ mod tests {
         );
         assert!(env.reverb.is_enabled());
         assert!(env.encrypter().is_ok());
+    }
+
+    #[test]
+    fn sizes_the_pool_from_its_own_key_not_from_check_concurrency() {
+        let pool_max = |vars: &[(&str, &str)]| {
+            let vars: HashMap<&str, &str> = vars.iter().copied().collect();
+            DbConfig::from_lookup(|k| vars.get(k).map(|v| (*v).to_owned()))
+                .map(|db| db.pool_max_connections)
+        };
+        let production_concurrency = [
+            ("HEPTAPOD_FAST_CONCURRENCY", "16"),
+            ("HEPTAPOD_CRAWL_CONCURRENCY", "1"),
+            ("HEPTAPOD_BROWSER_CONCURRENCY", "1"),
+        ];
+
+        assert_eq!(pool_max(&production_concurrency).unwrap(), 6);
+        assert_eq!(
+            pool_max(&[("HEPTAPOD_ENGINE_DB_POOL_MAX", "10")]).unwrap(),
+            10
+        );
+        assert_eq!(
+            pool_max(&[("HEPTAPOD_ENGINE_DB_POOL_MAX", "4")]).unwrap(),
+            4
+        );
+        for invalid in ["3", "0", "-1", "six"] {
+            assert!(
+                matches!(
+                    pool_max(&[("HEPTAPOD_ENGINE_DB_POOL_MAX", invalid)]),
+                    Err(DbError::Config(_))
+                ),
+                "{invalid} must be refused"
+            );
+        }
     }
 
     #[test]

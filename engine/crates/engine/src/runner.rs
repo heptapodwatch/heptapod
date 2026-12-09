@@ -118,12 +118,11 @@ impl MaintenanceFlag {
 async fn build_runtime(
     env: &EngineEnv,
     clock: Arc<dyn Clock>,
-    max_pool_connections: u32,
     retry_budget_cap: u64,
 ) -> Result<EngineRuntime> {
     let pool = env
         .db
-        .connect_pool(max_pool_connections)
+        .connect_pool()
         .await
         .context("failed to connect to PostgreSQL")?;
     let encrypter = env.encrypter().context("invalid APP_KEY configuration")?;
@@ -224,8 +223,6 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
     let fast_concurrency = cfg.fast_concurrency.max(1);
     let crawl_concurrency = cfg.crawl_concurrency.max(1);
     let browser_concurrency = cfg.browser_concurrency.max(1);
-    let total_workers = fast_concurrency + crawl_concurrency + browser_concurrency;
-    let pool_size = u32::try_from((total_workers + 4).min(64)).unwrap_or(20);
 
     let retry_cap = std::env::var("HEPTAPOD_FAST_CONCURRENCY")
         .ok()
@@ -233,7 +230,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         .filter(|&v| v > 0)
         .unwrap_or(fast_concurrency as u64);
 
-    let runtime = build_runtime(&env, Arc::new(SystemClock), pool_size, retry_cap).await?;
+    let runtime = build_runtime(&env, Arc::new(SystemClock), retry_cap).await?;
     let heartbeat_id = format!("rust-engine:{}:{}", read_hostname(), std::process::id());
 
     tracing::info!(
@@ -243,6 +240,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         crawl_concurrency,
         browser_concurrency,
         batch_size = cfg.batch_size,
+        db_pool_max_connections = env.db.pool_max_connections,
         "heptapod-engine daemon starting"
     );
 
@@ -632,7 +630,7 @@ pub async fn run_once(env: EngineEnv, cfg: RunOnceConfig) -> Result<()> {
         .and_then(|v| v.parse::<u64>().ok())
         .filter(|&v| v > 0)
         .unwrap_or(2);
-    let runtime = build_runtime(&env, clock, 4, retry_cap).await?;
+    let runtime = build_runtime(&env, clock, retry_cap).await?;
 
     let (check_id, claim_token, attempt_id) = match cfg.target {
         RunOnceTarget::AttemptId(aid) => {
@@ -808,7 +806,7 @@ async fn resolve_or_claim_check(
 
 pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let owned_types = resolve_owned_types(&cfg.owned_types, &env);
-    let pool = env.db.connect_pool(4).await?;
+    let pool = env.db.connect_pool().await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
     let claim_service = DbClaimService::new(pool, live);
 
@@ -836,7 +834,7 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
 
 pub async fn maintain_check_data(env: EngineEnv, cfg: MaintainCheckDataConfig) -> Result<()> {
     let policy = RetentionPolicy::from_env(&env).context("invalid retention policy")?;
-    let pool = env.db.connect_pool(4).await?;
+    let pool = env.db.connect_pool().await?;
     let maintenance = CheckDataMaintenance::new(pool, Some(env.redis.clone()));
     let at = cfg.clock.unwrap_or_else(Utc::now);
     let report = maintenance

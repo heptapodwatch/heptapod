@@ -27,8 +27,9 @@ async fn test_pool() -> Option<PgPool> {
         password: std::env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "secret".to_owned()),
         sslmode: "disable".to_owned(),
         statement_timeout: "30s".to_owned(),
+        pool_max_connections: 4,
     };
-    cfg.connect_pool(4).await.ok()
+    cfg.connect_pool().await.ok()
 }
 
 fn test_encrypter() -> LaravelEncrypter {
