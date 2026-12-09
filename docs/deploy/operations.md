@@ -757,7 +757,7 @@ What to watch:
 - PostgreSQL connections: the engine opens at most `HEPTAPOD_ENGINE_DB_POOL_MAX` connections (default 6, at least 4),
   whatever its check concurrency: a check borrows a connection only for its SQL statements, not while it waits for a
   site. One of them is the wake listener's. While the engine owns types the pool stays at up to that maximum; with an
-  empty list it holds one connection. Each used connection keeps about 7 MiB of PostgreSQL memory. Measured with 200
+  empty list it holds one connection. Each used connection keeps about 7–9 MiB of PostgreSQL memory. Measured with 200
   sites (uptime and performance every minute, 6.7 checks/s, up to 16 at a time): 6 connections instead of the earlier
   22, the PostgreSQL container at 200 MiB instead of 381 MiB, the same throughput. Raise the key in `.env.prod` only if
   the engine log shows `pool timed out while waiting for an open connection`.
