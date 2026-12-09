@@ -14,7 +14,8 @@ This page covers the Hetzner Cloud specifics on top of the [install guide](./ope
 
 - Choose **Ubuntu 24.04**. Release images (`ghcr.io/heptapodwatch/heptapod-app` and `ghcr.io/heptapodwatch/heptapod-lighthouse`) ship for both `amd64` and `arm64`.
 - Keep at least **12 GiB free** on the Docker filesystem (6 GiB for images and 6 GiB for backup headroom). Larger databases and retained check history need additional space.
-- On a 4 GB server (`CX23` or `CAX11`), pass `--without-browser`. On hosts with less than 6 GiB RAM, the installer automatically writes the small memory profile (`HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=512`, `WORKER_MEMORY_LIMIT=1320m`).
+- On a 4 GB server (`CX23` or `CAX11`), pass `--without-browser`. Capacity depends on the mix of checks, not only the number of sites. See the [capacity table](./operations.md#installation-and-capacity).
+- Checks run in a small Rust engine inside the app image. Lighthouse and mail delivery checks stay in the PHP worker.
 
 ## Firewall and DNS
 
