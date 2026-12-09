@@ -754,8 +754,13 @@ What to watch:
 - Each listed type has a heartbeat younger than 60 s:
   `dc exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select id, now() - last_seen_at from dispatcher_heartbeats where id like '\''rust-engine:%'\'' order by last_seen_at desc limit 20"'`.
 - System health's check freshness and "No check has finished" issues catch an engine that runs but records nothing.
-- PostgreSQL connections: the engine's pool grows to 22 connections under load (16 fast, 1 crawl and 1 browser check at
-  a time, plus 4). With three types on 12 checks the PostgreSQL container used about 40 MiB more (130 to 170 MiB).
+- PostgreSQL connections: the engine opens at most `HEPTAPOD_ENGINE_DB_POOL_MAX` connections (default 6, at least 4),
+  whatever its check concurrency: a check borrows a connection only for its SQL statements, not while it waits for a
+  site. One of them is the wake listener's. While the engine owns types the pool stays at up to that maximum; with an
+  empty list it holds one connection. Each used connection keeps about 7 MiB of PostgreSQL memory. Measured with 200
+  sites (uptime and performance every minute, 6.7 checks/s, up to 16 at a time): 6 connections instead of the earlier
+  22, the PostgreSQL container at 200 MiB instead of 381 MiB, the same throughput. Raise the key in `.env.prod` only if
+  the engine log shows `pool timed out while waiting for an open connection`.
 
 Memory: the engine's container is capped at 256 MiB, which the install and upgrade memory preflight counts. It used 8.5 MiB on average (11.6 MiB peak) running uptime,
 performance and DNS for 12 checks every minute, and its crawl benchmark (2,000 pages, 20,000 assets) runs within a
