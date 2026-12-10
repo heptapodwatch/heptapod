@@ -48,8 +48,8 @@ $dynamicSuffixes = [
 $pluralSuffix = '/_(?:zero|one|two|few|many|other)$/';
 
 $catalog = [];
-foreach (['lang/en/*.json', 'addons/*/lang/en.json'] as $pattern) {
-    foreach (glob($root.'/'.$pattern) as $file) {
+foreach (['lang/en/*.json', 'addons/*/lang/{,page/}en.json'] as $pattern) {
+    foreach (glob($root.'/'.$pattern, GLOB_BRACE) as $file) {
         $relative = substr($file, strlen($root) + 1);
         foreach (array_keys(json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR)) as $key) {
             $catalog[(string) $key] = $relative;

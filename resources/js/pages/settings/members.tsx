@@ -40,6 +40,7 @@ import {
     revoke,
     update,
 } from '@/routes/settings/members';
+import 'virtual:page-catalog/settings';
 
 type Roster = Heptapod.Data.Ui.MembersPageData;
 type Member = Roster['members'][number];

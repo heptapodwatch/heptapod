@@ -36,6 +36,8 @@ final class ServersServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadJsonTranslationsFrom(__DIR__.'/../lang');
+        // The text only the servers pages show; the browser loads it with them (scripts/page-catalogs.json).
+        $this->loadJsonTranslationsFrom(__DIR__.'/../lang/page');
         Gate::policy(Server::class, ServerPolicy::class);
 
         // Per IP, before any token check, to bound guessing; the per-server limit follows authentication (ServerReportController).

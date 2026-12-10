@@ -422,7 +422,7 @@ test('every page data list is paged or bounded by nature', function (): void {
 test('no catalog string announces a silent list cap', function (): void {
     $root = dirname(__DIR__, 2);
     $violations = [];
-    foreach ([...glob($root.'/lang/*/*.json') ?: [], ...glob($root.'/addons/*/lang/*.json') ?: []] as $catalog) {
+    foreach ([...glob($root.'/lang/*/*.json') ?: [], ...glob($root.'/addons/*/lang/{,page/}*.json', GLOB_BRACE) ?: []] as $catalog) {
         /** @var array<string, string> $strings */
         $strings = json_decode((string) file_get_contents($catalog), true, flags: JSON_THROW_ON_ERROR);
         foreach ($strings as $key => $value) {

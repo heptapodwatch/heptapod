@@ -203,6 +203,7 @@ import { setLocale } from '@/lib/i18n';
 import { LanguageSelect } from '@/components/language-select';
 import { statusLabels } from '@/lib/status';
 import { cn } from '@/lib/utils';
+import 'virtual:page-catalog/settings';
 
 const sampleSite: Heptapod.Data.Ui.SiteRowData = gallerySites[0]!;
 const sampleChecks: Heptapod.Data.Ui.CheckStripData[] = galleryChecks;

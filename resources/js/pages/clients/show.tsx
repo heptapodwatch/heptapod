@@ -28,6 +28,7 @@ import {
     index as incidentsIndex,
     show as incidentShow,
 } from '@/routes/incidents';
+import 'virtual:page-catalog/client-messages';
 
 export default function ClientDetail({
     client,

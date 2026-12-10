@@ -45,7 +45,7 @@ it('keeps the complete loaded English and German catalogs in parity', function (
 });
 
 it('loads addon translations in English and German with matching keys', function (): void {
-    foreach (glob(base_path('addons/*/lang/en.json')) as $file) {
+    foreach (glob(base_path('addons/*/lang/{,page/}en.json'), GLOB_BRACE) as $file) {
         $en = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
         $de = json_decode(file_get_contents(dirname($file).'/de.json'), true, flags: JSON_THROW_ON_ERROR);
         $enKeys = array_keys($en);

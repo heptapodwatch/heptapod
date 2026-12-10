@@ -41,6 +41,7 @@ import {
     store as requestBackup,
 } from '@/routes/settings/backups';
 import { status, update } from '@/routes/settings/updates';
+import 'virtual:page-catalog/settings';
 
 type Page = Heptapod.Data.Ui.UpdatesSettingsPageData;
 const upgradeDocsUrl = 'https://heptapod.watch/docs/running-it/updating/';

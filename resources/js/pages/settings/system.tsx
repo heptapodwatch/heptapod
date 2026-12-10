@@ -1,3 +1,4 @@
+import 'virtual:page-catalog/settings';
 import { TooltipHint } from '@/components/truncated-text';
 import { PageContainer } from '@/components/page-container';
 import { AbsoluteTime } from '@/components/absolute-time';

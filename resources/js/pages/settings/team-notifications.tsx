@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
 import { httpErrorMessage, useHttpRequest } from '@/hooks/use-http-request';
 import { dismiss as dismissMigrationReport } from '@/routes/settings/notifications/team/migration-report';
+import 'virtual:page-catalog/settings';
 
 /** The team's notification channels: Owners and Admins (design §7.1). */
 export default function TeamNotifications({

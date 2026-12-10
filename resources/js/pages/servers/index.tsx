@@ -40,6 +40,7 @@ import {
     type LiveSearchVisitOptions,
 } from '@/hooks/use-live-search';
 import { index, show, store } from '@/routes/servers';
+import 'virtual:page-catalog/servers';
 
 type ServerRow = Heptapod.Addons.Servers.Data.ServerRowData;
 /** A listed server with its 24-hour metrics (none before the first report), so both refresh and buffer as one row. */

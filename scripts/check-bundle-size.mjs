@@ -4,13 +4,25 @@ import { gzipSync } from 'node:zlib';
 const directory = 'public/build';
 const manifest = JSON.parse(readFileSync(`${directory}/manifest.json`, 'utf8'));
 
-// First-load JS includes static imports, not every dynamically imported page or locale.
-function collectFiles(key, files = new Set()) {
+const pageCatalogs = Object.values(
+    JSON.parse(readFileSync('scripts/page-catalogs.json', 'utf8')),
+);
+
+// First-load JS includes static imports and the locale's page catalogs they load before the page renders, not every
+// dynamically imported page or locale.
+function collectFiles(key, locale, files = new Set()) {
     const chunk = manifest[key];
     if (files.has(chunk.file)) return files;
     files.add(chunk.file);
     for (const dependency of chunk.imports ?? [])
-        collectFiles(dependency, files);
+        collectFiles(dependency, locale, files);
+    for (const dependency of chunk.dynamicImports ?? [])
+        if (
+            pageCatalogs.some(
+                (file) => file.replace('{locale}', locale) === dependency,
+            )
+        )
+            collectFiles(dependency, locale, files);
     return files;
 }
 
@@ -28,10 +40,10 @@ const locales = readdirSync('lang', { withFileTypes: true })
     .sort();
 for (const locale of locales) {
     for (const [name, page, budgetKiB] of budgets) {
-        const files = collectFiles('resources/js/app.tsx');
+        const files = collectFiles('resources/js/app.tsx', locale);
         const catalog = `resources/js/lib/catalogs/${locale}.ts`;
-        collectFiles(catalog, files);
-        if (page) collectFiles(page, files);
+        collectFiles(catalog, locale, files);
+        if (page) collectFiles(page, locale, files);
         let bytes = 0;
         let gzipBytes = 0;
         for (const file of files) {

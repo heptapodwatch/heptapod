@@ -22,6 +22,7 @@ import { update } from '@/routes/settings/email';
 import { Head, useForm } from '@inertiajs/react';
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import 'virtual:page-catalog/settings';
 
 function ConfigValue({
     label,

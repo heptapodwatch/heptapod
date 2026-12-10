@@ -63,7 +63,7 @@ $load = static function (string $file, string $locale, string $prefix = '') use 
 $browser = $catalog;
 $mail = $catalog;
 foreach ($locales as $locale) {
-    foreach ([$root.'/lang/'.$locale.'.json', ...glob($root.'/lang/'.$locale.'/*.json'), ...glob($root.'/addons/*/lang/'.$locale.'.json')] as $file) {
+    foreach ([$root.'/lang/'.$locale.'.json', ...glob($root.'/lang/'.$locale.'/*.json'), ...glob($root.'/addons/*/lang/{,page/}'.$locale.'.json', GLOB_BRACE)] as $file) {
         if (is_file($file)) {
             $load($file, $locale);
             $area = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
@@ -454,6 +454,199 @@ foreach (array_diff_key($mailNamers, array_flip($mailBuilders)) as $file => $tex
 foreach (array_diff($mailBuilders, array_keys($mailNamers)) as $file) {
     echo $file.' is listed as a mail builder but names no mail.json key; remove it from $mailBuilders.'.PHP_EOL;
     $failures++;
+}
+// Page catalogs (scripts/page-catalogs.json) load with the modules that import `virtual:page-catalog/<area>`, before those
+// modules evaluate. Every module the bundle evaluates on its own (a page, a lazily imported chunk, an entry such as the app
+// shell) must therefore import, along its static imports, the area of each page-local key its files name: as a string
+// literal (so keys kept in maps count) or as a template with a static head. Headless templates (`${prefix}.label`) are
+// skipped like the mail check above.
+$pageCatalogs = json_decode((string) file_get_contents($root.'/scripts/page-catalogs.json'), true, flags: JSON_THROW_ON_ERROR);
+$pageKeys = [];
+foreach ($pageCatalogs as $area => $file) {
+    foreach (array_keys(json_decode((string) file_get_contents($root.'/'.str_replace('{locale}', 'en', $file)), true, flags: JSON_THROW_ON_ERROR)) as $key) {
+        $pageKeys[$key] = $area;
+        $pageKeys[preg_replace('/_(?:zero|one|two|few|many|other)$/', '', $key)] ??= $area;
+    }
+}
+$named = [];
+foreach ($javascript['literals'] as $literal) {
+    if (isset($pageKeys[$literal['text']])) {
+        $named[$literal['file']][] = [$literal['line'], $literal['text'], $pageKeys[$literal['text']]];
+    }
+}
+foreach ($javascript['templates'] as $template) {
+    if ($template['parts'][0] === '') {
+        continue;
+    }
+    $pattern = '/^'.implode('.+', array_map(static fn (string $part): string => preg_quote($part, '/'), $template['parts'])).'$/s';
+    foreach ($pageKeys as $key => $area) {
+        if (str_starts_with($key, $template['parts'][0]) && preg_match($pattern, $key) === 1) {
+            $named[$template['file']][] = [$template['line'], $key, $area];
+        }
+    }
+}
+$imported = array_fill_keys(array_merge(...array_values($javascript['imports'])), true);
+$modules = array_keys($javascript['imports']);
+$entries = array_unique([
+    ...array_filter($modules, static fn (string $file): bool => ! isset($imported[$file]) || str_starts_with($file, 'resources/js/pages/')),
+    ...$javascript['dynamicImports'],
+]);
+$missingAreas = [];
+foreach ($entries as $entry) {
+    $closure = [$entry => true];
+    for ($pending = [$entry]; $pending !== [];) {
+        foreach ($javascript['imports'][array_pop($pending)] ?? [] as $target) {
+            if (! isset($closure[$target])) {
+                $closure[$target] = true;
+                $pending[] = $target;
+            }
+        }
+    }
+    foreach (array_keys($closure) as $file) {
+        foreach ($named[$file] ?? [] as [$line, $key, $area]) {
+            if (! isset($closure['virtual:page-catalog/'.$area])) {
+                $missingAreas[$file.':'.$line.' names '.$area.' key '.$key][] = $entry;
+            }
+        }
+    }
+}
+foreach ($missingAreas as $use => $entriesWithout) {
+    echo $use.', but '.$entriesWithout[0].(count($entriesWithout) > 1 ? ' (and '.(count($entriesWithout) - 1).' more)' : '')
+        .' does not import virtual:page-catalog/'.explode(' ', $use)[2].'; import it there or move the key to a shared area.'.PHP_EOL;
+    $failures++;
+}
+foreach (array_diff(array_keys($pageCatalogs), array_map(static fn (string $target): string => substr($target, strlen('virtual:page-catalog/')),
+    array_filter(array_keys($imported), static fn (string $target): bool => str_starts_with($target, 'virtual:page-catalog/')))) as $area) {
+    echo 'scripts/page-catalogs.json lists '.$area.', but no module imports virtual:page-catalog/'.$area.PHP_EOL;
+    $failures++;
+}
+// PHP that names a page-local key outside a translation call may send it to the client as data (flash, summary or filter
+// keys) for a shared component to render, so such keys stay shared. The first argument of t/__/trans/trans_choice renders
+// on the server. A file listed here names keys of its area only for the server or for pages that import that area.
+$pageCatalogProducers = [
+    'addons/servers/src/Http/ServersController.php' => 'servers', // filter labels of the servers list
+    'addons/servers/src/ServerReader.php' => 'servers', // verdict filter labels of the servers list
+    'app/Actions/ImportOhDearAccount.php' => 'import', // notices of import plan rows
+    'app/Actions/ImportOhDearChannels.php' => 'import', // import run errors
+    'app/Actions/SendClientMessage.php' => 'client-messages', // attribute names and refusals translate with __()
+    'app/Console/Commands/ImportOhDearCommand.php' => 'import', // prints with __()
+    'app/Contracts/InstanceFeature.php' => 'settings', // toggles of the Instance settings (InstanceSettingsData)
+    'app/Data/Ui/InstanceSettingsData.php' => 'settings', // Instance settings
+    'app/Http/Controllers/Settings/ImportOhDearController.php' => 'import', // compares notice keys
+    'app/Queries/ClientMessagesReader.php' => 'client-messages', // "Messages to this client" on the client page
+    'app/Support/OhDearDestinationMapper.php' => 'import', // notices of import plan rows
+    'app/Support/OhDearImportNotices.php' => 'import', // notices of import plan rows
+];
+$pageCatalogNamers = [];
+foreach (['app', 'addons', 'bootstrap', 'config', 'routes'] as $directory) {
+    foreach ($files($root.'/'.$directory) as $file) {
+        $relative = substr($file, strlen($root) + 1);
+        if (! str_ends_with($file, '.php') || str_ends_with($file, '.blade.php') || preg_match('~^addons/[^/]+/tests/~', $relative) === 1) {
+            continue;
+        }
+        $tokens = array_values(array_filter(token_get_all((string) file_get_contents($file)),
+            static fn (mixed $token): bool => ! is_array($token) || ! in_array($token[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)));
+        // Token ranges of translation-call first arguments.
+        $translated = [];
+        foreach ($tokens as $index => $token) {
+            if (is_array($token) && in_array($token[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)
+                && in_array(basename(str_replace('\\', '/', $token[1])), ['t', '__', 'trans', 'trans_choice'], true)
+                && ($tokens[$index + 1] ?? null) === '(') {
+                $depth = 0;
+                for ($next = $index + 2; isset($tokens[$next]); $next++) {
+                    $text = is_array($tokens[$next]) ? $tokens[$next][1] : $tokens[$next];
+                    if ($depth === 0 && in_array($text, [',', ')'], true)) {
+                        break;
+                    }
+                    $depth += match ($text) {
+                        '(', '[', '{', '${' => 1,
+                        ')', ']', '}' => -1,
+                        default => 0,
+                    };
+                    $translated[$next] = true;
+                }
+            }
+        }
+        // Each string literal, interpolated string or concatenation chain with a static head, as one pattern.
+        for ($index = 0; isset($tokens[$index]); $index++) {
+            $startsString = is_array($tokens[$index]) ? $tokens[$index][0] === T_CONSTANT_ENCAPSED_STRING : $tokens[$index] === '"';
+            if (! $startsString || isset($translated[$index]) || ($tokens[$index - 1] ?? null) === '.') {
+                continue;
+            }
+            $parts = [];
+            $wildcard = false;
+            $line = 0;
+            for ($next = $index; isset($tokens[$next]);) {
+                if (is_array($tokens[$next]) && $tokens[$next][0] === T_CONSTANT_ENCAPSED_STRING) {
+                    $line = $line ?: $tokens[$next][2];
+                    $parts[] = preg_quote($decode($tokens[$next][1]), '/');
+                    $next++;
+                } elseif ($tokens[$next] === '"') {
+                    for ($next++; isset($tokens[$next]) && $tokens[$next] !== '"'; $next++) {
+                        if (is_array($tokens[$next]) && $tokens[$next][0] === T_ENCAPSED_AND_WHITESPACE) {
+                            $line = $line ?: $tokens[$next][2];
+                            $parts[] = preg_quote(stripcslashes($tokens[$next][1]), '/');
+                        } elseif (end($parts) !== '.+') {
+                            $parts[] = '.+';
+                            $wildcard = true;
+                        }
+                    }
+                    $next++;
+                } else {
+                    // Any other operand: skip it up to the next concatenation at its own depth.
+                    for ($depth = 0; isset($tokens[$next]); $next++) {
+                        $text = is_array($tokens[$next]) ? $tokens[$next][1] : $tokens[$next];
+                        if ($depth === 0 && ($text === '.' || in_array($text, [';', ',', ')', ']', '}', '=>', '?', ':', '??'], true))) {
+                            break;
+                        }
+                        $depth += match ($text) {
+                            '(', '[', '{' => 1,
+                            ')', ']', '}' => -1,
+                            default => 0,
+                        };
+                    }
+                    if (end($parts) !== '.+') {
+                        $parts[] = '.+';
+                        $wildcard = true;
+                    }
+                }
+                if (($tokens[$next] ?? null) !== '.') {
+                    break;
+                }
+                $next++;
+            }
+            $index = $next - 1;
+            $head = stripslashes($parts[0]);
+            // shortcut: a built key counts only with a static dotted head (`'servers.alert.'.$kind`); `$prefix.'.label'` is
+            // skipped like a headless template, and natural-language keys are never built. Upgrade if PHP builds keys otherwise.
+            if ($wildcard && preg_match('/^[a-z][a-z0-9_]*\./', $head) !== 1) {
+                continue;
+            }
+            $pattern = '/^'.implode('', $parts).'$/s';
+            foreach ($wildcard ? array_keys($pageKeys) : [stripslashes(implode('', $parts))] as $key) {
+                if (isset($pageKeys[$key]) && str_starts_with($key, $head) && preg_match($pattern, $key) === 1) {
+                    $pageCatalogNamers[$relative][$pageKeys[$key]][$key] = $line;
+                }
+            }
+        }
+    }
+}
+foreach ($pageCatalogNamers as $file => $areas) {
+    foreach ($areas as $area => $keys) {
+        if (($pageCatalogProducers[$file] ?? null) === $area) {
+            continue;
+        }
+        foreach ($keys as $key => $line) {
+            echo $file.':'.$line.' names page-local '.$area.' key '.$key.' outside a translation call; move it to a shared area, or list the file in $pageCatalogProducers when only pages that import '.$area.' render it.'.PHP_EOL;
+            $failures++;
+        }
+    }
+}
+foreach ($pageCatalogProducers as $file => $area) {
+    if (! isset($pageCatalogNamers[$file][$area])) {
+        echo $file.' is listed in $pageCatalogProducers but names no '.$area.' key; remove it.'.PHP_EOL;
+        $failures++;
+    }
 }
 echo 'Translations: '.count($references).' literal keys checked; '.$dynamic.' dynamic calls skipped; '.$failures.' failures.'.PHP_EOL;
 exit($failures === 0 ? 0 : 1);

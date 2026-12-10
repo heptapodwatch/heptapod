@@ -7,9 +7,14 @@ vi.useFakeTimers({ toFake: ['Date'] });
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
-// The app loads one catalog per page; tests switch languages directly with i18n.changeLanguage().
+// The app loads one catalog per locale and page catalogs with their pages; tests render components without their pages,
+// so they get every page catalog, and switch languages directly with i18n.changeLanguage().
 const { i18nReady, loadLocale } = await import('@/lib/i18n');
 await i18nReady;
+const { default: pageCatalogs } =
+    await import('../../../scripts/page-catalogs.json');
+for (const area of Object.keys(pageCatalogs))
+    await import(/* @vite-ignore */ `virtual:page-catalog/${area}`);
 await loadLocale('de');
 
 // The app root owns the one TooltipProvider (resources/js/app.tsx) and the app shell the one FormActionsDock;

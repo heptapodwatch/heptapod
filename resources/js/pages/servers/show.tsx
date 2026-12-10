@@ -47,6 +47,7 @@ import { destroy, index, snooze, unsnooze } from '@/routes/servers';
 import { rotate } from '@/routes/servers/token';
 import { agentInstallCommands } from '@/lib/server-agent-install';
 import { SectionHeading } from '@/components/section-heading';
+import 'virtual:page-catalog/servers';
 
 type Install = Heptapod.Addons.Servers.Data.ServerPageData['install'];
 type ServerIssue = Heptapod.Addons.Servers.Data.ServerIssueData;

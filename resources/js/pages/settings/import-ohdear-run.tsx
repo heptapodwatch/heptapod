@@ -28,6 +28,8 @@ import { useFormat } from '@/hooks/use-format';
 import { ListFooter } from '@/components/list-footer';
 import { edit as planPage } from '@/routes/settings/import/ohdear';
 import { retry as retryRoute } from '@/routes/settings/import/ohdear/runs';
+import 'virtual:page-catalog/import';
+import 'virtual:page-catalog/settings';
 
 type Row = Heptapod.Data.Import.ImportPlanRowData;
 type ImportRun = {

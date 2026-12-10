@@ -38,6 +38,8 @@ import { checkTypes } from '@/lib/check-types';
 import { plan as planRoute } from '@/routes/settings/import/ohdear';
 import { start as startRoute } from '@/routes/settings/import/ohdear/runs';
 import type { CheckKey } from '@/types/monitoring';
+import 'virtual:page-catalog/import';
+import 'virtual:page-catalog/settings';
 
 type Plan = Heptapod.Data.Import.ImportPlanData & { plan_id: string | null };
 type Row = Heptapod.Data.Import.ImportPlanRowData;
