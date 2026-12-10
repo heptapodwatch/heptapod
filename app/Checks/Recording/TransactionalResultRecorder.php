@@ -204,6 +204,15 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                 $openQuery = $check->incidents()->getQuery();
                 $openQuery->getQuery()->whereNull('resolved_at');
                 $incident = $openQuery->first();
+                // A Check error incident this same monitor-side condition opened before it stopped opening incidents (a
+                // Lighthouse audit over its budget) ends quietly when the condition repeats: it never was a site failure.
+                if ($incident !== null && $incident->cause === IncidentCause::Errored && ($incident->evidence['summary'] ?? null) === $stored->summary) {
+                    $incident->update(['resolved_at' => $run->endedAt]);
+                    $this->outbox->record($check, $run->endedAt, 'incident.resolved', $from, $to, ['run_id' => $stored->id,
+                        'run_ended_at' => $run->endedAt->format('Y-m-d\TH:i:s.uP'), 'summary' => $stored->summary, 'summary_params' => $stored->summary_params],
+                        $incident, $incident->cause, suppressionReason: 'monitor_side');
+                    $incident = null;
+                }
                 $check->update([
                     'latest_run_result' => $to, 'latest_run_id' => $stored->id,
                     'latest_run_started_at' => $run->startedAt, 'latest_run_ended_at' => $run->endedAt,
