@@ -46,7 +46,7 @@ check=$(jq -r '.check // empty' <<<"$entities")
 incident=$(jq -r '.incident // empty' <<<"$entities")
 
 pages=(/upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
-    /system /system/runs /system/updates /system/settings /system/settings/email
+    /system /system/runs /system/updates /settings/instance /settings/email
     /settings/profile /settings/security /settings/notifications /settings/members /settings/api-tokens
     /settings/notifications/team /settings/alerts)
 not_applicable=()
@@ -140,8 +140,6 @@ check_alias /settings/appearance "$base/settings/profile"
 check_alias '/runs?state=queued' "$base/system/runs?state=queued"
 check_alias /settings/system "$base/system"
 check_alias '/settings/updates?backup_archives_page=2' "$base/system/updates?backup_archives_page=2"
-check_alias /settings/instance "$base/system/settings"
-check_alias /settings/email "$base/system/settings/email"
 
 if [ "$failures" -gt 0 ]; then
     echo "smoke: $failures of $checked pages failed" >&2

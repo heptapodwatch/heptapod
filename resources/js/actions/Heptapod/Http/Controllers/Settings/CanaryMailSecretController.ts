@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/system/settings/canary-mail/secret'
+* @route '/settings/canary-mail/secret'
 */
 const CanaryMailSecretController = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: CanaryMailSecretController.url(options),
@@ -11,13 +11,13 @@ const CanaryMailSecretController = (options?: RouteQueryOptions): RouteDefinitio
 
 CanaryMailSecretController.definition = {
     methods: ["post"],
-    url: '/system/settings/canary-mail/secret',
+    url: '/settings/canary-mail/secret',
 } satisfies RouteDefinition<["post"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/system/settings/canary-mail/secret'
+* @route '/settings/canary-mail/secret'
 */
 CanaryMailSecretController.url = (options?: RouteQueryOptions) => {
     return CanaryMailSecretController.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ CanaryMailSecretController.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/system/settings/canary-mail/secret'
+* @route '/settings/canary-mail/secret'
 */
 CanaryMailSecretController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: CanaryMailSecretController.url(options),
@@ -36,7 +36,7 @@ CanaryMailSecretController.post = (options?: RouteQueryOptions): RouteDefinition
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/system/settings/canary-mail/secret'
+* @route '/settings/canary-mail/secret'
 */
 const CanaryMailSecretControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: CanaryMailSecretController.url(options),
@@ -46,7 +46,7 @@ const CanaryMailSecretControllerForm = (options?: RouteQueryOptions): RouteFormD
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/system/settings/canary-mail/secret'
+* @route '/settings/canary-mail/secret'
 */
 CanaryMailSecretControllerForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: CanaryMailSecretController.url(options),

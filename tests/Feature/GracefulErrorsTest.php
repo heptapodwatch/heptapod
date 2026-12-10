@@ -196,7 +196,7 @@ it('renders signed-in navigation dead ends inside AppLayout, resets Inertia sing
 
     // Signed-in 403 → in-shell Inertia error page
     $this->actingAs($member)
-        ->get('/system/settings')
+        ->get('/settings/instance')
         ->assertForbidden()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('errors/show')

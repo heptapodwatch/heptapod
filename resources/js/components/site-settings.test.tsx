@@ -130,11 +130,15 @@ it('shows a failing check indicator in the settings navigation, not just on chec
     expect(link.getAttribute('href')).toBe(`/sites/${site.id}/checks/114`);
     // The short state names the state once; the status shape beside it is not announced again.
     expect(within(link).getByText('Failed')).not.toBeNull();
+    // The settings page opens from the gear on the site page; the rail stays as the way back and names no entry current.
+    expect(
+        within(navigation).queryByRole('link', { name: 'Settings' }),
+    ).toBeNull();
     expect(
         within(navigation)
-            .getByRole('link', { name: 'Settings' })
-            .getAttribute('aria-current'),
-    ).toBe('page');
+            .getAllByRole('link')
+            .filter((entry) => entry.hasAttribute('aria-current')),
+    ).toEqual([]);
 });
 
 it('makes the whole check row the toggle target, not only the switch', () => {

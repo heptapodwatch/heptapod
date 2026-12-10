@@ -159,7 +159,6 @@ function layout(rows: Check[], value = '3') {
             client={clients[0]!}
             checks={rows}
             value={value}
-            canOpenSettings
             maintenance={null}
         >
             <div>Check body</div>
@@ -200,7 +199,6 @@ it('groups checks by attention with truthful short states, one announcement per 
         'DomainExpires Dec 11, 2026',
         'DNSNo current data',
         'UptimeUp',
-        'Settings',
     ]);
     expect(
         screen
@@ -241,7 +239,6 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'Broken links15 broken',
         'CertificateExpires in 9 days',
         'UptimeUp',
-        'Settings',
     ];
     expect(railLinks()).toEqual(initial);
 
@@ -258,7 +255,6 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'Broken linksOK',
         'CertificateExpires in 9 days',
         'UptimeUp',
-        'Settings',
     ]);
 
     // A check that arrives on a refresh goes to the end of its group once and stays there.
@@ -276,7 +272,6 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'CertificateExpires in 9 days',
         'DNSFailed',
         'UptimeUp',
-        'Settings',
     ];
     expect(railLinks()).toEqual(withArrival);
 
@@ -314,7 +309,6 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'DNSFailed',
         'UptimeDown',
         'CertificateOff',
-        'Settings',
     ]);
 
     // A write to another site's check is not this rail's own change.
@@ -332,7 +326,6 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'DNSFailed',
         'UptimeDown',
         'CertificateOff',
-        'Settings',
     ]);
 });
 
@@ -344,5 +337,6 @@ it('makes the site row the entry to the site page, current while it is open', ()
     })[0]!;
     expect(row.getAttribute('href')).toBe(`/sites/${sites[0]!.id}`);
     expect(row.getAttribute('aria-current')).toBe('page');
-    expect(railLinks()).toEqual([siteRow, 'UptimeUp', 'Settings']);
+    // Settings is not a rail entry: it opens from the gear in the site page's header.
+    expect(railLinks()).toEqual([siteRow, 'UptimeUp']);
 });

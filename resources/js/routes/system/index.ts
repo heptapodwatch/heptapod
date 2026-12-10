@@ -3,9 +3,6 @@ import healthC4695b from './health'
 import runs from './runs'
 import updates from './updates'
 import backups from './backups'
-import settings from './settings'
-import canaryMail from './canary-mail'
-import email from './email'
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::health
 * @see app/Http/Controllers/Settings/SystemHealthController.php:28
@@ -92,9 +89,6 @@ const system = {
     runs: Object.assign(runs, runs),
     updates: Object.assign(updates, updates),
     backups: Object.assign(backups, backups),
-    settings: Object.assign(settings, settings),
-    canaryMail: Object.assign(canaryMail, canaryMail),
-    email: Object.assign(email, email),
 }
 
 export default system

@@ -5,8 +5,8 @@ import { edit as securityEdit } from '@/routes/security';
 import { edit as alertsEdit } from '@/routes/settings/alerts';
 import { edit as apiTokensEdit } from '@/routes/settings/api-tokens';
 import { edit as importEdit } from '@/routes/settings/import/ohdear';
-import { edit as emailEdit } from '@/routes/system/email';
-import { edit as instanceEdit } from '@/routes/system/settings';
+import { edit as emailEdit } from '@/routes/settings/email';
+import { edit as instanceEdit } from '@/routes/settings/instance';
 import { index as membersIndex } from '@/routes/settings/members';
 import {
     edit as notificationsEdit,
@@ -41,7 +41,7 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 
-/** App sidebar groups, then the Settings rail groups, then the System rail and System › Settings tabs. */
+/** App sidebar groups, then the Settings rail groups, then the System rail. */
 export type NavigationGroup =
     | 'Primary'
     | 'Planning'
@@ -51,7 +51,7 @@ export type NavigationGroup =
     | 'Alerts'
     | 'Team'
     | 'System'
-    | 'SystemSettings';
+    | 'Instance';
 
 export type NavigationEntry = {
     /** Translation key; the nav label and the destination's h1 use the same key. */
@@ -215,19 +215,19 @@ export const navigation: NavigationEntry[] = [
         title: 'General',
         href: instanceEdit.url(),
         icon: SlidersHorizontal,
-        group: 'SystemSettings',
+        group: 'Instance',
         permission: 'canManageInstance',
     },
     {
         title: 'settings.email.title',
         href: emailEdit.url(),
         icon: Mail,
-        group: 'SystemSettings',
+        group: 'Instance',
         permission: 'canManageInstance',
     },
 ];
 
-export const settingsGroups = ['You', 'Alerts', 'Team'] as const;
+export const settingsGroups = ['You', 'Alerts', 'Team', 'Instance'] as const;
 
 export const appSidebarNavigation = navigation.filter(
     (entry) =>

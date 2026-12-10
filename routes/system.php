@@ -3,11 +3,6 @@
 use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\Settings\BackupController;
-use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
-use Heptapod\Http\Controllers\Settings\EmailController;
-use Heptapod\Http\Controllers\Settings\EmailLogoController;
-use Heptapod\Http\Controllers\Settings\EmailPreviewController;
-use Heptapod\Http\Controllers\Settings\InstanceController;
 use Heptapod\Http\Controllers\Settings\SystemHealthController;
 use Heptapod\Http\Controllers\Settings\UpdateStatusController;
 use Illuminate\Http\RedirectResponse;
@@ -30,15 +25,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::patch('system/updates', [UpdateStatusController::class, 'update'])->name('system.updates.update');
         Route::get('system/backups/data', [BackupController::class, 'index'])->name('system.backups.data');
         Route::post('system/backups', [BackupController::class, 'store'])->middleware('throttle:backup-now')->name('system.backups.store');
-        Route::get('system/settings', [InstanceController::class, 'edit'])->name('system.settings.edit');
-        Route::get('system/settings/data', [InstanceController::class, 'show'])->name('system.settings.data');
-        Route::patch('system/settings', [InstanceController::class, 'update'])->name('system.settings.update');
-        Route::post('system/settings/canary-mail/secret', CanaryMailSecretController::class)->name('system.canary-mail.secret');
-        Route::get('system/settings/email', [EmailController::class, 'edit'])->name('system.email.edit');
-        Route::patch('system/settings/email', [EmailController::class, 'update'])->name('system.email.update');
-        Route::get('system/settings/email/preview', EmailPreviewController::class)->name('system.email.preview');
-        Route::get('system/settings/email/logo/{variant}/{file}', EmailLogoController::class)->whereIn('variant', ['light', 'dark'])
-            ->where('file', '[a-f0-9]{64}\\.(png|jpg)')->name('system.email.logo');
     });
 });
 
@@ -52,9 +38,6 @@ foreach ([
     'settings/system' => 'system',
     'settings/updates' => 'system/updates',
     'settings/backups' => 'system/backups',
-    'settings/instance' => 'system/settings',
-    'settings/canary-mail' => 'system/settings/canary-mail',
-    'settings/email' => 'system/settings/email',
     'runs' => 'system/runs',
 ] as $old => $new) {
     Route::any($old.'/{rest?}', static function (Request $request) use ($old, $new): RedirectResponse {

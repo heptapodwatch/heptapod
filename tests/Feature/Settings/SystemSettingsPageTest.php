@@ -119,28 +119,23 @@ it('moves the old System addresses permanently to /system and keeps their query'
     ['/settings/system/data', '/system/data'],
     ['/settings/updates?backup_archives_page=2', '/system/updates?backup_archives_page=2'],
     ['/settings/backups/data?backup_runs_page=2', '/system/backups/data?backup_runs_page=2'],
-    ['/settings/instance', '/system/settings'],
-    ['/settings/email', '/system/settings/email'],
-    ['/settings/email/preview?design=plain&kind=alert', '/system/settings/email/preview?design=plain&kind=alert'],
     ['/runs?check=7&period=7d', '/system/runs?check=7&period=7d'],
 ]);
 
 it('moves writes to the old System addresses with 308, so the same method and body reach the new address', function (string $method, string $old, string $new): void {
     $this->call($method, $old, ['name' => 'Moved'])->assertStatus(308)->assertHeader('Location', url($new));
 })->with([
-    ['PATCH', '/settings/updates', '/system/updates'],
+    ['PATCH', '/settings/updates?from=tab', '/system/updates?from=tab'],
     ['POST', '/settings/backups', '/system/backups'],
-    ['PATCH', '/settings/instance?from=tab', '/system/settings?from=tab'],
-    ['PATCH', '/settings/email', '/system/settings/email'],
-    ['POST', '/settings/canary-mail/secret', '/system/settings/canary-mail/secret'],
 ]);
 
 it('saves an open old settings form at the new address when the browser repeats the write after the 308', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $body = ['name' => 'Moved Monitor', 'timezone' => 'Europe/Berlin'];
+    config(['heptapod.updates.enabled_by_server' => true]);
+    $body = ['enabled' => false];
 
-    $location = $this->actingAs($owner)->patch('/settings/instance', $body)->assertStatus(308)->headers->get('Location');
-    $this->patch((string) $location, $body)->assertRedirect('/system/settings');
-    expect(app(InstanceSettings::class)->name)->toBe('Moved Monitor');
+    $location = $this->actingAs($owner)->patchJson('/settings/updates', $body)->assertStatus(308)->headers->get('Location');
+    $this->patchJson((string) $location, $body)->assertOk();
+    expect(app(InstanceSettings::class)->updates_enabled)->toBeFalse();
 });

@@ -78,7 +78,7 @@ enum SystemIssueKind: string
     public function navigationAction(?User $user): array
     {
         if ($this === self::MailLogOnly && $user instanceof User && Capability::ManageInstance->allows($user)) {
-            return ['action_key' => 'Open mail settings', 'href' => route('system.email.edit')];
+            return ['action_key' => 'Open mail settings', 'href' => route('settings.email.edit')];
         }
         if ($user instanceof User && Capability::Manage->allows($user)) {
             return ['action_key' => 'Open System health', 'href' => route('system.health')];

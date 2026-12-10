@@ -24,7 +24,7 @@ import { AlertChannelsLine } from '@/components/alert-channels-line';
 import { SiteOverviewContent } from '@/components/site-overview-content';
 import { SiteSectionsLayout } from '@/layouts/site-sections-layout';
 import { useFormat } from '@/hooks/use-format';
-import { index as sitesIndex } from '@/routes/sites';
+import { index as sitesIndex, settings as siteSettings } from '@/routes/sites';
 import {
     run as checkRun,
     cancel as cancelRun,
@@ -317,7 +317,6 @@ export default function SiteShow(page: SitePage) {
                 client={client}
                 checks={listedChecks}
                 value={isCheck ? String(page.check.id) : 'site'}
-                canOpenSettings={canManage || page.can_move}
                 maintenance={page.maintenance}
             >
                 {isCheck ? (
@@ -351,6 +350,11 @@ export default function SiteShow(page: SitePage) {
                             runAllChecks={page.run_all_checks}
                             resumeAt={page.resume_at}
                             maintenance={page.maintenance}
+                            settingsHref={
+                                canManage || page.can_move
+                                    ? siteSettings.url(site.id)
+                                    : undefined
+                            }
                         />
                         <SiteRunningStrip
                             site={site}

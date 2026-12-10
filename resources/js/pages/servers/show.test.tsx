@@ -86,8 +86,13 @@ it('only enables Save for a changed server settings draft and lets the server va
             verdicts={[]}
         />,
     );
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), {
+        key: 'Enter',
+    });
     fireEvent.click(
-        screen.getByRole('button', { name: 'servers.settings.title' }),
+        await screen.findByRole('menuitem', {
+            name: 'servers.settings.action',
+        }),
     );
 
     const controls = within(

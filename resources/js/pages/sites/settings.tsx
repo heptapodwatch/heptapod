@@ -339,7 +339,6 @@ export default function SiteSettings({
                 client={client}
                 checks={enabledChecks}
                 value="settings"
-                canOpenSettings
                 maintenance={maintenance}
             >
                 <PageHeader

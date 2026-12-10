@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ExternalLink, Settings } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
@@ -24,7 +24,7 @@ import {
 import type { SiteState } from '@/types/monitoring';
 import { cn } from '@/lib/utils';
 import { show as clientShow } from '@/routes/clients';
-import { settings as siteSettings, show as siteShow } from '@/routes/sites';
+import { show as siteShow } from '@/routes/sites';
 import { show as checkShow } from '@/routes/sites/checks';
 
 type Site = Heptapod.Data.Ui.SiteRowData;
@@ -255,7 +255,6 @@ export function SiteSectionsLayout({
     client,
     checks,
     value,
-    canOpenSettings,
     maintenance,
     children,
 }: PropsWithChildren<{
@@ -265,7 +264,6 @@ export function SiteSectionsLayout({
     checks: Check[];
     /** The active section: 'site' (the site page), 'settings' or the check ID. */
     value: string;
-    canOpenSettings: boolean;
     maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null;
 }>) {
     const { t } = useTranslation();
@@ -403,17 +401,8 @@ export function SiteSectionsLayout({
                     entries: otherChecks.map(checkEntry),
                 },
             ]}
-            settings={
-                canOpenSettings
-                    ? {
-                          key: 'settings',
-                          href: siteSettings.url(site.id),
-                          label: t('Settings'),
-                          mark: <Settings aria-hidden />,
-                          active: value === 'settings',
-                      }
-                    : undefined
-            }
+            // On the settings page no entry is current: the picker then names the site.
+            pickerFallback={site.identity.name}
             phoneHead={
                 <SiteIdentity
                     site={site}
