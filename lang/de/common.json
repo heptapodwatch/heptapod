@@ -940,5 +940,7 @@
     "client_messages.send_failed": "Die Nachricht konnte nicht gesendet werden. Versuchen Sie es erneut.",
     "client_messages.sent": "An :client gesendet. Sie finden die Nachricht auf der Kundenseite.",
     "client_messages.open_history": "Nachrichten öffnen",
-    "client_messages.sheet.note_placeholder_incident": "Steht über den Details, in Ihren Worten."
+    "client_messages.sheet.note_placeholder_incident": "Steht über den Details, in Ihren Worten.",
+    "settings.group.you": "Ihr Konto",
+    "settings.group.alerts": "Alarme"
 }

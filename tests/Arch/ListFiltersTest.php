@@ -28,9 +28,9 @@ function filteredListActions(): array
         'clients/index' => [ClientsIndexController::class, '__invoke'],
         'incidents/index' => [IncidentsIndexController::class, '__invoke'],
         'maintenance/index' => [MaintenanceController::class, 'index'],
-        'runs/index' => [RunsController::class, '__invoke'],
         'servers/index' => [ServersController::class, 'index'],
         'sites/index' => [SitesIndexController::class, '__invoke'],
+        'system/runs' => [RunsController::class, '__invoke'],
         'upcoming/index' => [UpcomingController::class, '__invoke'],
     ];
 }

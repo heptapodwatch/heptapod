@@ -33,9 +33,9 @@ beforeEach(function (): void {
 });
 
 it('requires authentication and monitoring visibility for Runs', function (): void {
-    $this->get('/runs')->assertRedirect('/login');
+    $this->get('/system/runs')->assertRedirect('/login');
     $user = User::factory()->create();
-    $this->actingAs($user)->get('/runs')->assertForbidden();
+    $this->actingAs($user)->get('/system/runs')->assertForbidden();
 });
 
 it('keeps unclaimed late checks out of the active board and shares the authorized late badge', function (): void {
@@ -51,19 +51,19 @@ it('keeps unclaimed late checks out of the active board and shares the authorize
     Check::factory()->for(Site::factory()->state(['client_id' => $site->client_id, 'paused_at' => now()]))->create(['next_run_at' => now()->subHours(2)]);
 
     expect(app(CheckRunsReader::class)->state($late->load('site'))->phase)->toBe(RunPhase::Late);
-    $this->actingAs($user)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
-        ->component('runs/index')->missing('late')->where('lateRunsCount', 1)
+    $this->actingAs($user)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
+        ->component('system/runs')->missing('late')->where('lateRunsCount', 1)
         ->has('current', 0)
         ->has('runs', 0)->missing('clients'));
     expect(CheckRunAttempt::query()->count())->toBe(0);
-    $this->get('/runs?state=late')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0));
-    $this->get('/runs?check='.$hidden->id.'&show_same_result=1')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0)->has('runs', 0)
-        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/runs?show_same_result=1')
+    $this->get('/system/runs?state=late')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0));
+    $this->get('/system/runs?check='.$hidden->id.'&show_same_result=1')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0)->has('runs', 0)
+        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/system/runs?show_same_result=1')
         ->where('lateRunsCount', 1));
-    $this->get('/runs?check='.($hidden->id + 1000))->assertInertia(fn (Assert $page): Assert => $page->has('runs', 0)
-        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/runs'));
+    $this->get('/system/runs?check='.($hidden->id + 1000))->assertInertia(fn (Assert $page): Assert => $page->has('runs', 0)
+        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/system/runs'));
     $late->update(['enabled' => false]);
-    $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->missing('late')->has('current', 0)->where('lateRunsCount', 0));
+    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->missing('late')->has('current', 0)->where('lateRunsCount', 0));
 });
 
 it('filters attempts by client and type and exposes a check filter that can be removed on its own', function (): void {
@@ -77,21 +77,21 @@ it('filters attempts by client and type and exposes a check filter that can be r
     expect(app(ClaimService::class)->runNow($visible->id, RunOrigin::System))->not->toBeNull();
     expect(app(ClaimService::class)->runNow($other->id, RunOrigin::System))->not->toBeNull();
 
-    $this->actingAs($user)->get('/runs?client='.$visible->site->client_id.'&type=uptime&state=queued')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($user)->get('/system/runs?client='.$visible->site->client_id.'&type=uptime&state=queued')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 1)->where('runs.0.check_id', $visible->id)->has('current', 1)->where('current.0.check_id', $visible->id));
-    $removeCheck = $this->get('/runs?check='.$other->id.'&period=7d&show_same_result=1&state=queued')
+    $removeCheck = $this->get('/system/runs?check='.$other->id.'&period=7d&show_same_result=1&state=queued')
         ->assertInertia(fn (Assert $page): Assert => $page
             ->has('runs', 1)->where('runs.0.check_id', $other->id)
             ->where('filters.check.display', 'Lighthouse · Example store')
             ->where('filters.check.detail_url', "/sites/{$other->site_id}/checks/{$other->id}#check-history")
             ->where('attempt_retention_days', 3))
         ->inertiaProps('filters.check.clear_url');
-    expect($removeCheck)->toBe('/runs?state=queued&show_same_result=1&period=7d');
+    expect($removeCheck)->toBe('/system/runs?state=queued&show_same_result=1&period=7d');
     $this->get($removeCheck)->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.check.value', null)->where('filters.period.value', '7d')->where('filters.show_same_result.value', '1')
         ->where('filters.state.value', 'queued')->has('runs', 2));
-    $this->get('/runs?type=dns')->assertInertia(fn (Assert $page): Assert => $page->has('runs', 0)->has('current', 0));
-    $this->get('/runs?state=not-a-state')->assertSessionHasErrors('state');
+    $this->get('/system/runs?type=dns')->assertInertia(fn (Assert $page): Assert => $page->has('runs', 0)->has('current', 0));
+    $this->get('/system/runs?state=not-a-state')->assertSessionHasErrors('state');
 });
 
 it('hides only repeated retained accepted results and keeps first observations and recoveries', function (): void {
@@ -115,13 +115,13 @@ it('hides only repeated retained accepted results and keeps first observations a
     $repeat = $record(RunResult::Failed);
     $recovery = $record(RunResult::Succeeded);
 
-    $this->actingAs($user)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($user)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.show_same_result.value', null)->has('runs', 2)->where('runs.0.id', $recovery)->where('runs.1.id', $first));
-    $this->get('/runs?show_same_result=1')->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs?show_same_result=1')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 3)->where('runs.1.id', $repeat));
     $firstAttempt = CheckRunAttempt::query()->findOrFail($first);
     CheckRun::query()->forRun(new RunReference($firstAttempt->check_run_id, $firstAttempt->finished_at))->delete();
-    $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 3)->where('runs.1.id', $repeat)->where('runs.2.summary', null));
 });
 
@@ -136,7 +136,7 @@ it('keeps unknown physical references visible and never reads an id-colliding ac
     $attempt->update(['phase' => RunPhase::Done, 'check_run_id' => $run->id, 'finished_at' => now(), 'due_at' => null]);
     $check->update(['claim_token' => null]);
 
-    $this->actingAs($user)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($user)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 1)->where('runs.0.id', $attempt->id)->where('runs.0.summary', null)
         ->where('runs.0.note', 'Details not available for this older run')->where('runs.0.run.due_at', null));
 });
@@ -159,9 +159,9 @@ it('applies result filtering before pagination and preserves filters across curs
     CheckRunAttempt::query()->create(['check_id' => $check->id, 'claim_token' => (string) Str::uuid(),
         'phase' => RunPhase::Done, 'queue' => 'checks-fast', 'requested_at' => $at->addSeconds(56), 'finished_at' => $repeat->ended_at, 'check_run_id' => $repeat->id]);
 
-    $this->actingAs($user)->get('/runs?check='.$check->id.'&state=done')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($user)->get('/system/runs?check='.$check->id.'&state=done')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 50)->where('runs.0.id', $ids[54])->where('next_cursor', (string) $ids[5]));
-    $this->get('/runs?check='.$check->id.'&state=done&before='.$ids[5])->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs?check='.$check->id.'&state=done&before='.$ids[5])->assertInertia(fn (Assert $page): Assert => $page
         ->has('runs', 5)->where('runs.0.id', $ids[4])->where('next_cursor', null));
 });
 
@@ -182,13 +182,13 @@ it('shows exactly the manually started runs on the board and in the history unde
     $finish($scheduledDone);
     expect(app(ClaimService::class)->runNow($scheduledQueued->id, RunOrigin::Scheduled))->not->toBeNull();
 
-    $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('current', 2)->has('finished', 2)->has('runs', 4));
-    $this->get('/runs?started=manual')->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('current', 2)->has('finished', 2)->has('runs', 4));
+    $this->get('/system/runs?started=manual')->assertInertia(fn (Assert $page): Assert => $page
         ->where('filters.started.value', 'manual')
         ->has('current', 1)->where('current.0.check_id', $manualQueued->id)->where('current.0.run.actor_id', $user->id)
         ->has('finished', 1)->where('finished.0.check_id', $manualDone->id)
         ->has('runs', 2)->where('runs.0.check_id', $manualQueued->id)->where('runs.1.check_id', $manualDone->id));
-    $this->get('/runs?started=scheduled')->assertSessionHasErrors('started');
+    $this->get('/system/runs?started=scheduled')->assertSessionHasErrors('started');
 });
 
 it('roundtrips the accepted attempt identity with microseconds through the real recorder', function (): void {
@@ -209,7 +209,7 @@ it('roundtrips the accepted attempt identity with microseconds through the real 
         ->and($attempt->finished_at->equalTo($run->ended_at))->toBeTrue();
     $user = User::factory()->create();
     $user->assignRole('Owner');
-    $this->actingAs($user)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($user)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('runs.0.summary', 'causes.error')->where('runs.0.finished_at', '2026-10-07T02:00:01+00:00'));
     $token = $user->createToken('Runs timestamp check', ['checks:read'])->plainTextToken;
     $this->withToken($token)->getJson('/api/monitors/'.$check->site_id.'/checks/uptime/runs')
@@ -227,12 +227,12 @@ it('keeps full Runs board and history query counts invariant with more checks', 
         CheckRunAttempt::query()->where('check_id', $check->id)->update(['phase' => RunPhase::Running, 'started_at' => now()]);
     }
     $this->actingAs($user);
-    $this->get('/runs')->assertOk();
+    $this->get('/system/runs')->assertOk();
     $queryCount = function () use ($checkIds): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
-            $response = $this->get('/runs');
+            $response = $this->get('/system/runs');
             $count = count(DB::getQueryLog());
             $response->assertOk()->assertInertia(fn (Assert $page): Assert => $page
                 ->has('current', 3)->has('runs', 3)->has('finished', 0)->where('queued_more', 0)
@@ -269,7 +269,7 @@ it('leaves out the runs of a site deleted while the Runs page reads them', funct
         }
     });
 
-    $this->get('/runs')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('current', fn ($rows): bool => collect($rows)->pluck('check_id')->sort()->values()->all() === ($boardReadsAfter ? [$kept->id] : [$kept->id, $deleted->id]))
         ->where('runs', fn ($rows): bool => collect($rows)->pluck('check_id')->all() === [$kept->id]));
     expect($pending)->toBeFalse();
@@ -299,7 +299,7 @@ it('shows every surviving queued run when a site past the board cutoff is delete
     });
 
     // 21 survivors: one more than the limit is shown as a card instead of "and 1 more queued".
-    $this->get('/runs')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/system/runs')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->has('current', 21)->where('queued_more', 0)
         ->where('current', fn ($rows): bool => ! collect($rows)->contains('check_id', $deleted->id)));
     expect($pending)->toBeFalse();
@@ -318,7 +318,7 @@ it('pages the history only from a cursor inside the viewer\'s checks', function 
     $own = $attempt($visible, 20);
     $foreignCursor = $attempt($foreign, 10);
     $attempt($visible, 5);
-    $runsBefore = fn (int $cursor): array => array_column($this->actingAs($member)->get('/runs?before='.$cursor)->inertiaProps()['runs'], 'id');
+    $runsBefore = fn (int $cursor): array => array_column($this->actingAs($member)->get('/system/runs?before='.$cursor)->inertiaProps()['runs'], 'id');
 
     expect($runsBefore($own))->toBe([$older])
         ->and($runsBefore($foreignCursor))->toBe($runsBefore($foreignCursor + 1000))->toBe([]);

@@ -18,7 +18,7 @@ it('lets Admins navigate to read-only system health and refresh real observation
     $admin->assignRole('Admin');
     $this->actingAs($admin);
     $heartbeat = DispatcherHeartbeat::factory()->create(['last_seen_at' => now()->subSeconds(300)]);
-    $page = visit('/settings/profile')->assertDontSee('General')->click('System health')->assertPathIs('/settings/system')
+    $page = visit('/settings/profile')->assertDontSee('General')->click('System health')->assertPathIs('/system')
         ->assertSee('Stale heartbeat at sample time')->assertSee('Not running');
     expect($page->script('document.querySelectorAll("main input, main select, main textarea, main form").length'))->toBe(0);
     $page->script('window.__systemPendingLocked = false; new MutationObserver(() => { const page = document.querySelector("[aria-busy=true]"); if (page && Array.from(page.querySelectorAll("button")).some(button => button.disabled)) window.__systemPendingLocked = true; }).observe(document.querySelector("main"), { attributes: true, subtree: true });');
@@ -44,7 +44,7 @@ it('shows unknown telemetry and stale snapshots without inventing health in the 
     Cache::store('redis')->forget(config('heptapod.health.scheduler_cache_key'));
     Cache::store('redis')->forget(PublishWorkerMemory::Key);
     $suffix = $locale.'-'.$width.'-'.$theme;
-    $page = visit('/settings/system')->resize($width, $width === 390 ? 844 : 1000)
+    $page = visit('/system')->resize($width, $width === 390 ? 844 : 1000)
         ->assertSee($locale === 'de' ? 'Kein Lebenszeichen aufgezeichnet' : 'No heartbeat recorded')
         ->assertSee($locale === 'de' ? 'Unbekannt — keine aktuellen Beobachtungen der Hintergrundprozesse' : 'Unknown — no recent worker observations')
         ->assertSee($locale === 'de' ? 'Nicht eingerichtet' : 'Not configured')
@@ -68,7 +68,7 @@ it('marks a failed refresh unknown, preserves the prior snapshot and recovers th
     $this->actingAs($owner);
     $heartbeat = DispatcherHeartbeat::factory()->create(['last_seen_at' => now()->subSeconds(300)]);
     $original = $heartbeat->last_seen_at->toIso8601String();
-    $page = visit('/settings/system')->assertScript('typeof history.state?.page?.props?.lateRunsCount === "number"');
+    $page = visit('/system')->assertScript('typeof history.state?.page?.props?.lateRunsCount === "number"');
     $owner->syncRoles('Member');
     $refresh = $locale === 'de' ? 'Aktualisieren' : 'Refresh';
     $error = $locale === 'de' ? 'Systemzustand konnte nicht aktualisiert werden.' : 'Could not refresh system health.';

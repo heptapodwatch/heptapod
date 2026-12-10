@@ -940,5 +940,7 @@
     "client_messages.send_failed": "The message could not be sent. Try again.",
     "client_messages.sent": "Sent to :client. It is listed on the client page.",
     "client_messages.open_history": "Open messages",
-    "client_messages.sheet.note_placeholder_incident": "Shown above the details, in your words."
+    "client_messages.sheet.note_placeholder_incident": "Shown above the details, in your words.",
+    "settings.group.you": "You",
+    "settings.group.alerts": "Alerts"
 }

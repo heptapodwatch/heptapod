@@ -53,7 +53,7 @@ it('shares manual runs the viewer may see, own first, and never scheduled ones',
     $this->actingAs($owner)->post("/sites/{$second->site_id}/checks/{$second->id}/run")->assertRedirect();
     expect(app(ClaimService::class)->runNow($scheduled->id, RunOrigin::Scheduled))->not->toBeNull();
 
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('runningNow.active_check_runs', 2)
         ->has('runningNow.check_runs', 2)
         ->where('runningNow.check_runs.0.check_id', $second->id)
@@ -74,7 +74,7 @@ it('keeps another client\'s manual runs from a restricted Member', function (): 
         $this->actingAs($owner)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
     }
 
-    $this->actingAs($member)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($member)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('runningNow.active_check_runs', 1)
         ->has('runningNow.check_runs', 1)
         ->where('runningNow.check_runs.0.check_id', $visible->id)
@@ -94,17 +94,17 @@ it('shares Oh Dear imports with Owners and Admins only, and the starter\'s resul
     // Other tabs learn of the queued import at once, not only when a worker picks it up.
     FrameworkEvent::assertDispatched(LiveSignal::class, static fn (LiveSignal $signal): bool => $signal->topic === 'import.changed');
 
-    $this->actingAs($admin)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($admin)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->has('runningNow.imports', 1)->where('runningNow.imports.0.id', $run->id)->where('runningNow.imports.0.status', 'queued')
         ->where('runningNow.imports.0.mine', true));
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.imports.0.mine', false));
-    $this->actingAs($member)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.imports.0.mine', false));
+    $this->actingAs($member)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
 
     $run->forceFill(['status' => 'completed', 'finished_at' => now()])->save();
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
-    $this->actingAs($admin)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.imports.0.status', 'completed'));
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
+    $this->actingAs($admin)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.imports.0.status', 'completed'));
     $this->travel(61)->seconds();
-    $this->actingAs($admin)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
+    $this->actingAs($admin)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.imports', 0));
 });
 
 it('shares a requested backup with Owners only and signals each state once it is readable', function (): void {
@@ -119,16 +119,16 @@ it('shares a requested backup with Owners only and signals each state once it is
         }
     });
 
-    $id = $this->actingAs($owner)->postJson('/settings/backups')->assertSuccessful()->json('id');
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $id = $this->actingAs($owner)->postJson('/system/backups')->assertSuccessful()->json('id');
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('runningNow.backup.state', 'queued')->where('runningNow.backup.mine', true));
-    $this->actingAs($other)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup.mine', false));
-    $this->actingAs($admin)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup', null));
+    $this->actingAs($other)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup.mine', false));
+    $this->actingAs($admin)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup', null));
 
     app(MarkBackupRunning::class)($id);
     Context::scope(static fn (): mixed => event(new BackupWasSuccessful('backups', 'Heptapod')), ['backup-run-id' => $id]);
     expect($seen)->toBe(['queued', 'running', 'complete']);
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup.state', 'complete'));
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->where('runningNow.backup.state', 'complete'));
 });
 
 it('keeps the viewer\'s own finished result for a minute and nobody else\'s', function (): void {
@@ -142,12 +142,12 @@ it('keeps the viewer\'s own finished result for a minute and nobody else\'s', fu
     FrameworkEvent::assertDispatched(LiveSignal::class, static fn (LiveSignal $signal): bool => $signal->topic === 'run.finished'
         && $signal->broadcastWith()['run']['origin'] === 'manual');
 
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
         ->where('runningNow.active_check_runs', 0)
         ->has('runningNow.check_runs', 1)
         ->where('runningNow.check_runs.0.mine', true)
         ->where('runningNow.check_runs.0.result', 'succeeded'));
-    $this->actingAs($admin)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.check_runs', 0));
+    $this->actingAs($admin)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.check_runs', 0));
     $this->travel(61)->seconds();
-    $this->actingAs($owner)->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.check_runs', 0));
+    $this->actingAs($owner)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->has('runningNow.check_runs', 0));
 });

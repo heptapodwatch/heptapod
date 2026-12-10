@@ -314,7 +314,7 @@ it('renders honest started and never-started loss labels in both locales', funct
             'finished_at' => now(), 'note' => 'lease_replaced']);
     }
 
-    $this->actingAs($owner)->get('/runs?check='.$check->id)->assertInertia(fn (Assert $page): AssertableInertia => $page
+    $this->actingAs($owner)->get('/system/runs?check='.$check->id)->assertInertia(fn (Assert $page): AssertableInertia => $page
         ->has('runs', 2)->where('runs.0.note', $queued)->where('runs.1.note', $started));
 })->with([
     ['en', 'Run lost (cause unknown)', 'Did not start'],
@@ -639,7 +639,7 @@ it('retains a no-result episode and its losses until real response-time measurem
     }
     Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->hasTo($owner->email) && str_contains($mail->render(), 'No response-time data: the uptime check is disabled.'));
     Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->hasTo($admin->email) && str_contains($mail->render(), 'Keine Antwortzeiten: Die Erreichbarkeitsprüfung ist deaktiviert.'));
-    expect(freshnessPageIssue($this->actingAs($owner)->get('/settings/system'), $performance->id)['details']['no_result_cause'])->toBe('freshness.no_result.uptime_disabled');
+    expect(freshnessPageIssue($this->actingAs($owner)->get('/system'), $performance->id)['details']['no_result_cause'])->toBe('freshness.no_result.uptime_disabled');
     $maintenance = MaintenancePeriod::factory()->create(['site_id' => $uptime->site_id, 'starts_at' => now()->subMinute(), 'ends_at' => now()->addMinute(), 'mute_alerts' => true]);
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
     expect($issue->refresh()->resolved_at)->toBeNull();
@@ -856,7 +856,7 @@ it('finds the freshness issue on the system page when unrelated issues sort firs
         'details' => ['path' => '/backups', 'severity' => 'warning', 'free_percent' => '15.00', 'free_bytes' => 15, 'total_bytes' => 100]]);
     SystemIssue::query()->create(['kind' => 'scheduler_stale', 'scope' => '', 'opened_at' => now()->addMinute(), 'details' => []]);
 
-    $response = $this->actingAs($owner)->get('/settings/system');
+    $response = $this->actingAs($owner)->get('/system');
 
     expect(freshnessPageIssue($response, $performance->id)['details']['no_result_cause'])->toBe('freshness.no_result.uptime_disabled');
     $order = array_map(fn (array $issue): string => $issue['kind'], $response->viewData('page')['props']['systemPage']['health']['systemIssues']);

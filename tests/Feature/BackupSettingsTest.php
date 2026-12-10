@@ -23,37 +23,37 @@ it('queues one Owner backup and reports the observed result without exception co
     Queue::fake([RunBackupNow::class]);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $id = $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertAccepted()->json('id');
+    $id = $this->actingAs($owner)->postJson(route('system.backups.store'))->assertAccepted()->json('id');
     Queue::assertPushed(RunBackupNow::class, fn (RunBackupNow $job): bool => $job->backupId === $id);
     expect(DB::table('backup_runs')->where('id', $id)->value('state'))->toBe('queued');
-    $this->getJson(route('settings.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'queued');
+    $this->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'queued');
     $this->travel(6)->minutes();
-    $this->postJson(route('settings.backups.store'))->assertConflict();
+    $this->postJson(route('system.backups.store'))->assertConflict();
     expect(DB::table('backup_runs')->count())->toBe(1);
     app(MarkBackupRunning::class)($id);
     Context::scope(static fn (): mixed => event(new BackupHasFailed(new RuntimeException('private credential leak', 403), 'backups', 'Heptapod')),
         ['backup-run-id' => $id]);
-    $response = $this->getJson(route('settings.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'failed')
+    $response = $this->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'failed')
         ->assertJsonPath('runs.0.http_status', 403);
     expect($response->getContent())->not->toContain('private credential leak');
-    $this->postJson(route('settings.backups.store'))->assertTooManyRequests();
+    $this->postJson(route('system.backups.store'))->assertTooManyRequests();
 });
 
 it('releases a backup slot on worker failure and after an abandoned running timeout', function (): void {
     Queue::fake([RunBackupNow::class]);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $first = $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertAccepted()->json('id');
+    $first = $this->actingAs($owner)->postJson(route('system.backups.store'))->assertAccepted()->json('id');
     app(MarkBackupRunning::class)($first);
     new RunBackupNow($first)->failed(new RuntimeException('worker exhausted'));
     new RunBackupNow($first)->failed(new RuntimeException('duplicate failure'));
     expect(DB::table('backup_runs')->where('id', $first)->value('state'))->toBe('failed');
     $this->travel(6)->minutes();
-    $second = $this->postJson(route('settings.backups.store'))->assertAccepted()->json('id');
+    $second = $this->postJson(route('system.backups.store'))->assertAccepted()->json('id');
     app(MarkBackupRunning::class)($second);
     DB::table('backup_runs')->where('id', $second)->update(['started_at' => now()->subSeconds(ReconcileQueuedWork::StaleTimeout + 1)]);
     $this->travel(6)->minutes();
-    $this->postJson(route('settings.backups.store'))->assertAccepted();
+    $this->postJson(route('system.backups.store'))->assertAccepted();
     expect(DB::table('backup_runs')->where('id', $second)->value('state'))->toBe('failed');
 });
 
@@ -65,10 +65,10 @@ it('records scheduled backup results with UTC timestamps and rejects non-Owners 
     $owner->assignRole('Owner');
     $member = User::factory()->create();
     $member->assignRole($role);
-    $this->getJson(route('settings.backups.data'))->assertUnauthorized();
-    $this->actingAs($member)->getJson(route('settings.backups.data'))->assertForbidden();
-    $this->postJson(route('settings.backups.store'))->assertForbidden();
-    $this->actingAs($owner)->getJson(route('settings.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'complete')
+    $this->getJson(route('system.backups.data'))->assertUnauthorized();
+    $this->actingAs($member)->getJson(route('system.backups.data'))->assertForbidden();
+    $this->postJson(route('system.backups.store'))->assertForbidden();
+    $this->actingAs($owner)->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('runs.0.state', 'complete')
         ->assertJsonPath('runs.0.requested_by', null)
         ->assertJsonPath('runs.0.requested_at', '2026-10-05T00:30:00+00:00')
         ->assertJsonPath('runs.0.completed_at', '2026-10-05T00:30:00+00:00');
@@ -91,7 +91,7 @@ it('does not leave a manual backup stuck in queued after a dispatch failure or a
     });
     config(['queue.connections.redis.driver' => 'failing-backup-redis']);
 
-    $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertServerError();
+    $this->actingAs($owner)->postJson(route('system.backups.store'))->assertServerError();
     $first = DB::table('backup_runs')->sole();
     expect($first->state)->toBe('failed')
         ->and($first->completed_at)->not->toBeNull();
@@ -99,17 +99,17 @@ it('does not leave a manual backup stuck in queued after a dispatch failure or a
     // Once the queue recovers, a new manual backup is accepted instead of returning 409 forever.
     Queue::fake([RunBackupNow::class]);
     $this->travel(6)->minutes();
-    $second = $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertAccepted()->json('id');
+    $second = $this->actingAs($owner)->postJson(route('system.backups.store'))->assertAccepted()->json('id');
 
     // A lost queued job is kept while a worker could still be alive, then expires past the hard cutoff and unblocks future backups.
     $this->travel(6)->minutes();
     DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter - 1)]);
-    $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertConflict();
+    $this->actingAs($owner)->postJson(route('system.backups.store'))->assertConflict();
     expect(DB::table('backup_runs')->where('id', $second)->value('state'))->toBe('queued');
 
     $this->travel(6)->minutes();
     DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(ReconcileQueuedWork::StaleTimeout + 1)]);
-    $third = $this->actingAs($owner)->postJson(route('settings.backups.store'))->assertAccepted()->json('id');
+    $third = $this->actingAs($owner)->postJson(route('system.backups.store'))->assertAccepted()->json('id');
 
     expect(DB::table('backup_runs')->where('id', $second)->value('state'))->toBe('failed')
         ->and(DB::table('backup_runs')->where('id', $third)->value('state'))->toBe('queued');

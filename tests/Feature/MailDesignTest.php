@@ -418,17 +418,17 @@ it('lets only the Owner change the instance mail design and presets new client m
     $admin = User::factory()->create()->assignRole('Admin');
     $owner = User::factory()->owner()->create();
 
-    $this->actingAs($admin)->patchJson(route('settings.instance.update'), ['name' => 'Golden Monitor', 'mail_design' => 'plain'])->assertForbidden();
-    $this->actingAs($owner)->patchJson(route('settings.instance.update'), ['name' => 'Golden Monitor', 'mail_design' => 'fancy'])
+    $this->actingAs($admin)->patchJson(route('system.settings.update'), ['name' => 'Golden Monitor', 'mail_design' => 'plain'])->assertForbidden();
+    $this->actingAs($owner)->patchJson(route('system.settings.update'), ['name' => 'Golden Monitor', 'mail_design' => 'fancy'])
         ->assertUnprocessable()->assertJsonValidationErrors('mail_design');
     expect(app(InstanceSettings::class)->mail_design)->toBe(MailDesign::Branded);
 
-    $this->patchJson(route('settings.instance.update'), ['name' => 'Golden Monitor', 'mail_design' => 'plain'])->assertOk()->assertJsonPath('mail_design', 'plain');
+    $this->patchJson(route('system.settings.update'), ['name' => 'Golden Monitor', 'mail_design' => 'plain'])->assertOk()->assertJsonPath('mail_design', 'plain');
     expect(app(InstanceSettings::class)->mail_design)->toBe(MailDesign::Plain);
     // A save that names only the instance keeps the design.
-    $this->patchJson(route('settings.instance.update'), ['name' => 'Renamed'])->assertOk()->assertJsonPath('mail_design', 'plain');
-    $this->getJson(route('settings.instance.data'))->assertOk()->assertJsonPath('mail_design', 'plain')->assertJsonPath('name', 'Renamed');
-    $this->get('/settings/instance')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.mail_design', 'plain'));
+    $this->patchJson(route('system.settings.update'), ['name' => 'Renamed'])->assertOk()->assertJsonPath('mail_design', 'plain');
+    $this->getJson(route('system.settings.data'))->assertOk()->assertJsonPath('mail_design', 'plain')->assertJsonPath('name', 'Renamed');
+    $this->get('/system/settings')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.mail_design', 'plain'));
 
     // The pages that open Send to client preset a new message from it.
     $check = mailDesignFindings(Client::factory()->create(), 1);
@@ -453,7 +453,7 @@ it('brands alerts, client messages and account mail with the saved appearance in
     $owner = User::factory()->owner()->create(['email' => 'owner@golden.example', 'locale' => 'en']);
     $footer = 'Golden GmbH · Main Street 1 · Berlin';
     $form = ['_method' => 'patch', 'sender_name' => 'Golden Ops', 'accent' => '#1D4ED8', 'footer' => $footer];
-    $this->actingAs($owner)->post(route('settings.email.update'), [...$form, 'mail_design' => 'branded',
+    $this->actingAs($owner)->post(route('system.email.update'), [...$form, 'mail_design' => 'branded',
         'logo' => UploadedFile::fake()->createWithContent('logo.png', mailDesignImage(480, 48)),
         'logo_dark' => UploadedFile::fake()->createWithContent('dark.png', mailDesignImage(96, 48))])->assertSessionHasNoErrors();
     $channel = mailDesignChannel('en');
@@ -498,7 +498,7 @@ it('brands alerts, client messages and account mail with the saved appearance in
             ->and($mail->getTextBody())->toContain($footer);
     }
 
-    $this->post(route('settings.email.update'), [...$form, 'mail_design' => 'plain'])->assertSessionHasNoErrors();
+    $this->post(route('system.email.update'), [...$form, 'mail_design' => 'plain'])->assertSessionHasNoErrors();
     foreach ([$alert(), $clientMessage('plain', 'branding-plain')] as $mail) {
         expect($mail->getFrom()[0]->getName())->toBe('Golden Ops')
             ->and(mailDesignInlineParts($mail))->toBe([])

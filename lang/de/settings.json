@@ -448,7 +448,5 @@
     "instance.canary_mail.no_plus": "Geben Sie die Adresse ohne Plus ein: Heptapod ergänzt +<Token> für jede Prüfung.",
     "instance.mail_delivery.label": "Mailzustellung (experimentell)",
     "instance.mail_delivery.description": "Prüft, ob die Canary-Mail einer Website ankommt, gemeldet von einem Mail-Relay. Ausgeschaltet ist die Prüfung ausgeblendet, ihre Daten bleiben erhalten.",
-    "Update your name and email address": "Ändern Sie Ihren Namen und Ihre E-Mail-Adresse",
-    "settings.group.you": "Ihr Konto",
-    "settings.group.alerts": "Alarme"
+    "Update your name and email address": "Ändern Sie Ihren Namen und Ihre E-Mail-Adresse"
 }

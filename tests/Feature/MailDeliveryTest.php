@@ -199,7 +199,7 @@ it('is unavailable while the relay is not set up and never counts that time as m
         ->and(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
 
     // Clearing the address turns the canary off: the check is unavailable and the dispatcher no longer picks it.
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
+    $this->actingAs($owner)->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
         ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse();
     $settings = app(InstanceSettings::class);
@@ -336,7 +336,7 @@ it('keeps a rotated secret when a General settings save overlaps the rotation', 
     $general = app()->build(InstanceSettings::class);
     $loadedName = $general->name;
 
-    $secret = $this->actingAs($owner)->postJson(route('settings.canary-mail.secret'))->assertCreated()->json('secret');
+    $secret = $this->actingAs($owner)->postJson(route('system.canary-mail.secret'))->assertCreated()->json('secret');
     $general->name = $loadedName.' renamed';
     $general->save();
 
@@ -374,18 +374,18 @@ it('lets the Owner set the address with the instance settings and get a secret o
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck();
 
-    $this->actingAs($owner)->patchJson(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary+x@example.com'])
+    $this->actingAs($owner)->patchJson(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary+x@example.com'])
         ->assertJsonValidationErrors('canary_mail_address');
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'Pings@Example.com'])->assertRedirect(route('settings.instance.edit'));
-    $secret = $this->postJson(route('settings.canary-mail.secret'))->assertCreated()->assertHeader('Cache-Control', 'no-store, private')->json('secret');
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'Pings@Example.com'])->assertRedirect(route('system.settings.edit'));
+    $secret = $this->postJson(route('system.canary-mail.secret'))->assertCreated()->assertHeader('Cache-Control', 'no-store, private')->json('secret');
 
     expect($secret)->toBeString()->toStartWith('hpm_')
         ->and(json_encode(session()->all(), JSON_THROW_ON_ERROR))->not->toContain($secret)
         ->and(DB::table('settings')->where('group', 'canary_mail_relay')->where('name', 'secret')->value('payload'))->not->toContain($secret);
-    $this->get(route('settings.instance.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('instancePage.canary_mail_address', 'pings@example.com')
+    $this->get(route('system.settings.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('instancePage.canary_mail_address', 'pings@example.com')
         ->where('instancePage.canary_mail_secret_set', true)->missing('instancePage.canary_mail_secret'));
     // A PATCH that does not name the address keeps it.
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod'])->assertRedirect();
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod'])->assertRedirect();
     expect(app(InstanceSettings::class)->refresh()->canary_mail_address)->toBe('pings@example.com');
     postReport(canaryReport($check, ['recipient' => 'pings+'.inboxToken($check).'@example.com']))->assertUnauthorized();
     postCanary(json_encode(canaryReport($check, ['recipient' => 'pings+'.inboxToken($check).'@example.com']), JSON_THROW_ON_ERROR), ['Authorization' => 'Bearer '.$secret])
@@ -421,7 +421,7 @@ it('hides the experimental check entirely while it is switched off', function (b
     $this->post('/sites/'.$check->site_id.'/checks/'.$check->id.'/mail-address/rotate')->assertNotFound();
     $this->get('/sites/create')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('checks', fn ($checks): bool => collect($checks)->doesntContain('key', 'mail_delivery')));
-    $this->get(route('settings.instance.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+    $this->get(route('system.settings.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('instancePage.canary_mail_endpoint', null));
     $token = $owner->createToken('api', ['*'])->plainTextToken;
     // Listing the check that is already on changes nothing; turning the type on is refused.
@@ -438,12 +438,12 @@ it('lets the Owner switch mail delivery only where the environment allows it', f
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     InstanceFeature::MailDelivery->turn(false);
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
+    $this->actingAs($owner)->patch(route('system.settings.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
     expect(app(CheckRegistry::class)->offeredKeys())->toContain(CheckKey::MailDelivery)
         ->and(servedOpenApi())->toContain('mail_delivery_check_settings');
 
     config(['heptapod.features.mail_delivery' => false]);
-    $this->patchJson(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])
+    $this->patchJson(route('system.settings.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])
         ->assertUnprocessable()->assertJsonPath('code', 'mail_delivery_disabled_by_server');
     expect(app(CheckRegistry::class)->offeredKeys())->not->toContain(CheckKey::MailDelivery);
 });
@@ -492,16 +492,16 @@ it('starts watching anew when the relay comes back, so its downtime never counts
     expect(mailDeliveryRunsFor($check, 70)->result)->toBe(RunResult::Succeeded);
 
     // Five minutes before the mail is due the relay address is cleared, and restored ten minutes later.
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
+    $this->actingAs($owner)->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     $this->travel(10)->minutes();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
 
     expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
         ->and(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
     // Switching the feature off and on again restarts watching too.
     $this->travel(30)->minutes();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
     expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:50:00+00:00');
 });
 
@@ -535,9 +535,9 @@ it('awaits the next mail one interval plus grace after the relay came back, not 
     expect(mailDeliveryRunsFor($check, 55)->result)->toBe(RunResult::Succeeded);
 
     // The relay is out from 10:55 to 11:10; the 11:00 canary is lost.
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
+    $this->actingAs($owner)->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     $this->travel(15)->minutes();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
+    $this->patch(route('system.settings.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
     $detail = app(CheckRegistry::class)->get(CheckKey::MailDelivery);
     expect($detail->history($check->id)->expected_by)->toBe('2026-11-29T12:25:00+00:00');
 

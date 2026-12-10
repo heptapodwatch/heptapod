@@ -188,14 +188,14 @@ Subject: [System] The last backup failed
 
 -- PLAIN --
 The last backup failed
-Check the backup disk and its credentials, then start a backup in Settings › Updates.
+Check the backup disk and its credentials, then start a backup in System › Updates & backups.
 
 Details
 Since: 2026-10-30 09:15 CET
 Backup disk: backups
 Failed at: 2026-10-30 09:15 CET
 
-Open System health: http://monitor.example.test/settings/system
+Open System health: http://monitor.example.test/system
 
 This channel receives this because System alerts are turned on for it in the team notification settings.
 Golden Monitor · monitor.example.test
@@ -208,16 +208,16 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 [data-ogsc] body{background:#13171b!important;color:#e6e9ec!important}[data-ogsc] a{color:#8fb4e0!important}[data-ogsc] .muted,[data-ogsc] .muted a{color:#a2abb4!important}
 </style></head>
 <body style="margin:0;padding:0;background:#ffffff;color:#101418;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Check the backup disk and its credentials, then start a backup in Settings › Updates.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Check the backup disk and its credentials, then start a backup in System › Updates &amp; backups.</div>
 <div style="max-width:600px;padding:16px;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;">
 <p style="margin:0 0 12px;"><strong>The last backup failed</strong></p>
-<p style="margin:0 0 12px;">Check the backup disk and its credentials, then start a backup in Settings › Updates.</p>
+<p style="margin:0 0 12px;">Check the backup disk and its credentials, then start a backup in System › Updates &amp; backups.</p>
 <div style="margin:0 0 12px;"><p style="margin:0 0 4px;"><strong>Details</strong></p>
 <div>Since: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 <div>Backup disk: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">backups</span></div>
 <div>Failed at: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
-<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/settings/system">Open System health →</a></p>
+<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Open System health →</a></p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it in the team notification settings.</p>
 </div>
 </body></html>
@@ -238,7 +238,7 @@ Resolved: 2026-10-30 10:15 CET
 Backup disk: backups
 Failed at: 2026-10-30 09:15 CET
 
-Open System health: http://monitor.example.test/settings/system
+Open System health: http://monitor.example.test/system
 
 This channel receives this because System alerts are turned on for it in the team notification settings.
 Golden Monitor · monitor.example.test
@@ -261,7 +261,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Backup disk: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">backups</span></div>
 <div>Failed at: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
-<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/settings/system">Open System health →</a></p>
+<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Open System health →</a></p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it in the team notification settings.</p>
 </div>
 </body></html>

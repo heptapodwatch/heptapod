@@ -36,7 +36,7 @@ it('stores no zone for a new client, the command-line Owner and No client, so th
     $internal = Client::query()->where('is_internal', true)->sole();
     expect([$owner->timezone, $follows->timezone, $internal->timezone, $fixed->timezone])->toBe([null, null, null, 'America/New_York']);
 
-    $this->patch('/settings/instance', ['name' => 'Agency', 'timezone' => 'Europe/Berlin'])->assertRedirect();
+    $this->patch('/system/settings', ['name' => 'Agency', 'timezone' => 'Europe/Berlin'])->assertRedirect();
 
     foreach ([$follows, $internal, $fixed] as $client) {
         $this->get('/clients/'.$client->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page
