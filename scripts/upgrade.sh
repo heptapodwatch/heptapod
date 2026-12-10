@@ -485,7 +485,7 @@ if [ "$resume" = false ]; then
     if [ "$engine_key_lines" = 0 ]; then
         engine_types=$(release_default HEPTAPOD_RUST_ENGINE_CHECK_TYPES)
         printf '\nHEPTAPOD_RUST_ENGINE_CHECK_TYPES=%s\n' "$engine_types" >> .env.prod
-        echo "Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=$engine_types to .env.prod. To keep every check on PHP, empty it and set the PHP pools from docs/deploy/operations.md (Rust check engine), then run docker compose --env-file .env.prod up -d --wait."
+        echo "Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=$engine_types to .env.prod. To keep every check on PHP, empty it and set the PHP pools from https://heptapod.watch/docs/running-it/configuration/#rust-check-engine, then run docker compose --env-file .env.prod up -d --wait."
         # A pool key's value; unset or empty is its code default $2, an exported or repeated definition counts as customised.
         pool_value() {
             [ "$(cap_assignments "$1")" -le 1 ] && [ "$(cap_assignments "$1")" = "$(grep -cE "^$1=" .env.prod || [ "$?" = 1 ])" ] || { echo customised; return; }

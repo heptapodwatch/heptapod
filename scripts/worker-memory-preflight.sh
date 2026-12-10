@@ -25,8 +25,8 @@ host_memory_mib() {
 
 # A value of this release's .env.prod.example, the one definition of the engine default list and its PHP pools.
 release_default() {
-    release_value=$(sed -n "s/^$1=//p" "$release_dir/.env.prod.example")
-    [ -n "$release_value" ] || { echo "$release_dir/.env.prod.example defines no $1; the release files are incomplete." >&2; exit 1; }
+    release_value=$(sed -n "s/^$1=//p" "${release_dir:-.}/.env.prod.example")
+    [ -n "$release_value" ] || { echo "${release_dir:-.}/.env.prod.example defines no $1; the release files are incomplete." >&2; exit 1; }
     printf '%s\n' "$release_value"
 }
 
