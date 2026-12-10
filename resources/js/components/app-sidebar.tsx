@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { BrandLink } from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
+import { RunAnnouncer } from '@/components/sidebar-status';
 import { NavUser } from '@/components/nav-user';
 import {
     Sidebar,
@@ -156,7 +157,7 @@ export function AppSidebar({
                 )}
             </SidebarHeader>
             <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-            {/* The one landmark of the main navigation: every group, the status rows, Settings and the user. */}
+            {/* The one landmark of the main navigation: every group, Settings and the user. */}
             <nav
                 aria-label={t('Main')}
                 className="flex min-h-0 flex-1 flex-col"
@@ -175,6 +176,7 @@ export function AppSidebar({
                     ))}
                 </SidebarContent>
                 <SidebarFooter>
+                    <RunAnnouncer />
                     <NavMain
                         className="p-0"
                         items={items.filter((item) => item.group === 'Footer')}

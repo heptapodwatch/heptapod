@@ -183,6 +183,35 @@ final readonly class SitesReader
         $this->orderByName($query, false);
     }
 
+    /** The orders a sites list offers; a leading minus reverses one. */
+    public const array Sorts = ['status', 'name', 'client', 'url'];
+
+    /**
+     * One page of the sites that need attention, as Status lists them: the Sites list's rows, order and page size, and
+     * no filter but that one.
+     *
+     * @return LengthAwarePaginator<int, Site>
+     */
+    public function attentionPage(User $user, string $sort): LengthAwarePaginator
+    {
+        $query = $this->projected($user);
+        $query->getQuery()->whereIn('state', SiteStatus::attention());
+        $descending = str_starts_with($sort, '-');
+        match (ltrim($sort, '-')) {
+            'status' => $this->orderByStatus($query, $descending),
+            'name' => $this->orderByName($query, $descending),
+            'client' => $this->orderByClient($query, $descending),
+            'url' => $query->getQuery()->orderBy('url', $descending ? 'desc' : 'asc'),
+            default => throw new \InvalidArgumentException('Unknown sites order: '.$sort),
+        };
+        $query->getQuery()->orderBy('sites.id');
+
+        /** @var LengthAwarePaginator<int, Site> $page */
+        $page = $this->paging->paginate($query, 'sites', 'page');
+
+        return $page;
+    }
+
     /**
      * The page and the filters it was read with: the similar matches (ListFilters::similar()) when the search matched nothing.
      *

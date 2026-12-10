@@ -33,50 +33,7 @@ final class SitesIndexController extends Controller
     public function __invoke(#[CurrentUser] User $user, Request $request, SitesReader $reader, DashboardSummaryReader $summaries, TagsReader $tags): Response
     {
         abort_unless(Capability::ViewInstance->allows($user), 403);
-        $filters = self::filters($request, $reader);
-        $sort = $filters->parameter('sort');
-
-        $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
-        $only = explode(',', (string) $request->header('X-Inertia-Partial-Data'));
-        $asked = static fn (string $prop): bool => ! $partial || in_array($prop, $only, true);
-        // Tiles reuse the summary's state counts only when both are asked (a full visit, a live reload); a prop asked alone
-        // reads only what it needs. A request that names its props otherwise (except) still gets each prop, uncombined.
-        $indexShared = $asked('tiles') && $asked('summary');
-        $index = null;
-        $readIndex = static function () use ($reader, $user, &$index): array {
-            return $index ??= $reader->index($user);
-        };
-        $page = null;
-        /** @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters} */
-        $read = static function () use ($reader, $user, $filters, &$page): array {
-            return $page ??= $reader->page($user, $filters);
-        };
-        $packages = null;
-        $readPackages = static function () use ($reader, $user, &$packages): array {
-            return $packages ??= $reader->advisoryPackages($user);
-        };
-
-        return Inertia::render('sites/index', new SitesIndexPageData(
-            sites: Lazy::closure(static fn (): array => $reader->listRows($read()['page']->getCollection())),
-            sites_history: Lazy::closure(static fn (): array => $reader->history($read()['page']->getCollection())),
-            sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
-            // The filters the list was read with: a search that matched nothing lists its similar matches.
-            filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
-            sort: is_string($sort) ? $sort : 'status',
-            clients: Lazy::closure(static fn (): array => $reader->clients($user)),
-            tags: Lazy::closure(static fn (): array => $tags->read($user)),
-            summary: Lazy::closure(static fn (): SiteListSummaryData => $readIndex()['summary']),
-            can_create: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
-            tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $indexShared ? $readIndex()['states'] : null)[0]),
-            advisory_packages: Lazy::closure(static fn (): array => $readPackages()['packages']),
-            more_advisory_packages: Lazy::closure(static fn (): bool => $readPackages()['more']),
-        ));
-    }
-
-    /** The Sites list's filters, sort and page, read from a request; Status reads its sites that need attention through them. */
-    public static function filters(Request $request, SitesReader $reader): ListFilters
-    {
-        return ListFilters::read($request, [
+        $filters = ListFilters::read($request, [
             'search' => ['matches' => SiteSearch::where(...),
                 'kind' => FilterKind::Search, 'label' => 'Search sites', 'rules' => ['nullable', 'string', 'max:255']],
             'client_id' => ['predicate' => AllowedFilter::exact(...),
@@ -123,5 +80,42 @@ final class SitesIndexController extends Controller
             }),
                 'kind' => FilterKind::Chip, 'label' => 'Needs attention', 'rules' => ['boolean']],
         ], ['sort' => ['sometimes', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1']], nested: 'filter');
+        $sort = $filters->parameter('sort');
+
+        $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
+        $only = explode(',', (string) $request->header('X-Inertia-Partial-Data'));
+        $asked = static fn (string $prop): bool => ! $partial || in_array($prop, $only, true);
+        // Tiles reuse the summary's state counts only when both are asked (a full visit, a live reload); a prop asked alone
+        // reads only what it needs. A request that names its props otherwise (except) still gets each prop, uncombined.
+        $indexShared = $asked('tiles') && $asked('summary');
+        $index = null;
+        $readIndex = static function () use ($reader, $user, &$index): array {
+            return $index ??= $reader->index($user);
+        };
+        $page = null;
+        /** @return array{page: LengthAwarePaginator<int, Site>, filters: ListFilters} */
+        $read = static function () use ($reader, $user, $filters, &$page): array {
+            return $page ??= $reader->page($user, $filters);
+        };
+        $packages = null;
+        $readPackages = static function () use ($reader, $user, &$packages): array {
+            return $packages ??= $reader->advisoryPackages($user);
+        };
+
+        return Inertia::render('sites/index', new SitesIndexPageData(
+            sites: Lazy::closure(static fn (): array => $reader->listRows($read()['page']->getCollection())),
+            sites_history: Lazy::closure(static fn (): array => $reader->history($read()['page']->getCollection())),
+            sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
+            // The filters the list was read with: a search that matched nothing lists its similar matches.
+            filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
+            sort: is_string($sort) ? $sort : 'status',
+            clients: Lazy::closure(static fn (): array => $reader->clients($user)),
+            tags: Lazy::closure(static fn (): array => $tags->read($user)),
+            summary: Lazy::closure(static fn (): SiteListSummaryData => $readIndex()['summary']),
+            can_create: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
+            tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $indexShared ? $readIndex()['states'] : null)[0]),
+            advisory_packages: Lazy::closure(static fn (): array => $readPackages()['packages']),
+            more_advisory_packages: Lazy::closure(static fn (): bool => $readPackages()['more']),
+        ));
     }
 }

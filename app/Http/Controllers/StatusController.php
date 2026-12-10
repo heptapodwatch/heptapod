@@ -26,24 +26,23 @@ use Spatie\LaravelData\Lazy;
 
 /**
  * Status: does anything need me? One summary per watched kind (sites, servers, the instance), then what needs attention
- * in each. The sites are the Sites list read with its Needs attention filter, so both pages agree on every row.
+ * in each. The sites are rows of the Sites list (SitesReader), so both pages agree on every row.
  */
 final class StatusController extends Controller
 {
     public function __invoke(#[CurrentUser] User $user, Request $request, SitesReader $reader, DashboardSummaryReader $summaries, ServersAccess $servers): Response
     {
         abort_unless(Capability::ViewInstance->allows($user), 403);
-        $sort = $request->query('sort');
-        $sort = is_string($sort) && $sort !== '' ? $sort : 'status';
-        $filters = SitesIndexController::filters(Request::create('/status', 'GET', ['filter' => ['attention' => '1'], 'sort' => $sort]), $reader);
+        $sort = $request->query('sort', 'status');
+        abort_unless(is_string($sort) && in_array(ltrim($sort, '-'), SitesReader::Sorts, true), 400);
         $index = null;
         $readIndex = static function () use ($reader, $user, &$index): array {
             return $index ??= $reader->index($user);
         };
         $page = null;
         /** @return LengthAwarePaginator<int, Site> */
-        $read = static function () use ($reader, $user, $filters, &$page): LengthAwarePaginator {
-            return $page ??= $reader->page($user, $filters)['page'];
+        $read = static function () use ($reader, $user, $sort, &$page): LengthAwarePaginator {
+            return $page ??= $reader->attentionPage($user, $sort);
         };
         $showsServers = InstanceFeature::Servers->enabled() && $servers->allows($user);
 

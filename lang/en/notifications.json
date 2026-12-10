@@ -183,6 +183,7 @@
     "recipient_settings.me.description": "What you hear about the sites you can see, and where.",
     "recipient_settings.me.scope_one": "Alerts about the :count site you can see, and where they go.",
     "recipient_settings.me.scope_other": "Alerts about the :count sites you can see, and where they go.",
+    "recipient_settings.client.description": "What this client hears about its sites, and where.",
     "recipient_settings.client.scope_one": "Where this client can be reached for its :count site.",
     "recipient_settings.client.scope_other": "Where this client can be reached for its :count sites.",
     "recipient_settings.client.notice_title": "Nothing goes to this client automatically — you decide when they hear about something.",

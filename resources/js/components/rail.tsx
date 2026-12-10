@@ -32,8 +32,8 @@ export type RailEntry = {
     key: string;
     href: string;
     label: ReactNode;
-    /** The leading mark: a status mark for a watched thing (a check), an icon otherwise. */
-    mark: ReactNode;
+    /** The leading mark of a watched thing: a check's status mark, the site's avatar. A page entry has none. */
+    mark?: ReactNode;
     /** A second line under the label (a check's short state). */
     detail?: ReactNode;
     active: boolean;

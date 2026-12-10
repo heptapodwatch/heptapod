@@ -34,7 +34,6 @@ $hoverColourAllowlist = [
 ];
 /** Per file: the one other focus-ring utility it may use, and why. */
 $focusRingAllowlist = [
-    'resources/js/components/incident-banner.tsx' => ['focus-visible:outline-current', 'Red incident strip: the shared ring colour is invisible on red.'],
 ];
 /** Per file: the one reviewed disabled-opacity utility outside components/ui/, and why. */
 $disabledOpacityExceptions = [
@@ -45,7 +44,6 @@ $disabledOpacityExceptionCounts = [];
 $sectionHeadingExceptions = [
     'resources/js/pages/dev/components.tsx' => ['text-headline', 1, 'StateSentence: the Sites health headline (headline token), not a section title.'],
     'resources/js/components/incident-episode.tsx' => ['pt-2 pb-3', 1, 'Compact timeline calendar-day divider.'],
-    'resources/js/pages/clients/show.tsx' => ['sr-only', 2, 'Invisible headings name the Incidents and Messages tab panels; Sites uses PageHeader.'],
 ];
 $sectionHeadingExceptionCounts = [];
 /** Identity controls, not page actions: each file has exactly one large sidebar control. */
@@ -69,7 +67,6 @@ $filledDotExceptions = [
 $filledDotExceptionCounts = [];
 /** Full-bleed strips that are not page callouts: they keep their own tint (heptapod-ui-rules Callouts). */
 $calloutTintExceptions = [
-    'resources/js/components/incident-banner.tsx' => 'Full-bleed incident strip above the site page, not a page callout.',
     'resources/js/components/stream-lost-strip.tsx' => 'The 32 px app-shell connection strip, not a page callout.',
 ];
 /** Sheets that are not a SheetForm record editor (heptapod-ui-rules Containers). */

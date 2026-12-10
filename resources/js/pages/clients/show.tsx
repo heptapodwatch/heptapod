@@ -75,11 +75,7 @@ export default function ClientDetail({
         <>
             <Head title={client.name} />
             <PageContainer>
-                <ClientHeader
-                    client={client}
-                    section="sites"
-                    canManage={can_manage}
-                />
+                <ClientHeader client={client} canManage={can_manage} />
                 <>
                     <PageHeader
                         headingLevel={2}

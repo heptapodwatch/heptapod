@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
+import { AlertingNotices } from '@/components/alerting-notices';
 import { rowTargetClass } from '@/components/entity-link';
 import { Link } from '@/components/link';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
@@ -101,6 +102,7 @@ export default function Status({
             ownResponseProp: 'sites',
         },
     );
+    const sites_pagination = buffered.pagination;
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     const serverIssues = servers?.issues ?? [];
     // A server that only stopped reporting could not be checked; any other open issue is a failure.
@@ -125,7 +127,11 @@ export default function Status({
         <>
             <Head title={t('Status')} />
             <PageContainer>
-                <PageHeader title={t('Status')} description="" />
+                <PageHeader
+                    title={t('Status')}
+                    description=""
+                    notices={<AlertingNotices />}
+                />
                 <div data-status-boxes className="grid gap-4 md:grid-cols-3">
                     <SummaryBox
                         title={t('Sites')}
@@ -191,7 +197,7 @@ export default function Status({
                 <section className="space-y-3" data-status-sites>
                     <SectionTitle
                         title={t('Sites')}
-                        count={buffered.pagination.total}
+                        count={sites_pagination.total}
                         link={{ href: sitesIndex.url(), label: t('All sites') }}
                     />
                     <PendingChanges
@@ -223,12 +229,12 @@ export default function Status({
                             }
                             empty={null}
                             count={t('{{count}} sites', {
-                                count: buffered.pagination.total,
+                                count: sites_pagination.total,
                                 formattedCount: format.number(
-                                    buffered.pagination.total,
+                                    sites_pagination.total,
                                 ),
                             })}
-                            pagination={buffered.pagination}
+                            pagination={sites_pagination}
                         />
                     ) : (
                         <AllClear>{t('status.sites_ok')}</AllClear>

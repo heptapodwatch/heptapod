@@ -1,11 +1,12 @@
 import { usePage } from '@inertiajs/react';
 import { BrandLink } from '@/components/app-logo';
+import { Link } from '@/components/link';
 import { CommandPaletteTrigger } from '@/components/command-palette';
 import { useTranslation } from 'react-i18next';
 import { RunGlyph } from '@/components/run-family';
 import { Button } from '@/components/ui/button';
-import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
-import { useFooterRuns } from '@/components/sidebar-status';
+import { SidebarTrigger } from '@/components/ui/sidebar';
+import { manualRunsHref, useFooterRuns } from '@/components/sidebar-status';
 
 export function AppMobileHeader({
     onOpenSearch,
@@ -28,22 +29,21 @@ export function AppMobileHeader({
     );
 }
 
-/** While runs exist: one glyph with the count; it opens the drawer, whose footer lists them (UI rules, Sidebar footer). */
+/** While runs exist: one glyph with the count; it opens Runs. */
 function MobileRunsTrigger() {
     const { t } = useTranslation();
-    const { setOpenMobile } = useSidebar();
     const { rows, total: count } = useFooterRuns();
     const lead = rows.find((row) => row.lifecycle === 'running') ?? rows[0];
     if (!lead) return null;
     return (
-        <Button
-            variant="ghost"
-            className="h-10 gap-1.5 px-2"
-            aria-label={`${t('Running now')}: ${count}`}
-            onClick={() => setOpenMobile(true)}
-        >
-            <RunGlyph phase={lead.lifecycle} outcome={lead.outcome} />
-            <span className="text-xs tabular-nums">{count}</span>
+        <Button variant="ghost" className="h-10 gap-1.5 px-2" asChild>
+            <Link
+                href={manualRunsHref}
+                aria-label={`${t('Running now')}: ${count}`}
+            >
+                <RunGlyph phase={lead.lifecycle} outcome={lead.outcome} />
+                <span className="text-xs tabular-nums">{count}</span>
+            </Link>
         </Button>
     );
 }

@@ -39,7 +39,6 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         key: entry.href,
                         href: entry.href,
                         label: t(entry.title),
-                        mark: <entry.icon aria-hidden />,
                         active: entry === activeItem,
                     })),
             }))}

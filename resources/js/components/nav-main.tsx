@@ -109,15 +109,7 @@ export function NavMain({
                                             )}
                                             <span>{item.title}</span>
                                             {item.count !== undefined && (
-                                                <span
-                                                    className={
-                                                        item.group ===
-                                                            'Status' &&
-                                                        item.count > 0
-                                                            ? 'ml-auto font-mono text-xs text-status-down transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in)'
-                                                            : 'ml-auto font-mono text-xs text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in)'
-                                                    }
-                                                >
+                                                <span className="ml-auto font-mono text-xs text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in)">
                                                     {format.number(item.count)}
                                                 </span>
                                             )}

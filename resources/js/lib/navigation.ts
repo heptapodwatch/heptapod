@@ -19,10 +19,12 @@ import {
     Activity,
     Bell,
     BellRing,
+    CalendarDays,
     Cpu,
     Gauge,
     Globe,
     HeartPulse,
+    History,
     Import,
     KeyRound,
     Mail,
@@ -49,6 +51,7 @@ export type NavigationGroup =
     | 'Watched'
     | 'Clients'
     | 'When'
+    | 'More'
     | 'Footer'
     | 'You'
     | 'Alerts'
@@ -128,6 +131,21 @@ export const navigation: NavigationEntry[] = [
         icon: Wrench,
         group: 'When',
         shortcut: 'm',
+    },
+    // Not in the sidebar: the search palette and the G shortcuts open them.
+    {
+        title: 'Activity',
+        href: '/activity',
+        icon: History,
+        group: 'More',
+        shortcut: 'a',
+    },
+    {
+        title: 'Upcoming',
+        href: '/upcoming',
+        icon: CalendarDays,
+        group: 'More',
+        shortcut: 'u',
     },
     {
         title: 'Settings',

@@ -183,6 +183,7 @@
     "recipient_settings.me.description": "Worüber Sie bei Ihren sichtbaren Websites informiert werden, und wo.",
     "recipient_settings.me.scope_one": "Meldungen zu der :count Website, die Sie sehen, und wohin sie gehen.",
     "recipient_settings.me.scope_other": "Meldungen zu den :count Websites, die Sie sehen, und wohin sie gehen.",
+    "recipient_settings.client.description": "Worüber dieser Kunde bei seinen Websites informiert wird, und wo.",
     "recipient_settings.client.scope_one": "Wo dieser Kunde zu seiner :count Website erreichbar ist.",
     "recipient_settings.client.scope_other": "Wo dieser Kunde zu seinen :count Websites erreichbar ist.",
     "recipient_settings.client.notice_title": "An diesen Kunden geht nichts automatisch – Sie entscheiden, wann er von etwas erfährt.",
