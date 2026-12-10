@@ -7,6 +7,7 @@ use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CertificateFetcher;
 use Heptapod\Contracts\CertificateFetchResult;
 use Heptapod\Contracts\CheckContext;
@@ -282,6 +283,29 @@ it('bounds display parsing without changing the native verification result', fun
         ->and($outcome->metrics->toArray()['is_valid'])->toBe($verified)
         ->and($outcome->evidence->toArray()['certificate_chain_issuers'])->toHaveCount(min($count, 20));
 })->with([[0, false], [21, false], [21, true]]);
+
+it('warns about an issuer change only when the issuing organization changes', function (string $current, RunResult $result, string $summary, string $issuer, string $organization): void {
+    $pem = static fn (string $name): string => (string) file_get_contents(base_path('addons/certificate_health/tests/Fixtures/'.$name.'.crt'));
+    $fake = (new FakeCertificateFetcher)->respondWith('fixtures.test', new CertificateFetchResult([$pem('issuer-r1')], 'fixtures.test', 443, true));
+    app()->instance(CertificateFetcher::class, $fake);
+    $context = certificateContext();
+    $type = app(CheckRegistry::class)->get(CheckKey::CertificateHealth);
+    expect($type->execute($context)->evidence->toArray()['certificate_details']['issuer_organization'])->toBe('Example Trust');
+    $type->persistence()->finalize(new RunReference($context->runId, $context->startedAt), $context->claimToken);
+
+    $fake->respondWith('fixtures.test', new CertificateFetchResult([$pem($current)], 'fixtures.test', 443, true));
+    $outcome = $type->execute(nextCertificateAttempt($context));
+
+    // The intermediate stays visible: the replaced certificate is a level-1 change either way.
+    expect($outcome->result)->toBe($result)->and($outcome->summary)->toBe($summary)
+        ->and(array_map(static fn (AddonEvent $event): string => $event->type, $outcome->events))->toBe(['certificate_health.certificate_changed'])
+        ->and($outcome->evidence->toArray()['certificate_details'])->toMatchArray(['issuer' => $issuer, 'issuer_organization' => $organization]);
+})->with([
+    'same organization, other intermediate' => ['issuer-r2', RunResult::Succeeded, 'certificate_health.valid', 'Example R2', 'Example Trust'],
+    'other organization, same issuer name' => ['issuer-other', RunResult::Warning, 'certificate_health.issuer_changed', 'Example R1', 'Other Trust'],
+    // OpenSSL returns a list for several O values; the first counts, as in the engine.
+    'two organizations, first unchanged' => ['issuer-multi-o', RunResult::Succeeded, 'certificate_health.valid', 'Example R3', 'Example Trust'],
+]);
 
 it('detects an issuer change from accepted snapshots across a checker timeout', function (): void {
     $file = base_path('addons/certificate_health/tests/Fixtures/prior.crt');

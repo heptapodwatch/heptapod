@@ -2645,6 +2645,7 @@ mod tests {
                 pem: String::new(),
                 subject_cn: Some("other.test".to_owned()),
                 issuer_cn: Some("CA".to_owned()),
+                issuer_organization: None,
                 subject_raw: String::new(),
                 issuer_raw: String::new(),
                 subject_alt_names: vec![

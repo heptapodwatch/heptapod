@@ -1018,6 +1018,7 @@ function certificateSnapshot(
         certificate_details: {
             fingerprint: 'fixture-fingerprint',
             issuer: "Let's Encrypt R11",
+            issuer_organization: "Let's Encrypt",
             domain: new URL(site.url).hostname,
             additional_domains: [],
             valid_from: new Date(

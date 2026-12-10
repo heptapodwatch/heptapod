@@ -129,3 +129,11 @@ signed by a missing external CA. Its validity is 2026-10-01 19:32:12 UTC through
 'extendedKeyUsage=serverAuth'`, with a disposable private key that is no longer
 retained. Keep that historical snapshot: it supplies the old issuer and pinned
 fingerprint for the issuer-change regression. The generator does not overwrite it.
+
+`addons/certificate_health/tests/Fixtures/issuer-r1.crt`, `issuer-r2.crt`,
+`issuer-other.crt` and `issuer-multi-o.crt` are `fixtures.test` leaves from four
+throwaway issuers: two intermediates of one organization (`O=Example Trust`,
+`CN=Example R1`/`R2`), another organization with the same CN (`O=Other Trust`,
+`CN=Example R1`) and an issuer with two O values (`O=Example Trust`,
+`O=Example Trust Labs`, `CN=Example R3`). They pin the issuer-change rule;
+`generate-issuers.sh` next to them regenerates all four with disposable keys.

@@ -32,10 +32,11 @@ final class DomainPersistence implements RunPersistence
             'domain_statuses' => ['present', 'array', 'max:100'],
             'domain_statuses.*' => ['boolean:strict'],
             'rdap_domain_response' => ['present', 'nullable', 'array'],
-            'date_precision' => ['required', 'in:exact,day'],
-            'source' => ['required', 'in:rdap,whois'],
-            'server' => ['required', 'string', 'max:2000'],
-            'not_supported_reason' => ['present', 'nullable', 'in:registry_does_not_publish,lookup_unavailable'],
+            // A private-suffix row records that no registry was asked.
+            'date_precision' => ['required_unless:not_supported_reason,private_suffix', 'nullable', 'in:exact,day'],
+            'source' => ['required_unless:not_supported_reason,private_suffix', 'nullable', 'in:rdap,whois'],
+            'server' => ['required_unless:not_supported_reason,private_suffix', 'nullable', 'string', 'max:2000'],
+            'not_supported_reason' => ['present', 'nullable', 'in:registry_does_not_publish,lookup_unavailable,private_suffix'],
         ])->validate();
         $snapshot['domain_statuses'] = (object) $snapshot['domain_statuses'];
         $json = json_encode($snapshot, JSON_THROW_ON_ERROR);

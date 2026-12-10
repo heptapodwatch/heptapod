@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use heptapod_core::{CheckContext, RunReference};
 use heptapod_db::{BoxFuture, DbError, PersistenceFinalizer};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -11,6 +11,26 @@ use crate::domain::model::{DomainSnapshot, MAX_DOMAIN_SNAPSHOT_BYTES};
 pub struct DomainBaseline {
     pub run_id: i64,
     pub snapshot: Value,
+}
+
+/// The persisted row of a private-suffix host: no registry was asked, so it carries no source, server or dates.
+pub fn private_suffix_snapshot(domain: &str, created_at: &str) -> Value {
+    json!({
+        "domain": domain,
+        "registrar": null,
+        "expires_at": null,
+        "registered_at": null,
+        "last_changed_at": null,
+        "last_updated_in_rdap_db_at": null,
+        "created_at": created_at,
+        "nameservers": [],
+        "domain_statuses": {},
+        "rdap_domain_response": null,
+        "date_precision": null,
+        "source": null,
+        "server": null,
+        "not_supported_reason": "private_suffix",
+    })
 }
 
 pub fn validate_domain_snapshot(snapshot: &DomainSnapshot) -> Result<Value, DbError> {
@@ -82,10 +102,11 @@ pub fn validate_domain_snapshot(snapshot: &DomainSnapshot) -> Result<Value, DbEr
 pub trait DomainStore: Send + Sync {
     fn latest(&self, check_id: i64) -> BoxFuture<'_, Result<Option<DomainBaseline>, DbError>>;
 
+    /// Stages a persisted row from `validate_domain_snapshot` or `private_suffix_snapshot`.
     fn stage<'a>(
         &'a self,
         context: &'a CheckContext,
-        snapshot: &'a DomainSnapshot,
+        snapshot_json: &'a Value,
         created_at: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<(), DbError>>;
 }
@@ -125,12 +146,10 @@ impl DomainStore for PgDomainStore {
     fn stage<'a>(
         &'a self,
         context: &'a CheckContext,
-        snapshot: &'a DomainSnapshot,
+        snapshot_json: &'a Value,
         created_at: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<(), DbError>> {
         Box::pin(async move {
-            let snapshot_json = validate_domain_snapshot(snapshot)?;
-
             let mut tx = self.pool.begin().await?;
 
             let existing: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
@@ -169,7 +188,7 @@ impl DomainStore for PgDomainStore {
             .bind(context.check_id)
             .bind(context.run_id)
             .bind(context.claim_token)
-            .bind(&snapshot_json)
+            .bind(snapshot_json)
             .bind(created_at)
             .execute(&mut *tx)
             .await?;

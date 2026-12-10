@@ -6,6 +6,7 @@
     "domain.expires_soon": "Domain expires soon",
     "domain.registration_at_risk": "Domain registration is at risk",
     "domain.registry_does_not_publish": "Registry does not publish an expiry date",
+    "domain.private_suffix": "No public registry for :domain (private suffix :suffix)",
     "domain.lookup_unavailable": "Domain expiry lookup unavailable",
     "domain.mail_unpublished": "Not published",
     "domain.mail_days": ":days day|:days days",
