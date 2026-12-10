@@ -23,16 +23,14 @@ import {
 } from '@/lib/navigation';
 import { useFormat } from '@/hooks/use-format';
 
+/** One group of the main navigation; the sidebar's one `nav` landmark (AppSidebar) holds every group. */
 export function NavMain({
     items,
     title,
-    label,
     className,
 }: {
     items: (NavigationEntry & { disabled?: boolean; count?: number })[];
     title?: string;
-    /** Accessible name for an untitled group; defaults to Settings. */
-    label?: string;
     className?: string;
 }) {
     const { t } = useTranslation();
@@ -48,9 +46,9 @@ export function NavMain({
                 <SidebarGroupLabel id={labelId}>{title}</SidebarGroupLabel>
             )}
             <SidebarGroupContent>
-                <nav
+                <div
+                    role={title ? 'group' : undefined}
                     aria-labelledby={title ? labelId : undefined}
-                    aria-label={title ? undefined : (label ?? t('Settings'))}
                 >
                     <SidebarMenu>
                         {items.map((item) => (
@@ -123,7 +121,7 @@ export function NavMain({
                             </SidebarMenuItem>
                         ))}
                     </SidebarMenu>
-                </nav>
+                </div>
             </SidebarGroupContent>
         </SidebarGroup>
     );

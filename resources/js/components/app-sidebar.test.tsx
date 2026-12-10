@@ -56,24 +56,31 @@ const links = (nav: HTMLElement) =>
         .getAllByRole('link')
         .map((link) => link.textContent);
 
-it('puts the daily views first and groups planning and history below them, Upcoming last', () => {
+it('puts the daily views first, groups planning and history below them and opens System, in one navigation landmark', () => {
     render(
         <SidebarProvider>
             <AppSidebar onOpenSearch={vi.fn()} onOpenShortcuts={vi.fn()} />
         </SidebarProvider>,
     );
 
-    expect(links(screen.getByRole('navigation', { name: 'Main' }))).toEqual([
+    const main = screen.getByRole('navigation', { name: 'Main' });
+    expect(screen.getAllByRole('navigation')).toEqual([main]);
+    expect(links(main)).toEqual([
         'Sites',
         'Incidents',
         'Clients',
+        'Maintenance',
+        'Activity',
+        'Upcoming',
+        'System',
+        'Settings',
     ]);
     expect(
-        links(screen.getByRole('navigation', { name: 'Planning & history' })),
+        links(within(main).getByRole('group', { name: 'Planning & history' })),
     ).toEqual(['Maintenance', 'Activity', 'Upcoming']);
     expect(
-        links(screen.getByRole('navigation', { name: 'Operations' })),
-    ).toEqual(['Runs', 'System health', 'Updates & backups']);
+        within(main).getByRole('link', { name: 'System' }).getAttribute('href'),
+    ).toBe('/system');
 });
 
 function SidebarWithShortcuts() {

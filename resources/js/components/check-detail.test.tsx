@@ -137,7 +137,7 @@ it('keeps the stored header and change chip when no accepted recheck is pending'
     expect(screen.queryByText(/Last result: Failed/)).toBeNull();
 });
 
-it('opens the check settings from More actions and returns focus to its trigger', async () => {
+it('opens the check settings from the gear beside Run check, never from More actions, and returns focus to the gear', async () => {
     render(
         <CheckDetail
             page={page(false)}
@@ -146,24 +146,26 @@ it('opens the check settings from More actions and returns focus to its trigger'
         />,
         { wrapper: TooltipProvider },
     );
-    expect(document.querySelector('[data-check-configuration]')).toBeNull();
-    const trigger = screen.getByRole('button', { name: 'More actions' });
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const more = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.keyDown(more, { key: 'Enter' });
     expect(
         await screen.findByRole('menuitem', { name: 'Turn check off…' }),
     ).not.toBeNull();
-    const configure = screen.getByRole('menuitem', {
-        name: 'Configure check…',
+    expect(screen.queryByRole('menuitem', { name: /settings/i })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+        key: 'Escape',
     });
-    configure.focus();
-    fireEvent.click(configure);
+
+    expect(document.querySelector('[data-check-configuration]')).toBeNull();
+    const gear = screen.getByRole('button', { name: 'Check settings' });
+    gear.focus();
+    fireEvent.click(gear);
     expect(screen.getByRole('button', { name: 'Save' })).not.toBeNull();
 
     fireEvent.keyDown(document.activeElement ?? document.body, {
         key: 'Escape',
     });
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    await waitFor(() => expect(document.activeElement).toBe(gear));
 });
 
 it('opens the check settings read-only for roles that cannot change them', () => {

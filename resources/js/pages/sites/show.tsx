@@ -288,7 +288,13 @@ export default function SiteShow(page: SitePage) {
     ) : null;
     return (
         <>
-            <Head title={header.name} />
+            <Head
+                title={
+                    isCheck
+                        ? `${header.name} · ${t(page.check.label_key)}`
+                        : header.name
+                }
+            />
             {openUptime && (
                 <IncidentBanner
                     siteName={header.name}

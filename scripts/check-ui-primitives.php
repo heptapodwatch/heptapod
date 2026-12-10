@@ -229,7 +229,7 @@ $failures = [];
 /** Vertical navigation remains separate; all horizontal navigation belongs to SectionTabs. */
 $navigationOwners = [
     'resources/js/components/section-tabs.tsx',
-    'resources/js/components/nav-main.tsx', // App sidebar: vertical primary navigation.
+    'resources/js/components/app-sidebar.tsx', // App sidebar: the one landmark of the main navigation.
     'resources/js/components/rail.tsx', // The one Rail (site, System, Settings): vertical; below lg the same list in a drawer.
 ];
 /** Per allowlisted file: how many link tags carry its marker attribute. */
