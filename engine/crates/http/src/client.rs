@@ -1033,9 +1033,12 @@ async fn execute_http1<T>(
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
 {
+    // Header names in title case, as cURL sends them for PHP: some servers and WAFs treat lowercase names differently.
     let (mut sender, conn) = timeout_at(
         TokioInstant::from_std(deadline),
-        hyper::client::conn::http1::handshake(io),
+        hyper::client::conn::http1::Builder::new()
+            .title_case_headers(true)
+            .handshake(io),
     )
     .await
     .map_err(|_| Box::new(FetchFailure::new(FetchFailureKind::Timeout)))?

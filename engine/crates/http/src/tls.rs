@@ -348,7 +348,13 @@ async fn connect_first(
         }
         let addr = SocketAddr::new(ip, port);
         match timeout_at(TokioInstant::from_std(deadline), TcpStream::connect(addr)).await {
-            Ok(Ok(stream)) => return Ok((stream, ip)),
+            Ok(Ok(stream)) => {
+                // As the HTTP client and cURL: Nagle would hold the handshake's last flight behind an ACK.
+                stream
+                    .set_nodelay(true)
+                    .map_err(|err| TlsFetchError::ConnectFailed(err.to_string()))?;
+                return Ok((stream, ip));
+            }
             Ok(Err(err)) => last_err = Some(err.to_string()),
             Err(_) => {
                 return Err(TlsFetchError::Timeout(

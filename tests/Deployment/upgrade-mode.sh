@@ -331,6 +331,69 @@ done
 mv with-cap.env .env.prod
 printf 'PASS: duplicate, exported or doubled worker memory cap assignments refuse before any change to .env.prod\n'
 # end case
+# case engine-default: an install from before the engine default (key unset) gets the release's list, and its PHP pools
+# shrink only from a profile default. The installer wrote the release's shape into .env.prod, which is the expectation.
+cp .env.prod with-engine.env
+engine_line=$(grep '^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=' "$root/.env.prod.example")
+[ "$(grep -cx "$engine_line" with-engine.env)" = 1 ] || { echo 'The installer did not write the default engine list' >&2; exit 1; }
+settings() { grep -v '^$' "$1" | LC_ALL=C sort; }
+# A .env.prod of the engine-less shape: no key, the given PHP pools (one sed expression per pool line, or a deletion).
+php_shape() {
+    sed -e '/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=/d' -e 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=2/' \
+        -e 's/^HEPTAPOD_CRAWL_CONCURRENCY=.*/HEPTAPOD_CRAWL_CONCURRENCY=1/' -e "$1" -e "$2" with-engine.env > .env.prod
+    cp .env.prod engine-before.env
+}
+for profile in 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/|s/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/' \
+    's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=512/|s/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT="1320m"/' \
+    '/^HEPTAPOD_[A-Z]*_CONCURRENCY=/d|/^\(WORKER_MEMORY_LIMIT\|HEPTAPOD_CRAWL_MEMORY_LIMIT_MB\)=/d'; do
+    php_shape "${profile%%|*}" "${profile#*|}"
+    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-default.log 2>&1 || { cat engine-default.log >&2; exit 1; }
+    settings with-engine.env > engine-expected.txt
+    settings .env.prod | cmp engine-expected.txt - || { diff engine-expected.txt .env.prod >&2; exit 1; }
+    [ "$(grep -c '^Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=.* To keep every check on PHP, empty it' engine-default.log)" = 1 ]
+    grep -qx 'Rust check engine: set the PHP worker pools in .env.prod to HEPTAPOD_FAST_CONCURRENCY=1 HEPTAPOD_CRAWL_CONCURRENCY=0 HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256 WORKER_MEMORY_LIMIT=560m.' engine-default.log
+    # The rollback snapshot is the pre-upgrade file: rollback.sh brings the PHP pools back.
+    cmp engine-before.env "$lifecycle_state/previous/.env.prod"
+done
+# Customised pools stay; the key is written and the release's pools are only suggested.
+php_shape 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=3/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1800m/'
+env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-custom.log 2>&1 || { cat engine-custom.log >&2; exit 1; }
+printf '%s\n' "$engine_line" | cat engine-before.env - | settings /dev/stdin > engine-expected.txt
+settings .env.prod | cmp engine-expected.txt -
+grep -qx 'Rust check engine: your PHP worker pool values in .env.prod stay. With the engine running every listed type, these are enough: HEPTAPOD_FAST_CONCURRENCY=1 HEPTAPOD_CRAWL_CONCURRENCY=0 HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256 WORKER_MEMORY_LIMIT=560m.' engine-custom.log
+# A set key, also an empty one (opt-out), is the operator's decision: the file stays byte-identical.
+for decided in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES='; do
+    php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
+    printf '%s\n' "$decided" >> .env.prod
+    cp .env.prod engine-before.env
+    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-decided.log 2>&1 || { cat engine-decided.log >&2; exit 1; }
+    cmp engine-before.env .env.prod
+    if grep -q '^Rust check engine' engine-decided.log; then echo "Upgrade changed the decided $decided" >&2; exit 1; fi
+done
+# Duplicate or exported definitions refuse before any change and before maintenance.
+for ambiguous in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\nHEPTAPOD_RUST_ENGINE_CHECK_TYPES=\n' 'export HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\n'; do
+    php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
+    # The format is the test's own fixed string.
+    # shellcheck disable=SC2059
+    printf "$ambiguous" >> .env.prod
+    cp .env.prod engine-before.env
+    : > docker-operations.log
+    if env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-ambiguous.log 2>&1; then cat engine-ambiguous.log >&2; exit 1; fi
+    grep -q '^Ambiguous HEPTAPOD_RUST_ENGINE_CHECK_TYPES in .env.prod' engine-ambiguous.log
+    cmp engine-before.env .env.prod
+    [ "$(cat "$lifecycle_state/phase")" = committed ]
+    if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
+done
+# A refusal of the candidate preflight puts the pre-upgrade .env.prod back: the old stack keeps its pools.
+php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
+: > docker-operations.log
+if STUB_WORKER_MEMORY_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-refused.log 2>&1; then cat engine-refused.log >&2; exit 1; fi
+grep -q '^Rust check engine: wrote' engine-refused.log && grep -q 'Upgrade aborted before maintenance; old stack untouched.' engine-refused.log
+cmp engine-before.env .env.prod
+if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
+mv with-engine.env .env.prod
+printf 'PASS: an unset engine key gets the default list with one opt-out line, profile pools shrink and customised ones stay with a suggestion, a set or empty key stays byte-identical, duplicates and exports refuse, and the snapshot and an abort keep the pre-upgrade .env.prod\n'
+# end case
 # case legacy-inspect-failure: a failed inspection of the legacy horizon container stops the upgrade before any orphan removal.
 : > docker-operations.log
 if STUB_LEGACY_HORIZON=true STUB_LEGACY_INSPECT_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-inspect.log 2>&1; then cat legacy-inspect.log >&2; echo 'Failed legacy inspection was ignored' >&2; exit 1; fi

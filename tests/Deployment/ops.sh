@@ -156,8 +156,9 @@ dc exec -T app php artisan backup:run --no-interaction --disable-notifications -
 mkdir "$upgrade_root/scripts"
 cp scripts/upgrade.sh scripts/rollback.sh scripts/check-disk.sh scripts/lifecycle-lock.sh scripts/release-image.sh scripts/image-reference.sh scripts/retain-diagnostics.sh scripts/diagnostics-filter.jq scripts/upgrade-backup-retention.sh scripts/upgrade-backup-retention.php scripts/worker-memory-preflight.sh "$upgrade_root/scripts/"
 cp "$envfile" "$upgrade_root/.env.prod"
-# scripts/image-reference.sh reads the published-image defaults from the checkout's compose.prod.yaml.
-cp compose.prod.yaml "$upgrade_root/compose.prod.yaml"
+# scripts/image-reference.sh reads the published-image defaults from the checkout's compose.prod.yaml; upgrade.sh the
+# engine default list and its PHP pools from .env.prod.example.
+cp compose.prod.yaml .env.prod.example "$upgrade_root/"
 # An explicit undersized WORKER_MEMORY_LIMIT refuses through the real candidate image before maintenance and migrations.
 cp "$upgrade_root/.env.prod" "$upgrade_root/sized.env"
 printf 'WORKER_MEMORY_LIMIT=832m\n' >> "$upgrade_root/.env.prod"
@@ -200,14 +201,32 @@ dc run --rm --no-deps -e HEPTAPOD_ROLE=web worker php -r 'require "vendor/autolo
 wait "$lock_pid"
 if ! wait "$upgrade_pid"; then cat "$upgrade_root/upgrade.log" >&2; exit 1; fi
 cat "$upgrade_root/upgrade.log"
+# Besides the pin, the upgrade adds only the engine default: the envfile has neither the list nor PHP pool keys.
+engine_keys='^(HEPTAPOD_RUST_ENGINE_CHECK_TYPES|HEPTAPOD_FAST_CONCURRENCY|HEPTAPOD_CRAWL_CONCURRENCY|HEPTAPOD_CRAWL_MEMORY_LIMIT_MB|WORKER_MEMORY_LIMIT)='
 grep -v '^APP_IMAGE=' "$envfile" > "$upgrade_root/before-unmanaged.env"
-grep -v '^APP_IMAGE=' "$upgrade_root/.env.prod" > "$upgrade_root/after-unmanaged.env"
+grep -Ev "^APP_IMAGE=|^$|$engine_keys" "$upgrade_root/.env.prod" > "$upgrade_root/after-unmanaged.env"
 cmp "$upgrade_root/before-unmanaged.env" "$upgrade_root/after-unmanaged.env"
+grep -E "$engine_keys" .env.prod.example | sort > "$upgrade_root/engine-expected.env"
+grep -E "$engine_keys" "$upgrade_root/.env.prod" | sort | cmp "$upgrade_root/engine-expected.env" -
+[ "$(grep -c '^Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=' "$upgrade_root/upgrade.log")" = 1 ]
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' "$upgrade_root/.env.prod"
 grep -q 'media objects are NOT in the backup' "$upgrade_root/upgrade.log"
 dc exec -T app sh -ec 'find /backups -type f -name "pre-upgrade-*.zip" | grep -q .'
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: monitor.example.com' "http://localhost:${OPS_PORT:-10680}/login")" = 200 ]
 echo 'PASS: upgrade entry point sets shared maintenance, HTTP 503, independent S3 backup and local lifecycle archive, digest pin, HTTP restored'
+# The upgraded stack runs the default: no PHP crawl worker, and the engine advertises every listed type.
+dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/engine-default.status" || true
+cat "$upgrade_root/engine-default.status"
+grep -q '^workers:checks-fast-0  *RUNNING' "$upgrade_root/engine-default.status"
+if grep -q 'checks-fast-1\|checks-heavy' "$upgrade_root/engine-default.status"; then echo 'The engine default kept a PHP pool above its release value' >&2; exit 1; fi
+engine_types=$(sed -n 's/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=//p' .env.prod.example | tr ',' '\n' | sort | paste -sd, -)
+for attempt in $(seq 1 30); do
+    advertised=$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT string_agg(DISTINCT split_part(id, '\'':'\'', 2), '\'','\'' ORDER BY split_part(id, '\'':'\'', 2)) FROM dispatcher_heartbeats WHERE id LIKE '\''rust-engine:%'\'' AND last_seen_at > now() - interval '\''60 seconds'\''"')
+    [ "$advertised" != "$engine_types" ] || break
+    sleep 1
+done
+[ "$advertised" = "$engine_types" ] || { echo "Engine advertises '$advertised', expected '$engine_types'" >&2; exit 1; }
+echo 'PASS: an upgrade with the engine key unset writes the default list and pools; the worker runs no crawl pool and the engine heartbeats every listed type'
 # Read authoritative charges with one small helper, without RSS sampling overhead.
 # Report-only: memory.peak already holds each cgroup's maximum since boot, so one read
 # after the upgrade covers the boot, probe and upgrade load without a timed sampling loop.

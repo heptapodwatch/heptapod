@@ -93,11 +93,11 @@ PHP workers process three dedicated Redis queues inside the `worker` container:
 
 | Queue            | Check types                                                                                   | Default PHP concurrency            |
 | ---------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `checks-fast`    | Uptime, Performance, Certificate health, DNS, Domain, Cron, Application health, Mail delivery | `2` (`HEPTAPOD_FAST_CONCURRENCY`)  |
-| `checks-crawl`   | Broken links, Mixed content, Sitemap                                                          | `1` (`HEPTAPOD_CRAWL_CONCURRENCY`) |
+| `checks-fast`    | Uptime, Performance, Certificate health, DNS, Domain, Cron, Application health, Mail delivery | `1` (`HEPTAPOD_FAST_CONCURRENCY`)  |
+| `checks-crawl`   | Broken links, Mixed content, Sitemap                                                          | `0` (`HEPTAPOD_CRAWL_CONCURRENCY`) |
 | `checks-browser` | Lighthouse                                                                                    | `1` (fixed)                        |
 
-Heptapod also ships an optional Rust check engine (`engine` container). Any check types listed in `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` run on the Rust engine with lower memory usage; with an empty list, `engine` idles and PHP handles everything. If the engine stops heartbeating, PHP automatically picks up those check types. That fallback does not apply if you set `HEPTAPOD_CRAWL_CONCURRENCY=0` (allowed when every crawl check type runs on Rust so you can shrink `WORKER_MEMORY_LIMIT`). See [Configuration](../deploy/configuration.md) for sizing details.
+By default the Rust check engine (`engine` container) runs every check type listed in `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`: all but Lighthouse. Mail delivery checks and Lighthouse stay in the PHP worker. If the engine stops, PHP picks up the check types it has workers for. Broken link, mixed content, and sitemap checks wait for the engine while `HEPTAPOD_CRAWL_CONCURRENCY=0`, the default. After ten minutes, System health shows "The check engine is not running". See [Configuration](../deploy/configuration.md#rust-check-engine) to run every check in PHP and for sizing details.
 
 If a worker dies before starting a claimed job, Heptapod requeues it after **10 minutes** on `checks-fast` or **25 minutes** on `checks-crawl` and `checks-browser`. Jobs waiting normally behind other work keep their claim. Live progress updates on an open check page stream at most once per second while you view it.
 

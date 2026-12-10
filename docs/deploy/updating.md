@@ -32,6 +32,7 @@ sudo ./scripts/upgrade.sh --to vX.Y.Z
 What `scripts/upgrade.sh` does:
 
 - Checks free disk space (at least 12 GiB plus twice the current database size), worker memory budgets (`heptapod:worker-memory`), and `.env.prod` configuration while the current stack stays online.
+- Adds this release's Rust check engine list when `.env.prod` has no `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` line. If the PHP worker pools still hold an installer default, it also sets `HEPTAPOD_FAST_CONCURRENCY=1`, `HEPTAPOD_CRAWL_CONCURRENCY=0`, `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256`, and `WORKER_MEMORY_LIMIT=560m`. Other pool values stay, and the script prints the suggested ones. A set list, including an empty one, never changes (see [Configuration](./configuration.md#rust-check-engine)).
 - Downloads and checksum-verifies the release bundle, unpacks it into `releases/<tag>`, pulls and verifies the release images, and pins immutable image digests in `.env.prod`.
 - Turns on maintenance mode, stops `worker`, `dispatcher`, `scheduler`, and `engine` gracefully, and creates a local pre-upgrade encrypted backup (retaining the latest `HEPTAPOD_UPGRADE_BACKUP_KEEP` archives, default `3`).
 - Runs database migrations, starts the new containers, waits until every service and supervised worker pool is `RUNNING`, and leaves maintenance mode.
@@ -60,7 +61,7 @@ Do not force-kill workers to speed up an upgrade. That can leave unfinished jobs
 
 ## Recovery and rollback
 
-If a failure happens before migrations start, `scripts/upgrade.sh` restores the previous configuration, restarts the old services, and leaves maintenance mode.
+If a failure happens before migrations start, `scripts/upgrade.sh` restores the previous configuration (including the worker pools), restarts the old services, and leaves maintenance mode.
 
 If a failure happens during migrations, container swap, or worker startup, maintenance mode stays on and writer services stay stopped. Read the error and use the recovery commands printed by the script:
 

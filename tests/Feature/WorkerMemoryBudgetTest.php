@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\CheckKey;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Yaml\Yaml;
 
@@ -17,30 +18,37 @@ afterEach(function (): void {
     File::deleteDirectory($this->cgroup);
 });
 
-/** The shipped worker cap default from compose.prod.yaml, in bytes as the kernel reports memory.max. */
+/** The worker cap compose.prod.yaml falls back to without WORKER_MEMORY_LIMIT, in bytes as the kernel reports memory.max. */
 function shippedWorkerCapBytes(): int
 {
     $worker = Yaml::parseFile(base_path('compose.prod.yaml'))['services']['worker'];
     expect($worker['mem_limit'])->toMatch('/^\$\{WORKER_MEMORY_LIMIT:-\d+m\}$/')->and($worker['memswap_limit'])->toBe($worker['mem_limit']);
     preg_match('/:-(\d+)m\}$/', $worker['mem_limit'], $match);
-    expect(file_get_contents(base_path('.env.prod.example')))->toMatch('/^WORKER_MEMORY_LIMIT='.$match[1].'m$/m');
 
     return (int) $match[1] * 1024 * 1024;
 }
 
-/** @return array<string, string> the installer's memory profile values from scripts/worker-memory-preflight.sh */
-function installerProfiles(): array
+/** @return array<string, string> the PHP pool profiles upgrade.sh recognises, from scripts/worker-memory-preflight.sh */
+function phpPoolProfiles(): array
 {
-    preg_match_all('/^((?:default|small)_(?:crawl_memory_limit_mb|worker_memory_limit))=(\d+m?)$/m', (string) file_get_contents(base_path('scripts/worker-memory-preflight.sh')), $matches);
+    preg_match_all('/^(php_(?:default|small)_(?:crawl_memory_limit_mb|worker_memory_limit))=(\d+m?)$/m', (string) file_get_contents(base_path('scripts/worker-memory-preflight.sh')), $matches);
     expect($matches[1])->toHaveCount(4);
 
     return array_combine($matches[1], $matches[2]);
 }
 
-it('gives each installer memory profile exactly the cap its crawl limit needs', function (string $profile): void {
-    $values = installerProfiles();
-    $capMiB = (int) rtrim($values[$profile.'_worker_memory_limit'], 'm');
-    config(['heptapod.worker_memory.crawl_php_limit_mib' => (int) $values[$profile.'_crawl_memory_limit_mb']]);
+/** @return array<string, string> the settings .env.prod.example ships, which install writes and upgrade reads as the release default */
+function shippedEnvironment(): array
+{
+    preg_match_all('/^([A-Z_]+)=(.*)$/m', (string) file_get_contents(base_path('.env.prod.example')), $matches);
+
+    return array_combine($matches[1], $matches[2]);
+}
+
+it('gives each PHP pool profile exactly the cap its crawl limit needs', function (string $profile): void {
+    $values = phpPoolProfiles();
+    $capMiB = (int) rtrim($values["php_{$profile}_worker_memory_limit"], 'm');
+    config(['heptapod.worker_memory.crawl_php_limit_mib' => (int) $values["php_{$profile}_crawl_memory_limit_mb"]]);
 
     file_put_contents($this->cgroup.'/memory.max', ($capMiB * 1024 * 1024)."\n");
     $this->artisan('heptapod:worker-memory')->assertSuccessful();
@@ -48,11 +56,31 @@ it('gives each installer memory profile exactly the cap its crawl limit needs', 
     $this->artisan('heptapod:worker-memory')->expectsOutputToContain("needs at least {$capMiB}m")->assertFailed();
 })->with(['default', 'small']);
 
-it('ships the default memory profile in compose, the environment example and the installer', function (): void {
-    $values = installerProfiles();
-    expect(shippedWorkerCapBytes())->toBe((int) rtrim($values['default_worker_memory_limit'], 'm') * 1024 * 1024)
-        ->and(file_get_contents(base_path('.env.prod.example')))->toMatch('/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB='.$values['default_crawl_memory_limit_mb'].'$/m')
-        ->and(config('heptapod.worker_memory.crawl_php_limit_mib'))->toBe((int) $values['default_crawl_memory_limit_mb']);
+it('falls back to the default PHP pool profile in compose and config when .env.prod has no pool keys', function (): void {
+    $values = phpPoolProfiles();
+    expect(shippedWorkerCapBytes())->toBe((int) rtrim($values['php_default_worker_memory_limit'], 'm') * 1024 * 1024)
+        ->and(config('heptapod.worker_memory.crawl_php_limit_mib'))->toBe((int) $values['php_default_crawl_memory_limit_mb']);
+});
+
+it('ships every check type but lighthouse and mail delivery on the engine, with PHP pools at exactly their budget', function (): void {
+    $shipped = shippedEnvironment();
+    $types = explode(',', $shipped['HEPTAPOD_RUST_ENGINE_CHECK_TYPES']);
+    $expected = array_values(array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => ! in_array($key, [CheckKey::Lighthouse, CheckKey::MailDelivery], true))));
+    expect($types)->toEqualCanonicalizing($expected)->toHaveCount(count(array_unique($types)));
+
+    config([
+        'heptapod.rust_engine_check_types' => $types,
+        'workers.pools.checks-fast.processes' => (int) $shipped['HEPTAPOD_FAST_CONCURRENCY'],
+        'workers.pools.checks-heavy.processes' => (int) $shipped['HEPTAPOD_CRAWL_CONCURRENCY'],
+        'heptapod.worker_memory.crawl_php_limit_mib' => (int) $shipped['HEPTAPOD_CRAWL_MEMORY_LIMIT_MB'],
+    ]);
+    $capMiB = (int) rtrim($shipped['WORKER_MEMORY_LIMIT'], 'm');
+    // supervisord and five workers (one fast, browser, delivery, icons-reports, broadcasts) at 64 MiB, 64 MiB of jobs, 25% headroom.
+    expect($capMiB)->toBe((int) ceil((6 * 64 + 64) * 1.25));
+    file_put_contents($this->cgroup.'/memory.max', ($capMiB * 1024 * 1024)."\n");
+    $this->artisan('heptapod:worker-memory')->assertSuccessful();
+    file_put_contents($this->cgroup.'/memory.max', (($capMiB - 1) * 1024 * 1024)."\n");
+    $this->artisan('heptapod:worker-memory')->expectsOutputToContain("needs at least {$capMiB}m")->assertFailed();
 });
 
 it('boots the shipped worker cap and refuses the old 832m profile by name', function (): void {
@@ -74,11 +102,11 @@ it('refuses an added permanent worker or a raised fast or crawl concurrency with
     config(['workers.pools.checks-fast.processes' => 3]);
     $this->artisan('heptapod:worker-memory')->expectsOutputToContain('HEPTAPOD_FAST_CONCURRENCY=3, HEPTAPOD_CRAWL_CONCURRENCY=1')->assertFailed();
 
-    // The environment example names the cap two crawl workers need.
-    preg_match('/set 2 and WORKER_MEMORY_LIMIT=(\d+)m/', (string) file_get_contents(base_path('.env.prod.example')), $twoCrawls);
+    // Two crawl workers at 768 MiB: eight idle workers and supervisord, the jobs, and two crawl reserves, plus 25% (the docs' 2640m).
+    $twoCrawls = (int) ceil((9 * 64 + 64 + 2 * (768 + 32 - 64)) * 1.25);
     config(['workers.pools.checks-fast.processes' => 2, 'workers.pools.checks-heavy.processes' => 2]);
-    $this->artisan('heptapod:worker-memory')->expectsOutputToContain("HEPTAPOD_CRAWL_CONCURRENCY=2 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least {$twoCrawls[1]}m")->assertFailed();
-    file_put_contents($this->cgroup.'/memory.max', ((int) $twoCrawls[1] * 1024 * 1024)."\n");
+    $this->artisan('heptapod:worker-memory')->expectsOutputToContain("HEPTAPOD_CRAWL_CONCURRENCY=2 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least {$twoCrawls}m")->assertFailed();
+    file_put_contents($this->cgroup.'/memory.max', ($twoCrawls * 1024 * 1024)."\n");
     $this->artisan('heptapod:worker-memory')->assertSuccessful();
 });
 

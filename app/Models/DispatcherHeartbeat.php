@@ -38,8 +38,9 @@ final class DispatcherHeartbeat extends Model
 
     /**
      * Each dispatcher start adds a row (hostname:pid), the Rust engine one per owned type (rust-engine:type:host:pid).
-     * The newest row of each engine stays even when old: each measures its own downtime from it, and System health
-     * shows the PHP dispatcher's age.
+     * A running process refreshes its rows every few seconds, so a row older than an hour belongs to a stopped one. The
+     * newest row of each engine stays even when old: each measures its own downtime from it, and System health shows the
+     * PHP dispatcher's age. The hourly prune keeps the table at about one engine start per type and hour.
      *
      * @return Builder<self>
      */
@@ -48,7 +49,7 @@ final class DispatcherHeartbeat extends Model
         $newest = static fn (string $operator) => DB::table('dispatcher_heartbeats')->select('id')
             ->where('id', $operator, 'rust-engine:%')->orderByDesc('last_seen_at')->limit(1);
         $query = self::query();
-        $query->getQuery()->where('last_seen_at', '<', now()->subDay())
+        $query->getQuery()->where('last_seen_at', '<', now()->subHour())
             ->whereNotIn('id', $newest('not like'))->whereNotIn('id', $newest('like'));
 
         return $query;

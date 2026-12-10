@@ -63,6 +63,14 @@ final readonly class EvaluateSystemIssues
     /** A site deletion purges a site's history in minutes (PurgeDeletedSite); one still pending after an hour keeps failing. */
     public const int SiteDeletionStuckAfterSeconds = 3600;
 
+    /**
+     * After a stop longer than the heartbeat window (an upgrade, a host reboot, a fresh install) the dispatcher evaluates
+     * on its first tick, possibly before the engine's first heartbeat: the engine must stay silent this long as well.
+     */
+    public const int EngineStartGraceSeconds = 120;
+
+    private const string EngineSilentSinceKey = 'heptapod:system-issues:engine-silent-since';
+
     public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private CheckRegistry $registry) {}
 
     public function __invoke(CarbonImmutable $now): void
@@ -254,38 +262,49 @@ final readonly class EvaluateSystemIssues
             SystemIssueKind::NotificationsStalled => $this->notificationsStalled($now),
             SystemIssueKind::MonitorOutage => $this->monitorOutage->evaluateSystemIssue($now, $open?->details),
             SystemIssueKind::SiteDeletionStuck => $this->siteDeletionStuck($now),
-            SystemIssueKind::ChecksWaitingForEngine => $this->checksWaitingForEngine($now),
+            SystemIssueKind::ChecksWaitingForEngine => $this->checksWaitingForEngine($now, $open instanceof SystemIssue),
         };
     }
 
     /**
-     * Listed check types without a PHP worker run only on the Rust engine; the dispatcher leaves them due while the
-     * engine is away, so no claim and no freshness episode would show it.
+     * Listed check types without an engine heartbeat for ten minutes. PHP quietly runs those it has workers for, and the
+     * dispatcher leaves the others due, so no claim and no freshness episode would show either.
      *
      * @return array<string, string|null>|null
      */
-    private function checksWaitingForEngine(CarbonImmutable $now): ?array
+    private function checksWaitingForEngine(CarbonImmutable $now, bool $open): ?array
     {
+        $cache = Cache::store('redis');
         /** @var list<string> $listed Validated in config/heptapod.php. */
         $listed = config()->array('heptapod.rust_engine_check_types');
-        $types = array_intersect($listed, WorkerPool::checkTypesWithoutWorkers($this->registry));
-        if ($types === []) {
-            return null;
-        }
-        // Heartbeat ids are rust-engine:<type>:<host>:<pid>; the newest row per engine survives pruning.
+        // Heartbeat ids are rust-engine:<type>:<host>:<pid>; the newest engine row survives pruning.
         /** @var array<string, string> $seen */
-        $seen = DB::table('dispatcher_heartbeats')->where('id', 'like', 'rust-engine:%')
+        $seen = $listed === [] ? [] : DB::table('dispatcher_heartbeats')->where('id', 'like', 'rust-engine:%')
             ->selectRaw("split_part(id, ':', 2) AS type, max(last_seen_at) AS seen_at")->groupByRaw("split_part(id, ':', 2)")
             ->pluck('seen_at', 'type')->all();
         $cutoff = $now->subSeconds(self::HeartbeatStaleAfterSeconds);
-        $waiting = array_filter($types, static fn (string $type): bool => ! isset($seen[$type]) || CarbonImmutable::parse($seen[$type])->lessThan($cutoff));
-        if ($waiting === []) {
+        $silent = array_values(array_filter($listed, static fn (string $type): bool => ! isset($seen[$type]) || CarbonImmutable::parse($seen[$type])->lessThan($cutoff)));
+        if ($silent === []) {
+            $cache->forget(self::EngineSilentSinceKey);
+
             return null;
         }
-        sort($waiting);
-        $lastSeen = array_map(CarbonImmutable::parse(...), array_values(array_intersect_key($seen, array_flip($waiting))));
+        if (! $open) {
+            $since = $cache->get(self::EngineSilentSinceKey);
+            if (! is_string($since)) {
+                $cache->forever(self::EngineSilentSinceKey, $now->toIso8601String());
 
-        return ['check_types' => implode(', ', $waiting), 'engine_seen_at' => $lastSeen === [] ? null : max($lastSeen)->toIso8601String()];
+                return null;
+            }
+            if (CarbonImmutable::parse($since)->diffInSeconds($now) < self::EngineStartGraceSeconds) {
+                return null;
+            }
+        }
+        sort($silent);
+        $waiting = array_values(array_intersect($silent, WorkerPool::checkTypesWithoutWorkers($this->registry)));
+
+        return ['check_types' => implode(', ', $silent), 'waiting_check_types' => $waiting === [] ? null : implode(', ', $waiting),
+            'engine_seen_at' => $seen === [] ? null : max(array_map(CarbonImmutable::parse(...), $seen))->toIso8601String()];
     }
 
     /** @return array<string, int|string|null>|null */

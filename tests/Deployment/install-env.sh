@@ -192,31 +192,23 @@ printf 'PASS: invalid public URLs rejected before creating the env file\n'
 docker pull alpine:3
 start_release_fixture "$fresh" alpine:3 alpine:3
 publish_fixture_release install-env
-# Fresh installs pick the memory profile from MemTotal; the file is faked, the real host is not read.
-for memory in small default; do
-    case "$memory" in
-        small) printf 'MemTotal:        3985000 kB\n' > "$memory.meminfo" ;;
-        default) printf 'MemTotal:        8000000 kB\n' > "$memory.meminfo" ;;
-    esac
-    HEPTAPOD_HOST_MEMINFO="$PWD/$memory.meminfo" ./scripts/install.sh --domain monitor.example.com > profile.log 2>&1 || { cat profile.log >&2; exit 1; }
-    case "$memory" in
-        small)
-            grep -qx 'WORKER_MEMORY_LIMIT=1320m' .env.prod
-            grep -qx 'HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=512' .env.prod
-            [ "$(grep -c '^Small memory profile:' profile.log)" = 1 ]
-            grep -q '^Small memory profile: this host has 3891 MiB RAM (below 6144 MiB), so crawls stop at 512 MiB; with more RAM set HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 and WORKER_MEMORY_LIMIT=1640m in .env.prod.$' profile.log ;;
-        default)
-            grep -qx 'WORKER_MEMORY_LIMIT=1640m' .env.prod
-            grep -qx 'HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768' .env.prod
-            if grep -q 'Small memory profile' profile.log; then echo 'Default host got the small profile notice' >&2; exit 1; fi ;;
-    esac
-    # A rerun on an existing configuration never rewrites the memory values, whatever the host reports.
+# Every host size installs the release's default: the engine list and the smallest PHP pools of .env.prod.example. The
+# MemTotal file is faked, the real host is not read.
+for memory in 3985000 8000000; do
+    printf 'MemTotal:        %s kB\n' "$memory" > host.meminfo
+    HEPTAPOD_HOST_MEMINFO="$PWD/host.meminfo" ./scripts/install.sh --domain monitor.example.com > profile.log 2>&1 || { cat profile.log >&2; exit 1; }
+    for key in HEPTAPOD_RUST_ENGINE_CHECK_TYPES HEPTAPOD_FAST_CONCURRENCY HEPTAPOD_CRAWL_CONCURRENCY HEPTAPOD_CRAWL_MEMORY_LIMIT_MB WORKER_MEMORY_LIMIT; do
+        [ "$(grep -c "^$key=" .env.prod)" = 1 ] && grep -qx "$(grep "^$key=" "$root/.env.prod.example")" .env.prod
+    done
+    grep -qx 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content' .env.prod
+    # A rerun on an existing configuration never rewrites these values.
     cp .env.prod profile-before.env
-    HEPTAPOD_HOST_MEMINFO="$PWD/small.meminfo" ./scripts/install.sh --domain monitor.example.com > profile-rerun.log 2>&1
+    printf 'MemTotal:        3985000 kB\n' > host.meminfo
+    HEPTAPOD_HOST_MEMINFO="$PWD/host.meminfo" ./scripts/install.sh --domain monitor.example.com > profile-rerun.log 2>&1
     cmp profile-before.env .env.prod
     dc down -v
     rm .env.prod
-    printf 'PASS: %s host memory installs the %s profile; rerun preserves it\n' "$memory" "$memory"
+    printf 'PASS: a host with %s kB installs the engine default list and its PHP pools; rerun preserves them\n' "$memory"
 done
 # One installation per host: a fresh install refuses when its Compose project already has a volume from elsewhere,
 # before creating .env.prod.
