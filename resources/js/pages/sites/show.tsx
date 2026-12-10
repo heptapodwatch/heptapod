@@ -86,6 +86,7 @@ export default function SiteShow(page: SitePage) {
                   'monthly_uptime',
                   'response_p95_hourly',
                   'performance_noise',
+                  'performance_slow_responses',
                   // A deletion request takes these actions away together with the badge.
                   'can_run',
                   'can_move',

@@ -36,5 +36,13 @@
     "performance.mail_median": "60-min median",
     "performance.mail_recovers_below": "Recovers below",
     "performance.presentation.improved": "Got faster: :from s → :to s (:change%)",
-    "performance.mail_event.performance.improved": "faster response times"
+    "performance.mail_event.performance.improved": "faster response times",
+    "performance.slow_response_limit": "Slow response limit",
+    "performance.slow_response_limit_help": "A response that takes longer counts as slow. Slow responses never count as Down.",
+    "performance.slow_share": "Slow share",
+    "performance.slow_share_help": "A warning needs at least this share of the samples, and at least 3 responses, above the slow response limit. 0 turns this rule off.",
+    "performance.slow_responses": ":slow_count of :sample_count responses took longer than :slow_limit ms (average :average ms).",
+    "performance.slow_responses_recovery_band": ":slow_count of :sample_count responses took longer than :slow_limit ms. Recovers only below :recovery_share %.",
+    "performance.presentation.slow_responses_short": ":slow_count of :sample_count responses over :slow_limit ms",
+    "performance.presentation.slow_responses_band_short": ":slow_count of :sample_count over :slow_limit ms · recovers below :recovery_share %"
 }

@@ -1388,6 +1388,7 @@ export function checkTabPageFixture(
         alert_channels: 2,
         maintenance: null,
         performance_noise: null,
+        performance_slow_responses: null,
         performance_unavailable: null,
         freshness_suppressed_by: null,
         freshness_suppressed_since: null,

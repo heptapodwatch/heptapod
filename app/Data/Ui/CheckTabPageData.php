@@ -44,6 +44,8 @@ final class CheckTabPageData extends Data
         public readonly ClosureLazy|CheckHistoryData|null $history,
         public readonly ClosureLazy|MaintenanceSiteHeaderData|null $maintenance,
         public readonly ClosureLazy|PerformanceNoiseData|null $performance_noise,
+        /** The performance check's slow uptime responses of the last 24 hours; null for other checks and without an uptime check. */
+        public readonly ClosureLazy|PerformanceSlowResponsesData|null $performance_slow_responses,
         public readonly ClosureLazy|CheckRunPresentationPartData|null $performance_unavailable,
         public readonly ClosureLazy|FreshnessSuppression|null $freshness_suppressed_by,
         public readonly ClosureLazy|string|null $freshness_suppressed_since,

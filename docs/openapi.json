@@ -10909,6 +10909,17 @@
                                                 "minimum": 0,
                                                 "type": "integer"
                                             },
+                                            "slow_response_limit_in_ms": {
+                                                "default": 5000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "slow_share_percentage": {
+                                                "default": 5,
+                                                "maximum": 100,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                            },
                                             "threshold_in_ms": {
                                                 "default": 2000,
                                                 "minimum": 0,
@@ -12960,6 +12971,17 @@
                                             "recovery_margin_percentage": {
                                                 "default": 5,
                                                 "maximum": 20,
+                                                "minimum": 0,
+                                                "type": "integer"
+                                            },
+                                            "slow_response_limit_in_ms": {
+                                                "default": 5000,
+                                                "minimum": 1,
+                                                "type": "integer"
+                                            },
+                                            "slow_share_percentage": {
+                                                "default": 5,
+                                                "maximum": 100,
                                                 "minimum": 0,
                                                 "type": "integer"
                                             },

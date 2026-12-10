@@ -53,6 +53,7 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
             'performance.median_above_configured_range' => 'performance.presentation.relative_short',
             'performance.median_above_threshold' => 'performance.presentation.threshold_short',
             'performance.recovered_below' => 'performance.presentation.recovered_short',
+            'performance.slow_responses' => 'performance.presentation.slow_responses_short',
             default => null,
         } : null;
         $part = new CheckRunPresentationPartData($run->summary, $run->summaryParams, shortKey: $short);
@@ -64,6 +65,8 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
             'performance.succeeded' => 'checks.history.performance_average',
             'performance.recovered_below' => 'checks.history.performance_recovered',
             'performance.recovery_band' => 'checks.history.performance_recovery_band',
+            'performance.slow_responses' => 'performance.presentation.slow_responses_short',
+            'performance.slow_responses_recovery_band' => 'performance.presentation.slow_responses_band_short',
             default => null,
         };
 
@@ -131,6 +134,8 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
                 'threshold_in_ms' => new Field(FieldType::Integer, ['sometimes', 'min:0'], presentation: new FieldPresentation('Threshold', 'performance.threshold_help'), default: 2000),
                 'change_percentage' => new Field(FieldType::Integer, ['sometimes', 'min:0'], presentation: new FieldPresentation('performance.minimum_increase', 'performance.minimum_increase_help'), default: 50),
                 'recovery_margin_percentage' => new Field(FieldType::Integer, ['sometimes', 'between:0,20'], presentation: new FieldPresentation('performance.recovery_margin', 'performance.recovery_margin_help'), default: 5),
+                'slow_response_limit_in_ms' => new Field(FieldType::Integer, ['sometimes', 'min:1'], presentation: new FieldPresentation('performance.slow_response_limit', 'performance.slow_response_limit_help'), default: 5000),
+                'slow_share_percentage' => new Field(FieldType::Integer, ['sometimes', 'between:0,100'], presentation: new FieldPresentation('performance.slow_share', 'performance.slow_share_help'), default: 5),
             ]),
             new Schema([
                 'average_response_time_in_ms' => new Field(FieldType::Number, ['required', 'min:0']),
@@ -209,14 +214,33 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
         $relativeThreshold = $baseline !== null && $p90 !== null
             ? max($p90, $baseline * (1 + $minimumIncrease / 100)) : null;
         $changed = $relativeThreshold !== null && $change !== null && $median > $relativeThreshold && $median - $baseline >= $minimumIncreaseInMs;
-        $summary = $slow ? 'performance.median_above_threshold' : ($changed ? 'performance.median_above_configured_range' : 'performance.succeeded');
+        $slowLimit = $context->config['slow_response_limit_in_ms'] ?? $defaults['slow_response_limit_in_ms'];
+        if (! is_int($slowLimit) || $slowLimit < 1) {
+            throw new \LogicException('Performance slow response limit must be a positive integer.');
+        }
+        $slowShare = $context->config['slow_share_percentage'] ?? $defaults['slow_share_percentage'];
+        if (! is_int($slowShare) || $slowShare < 0 || $slowShare > 100) {
+            throw new \LogicException('Performance slow share must be an integer between 0 and 100.');
+        }
+        $slowCount = count(array_filter($current, static fn (float|int $ms): bool => $ms > $slowLimit));
+        // Share 0 turns the rule off. It needs three slow samples, so a single blip in a sparse window never counts.
+        $slowResponses = $slowShare > 0 && $slowCount >= 3 && $slowCount * 100 >= $slowShare * count($current);
+        $summary = match (true) {
+            $slow => 'performance.median_above_threshold',
+            $changed => 'performance.median_above_configured_range',
+            $slowResponses => 'performance.slow_responses',
+            default => 'performance.succeeded',
+        };
         $params = ['average' => round($average, 2)];
+        $slowParams = ['slow_count' => $slowCount, 'sample_count' => count($current), 'slow_limit' => $slowLimit];
         if ($slow) {
             $params += ['median' => round($median, 2), 'threshold' => $threshold];
         } elseif ($changed) {
             $params += ['median' => round($median, 2), 'baseline' => round($baseline, 2),
                 'p90' => round($p90, 2), 'delta' => round($median - $baseline, 2),
                 'minimum_increase' => $minimumIncrease, 'relative_threshold' => round($relativeThreshold, 2)];
+        } elseif ($slowResponses) {
+            $params += $slowParams;
         }
 
         $wasWarning = $context->previousResult?->result === RunResult::Warning;
@@ -234,7 +258,10 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
         $relativeGood = $relativeThreshold === null || $change === null
             || $median <= $recoveryBound($relativeThreshold)
             || $median < $recoveryBound($baseline + $minimumIncreaseInMs);
-        $warningSample = $wasWarning ? $median > $absoluteRecoveryBelow || ! $relativeGood : $slow || $changed;
+        $medianGood = $median <= $absoluteRecoveryBelow && $relativeGood;
+        // The slow share recovers below share × (1 − margin); the strict bound keeps margin 0 at the entry boundary.
+        $slowResponsesGood = $slowShare === 0 || $slowCount < 3 || $slowCount * 10000 < $slowShare * (100 - $margin) * count($current);
+        $warningSample = $wasWarning ? ! $medianGood || ! $slowResponsesGood : $slow || $changed || $slowResponses;
         $recoveryBelow = $relativeRecoveryBelow === null ? $absoluteRecoveryBelow : min($absoluteRecoveryBelow, $relativeRecoveryBelow);
         $previousMetrics = $context->previousResult?->metrics === null ? null : PerformanceMetrics::from($context->previousResult->metrics);
         $warningSamples = $warningSample ? min(3, ($previousMetrics->consecutive_warning_samples ?? 0) + 1) : 0;
@@ -269,7 +296,10 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
         } elseif ($wasWarning && ! $warning) {
             $summary = 'performance.recovered_below';
             $params = ['average' => round($average, 2), 'median' => round($median, 2), 'recovery_below' => round($recoveryBelow, 2)];
-        } elseif ($wasWarning && ! $slow && ! $changed && $warningSample) {
+        } elseif ($wasWarning && ! $slow && ! $changed && ! $slowResponses && $medianGood && $warningSample) {
+            $summary = 'performance.slow_responses_recovery_band';
+            $params = ['average' => round($average, 2), ...$slowParams, 'recovery_share' => round($slowShare * (100 - $margin) / 100, 2)];
+        } elseif ($wasWarning && ! $slow && ! $changed && ! $slowResponses && $warningSample) {
             $summary = 'performance.recovery_band';
             $params = ['average' => round($average, 2), 'median' => round($median, 2), 'recovery_below' => round($recoveryBelow, 2)];
             if (! $relativeGood) {

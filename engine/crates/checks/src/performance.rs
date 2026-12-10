@@ -15,6 +15,8 @@ pub const MINIMUM_INCREASE_IN_MS: f64 = 200.0;
 pub const DEFAULT_THRESHOLD_IN_MS: f64 = 2000.0;
 pub const DEFAULT_CHANGE_PERCENTAGE: i64 = 50;
 pub const DEFAULT_RECOVERY_MARGIN_PERCENTAGE: i64 = 5;
+pub const DEFAULT_SLOW_RESPONSE_LIMIT_IN_MS: i64 = 5000;
+pub const DEFAULT_SLOW_SHARE_PERCENTAGE: i64 = 5;
 const HISTORY_READ_LIMIT: i64 = 10_000;
 
 #[derive(Debug, Error)]
@@ -200,6 +202,8 @@ pub struct PerformanceConfig {
     pub threshold_in_ms: f64,
     pub change_percentage: i64,
     pub recovery_margin_percentage: i64,
+    pub slow_response_limit_in_ms: i64,
+    pub slow_share_percentage: i64,
 }
 
 impl Default for PerformanceConfig {
@@ -208,6 +212,8 @@ impl Default for PerformanceConfig {
             threshold_in_ms: DEFAULT_THRESHOLD_IN_MS,
             change_percentage: DEFAULT_CHANGE_PERCENTAGE,
             recovery_margin_percentage: DEFAULT_RECOVERY_MARGIN_PERCENTAGE,
+            slow_response_limit_in_ms: DEFAULT_SLOW_RESPONSE_LIMIT_IN_MS,
+            slow_share_percentage: DEFAULT_SLOW_SHARE_PERCENTAGE,
         }
     }
 }
@@ -261,6 +267,31 @@ impl PerformanceConfig {
                 ));
             }
             cfg.recovery_margin_percentage = margin;
+        }
+
+        if let Some(v) = map.get("slow_response_limit_in_ms")
+            && !v.is_null()
+        {
+            let limit = v.as_i64().filter(|n| *n >= 1).ok_or_else(|| {
+                PerformanceError::InvalidConfig(
+                    "slow_response_limit_in_ms must be a positive integer".to_owned(),
+                )
+            })?;
+            cfg.slow_response_limit_in_ms = limit;
+        }
+
+        if let Some(v) = map.get("slow_share_percentage")
+            && !v.is_null()
+        {
+            let share = v
+                .as_i64()
+                .filter(|n| (0..=100).contains(n))
+                .ok_or_else(|| {
+                    PerformanceError::InvalidConfig(
+                        "slow_share_percentage must be an integer between 0 and 100".to_owned(),
+                    )
+                })?;
+            cfg.slow_share_percentage = share;
         }
 
         Ok(cfg)
@@ -373,12 +404,27 @@ impl PerformanceCheck {
             _ => false,
         };
 
+        let slow_limit = config.slow_response_limit_in_ms;
+        let slow_share = config.slow_share_percentage;
+        let sample_count = current.len() as i64;
+        let slow_count = current.iter().filter(|ms| **ms > slow_limit as f64).count() as i64;
+        // Share 0 turns the rule off. It needs three slow samples, so a single blip in a sparse window never counts.
+        let slow_responses =
+            slow_share > 0 && slow_count >= 3 && slow_count * 100 >= slow_share * sample_count;
+
         let mut summary = if slow {
             "performance.median_above_threshold".to_owned()
         } else if changed {
             "performance.median_above_configured_range".to_owned()
+        } else if slow_responses {
+            "performance.slow_responses".to_owned()
         } else {
             "performance.succeeded".to_owned()
+        };
+        let insert_slow_params = |params: &mut BTreeMap<String, Value>| {
+            params.insert("slow_count".to_owned(), json!(slow_count));
+            params.insert("sample_count".to_owned(), json!(sample_count));
+            params.insert("slow_limit".to_owned(), json!(slow_limit));
         };
 
         let mut params = BTreeMap::new();
@@ -394,6 +440,8 @@ impl PerformanceCheck {
             params.insert("delta".to_owned(), json_rounded_2(median - b));
             params.insert("minimum_increase".to_owned(), json!(minimum_increase));
             params.insert("relative_threshold".to_owned(), json_rounded_2(rt));
+        } else if slow_responses {
+            insert_slow_params(&mut params);
         }
 
         let was_warning = context
@@ -416,10 +464,15 @@ impl PerformanceCheck {
             }
             _ => true,
         };
+        let median_good = median <= absolute_recovery_below && relative_good;
+        // The slow share recovers below share × (1 − margin); the strict bound keeps margin 0 at the entry boundary.
+        let slow_responses_good = slow_share == 0
+            || slow_count < 3
+            || slow_count * 10_000 < slow_share * (100 - margin) * sample_count;
         let warning_sample = if was_warning {
-            median > absolute_recovery_below || !relative_good
+            !median_good || !slow_responses_good
         } else {
-            slow || changed
+            slow || changed || slow_responses
         };
         let recovery_below = match relative_recovery_below {
             Some(rel) => absolute_recovery_below.min(rel),
@@ -537,7 +590,22 @@ impl PerformanceCheck {
             params.insert("average".to_owned(), json_rounded_2(average));
             params.insert("median".to_owned(), json_rounded_2(median));
             params.insert("recovery_below".to_owned(), json_rounded_2(recovery_below));
-        } else if was_warning && !slow && !changed && warning_sample {
+        } else if was_warning
+            && !slow
+            && !changed
+            && !slow_responses
+            && median_good
+            && warning_sample
+        {
+            summary = "performance.slow_responses_recovery_band".to_owned();
+            params.clear();
+            params.insert("average".to_owned(), json_rounded_2(average));
+            insert_slow_params(&mut params);
+            params.insert(
+                "recovery_share".to_owned(),
+                json_rounded_2((slow_share * (100 - margin)) as f64 / 100.0),
+            );
+        } else if was_warning && !slow && !changed && !slow_responses && warning_sample {
             summary = "performance.recovery_band".to_owned();
             params.clear();
             params.insert("average".to_owned(), json_rounded_2(average));
@@ -1148,6 +1216,195 @@ mod tests {
         }
         assert_eq!(events_total, 0);
         assert_eq!(prev.unwrap().result, CheckResult::Succeeded);
+    }
+
+    /// Evaluates once per window with the given config, carrying the previous result like the recorder.
+    async fn evaluate_windows(windows: &[Vec<f64>], config: Value) -> Vec<CheckOutcome> {
+        let now = DateTime::parse_from_rfc3339("2026-10-05T12:30:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let hist = Arc::new(InMemoryHistory::new(Vec::new(), Some(60)));
+        let check = PerformanceCheck::new(hist.clone());
+        let mut prev: Option<PreviousResult> = None;
+        let mut outcomes = Vec::new();
+        for (idx, window) in windows.iter().enumerate() {
+            *hist.uptime_runs.lock().unwrap() = build_current(now, window);
+            let outcome = match check
+                .execute(&mk_context(
+                    now,
+                    config.clone(),
+                    prev.clone(),
+                    idx as i64 + 1,
+                ))
+                .await
+                .unwrap()
+            {
+                RunOutcome::Completed(o) => *o,
+                RunOutcome::NoResult(_) => panic!("expected completed"),
+            };
+            prev = Some(PreviousResult {
+                result: CheckResult::from(outcome.result),
+                run_id: Some(idx as i64 + 1),
+                ended_at: Some(now),
+                metrics: outcome.metrics.clone(),
+                evidence: json!({}),
+                summary: Some(outcome.summary.clone()),
+            });
+            outcomes.push(outcome);
+        }
+        outcomes
+    }
+
+    fn slow_window(fast: usize, slow_seconds: f64) -> Vec<f64> {
+        let mut window = vec![0.5; fast];
+        window.extend([slow_seconds; 3]);
+        window
+    }
+
+    // Same window and stored result as PerformanceCheckTest "names the slow share in the summary, not the median".
+    #[tokio::test]
+    async fn slow_share_warning_matches_php() {
+        let window = slow_window(17, 6.0);
+        let outcome = evaluate_windows(&[window.clone(), window.clone(), window], json!({}))
+            .await
+            .pop()
+            .unwrap();
+        assert_eq!(outcome.result, RunResult::Warning);
+        assert_eq!(outcome.summary, "performance.slow_responses");
+        assert_eq!(
+            json!(outcome.summary_params),
+            json!({"average": 1325, "slow_count": 3, "sample_count": 20, "slow_limit": 5000})
+        );
+        assert_eq!(
+            outcome.metrics.unwrap(),
+            json!({
+                "average_response_time_in_ms": 1325, "previous_average_response_time_in_ms": null,
+                "change_percentage": null, "sample_count": 20, "previous_sample_count": 0,
+                "consecutive_warning_samples": 3, "consecutive_good_samples": 0,
+                "consecutive_improved_samples": 0, "consecutive_normal_samples": 0,
+            })
+        );
+    }
+
+    // The slow-share rows of PerformanceCheckTest "derives response-time warnings ...".
+    #[tokio::test]
+    async fn slow_share_rule_matches_php_boundaries() {
+        let cases = [
+            (
+                "two slow responses are no share",
+                vec![0.5; 18]
+                    .into_iter()
+                    .chain([6.0, 6.0])
+                    .collect::<Vec<_>>(),
+                json!({"slow_share_percentage": 1}),
+                RunResult::Succeeded,
+                "performance.succeeded",
+            ),
+            (
+                "slow share is inclusive",
+                slow_window(17, 6.0),
+                json!({"slow_share_percentage": 15}),
+                RunResult::Warning,
+                "performance.slow_responses",
+            ),
+            (
+                "slow share below configured",
+                slow_window(17, 6.0),
+                json!({"slow_share_percentage": 16}),
+                RunResult::Succeeded,
+                "performance.succeeded",
+            ),
+            (
+                "slow limit is strict",
+                slow_window(17, 5.0),
+                json!({}),
+                RunResult::Succeeded,
+                "performance.succeeded",
+            ),
+            (
+                "configured slow limit",
+                vec![0.5; 20],
+                json!({"slow_response_limit_in_ms": 400}),
+                RunResult::Warning,
+                "performance.slow_responses",
+            ),
+            (
+                "share 0 turns the rule off",
+                slow_window(17, 6.0),
+                json!({"slow_share_percentage": 0}),
+                RunResult::Succeeded,
+                "performance.succeeded",
+            ),
+        ];
+        for (name, window, config, result, summary) in cases {
+            let outcome = evaluate_windows(&[window.clone(), window.clone(), window], config)
+                .await
+                .pop()
+                .unwrap();
+            assert_eq!(
+                (outcome.result, outcome.summary.as_str()),
+                (result, summary),
+                "{name}"
+            );
+        }
+    }
+
+    // Same sequence as PerformanceCheckTest "holds a slow-share warning until ...".
+    #[tokio::test]
+    async fn slow_share_warning_recovers_below_the_margin_like_php() {
+        let entry = slow_window(17, 6.0);
+        let band = slow_window(18, 6.0);
+        let good = slow_window(19, 6.0);
+        let outcomes = evaluate_windows(
+            &[
+                entry.clone(),
+                entry.clone(),
+                entry,
+                band,
+                good.clone(),
+                good.clone(),
+                good,
+            ],
+            json!({"slow_share_percentage": 15}),
+        )
+        .await;
+        let sequence: Vec<(RunResult, &str)> = outcomes
+            .iter()
+            .map(|o| (o.result, o.summary.as_str()))
+            .collect();
+        assert_eq!(
+            sequence,
+            vec![
+                (RunResult::Succeeded, "performance.confirming_warning"),
+                (RunResult::Succeeded, "performance.confirming_warning"),
+                (RunResult::Warning, "performance.slow_responses"),
+                (
+                    RunResult::Warning,
+                    "performance.slow_responses_recovery_band"
+                ),
+                (RunResult::Warning, "performance.confirming_recovery"),
+                (RunResult::Warning, "performance.confirming_recovery"),
+                (RunResult::Succeeded, "performance.recovered_below"),
+            ]
+        );
+        assert_eq!(
+            json!(outcomes[3].summary_params),
+            json!({"average": 1285.71, "slow_count": 3, "sample_count": 21, "slow_limit": 5000, "recovery_share": 14.25})
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_slow_response_settings() {
+        for config in [
+            json!({"slow_response_limit_in_ms": 0}),
+            json!({"slow_share_percentage": 101}),
+            json!({"slow_share_percentage": -1}),
+        ] {
+            assert!(matches!(
+                PerformanceConfig::from_value(&config),
+                Err(PerformanceError::InvalidConfig(_))
+            ));
+        }
     }
 
     #[test]
