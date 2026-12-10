@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import type { GlobalEvent } from '@inertiajs/core';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { toast } from 'sonner';
 import catalogModules from 'virtual:language-catalogs';
 
 type CatalogModule = Awaited<ReturnType<(typeof catalogModules)[string]>>;
@@ -125,16 +126,24 @@ export async function loadLocale(locale: string): Promise<void> {
 
 /**
  * Called by `virtual:page-catalog/<area>` (scripts/language-catalogs.ts): loads the area for every locale loaded or
- * loading, so its keys exist before the importing page renders and on a later locale switch (loadLocale).
+ * loading, so its keys exist before the importing page renders and on a later locale switch (loadLocale). A catalog that
+ * fails to load leaves the registry: its page module failed with it, and later locale switches must not retry it.
  */
 export async function registerPageCatalog(
     area: string,
     loaders: PageCatalogLoaders,
 ): Promise<void> {
     pageCatalogs.set(area, loaders);
-    await Promise.all(
-        [...sharedLoads.keys()].map((locale) => loadPageCatalog(locale, area)),
-    );
+    try {
+        await Promise.all(
+            [...sharedLoads.keys()].map((locale) =>
+                loadPageCatalog(locale, area),
+            ),
+        );
+    } catch (error) {
+        pageCatalogs.delete(area);
+        throw error;
+    }
 }
 
 const initialLocale =
@@ -170,11 +179,18 @@ let desiredLocale = initialLocale;
 
 function synchronizeLocale(locale: string): void {
     desiredLocale = locale;
-    void loadLocale(locale).then(async () => {
-        if (desiredLocale !== locale) return;
-        if (i18n.language !== locale) await i18n.changeLanguage(locale);
-        if (desiredLocale === locale) document.documentElement.lang = locale;
-    });
+    loadLocale(locale)
+        .then(async () => {
+            if (desiredLocale !== locale) return;
+            if (i18n.language !== locale) await i18n.changeLanguage(locale);
+            if (desiredLocale === locale)
+                document.documentElement.lang = locale;
+        })
+        // The page stays in the loaded language; the next navigation tries the locale again.
+        .catch((error: unknown) => {
+            console.error(error);
+            toast.warning(i18n.t('errors.network'));
+        });
 }
 
 function synchronizePageLocale(
