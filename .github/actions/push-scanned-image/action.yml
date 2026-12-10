@@ -60,6 +60,11 @@ runs:
         docker push "$reference" | tee "$RUNNER_TEMP/push.log"
         digest=$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' "$RUNNER_TEMP/push.log" | tail -n 1)
         : "${digest:?Missing digest from image push}"
+        # GHCR can answer "not found" for a digest it has just accepted; wait up to 60 s for it to become readable.
+        for _ in $(seq 1 12); do
+          docker buildx imagetools inspect "$image_reference@$digest" --raw > "$RUNNER_TEMP/pushed-manifest.json" 2>/dev/null && break
+          sleep 5
+        done
         pushed_config=$(docker buildx imagetools inspect "$image_reference@$digest" --raw | jq -er '.config.digest')
         test "$scanned_config" = "$pushed_config"
         printf '| Scanned config | Pushed digest | Pushed config |\n| --- | --- | --- |\n| %s | %s | %s |\n' "$scanned_config" "$digest" "$pushed_config" >> "$GITHUB_STEP_SUMMARY"
