@@ -9,11 +9,13 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\SuppressionSubject;
 use Heptapod\Events\LiveSignal;
+use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Events\Notifications\NotificationRecipients;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
 use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Maintenance\MaintenanceTargets;
+use Heptapod\Models\Check;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
@@ -69,8 +71,8 @@ final readonly class EmitMaintenanceCatchUps
         foreach ($windows->take(self::Batch) as $candidate) {
             DB::transaction(function () use ($candidate, $at): void {
                 // NotificationLocks: the window (exclusive, so the recorder cannot open an incident in it meanwhile), the
-                // checks the catch-up events refer to, then the open incidents. No site lock: the inserts below only take
-                // the site's key.
+                // checks the catch-up events refer to (exclusive: their confirming run is brought forward below), then the
+                // open incidents. No site lock: the inserts below only take the site's key.
                 NotificationLocks::maintenanceWindows([$candidate->id], exclusive: true);
                 $window = MaintenancePeriod::query()->findOrFail($candidate->id);
                 if ($window->catch_up_processed_at !== null) {
@@ -80,10 +82,12 @@ final readonly class EmitMaintenanceCatchUps
                 $open->getQuery()->where('opened_during_maintenance_window_id', $window->id)
                     ->whereNull('resolved_at')->orderBy('site_id')->orderBy('id');
                 $openIds = (clone $open)->get(['id', 'check_id']);
-                NotificationLocks::checks($openIds->pluck('check_id'));
+                NotificationLocks::checks([], exclusive: $openIds->pluck('check_id'));
                 NotificationLocks::incidents($openIds->pluck('id'));
                 $incidents = $open->get();
                 $remaining = false;
+                /** @var array<int, Check> $confirming */
+                $confirming = [];
                 foreach ($incidents->groupBy('site_id') as $siteIncidents) {
                     $first = $siteIncidents->first();
                     if ($first === null) {
@@ -151,6 +155,9 @@ final readonly class EmitMaintenanceCatchUps
                             throw new \LogicException('Catch-up recipient has no incidents.');
                         }
                         $this->admit($window, (string) $recipientKey, $recipientId, $opening, $items, $recipient['route'], $at);
+                        foreach ($items as $item) {
+                            $confirming[$item->check_id] = $item->check ?? throw new \LogicException('Catch-up check is missing.');
+                        }
                     }
                     DB::table('maintenance_catch_up_sites')->insert(['maintenance_period_id' => $window->id, 'site_id' => $siteId]);
                     if ($left !== null) {
@@ -160,6 +167,15 @@ final readonly class EmitMaintenanceCatchUps
                 DB::table('maintenance_site_exclusions')->where('maintenance_period_id', $window->id)
                     ->where('left_at', '<=', $at->format('Y-m-d H:i:s.uP'))->whereNull('catch_up_processed_at')
                     ->whereNotIn('site_id', $incidents->pluck('site_id')->all())->update(['catch_up_processed_at' => $at]);
+                // A catch-up waits for its checks' first run after the window (AlertConfirmation). No run is due at the window's
+                // end, so an hourly or daily check runs again as soon as a confirmation would, not a full interval later.
+                ksort($confirming);
+                foreach ($confirming as $check) {
+                    $rerunAt = $at->addSeconds(AlertConfirmation::rerunAfterSeconds($check));
+                    if ($rerunAt->lessThan($check->next_run_at)) {
+                        $check->update(['next_run_at' => $rerunAt]);
+                    }
+                }
                 if (! $remaining && $window->ends_at->lessThanOrEqualTo($at)) {
                     $window->update(['catch_up_processed_at' => $at]);
                 }

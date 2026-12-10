@@ -60,6 +60,7 @@ use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Event;
+use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
@@ -71,6 +72,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -84,6 +86,8 @@ use Spatie\LaravelData\Exceptions\CannotCastEnum;
 use Symfony\Component\Process\Process;
 use Tests\Support\ClosedGuardedHttp;
 use Uri\WhatWg\Url;
+
+require_once __DIR__.'/../../../../tests/Support/NotificationChannels.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
@@ -1045,6 +1049,39 @@ it('restores an exact finding through a regular evaluation and confirms it with 
     expect($check->latest_run_result)->toBe(CheckResult::Failed);
     expect(AlertConfirmation::state($opening))->toBe(AlertConfirmation::Confirmed);
     expect(app(OutboundHttp::class)->requests)->toHaveCount(6);
+});
+
+it('confirms a maintenance catch-up with a fresh crawl, not the cached crawl from the window', function (): void {
+    $this->travelBack();
+    $this->freezeTime();
+    $settings = app(InstanceSettings::class);
+    $settings->alert_confirms_other_checks = false;
+    $settings->save();
+    Http::fake(['https://receiver.test/*' => Http::response([], 200)]);
+    $root = 'https://fixtures.test/ignored-findings';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link']]);
+    $window = MaintenancePeriod::factory()->create(['site_id' => $check->site_id, 'starts_at' => now()->subMinutes(5), 'ends_at' => now()->addMinutes(5), 'catch_up_at_end' => true]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)
+        ->respondWith(crawlHttpRequest($root), new FetchResult(200, '<a href="'.$root.'/missing-internal">Internal</a><a href="'.$root.'/missing-nested">Nested</a>', ['Content-Type' => ['text/html']]))
+        ->respondWith(crawlHttpRequest($root.'/missing-internal'), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)))
+        ->respondWith(crawlHttpRequest($root.'/missing-nested'), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404))));
+    recordCrawl(crawlContext($check));
+    expect($check->incidents()->sole()->opened_during_maintenance_window_id)->toBe($window->id);
+    // The crawl ran in its daily slot; the next one is a day away.
+    $check->update(['next_run_at' => now()->addDay()]);
+    notificationRule(notificationWebhook(), 'check.failing');
+    expect(app(OutboundHttp::class)->requests)->toHaveCount(3);
+
+    $this->travel(6)->minutes();
+    dispatchNotifications();
+    $catchUp = Event::query()->where('type', 'maintenance.catch_up')->sole();
+    expect(AlertConfirmation::state($catchUp))->toBe(AlertConfirmation::Pending)
+        ->and($check->refresh()->next_run_at->toIso8601String())->toBe($catchUp->occurred_at->addSeconds(AlertConfirmation::rerunAfterSeconds($check))->toIso8601String());
+
+    $this->travelTo($check->next_run_at->addSecond());
+    evaluateDueCrawl($check);
+    expect(app(OutboundHttp::class)->requests)->toHaveCount(6)
+        ->and(AlertConfirmation::state($catchUp))->toBe(AlertConfirmation::Confirmed);
 });
 
 it('ignores unchecked and not-verifiable links like broken ones', function (): void {

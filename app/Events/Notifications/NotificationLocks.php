@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  *   2. maintenance recurrences (recurring_maintenance_periods, FOR NO KEY UPDATE; deletion FOR UPDATE)
  *   3. maintenance windows  (maintenance_periods, FOR NO KEY UPDATE; catch-up and deletion FOR UPDATE)
  *   4. system issue         (system_issues, FOR UPDATE; a server issue, server_issues FOR UPDATE, is held here by the servers addon)
- *   5. checks               (checks, FOR KEY SHARE: what an event insert takes; the recorder holds FOR UPDATE)
+ *   5. checks               (checks, FOR KEY SHARE: what an event insert takes; the recorder and a catch-up hold FOR UPDATE)
  *   6. sites                (sites, FOR NO KEY UPDATE)
  *   7. incidents            (incidents, FOR NO KEY UPDATE)
  *   8. channels             (notification_destinations; archive, pause and resume FOR UPDATE, everyone else FOR NO KEY UPDATE)

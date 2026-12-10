@@ -311,8 +311,41 @@ pub(crate) fn decrypt_execution_secrets(
     })
 }
 
-/// Checks if a non-uptime check currently awaits a confirming run for an open incident's
-/// latest unsuppressed opening/cause_changed event (`AlertConfirmation::awaitsConfirmingRun`).
+/// Whether an open incident of the check is reported by a maintenance catch-up that no run of the check
+/// has confirmed yet: no run started at or after the catch-up (`AlertConfirmation::awaitsCatchUpRun`).
+pub(crate) async fn awaits_catch_up_run(
+    tx: &mut Transaction<'_, Postgres>,
+    check_id: i64,
+) -> Result<bool, DbError> {
+    let awaits: bool = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS (
+            SELECT 1
+            FROM maintenance_catch_up_incidents link
+            JOIN events catch_up ON catch_up.id = link.event_id
+            JOIN incidents incident ON incident.id = link.incident_id
+            WHERE incident.check_id = $1
+              AND incident.resolved_at IS NULL
+              AND catch_up.type = 'maintenance.catch_up'
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM check_runs
+                  WHERE check_runs.check_id = incident.check_id
+                    AND check_runs.ended_at > catch_up.occurred_at
+                    AND check_runs.started_at >= catch_up.occurred_at
+              )
+        )
+        "#,
+    )
+    .bind(check_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(awaits)
+}
+
+/// Checks if a check currently awaits a confirming run (`AlertConfirmation::awaitsConfirmingRun`): a
+/// pending maintenance catch-up of any check type, or for a non-uptime check an open incident's latest
+/// unsuppressed opening/cause_changed event.
 pub(crate) async fn awaits_confirming_run(
     tx: &mut Transaction<'_, Postgres>,
     check_id: i64,
@@ -320,6 +353,9 @@ pub(crate) async fn awaits_confirming_run(
     site_overrides: &SiteAlertOverrides,
     settings: &InstanceAlertSettings,
 ) -> Result<bool, DbError> {
+    if awaits_catch_up_run(tx, check_id).await? {
+        return Ok(true);
+    }
     if check_type == CheckKey::Uptime {
         return Ok(false);
     }

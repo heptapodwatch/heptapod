@@ -254,6 +254,8 @@ it('keeps maintenance catch-up ownership for a late route', function (bool $catc
     Mail::assertNothingSent();
     $this->travelTo(CarbonImmutable::parse('2026-10-20T10:15:00Z'));
     dispatchNotifications();
+    $this->travelTo(CarbonImmutable::parse('2026-10-20T10:16:00Z'));
+    lateRuleObservation($check);
     dispatchNotifications();
     expect($openingDelivery->fresh()->suppression_reason)->toBe('superseded_by_maintenance_catch_up');
     $sent = Delivery::query()->where('state', 'sent')->sole();
@@ -277,6 +279,8 @@ it('does not unmute an opening recorded during maintenance when a late rule is s
     Mail::assertNothingSent();
     $this->travelTo(CarbonImmutable::parse('2026-10-20T10:15:00Z'));
     dispatchNotifications();
+    $this->travelTo(CarbonImmutable::parse('2026-10-20T10:16:00Z'));
+    lateRuleObservation($check);
     dispatchNotifications();
     expect(Delivery::query()->where('state', 'sent')->sole()->event->type)->toBe('maintenance.catch_up');
     Mail::assertSentCount(1);
@@ -395,6 +399,9 @@ it('admits exactly one catch-up for a rule saved after a muted window was proces
     }
     lateRuleSave($check, [$destination]);
     dispatchNotifications();
+    $this->travel(1)->minute();
+    lateRuleObservation($check);
+    dispatchNotifications();
     expect(Delivery::query()->where('state', 'sent')->count())->toBe(1);
     expect(Delivery::query()->where('state', 'sent')->sole()->event->type)->toBe($catchUp ? 'maintenance.catch_up' : 'incident.still_down');
     expect($opening->fresh()->suppressed)->toBeTrue();
@@ -466,6 +473,8 @@ it('uses the eligible episode opening instead of a muted cause change', function
     }
 
     dispatchNotifications();
+    $this->travelTo(CarbonImmutable::parse('2026-10-20T10:14:00Z'));
+    lateRuleObservation($check);
     dispatchNotifications();
 
     expect(Delivery::query()->where('state', 'sent')->count())->toBe(1);

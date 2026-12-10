@@ -43,6 +43,8 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Header\HeaderInterface;
 use Symfony\Component\Mime\Part\DataPart;
 
+require_once __DIR__.'/../Support/NotificationChannels.php';
+
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-30T09:15:00Z'));
     config(['app.url' => 'https://monitor.example.test', 'mail.default' => 'smtp']);
@@ -240,6 +242,7 @@ it('renders every alert, system and client mail kind in the Plain design through
         'type' => 'maintenance.catch_up', 'cause' => 'failed', 'to_result' => CheckResult::Failed,
         'payload' => ['uptime_episode' => false, 'count' => 2, 'check_keys' => ['certificate_health', 'uptime'], 'since' => '2026-10-30T08:15:00+00:00']]);
     DB::table('maintenance_catch_up_incidents')->insert(['event_id' => $catchUp->id, 'incident_id' => $open->id]);
+    catchUpStillFailing($catchUp);
     $golden['catch-up'] = mailDesignGolden(mailDesignSend($channel, $catchUp, $transport));
 
     DB::table('notification_preferences')->where('destination_id', $channel->id)->where('category', 'system')->update(['mode' => 'immediate']);
