@@ -9,7 +9,7 @@
     "pages.client.header_description": "Monitoring and communication for this client.",
     "pages.incidents.description": "Track failures from opening to recovery.",
     "pages.maintenance.description": "Plan maintenance and its alert behavior.",
-    "pages.runs.description": "What is running, waiting or finished?",
+    "pages.runs.description": "What is queued or running now, and what ran before?",
     "pages.api_tokens.description": "Manage access for scripts and integrations.",
     "pages.import_run.description": "Track the progress and results of your import.",
     "pages.import.description": "Bring your monitoring data over from Oh Dear.",

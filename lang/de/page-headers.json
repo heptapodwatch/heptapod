@@ -9,7 +9,7 @@
     "pages.client.header_description": "Monitoring und Kommunikation für diesen Kunden.",
     "pages.incidents.description": "Störungen vom Beginn bis zur Behebung verfolgen.",
     "pages.maintenance.description": "Wartungen und deren Alarmverhalten planen.",
-    "pages.runs.description": "Welche Prüfungen laufen, warten oder sind fertig?",
+    "pages.runs.description": "Welche Prüfungen warten oder laufen gerade, und was lief zuvor?",
     "pages.api_tokens.description": "Zugriff für Skripte und Integrationen verwalten.",
     "pages.import_run.description": "Fortschritt und Ergebnisse Ihres Imports verfolgen.",
     "pages.import.description": "Ihre Monitoring-Daten aus Oh Dear übernehmen.",

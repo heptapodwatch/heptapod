@@ -16,7 +16,7 @@ import {
     CheckSettingsFacts,
 } from '@/components/check-settings-facts';
 import { CheckSettingsSheet } from '@/components/check-settings-sheet';
-import { PageHeaderAction } from '@/components/page-header-actions';
+import { SettingsGear } from '@/components/settings-gear';
 import { CheckHistory } from '@/components/check-history';
 import { checkState, isSnoozed, runState, statusLabels } from '@/lib/status';
 import { AbsoluteTime } from '@/components/absolute-time';
@@ -196,8 +196,22 @@ export function CheckTabLayout({
                     </div>
                 }
                 meta={presentationDetails}
-                primaryAction={
-                    snoozable || primaryAction ? (
+                primaryAction={primaryAction}
+                actionNote={actionNote}
+                gear={
+                    <SettingsGear
+                        label={t('Check settings')}
+                        onClick={() => sheet.setOpen(true)}
+                    />
+                }
+                // Run check, the gear, then More actions; without Run check (read-only roles, mail delivery) Snooze
+                // and Turn check off stay buttons.
+                overflowSecondary={primaryAction ? 'always' : false}
+                secondaryActionCount={
+                    Number(snoozable) + Number(turnOffAvailable)
+                }
+                secondaryActions={
+                    (snoozable || turnOffAvailable) && (
                         <>
                             {snoozable && (
                                 <CheckSnoozeActions
@@ -205,34 +219,15 @@ export function CheckTabLayout({
                                     check={page.check}
                                 />
                             )}
-                            {primaryAction}
-                        </>
-                    ) : undefined
-                }
-                actionNote={actionNote}
-                // Run check plus More actions; without Run check (read-only roles) the one settings item stays a button.
-                overflowSecondary={primaryAction ? 'always' : false}
-                secondaryActionCount={turnOffAvailable ? 2 : 1}
-                secondaryActions={
-                    <>
-                        <PageHeaderAction
-                            variant="outline"
-                            onClick={() => sheet.setOpen(true)}
-                        >
-                            {t(
-                                page.check_settings.can_update
-                                    ? 'Configure check…'
-                                    : 'Check settings',
+                            {turnOffAvailable && (
+                                <CheckTurnOffAction
+                                    siteId={page.site.id}
+                                    checkId={page.check.id}
+                                    checkName={t(page.check.label_key)}
+                                />
                             )}
-                        </PageHeaderAction>
-                        {turnOffAvailable && (
-                            <CheckTurnOffAction
-                                siteId={page.site.id}
-                                checkId={page.check.id}
-                                checkName={t(page.check.label_key)}
-                            />
-                        )}
-                    </>
+                        </>
+                    )
                 }
                 notices={
                     <>

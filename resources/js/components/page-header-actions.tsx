@@ -92,8 +92,10 @@ export function PageHeaderAction({
     );
 }
 
+/** The header action cluster, always in this order: the primary action · the gear (SettingsGear) · More actions. */
 export function PageHeaderActions({
     primary,
+    gear,
     secondary,
     fullWidthOnMobile = false,
     overflowSecondary = false,
@@ -103,6 +105,7 @@ export function PageHeaderActions({
     className,
 }: {
     primary?: ReactNode;
+    gear?: ReactNode;
     secondary?: ReactNode;
     fullWidthOnMobile?: boolean;
     /**
@@ -137,6 +140,7 @@ export function PageHeaderActions({
                     ) : (
                         primary
                     )}
+                    {gear}
                     {secondary && (
                         <ActionsOverflowMenu open={open} onOpenChange={setOpen}>
                             {secondary}
@@ -147,6 +151,7 @@ export function PageHeaderActions({
                 <>
                     {secondary}
                     {primary}
+                    {gear}
                 </>
             )}
         </div>

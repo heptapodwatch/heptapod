@@ -8,18 +8,9 @@ import { useConnectionStatus } from '@laravel/echo-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusDot } from '@/components/monitoring';
-import { ResultSummary } from '@/components/result-summary';
-import {
-    RunLine,
-    RunResultChip,
-    YouMarker,
-    runOutcome,
-    runProgress,
-    useRunDetail,
-} from '@/components/run-family';
+import { RunLine, runProgress, useRunDetail } from '@/components/run-family';
 import { SegmentedControl } from '@/components/segmented-control';
 import { Button } from '@/components/ui/button';
-import { TextLink } from '@/components/text-link';
 import { useFlip } from '@/hooks/use-flip';
 import { useFormat } from '@/hooks/use-format';
 import {
@@ -81,11 +72,10 @@ function RunBoardLiveStatus() {
     );
 }
 
-type Column = 'queued' | 'running' | 'finished';
+type Column = 'queued' | 'running';
 const columnLabels: Record<Column, string> = {
     queued: 'Queued',
     running: 'Running',
-    finished: 'Finished',
 };
 function isColumn(value: string): value is Column {
     return Object.hasOwn(columnLabels, value);
@@ -204,34 +194,6 @@ function RunningDetail({ row }: { row: Heptapod.Data.Ui.CurrentRunData }) {
     );
 }
 
-/** The result as a chip (with You for the viewer's own run), then the stored headline and the duration. */
-function FinishedDetail({ row }: { row: Heptapod.Data.Ui.FinishedRunData }) {
-    const format = useFormat();
-    const mine = useMine();
-    return (
-        <span className="block space-y-1 text-xs">
-            <span className="flex items-center gap-2">
-                <RunResultChip outcome={runOutcome(row.result)} />
-                {mine(row) && <YouMarker />}
-                {row.duration_ms !== null && (
-                    <span className="ms-auto shrink-0 font-mono text-muted-foreground tabular-nums">
-                        {format.number(row.duration_ms)} ms
-                    </span>
-                )}
-            </span>
-            {row.summary !== null && (
-                <span className="block min-w-0 text-muted-foreground">
-                    <ResultSummary
-                        message={row.summary}
-                        params={row.summary_params}
-                        presentation={row.presentation}
-                    />
-                </span>
-            )}
-        </span>
-    );
-}
-
 /** The tab count grows briefly when a card arrives in the tab (a key it did not hold before). */
 function TabCount({ count, keys }: { count: number; keys: string[] }) {
     const format = useFormat();
@@ -262,28 +224,18 @@ function TabCount({ count, keys }: { count: number; keys: string[] }) {
     );
 }
 
-/** Finished cards on the board; the attempt history below holds the rest. */
-const FINISHED_CARDS = 8;
-
-/**
- * One lane per phase. On desktop the three lanes share one height (the tallest lane, at least six cards: 36rem), so a
- * card crossing the board moves sideways and the lanes read as one row of columns.
- */
+/** One live lane per phase, as tall as its cards; finished runs are in the attempt history below the board. */
 function BoardColumn({
     column,
     count,
-    note,
     active,
     empty,
-    footer,
     children,
 }: {
     column: Column;
     count: number;
-    note?: string;
     active: boolean;
     empty: string | null;
-    footer?: ReactNode;
     children: ReactNode;
 }) {
     const { t } = useTranslation();
@@ -297,20 +249,15 @@ function BoardColumn({
                 active ? 'flex' : 'hidden',
             )}
         >
-            <div className="flex items-baseline justify-between gap-2 px-1">
+            <div className="px-1">
                 <SectionHeading id={`run-column-${column}`}>
                     {t(columnLabels[column])}{' '}
                     <span className="font-mono tabular-nums">
                         {format.number(count)}
                     </span>
                 </SectionHeading>
-                {note !== undefined && (
-                    <span className="text-xs text-muted-foreground">
-                        {note}
-                    </span>
-                )}
             </div>
-            <div className="flex flex-1 flex-col gap-2 rounded-[10px] border border-border-soft bg-muted/40 p-2 sm:min-h-[36rem]">
+            <div className="flex flex-col gap-2 rounded-[10px] border border-border-soft bg-muted/40 p-2">
                 {empty !== null ? (
                     <p className="px-2 py-3 text-xs text-muted-foreground">
                         {empty}
@@ -318,7 +265,6 @@ function BoardColumn({
                 ) : (
                     <ol className="flex flex-col gap-2">{children}</ol>
                 )}
-                {footer}
             </div>
         </section>
     );
@@ -337,12 +283,6 @@ export function RunBoard({
     const { ref, flip } = useFlip<HTMLDivElement>();
     const board = useLiveRunBoard(data, scope, flip);
 
-    // A finished run keeps the card of the attempt that recorded it, so the card travels from Running.
-    // Run IDs repeat across checks for imported runs, so the fallback key carries the physical identity.
-    const finishedKey = (row: Heptapod.Data.Ui.FinishedRunData) =>
-        row.attempt_id === null
-            ? `run:${row.check_id}:${row.id}:${row.ended_at}`
-            : `attempt:${row.attempt_id}`;
     // The server reconciles its reads; this guards a payload where an attempt is both active and
     // finished: the finished entry wins. The reader already orders Queued by position in each pool.
     const finishedAttempts = new Set(
@@ -354,18 +294,15 @@ export function RunBoard({
             !finishedAttempts.has(row.run.attempt_id),
     );
     const queued = active.filter((row) => row.run.phase === 'queued');
-    const finished = board.finished.slice(0, FINISHED_CARDS);
     const running = active.filter((row) => row.run.phase === 'running');
     const keys: Record<Column, string[]> = {
         queued: queued.map((row) => `attempt:${row.run.attempt_id}`),
         running: running.map((row) => `attempt:${row.run.attempt_id}`),
-        finished: finished.map(finishedKey),
     };
 
     const counts: Record<Column, number> = {
         queued: queued.length + board.queued_more,
         running: running.length,
-        finished: finished.length,
     };
     return (
         <section
@@ -383,20 +320,20 @@ export function RunBoard({
                                 throw new Error('Unknown run column: ' + value);
                             setTab(value);
                         }}
-                        options={(
-                            ['queued', 'running', 'finished'] as const
-                        ).map((column) => ({
-                            value: column,
-                            label: (
-                                <>
-                                    {t(columnLabels[column])}
-                                    <TabCount
-                                        count={counts[column]}
-                                        keys={keys[column]}
-                                    />
-                                </>
-                            ),
-                        }))}
+                        options={(['queued', 'running'] as const).map(
+                            (column) => ({
+                                value: column,
+                                label: (
+                                    <>
+                                        {t(columnLabels[column])}
+                                        <TabCount
+                                            count={counts[column]}
+                                            keys={keys[column]}
+                                        />
+                                    </>
+                                ),
+                            }),
+                        )}
                     />
                 </div>
                 <div className="ml-auto flex items-center gap-3">
@@ -413,7 +350,10 @@ export function RunBoard({
                     <RunBoardLiveStatus />
                 </div>
             </div>
-            <div ref={ref} className="relative grid gap-4 sm:grid-cols-3">
+            <div
+                ref={ref}
+                className="relative grid gap-4 sm:grid-cols-2 sm:items-start"
+            >
                 <BoardColumn
                     column="queued"
                     count={counts.queued}
@@ -455,41 +395,6 @@ export function RunBoard({
                             flipKey={`attempt:${row.run.attempt_id}`}
                         >
                             <RunningDetail row={row} />
-                        </RunCard>
-                    ))}
-                </BoardColumn>
-                <BoardColumn
-                    column="finished"
-                    count={counts.finished}
-                    note={t('runs.board.finishedScope', {
-                        count: FINISHED_CARDS,
-                    })}
-                    active={tab === 'finished'}
-                    empty={
-                        finished.length === 0
-                            ? t('runs.board.noRecentFinished')
-                            : null
-                    }
-                    footer={
-                        board.finished.length > finished.length && (
-                            <TextLink
-                                document
-                                href="#run-history"
-                                variant="secondary"
-                                className="mt-auto self-start px-1 py-1"
-                            >
-                                {t('runs.board.showHistory')}
-                            </TextLink>
-                        )
-                    }
-                >
-                    {finished.map((row) => (
-                        <RunCard
-                            key={finishedKey(row)}
-                            row={row}
-                            flipKey={finishedKey(row)}
-                        >
-                            <FinishedDetail row={row} />
                         </RunCard>
                     ))}
                 </BoardColumn>
