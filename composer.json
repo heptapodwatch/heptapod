@@ -141,6 +141,10 @@
       "php-http/discovery": true
     },
     "audit": {
+      "ignore": {
+        "PKSA-4hy6-m98j-dz9f": "Packagist renders GHSA-5wcm-3v2w-8362 (CVE-2026-114508) as >=12.45.0|<13.27.0, which matches every 13.x. The GitHub advisory affects >=13.0.0,<13.27.0 only; we run >=13.46.0. Remove once Packagist shows the comma range.",
+        "PKSA-8qx3-n5y5-vvnd": "Packagist renders GHSA-78fx-h6xr-vch4 (CVE-2025-27515) as <11.44.1|>=12|<12.1.1, which matches every 12.x and 13.x. The GitHub advisory affects >=12.0.0,<12.1.1 only. Remove once Packagist shows the comma range."
+      },
       "ignore-abandoned": [
         "dragon-code/contracts",
         "dragon-code/support",
