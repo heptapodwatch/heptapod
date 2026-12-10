@@ -149,9 +149,9 @@ export function PageHeaderActions({
                 </>
             ) : (
                 <>
-                    {secondary}
                     {primary}
                     {gear}
+                    {secondary}
                 </>
             )}
         </div>
@@ -194,7 +194,7 @@ export function ActionsOverflowMenu({
                     aria-label={t('More actions')}
                     ref={trigger}
                 >
-                    <MoreHorizontal />
+                    <MoreHorizontal aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             {/* Keep action dialogs and async errors mounted after the menu closes. */}

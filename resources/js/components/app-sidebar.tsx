@@ -46,7 +46,11 @@ function SidebarCollapseButton({
                     onClick={toggleSidebar}
                     className="rounded-md text-muted-foreground hover:text-sidebar-accent-foreground"
                 >
-                    {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                    {collapsed ? (
+                        <PanelLeftOpen aria-hidden />
+                    ) : (
+                        <PanelLeftClose aria-hidden />
+                    )}
                 </Button>
             </TooltipTrigger>
             <TooltipContent side={tooltipSide} align="center">
@@ -119,7 +123,7 @@ export function AppSidebar({
                                                 aria-haspopup="dialog"
                                                 onClick={onOpenShortcuts}
                                             >
-                                                <CircleHelp />
+                                                <CircleHelp aria-hidden />
                                             </Button>
                                         </TooltipTrigger>
                                         <TooltipContent side="bottom">

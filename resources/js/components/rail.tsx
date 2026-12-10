@@ -2,6 +2,7 @@ import { ChevronsUpDown } from 'lucide-react';
 import {
     createContext,
     useContext,
+    useRef,
     useState,
     type ComponentProps,
     type PropsWithChildren,
@@ -53,8 +54,10 @@ export type RailHead = {
     note?: ReactNode;
 };
 
-/** Inside the drawer a rail link closes it; set by Rail, read by RailLink. */
-const DrawerContext = createContext<(() => void) | null>(null);
+/** Inside the drawer a rail link closes it, saying whether it navigates away; set by Rail, read by RailLink. */
+const DrawerContext = createContext<((navigates: boolean) => void) | null>(
+    null,
+);
 
 /** The new page's heading takes focus after a drawer visit: the drawer and its trigger belonged to the old page. */
 function focusHeading(): void {
@@ -84,7 +87,7 @@ export function RailLink({
             {...(closeDrawer && {
                 onClick: (event: { preventDefault: () => void }) => {
                     if (active) event.preventDefault();
-                    closeDrawer();
+                    closeDrawer(!active);
                 },
                 onSuccess: active ? undefined : focusHeading,
             })}
@@ -152,6 +155,9 @@ export function Rail({
     pickerBadge?: ReactNode;
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
+    // focus back to its trigger; the new page's heading takes it (focusHeading).
+    const navigatingAway = useRef(false);
     const visibleGroups = groups.filter((group) => group.entries.length > 0);
     // The picker names the active entry. On the head's own page, or a page outside every entry, it names the rail: the
     // head already shows above the picker (phoneHead).
@@ -200,7 +206,7 @@ export function Rail({
                 {phoneHead}
                 {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
                 <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                    {/* The trigger gets focus back when the drawer closes. */}
+                    {/* The trigger gets focus back when the drawer closes without leaving the page. */}
                     <SheetTrigger asChild>
                         <Button
                             type="button"
@@ -208,7 +214,9 @@ export function Rail({
                             className="w-full justify-between px-3"
                         >
                             <span className="flex min-w-0 items-center gap-2">
-                                <span className="sr-only">{label}:</span>
+                                {current && (
+                                    <span className="sr-only">{label}:</span>
+                                )}
                                 {current?.mark}
                                 <span className="truncate">
                                     {current?.label ?? label}
@@ -232,12 +240,20 @@ export function Rail({
                         side="left"
                         className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
                         aria-describedby={undefined}
+                        onCloseAutoFocus={(event) => {
+                            if (!navigatingAway.current) return;
+                            navigatingAway.current = false;
+                            event.preventDefault();
+                        }}
                     >
                         <SheetHeader className="sr-only">
                             <SheetTitle>{label}</SheetTitle>
                         </SheetHeader>
                         <DrawerContext.Provider
-                            value={() => setDrawerOpen(false)}
+                            value={(navigates) => {
+                                navigatingAway.current = navigates;
+                                setDrawerOpen(false);
+                            }}
                         >
                             {navigation}
                         </DrawerContext.Provider>

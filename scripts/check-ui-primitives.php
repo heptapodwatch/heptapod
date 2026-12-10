@@ -239,7 +239,7 @@ $markedLinkCounts = [];
  * identity, theme and Log out only, and the registry lists each href once. The only shared hrefs are those of an entry
  * that owns a rail (it has `match`: Settings, System), which opens the rail's first page.
  */
-foreach (['resources/js/components/nav-main.tsx', 'resources/js/layouts/settings/layout.tsx'] as $path) {
+foreach (['resources/js/components/nav-main.tsx', 'resources/js/layouts/settings/layout.tsx', 'resources/js/layouts/system/layout.tsx'] as $path) {
     if (! str_contains((string) file_get_contents($root.'/'.$path), "from '@/lib/navigation'")) {
         $failures[] = "{$path}: navigation owner must render entries from resources/js/lib/navigation.ts";
     }

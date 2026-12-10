@@ -208,7 +208,7 @@ function SiteIdentity({
                                     rel="noreferrer"
                                     aria-label={t('Open site')}
                                 >
-                                    <ExternalLink className="size-3.5" />
+                                    <ExternalLink aria-hidden />
                                 </a>
                             </Button>
                         </TooltipHint>

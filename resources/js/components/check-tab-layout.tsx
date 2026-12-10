@@ -204,9 +204,9 @@ export function CheckTabLayout({
                         onClick={() => sheet.setOpen(true)}
                     />
                 }
-                // Run check, the gear, then More actions; without Run check (read-only roles, mail delivery) Snooze
-                // and Turn check off stay buttons.
-                overflowSecondary={primaryAction ? 'always' : false}
+                // Run check, the gear, then More actions. Snooze and Turn check off stay in More even without Run check
+                // (mail delivery, a Member who may snooze but not run): the one exception to "no lone More".
+                overflowSecondary="always"
                 secondaryActionCount={
                     Number(snoozable) + Number(turnOffAvailable)
                 }

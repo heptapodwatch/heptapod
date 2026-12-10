@@ -88,7 +88,7 @@ Every primary view answers one question; ordering, density and liveness follow f
 
 - Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. Upcoming and the site page apply changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
 - The PageHeader description is one useful line, not boilerplate. Client and site context is plain text above the title; status and facts never repeat the title.
-- Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More. Never a lone More menu without a primary. Snooze, Pause and Maintenance live in More; settings never do.
+- Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More (or, without a primary, the secondary buttons). Never a lone More menu without a primary, except on a check: its Snooze and Turn check off live in More even without Run check. Settings never sit in More.
 
 ### Sites header
 
@@ -208,7 +208,7 @@ Status rows appear only while they are true; with nothing to report the group do
 
 Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N", "Other checks" and Settings. The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
 
-## Site overview
+## Site page
 
 The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body adds only numbers worth a glance and the alert line. Events, upcoming items and check tables live on their own pages.
 

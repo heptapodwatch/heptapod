@@ -47,7 +47,10 @@ export function NavUser() {
                                     .map((role) => t(role.name))
                                     .join(', ')}
                             </span>
-                            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in) group-data-[collapsible=icon]:hidden" />
+                            <ChevronsUpDown
+                                aria-hidden
+                                className="size-4 shrink-0 text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in) group-data-[collapsible=icon]:hidden"
+                            />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent

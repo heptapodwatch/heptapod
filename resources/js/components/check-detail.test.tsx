@@ -184,8 +184,14 @@ it('opens the check settings read-only for roles that cannot change them', () =>
         />,
         { wrapper: TooltipProvider },
     );
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Check settings' }));
+    // Without Run check, Snooze still lives in More, after the gear.
+    const gear = screen.getByRole('button', { name: 'Check settings' });
+    const more = screen.getByRole('button', { name: 'More actions' });
+    expect(
+        gear.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Snooze/ })).toBeNull();
+    fireEvent.click(gear);
     expect(
         screen.getByRole('dialog', { name: 'Check settings' }),
     ).not.toBeNull();

@@ -61,7 +61,11 @@ export function NavMain({
                                                     className="min-h-10 text-muted-foreground sm:min-h-0"
                                                     aria-disabled="true"
                                                 >
-                                                    {item.icon && <item.icon />}
+                                                    {item.icon && (
+                                                        <item.icon
+                                                            aria-hidden
+                                                        />
+                                                    )}
                                                     <span>{item.title}</span>
                                                 </SidebarMenuButton>
                                             </span>
@@ -100,7 +104,9 @@ export function NavMain({
                                                 setOpenMobile(false)
                                             }
                                         >
-                                            {item.icon && <item.icon />}
+                                            {item.icon && (
+                                                <item.icon aria-hidden />
+                                            )}
                                             <span>{item.title}</span>
                                             {item.count !== undefined && (
                                                 <span
