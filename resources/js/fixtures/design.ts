@@ -1384,7 +1384,7 @@ export function checkTabPageFixture(
         check,
         can_run: true,
         can_move: true,
-        alert_channels: 2,
+        incidents: { rows: [], more: false },
         maintenance: null,
         performance_noise: null,
         performance_slow_responses: null,

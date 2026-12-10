@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Dns\DnsPersistence;
-use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CertificateFetcher;
 use Heptapod\Contracts\CertificateFetchResult;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\DnsLookupResult;
@@ -26,31 +22,25 @@ use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\LatestRunEvidence;
-use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\IncidentCause;
-use Heptapod\Enums\NotificationCategory;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunRollupHourly;
 use Heptapod\Models\Client;
-use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
-use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
-use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeCertificateFetcher;
 use Heptapod\Testing\FakeDnsResolver;
 use Heptapod\Testing\FakeDomainRegistrationLookup;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -345,22 +335,31 @@ it('serves the scheduled resume time for the Overview\'s Resume site action', fu
     $this->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page->missing('resume_at')->missing('run_all_checks'));
 });
 
-it('counts the channels an outage of the site or a failure of a check would reach now', function (): void {
+it('gives the site page and each check page their newest incidents and says when there are more', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $site = Site::factory()->create();
     $uptime = Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
     $certificate = Check::factory()->for($site)->create(['type' => CheckKey::CertificateHealth]);
-    notificationRoute(NotificationDestination::factory()->create(), [NotificationCategory::Outage]);
-    notificationMuteSite(notificationRoute(NotificationDestination::factory()->create(), [NotificationCategory::Outage]), $site->id);
-    NotificationDestination::factory()->create();
+    // Seven resolved uptime incidents, oldest first, then one open certificate incident.
+    foreach (range(7, 1) as $daysAgo) {
+        Incident::factory()->for($uptime)->create(['opened_at' => now()->subDays($daysAgo), 'first_failure_at' => now()->subDays($daysAgo),
+            'resolved_at' => now()->subDays($daysAgo)->addMinutes(5)]);
+    }
+    $open = Incident::factory()->for($certificate)->create(['opened_at' => now()->subHour(), 'first_failure_at' => now()->subHour()]);
+    // Another site's incident never shows here.
+    Incident::factory()->for(Check::factory()->for(Site::factory()->create())->create())->create();
 
     $this->actingAs($owner);
-    expect(sitePageProps('/sites/'.$site->id)['alert_channels'])->toBe(1)
-        ->and(sitePageProps('/sites/'.$site->id.'/checks/'.$certificate->id)['alert_channels'])->toBe(0)
-        ->and(sitePageProps('/sites/'.$site->id.'/checks/'.$uptime->id)['alert_channels'])->toBe(1);
-    $uptime->update(['enabled' => false]);
-    expect(sitePageProps('/sites/'.$site->id)['alert_channels'])->toBeNull();
+    $onSite = sitePageProps('/sites/'.$site->id)['incidents'];
+    expect($onSite['more'])->toBeTrue()->and($onSite['rows'])->toHaveCount(5)
+        ->and($onSite['rows'][0]['id'])->toBe($open->id)->and($onSite['rows'][0]['resolved_at'])->toBeNull()
+        ->and($onSite['rows'][0]['check'])->toBe('certificate_health')->and($onSite['rows'][0]['duration_seconds'])->toBe(3600)
+        // Newest first: after the open one, the uptime incidents of the last four days.
+        ->and($onSite['rows'][1]['check'])->toBe('uptime')->and($onSite['rows'][1]['duration_seconds'])->toBe(300);
+    $onCheck = sitePageProps('/sites/'.$site->id.'/checks/'.$certificate->id)['incidents'];
+    expect($onCheck['more'])->toBeFalse()->and(array_column($onCheck['rows'], 'id'))->toBe([$open->id]);
+    expect(sitePageProps('/sites/'.$site->id.'/checks/'.$uptime->id)['incidents']['rows'])->toHaveCount(5);
 });
 
 it('serves the Lighthouse tab\'s last successful scores for the launchpad card only with an enabled Lighthouse check', function (): void {
@@ -382,30 +381,6 @@ it('serves the Lighthouse tab\'s last successful scores for the launchpad card o
         ->and($card)->not->toHaveKey('scores');
     $lighthouse->update(['enabled' => false]);
     expect(sitePageProps('/sites/'.$site->id)['lighthouse'])->toBeNull();
-});
-
-it('keeps counting a channel once it has been alerted about the open outage', function (): void {
-    Mail::fake();
-    config(['mail.default' => 'smtp']);
-    $settings = app(InstanceSettings::class);
-    $settings->alert_after_minutes = 10;
-    $settings->save();
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    $uptime = Check::factory()->create(['type' => CheckKey::Uptime, 'failure_threshold' => 1]);
-    notificationRoute(NotificationDestination::factory()->create(), [NotificationCategory::Outage]);
-    $at = CarbonImmutable::now('UTC');
-    $context = ClaimedRun::start($uptime->fresh(), $at);
-    app(ResultRecorder::class)->record(new RecordableRun($uptime->id, $context->claimToken, $at, $at,
-        new CheckOutcome(RunResult::Failed, 'uptime.status', [], new UptimeMetrics(null, null, null, null, null, 0.01,
-            array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null), '2026-10-01'))));
-    dispatchNotifications();
-    $this->travel(10)->minutes();
-    dispatchNotifications();
-    expect(Delivery::query()->where('state', DeliveryState::Sent)->count())->toBe(1);
-
-    $this->actingAs($owner);
-    expect(sitePageProps('/sites/'.$uptime->site_id)['alert_channels'])->toBe(1);
 });
 
 it('preserves nested public header names while masking their secrets in UI and API settings', function (CheckKey $key, string $field): void {

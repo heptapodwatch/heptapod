@@ -15,6 +15,7 @@ use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\SecretRedactor;
 use Heptapod\Contracts\TextSearch;
+use Heptapod\Data\Ui\IncidentBriefData;
 use Heptapod\Data\Ui\IncidentData;
 use Heptapod\Data\Ui\IncidentDeliveryData;
 use Heptapod\Data\Ui\IncidentEvidenceData;
@@ -156,6 +157,35 @@ final readonly class IncidentsReader
         $incidents = $page->getCollection();
 
         return [$this->presentedRows($incidents), PaginationData::fromPaginator($page)];
+    }
+
+    /**
+     * The newest incidents of one site, or of one of its checks, and whether there are more: the history block of the
+     * site and check pages. One query; the caller has already authorized the site.
+     *
+     * @return array{rows: list<IncidentBriefData>, more: bool}
+     */
+    public function recent(int $siteId, ?int $checkId = null, int $limit = 5): array
+    {
+        $query = DB::table('incidents')->join('checks', 'checks.id', '=', 'incidents.check_id')->where('incidents.site_id', $siteId)
+            ->orderByDesc('incidents.opened_at')->orderByDesc('incidents.id')->limit($limit + 1);
+        if ($checkId !== null) {
+            $query->where('incidents.check_id', $checkId);
+        }
+        $now = CarbonImmutable::now('UTC');
+        $rows = [];
+        foreach ($query->get(['incidents.id', 'checks.type', 'incidents.cause', 'incidents.first_failure_at', 'incidents.resolved_at']) as $row) {
+            if (! is_int($row->id) || ! is_string($row->type) || ! is_string($row->cause) || ! is_string($row->first_failure_at)
+                || ($row->resolved_at !== null && ! is_string($row->resolved_at))) {
+                throw new \LogicException('An incident row must have its id, check, cause and times.');
+            }
+            $started = CarbonImmutable::parse($row->first_failure_at);
+            $resolved = $row->resolved_at === null ? null : CarbonImmutable::parse($row->resolved_at);
+            $rows[] = new IncidentBriefData($row->id, CheckKey::from($row->type), IncidentCause::from($row->cause), $started->toIso8601String(),
+                $resolved?->toIso8601String(), (int) $started->diffInSeconds($resolved ?? $now));
+        }
+
+        return ['rows' => array_slice($rows, 0, $limit), 'more' => count($rows) > $limit];
     }
 
     /** @param Collection<int, Incident> $incidents Already bounded, authorized rows.

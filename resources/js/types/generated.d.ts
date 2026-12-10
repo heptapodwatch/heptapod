@@ -1415,7 +1415,10 @@ readonly freshness_suppressed_since: string | null,
 readonly freshness_latest_error_at: string | null,
 readonly freshness_suppression: Heptapod.Contracts.CheckRunPresentationPartData | null,
 readonly mail_design: Heptapod.Contracts.Mail.MailDesign,
-readonly alert_channels: number | null,
+readonly incidents: {
+rows: Heptapod.Data.Ui.IncidentBriefData[],
+more: boolean,
+},
 readonly can_move: boolean,
 };
 export type ClientAvatarData = {
@@ -1629,6 +1632,14 @@ ping_url: string,
 cron_pagination: Heptapod.Contracts.PaginationData,
 channels: Record<string, any>[],
 },
+};
+export type IncidentBriefData = {
+readonly id: number,
+readonly check: Heptapod.Contracts.CheckKey,
+readonly cause: Heptapod.Enums.IncidentCause,
+readonly started_at: string,
+readonly resolved_at: string | null,
+readonly duration_seconds: number,
 };
 export type IncidentData = {
 readonly dependency_headline_key: string | null,
@@ -2249,7 +2260,10 @@ reason: string | null,
 } | null,
 readonly maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null,
 readonly response_ms: number | null,
-readonly alert_channels: number | null,
+readonly incidents: {
+rows: Heptapod.Data.Ui.IncidentBriefData[],
+more: boolean,
+},
 readonly lighthouse: Heptapod.Contracts.CheckHistoryData | null,
 readonly mail_delivery: Heptapod.Contracts.CheckHistoryData | null,
 readonly can_move: boolean,

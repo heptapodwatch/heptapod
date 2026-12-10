@@ -37,7 +37,6 @@ import {
     IncidentNotificationGroup,
 } from '@/components/incident-notification-group';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
-import { NotificationExplanation } from '@/components/notification-explanation';
 import { listCardPadding } from '@/components/ui/table';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeading } from '@/components/section-heading';
@@ -73,7 +72,6 @@ import {
     type OwnRunResult,
     type RequestedRun,
 } from '@/hooks/use-requested-run';
-import { checkTypes } from '@/lib/check-types';
 import {
     incidentCauseState,
     isSnoozed,
@@ -82,22 +80,15 @@ import {
 } from '@/lib/status';
 import { findings as findingsExport } from '@/routes/sites/checks';
 import {
-    index as incidentsIndex,
     note as saveNote,
     show as incidentShow,
     unsnooze,
     snooze,
 } from '@/routes/incidents';
 import { show as checkShow, run as checkRun } from '@/routes/sites/checks';
-import { index as runsIndex } from '@/routes/system/runs';
 import { show as siteShow } from '@/routes/sites';
 import { show as clientShow } from '@/routes/clients';
 import { index as maintenanceIndex } from '@/routes/maintenance';
-import {
-    EntityLink,
-    openRowTarget,
-    rowTargetClass,
-} from '@/components/entity-link';
 import { cn } from '@/lib/utils';
 import { TextLink } from '@/components/text-link';
 
@@ -262,13 +253,6 @@ export function IncidentEpisode({
         : page.evidence?.summary
           ? format.summary(page.evidence.summary, page.evidence.summary_params)
           : null;
-    const recipients = Array.from(
-        new Set(
-            timeline.rows.flatMap(
-                (entry) => entry.notification_group?.recipients ?? [],
-            ),
-        ),
-    );
     const day = (time: string) => format.date(time, { dateStyle: 'full' });
     // CardAction holds buttons only (heptapod-ui-rules Cards): Open check is a ghost button beside Export.
     const openCheck = check && (
@@ -316,6 +300,20 @@ export function IncidentEpisode({
                         >
                             {page.header.name}
                         </TextLink>
+                        {check && (
+                            <>
+                                <span aria-hidden="true">/</span>
+                                <TextLink
+                                    variant="secondary"
+                                    href={checkShow.url({
+                                        site: page.site.id,
+                                        check: check.id,
+                                    })}
+                                >
+                                    {t(check.label_key)}
+                                </TextLink>
+                            </>
+                        )}
                     </>
                 }
                 meta={
@@ -918,63 +916,8 @@ export function IncidentEpisode({
                             )}
                         </CardContent>
                     </Card>
-                    {!resolved && check && (
-                        <NotificationExplanation
-                            checkId={check.id}
-                            clientId={page.site.client_id}
-                            defaultCategory={
-                                incident.check === 'uptime'
-                                    ? 'outage'
-                                    : incident.cause === 'errored'
-                                      ? 'check_error'
-                                      : 'failure'
-                            }
-                        />
-                    )}
                 </div>
                 <aside className="min-w-0 space-y-5">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('Alert delivery')}</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            {shown.opening_delivery_explanation && (
-                                <p className="mb-4 text-xs text-muted-foreground">
-                                    {t(shown.opening_delivery_explanation)}
-                                </p>
-                            )}
-                            <EvidenceFacts
-                                stacked
-                                rows={[
-                                    ...(!resolved && incident.check === 'uptime'
-                                        ? [
-                                              {
-                                                  label: t('Reminders'),
-                                                  value: t(
-                                                      'Only uptime outages receive reminders. They stop after the one-day reminder.',
-                                                  ),
-                                              },
-                                          ]
-                                        : []),
-                                    {
-                                        label: t('Recipients'),
-                                        mono: recipients.length > 0,
-                                        value: recipients.length ? (
-                                            <div className="space-y-1">
-                                                {recipients.map((address) => (
-                                                    <p key={address}>
-                                                        {address}
-                                                    </p>
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            t('No email recipients recorded')
-                                        ),
-                                    },
-                                ]}
-                            />
-                        </CardContent>
-                    </Card>
                     <Card>
                         <CardHeader>
                             <CardTitle>{t('Internal note')}</CardTitle>
@@ -1036,68 +979,6 @@ export function IncidentEpisode({
                             onPreview={onPreview}
                         />
                     )}
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>{t('Other open incidents')}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-3">
-                            {shown.related_incidents.length ? (
-                                shown.related_incidents.map((related) => (
-                                    <div
-                                        key={related.id}
-                                        className={cn(
-                                            'flex items-start gap-3 text-sm',
-                                            rowTargetClass,
-                                        )}
-                                        onClick={openRowTarget(
-                                            incidentShow.url(related.id),
-                                        )}
-                                    >
-                                        <StatusDot
-                                            state={incidentCauseState(related)}
-                                        />
-                                        <span>
-                                            <EntityLink
-                                                name={related.site_name}
-                                                href={incidentShow.url(
-                                                    related.id,
-                                                )}
-                                                className="flex"
-                                            />
-                                            <span className="block text-xs text-muted-foreground">
-                                                {t(
-                                                    checkTypes[related.check]
-                                                        .label,
-                                                )}{' '}
-                                                · #{format.number(related.id)}
-                                            </span>
-                                        </span>
-                                    </div>
-                                ))
-                            ) : (
-                                <p className="text-xs text-muted-foreground">
-                                    {t(
-                                        'No other open incidents for this client.',
-                                    )}
-                                </p>
-                            )}
-                            {shown.related_incidents.length > 0 && (
-                                <TextLink
-                                    href={incidentsIndex.url({
-                                        query: {
-                                            'filter[client_id]':
-                                                page.header.client_id,
-                                            'filter[status]': 'open',
-                                            'filter[period]': 'all',
-                                        },
-                                    })}
-                                    className="text-xs"
-                                >
-                                    {t('preview.all_open_client_incidents')}
-                                </TextLink>
-                            )}
-                        </CardContent>
-                    </Card>
                 </aside>
             </div>
         </>
@@ -1204,9 +1085,6 @@ function EpisodeEvidence({
           ? format.summary(evidence.summary, evidence.summary_params)
           : null;
     const goodResults = evidence?.retained_good_results_since_recovery ?? null;
-    const checkId = page.site.checks.find(
-        (item) => item.key === page.incident.check,
-    )?.id;
     const rows = [
         ...(opening
             ? [{ label: t('Observed at opening'), value: opening }]
@@ -1324,20 +1202,6 @@ function EpisodeEvidence({
                                 );
                             })}
                         </ul>
-                        {checkId !== undefined && (
-                            <TextLink
-                                href={runsIndex.url({
-                                    query: {
-                                        check: checkId,
-                                        period: '7d',
-                                        show_same_result: 1,
-                                    },
-                                })}
-                                className="text-xs"
-                            >
-                                {t('preview.all_check_runs')}
-                            </TextLink>
-                        )}
                     </div>
                 )}
             </CardContent>

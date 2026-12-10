@@ -18,6 +18,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class CheckTabPageData extends Data
 {
     /**
+     * @param  ClosureLazy|array{rows: list<IncidentBriefData>, more: bool}  $incidents  the newest incidents and whether there are more
      * @param  ClosureLazy|list<CheckRunData>  $runs
      * @param  ClosureLazy|list<MetricSeriesData>  $metrics
      * @param  ClosureLazy|list<MetricSeriesData>  $phase_series
@@ -54,7 +55,7 @@ final class CheckTabPageData extends Data
         /** The instance mail design: the preset of a new message in Send to client. */
         public readonly ClosureLazy|MailDesign $mail_design,
         /** Channels this check's outage (uptime) or failure would reach now; null when the check is off or never reports it. */
-        public readonly ClosureLazy|int|null $alert_channels,
+        public readonly ClosureLazy|array $incidents,
         public readonly ClosureLazy|bool $can_move = false,
     ) {}
 }

@@ -34,7 +34,7 @@ type Check = Heptapod.Data.Ui.CheckStripData;
 type RailPlacement = { attention: number[]; other: number[] };
 
 /** Down, Failed, Check error, Warning, unavailable or without current data (stale or freshness-suppressed). */
-function needsAttention(check: Check): boolean {
+export function needsAttention(check: Check): boolean {
     if (!check.enabled) return false;
     const state = checkState(check);
     return (
@@ -49,7 +49,7 @@ function canonicalOrder(check: Check): number {
     return siteCheckOrder.indexOf(check.key);
 }
 
-function byAttention(left: Check, right: Check): number {
+export function byAttention(left: Check, right: Check): number {
     return (
         bySeverity(checkState(left), checkState(right)) ||
         canonicalOrder(left) - canonicalOrder(right) ||

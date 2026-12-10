@@ -58,7 +58,6 @@ use Heptapod\Data\Ui\SiteSettingsPageData;
 use Heptapod\Enums\AlertSensitivity;
 use Heptapod\Enums\DailyMetricRange;
 use Heptapod\Enums\FreshnessSuppression;
-use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\ResponseTimeRange;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
 use Heptapod\Models\Check;
@@ -77,7 +76,7 @@ use Spatie\LaravelData\Lazy;
 
 final readonly class SiteDetailReader
 {
-    public function __construct(private SitesReader $sites, private HistoryReader $history, private IncidentsReader $incidents, private RollupReader $rollupReader, private CheckRegistry $registry, private CauseSummary $summaries, private CheckRunPresentations $presentations, private SitePolicy $policy, private CheckRunsReader $checkRuns, private UptimeReader $uptime, private MaintenanceReader $maintenanceReader, private NoResultFreshness $freshness, private PerformanceAvailability $performanceAvailability, private InstanceSettings $instanceSettings, private NotificationExplanationReader $explanations) {}
+    public function __construct(private SitesReader $sites, private HistoryReader $history, private IncidentsReader $incidents, private RollupReader $rollupReader, private CheckRegistry $registry, private CauseSummary $summaries, private CheckRunPresentations $presentations, private SitePolicy $policy, private CheckRunsReader $checkRuns, private UptimeReader $uptime, private MaintenanceReader $maintenanceReader, private NoResultFreshness $freshness, private PerformanceAvailability $performanceAvailability, private InstanceSettings $instanceSettings) {}
 
     public function site(User $user, int $siteId): SiteRowData
     {
@@ -255,7 +254,7 @@ final readonly class SiteDetailReader
             }),
             maintenance: Lazy::closure(fn (): ?MaintenanceSiteHeaderData => $this->maintenance($user, $storedSite)),
             response_ms: Lazy::closure(fn (): ?float => $uptime instanceof CheckStripData ? $this->latestHourlyResponse($uptime->id) : null),
-            alert_channels: Lazy::closure(fn (): ?int => $uptime?->enabled === true ? $this->alertChannels($user, $storedCheck($uptime), NotificationCategory::Outage) : null),
+            incidents: Lazy::closure(fn (): array => $this->incidents->recent($site->id)),
             lighthouse: Lazy::closure(fn (): ?CheckHistoryData => $lighthouse instanceof CheckStripData
                 ? $this->checkHistory($user, $storedCheck($lighthouse)) : null),
             mail_delivery: Lazy::closure(fn (): ?CheckHistoryData => $mailDelivery instanceof CheckStripData
@@ -273,18 +272,6 @@ final readonly class SiteDetailReader
         $hours = array_slice($this->hourlyResponses($uptimeCheckId)['average']->points, -24);
 
         return array_find(array_reverse($hours), static fn (ResponsePointData $point): bool => $point->value !== null)?->value;
-    }
-
-    /** How many channels the one-line "Who gets this" names: every channel told now or later, or already alerted about the open episode; null when the check never reports the category. */
-    private function alertChannels(User $user, Check $check, NotificationCategory $category): ?int
-    {
-        $explanation = $this->explanations->explain($user, $check, $category, CarbonImmutable::now('UTC'));
-        if ($explanation['status'] === 'not_applicable') {
-            return null;
-        }
-
-        return count(array_filter($explanation['recipients'], static fn (array $recipient): bool => $recipient['status'] !== 'not_sent'
-            || $recipient['reason'] === 'notifications.suppression.episode_already_alerted'));
     }
 
     /** @return list<RunAllCheckData> */
@@ -396,8 +383,7 @@ final readonly class SiteDetailReader
                 $suppression->headlineKey($check->type), ['date' => $suppression->at->toIso8601String()],
             ) : null),
             mail_design: Lazy::closure(fn (): MailDesign => $this->instanceSettings->mail_design),
-            alert_channels: Lazy::closure(fn (): ?int => $check->enabled
-                ? $this->alertChannels($user, $check->setRelation('site', $storedSite), $check->type === CheckKey::Uptime ? NotificationCategory::Outage : NotificationCategory::Failure) : null),
+            incidents: Lazy::closure(fn (): array => $this->incidents->recent($storedSite->id, $check->id)),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
         );
     }

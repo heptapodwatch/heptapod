@@ -15,13 +15,13 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class SiteOverviewPageData extends Data
 {
     /**
+     * @param  ClosureLazy|array{rows: list<IncidentBriefData>, more: bool}  $incidents  the newest incidents and whether there are more
      * @param  ClosureLazy|list<UptimeBucketData>  $history
      * @param  ClosureLazy|IncidentData|null  $open_uptime_incident  the uptime check's open incident, for the Down banner
      * @param  ClosureLazy|list<RunAllCheckData>  $run_all_checks
      * @param  ClosureLazy|array{hours24: ?float, days7: ?float, days30: ?float, days90: ?float}  $uptime_ranges
      * @param  ClosureLazy|array{results: list<array{check_id: int, status: string, reason: string|null}>}|null  $run_all_result
      * @param  ClosureLazy|list<SiteRepositoryData>  $repositories
-     * @param  ClosureLazy|int|null  $alert_channels  channels an uptime outage would reach now; null without an enabled uptime check
      */
     public function __construct(
         public readonly ClosureLazy|SiteRowData $site,
@@ -36,7 +36,7 @@ final class SiteOverviewPageData extends Data
         public readonly ClosureLazy|MaintenanceSiteHeaderData|null $maintenance,
         /** The Performance tab's latest hourly average for the Response card; null without an uptime check or a measured hour. */
         public readonly ClosureLazy|float|null $response_ms,
-        public readonly ClosureLazy|int|null $alert_channels,
+        public readonly ClosureLazy|array $incidents,
         /** The Lighthouse tab's own score history for the launchpad card; null without an enabled Lighthouse check. */
         public readonly ClosureLazy|CheckHistoryData|null $lighthouse,
         /** The mail delivery check's last mail for its launchpad card; null without an enabled mail delivery check. */

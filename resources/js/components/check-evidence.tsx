@@ -426,87 +426,12 @@ export function CheckEvidence({
         );
     }
     if (type === 'uptime' && history?.check_type === 'uptime') {
-        const run = history.runs[0];
         // The server scopes failures to the open incident (else 90 days) and pages them.
         const failures = history.recent_failures;
         const note = (row: (typeof history.runs)[number]) =>
             row.reasons.map((reason) => t(reason)).join(' · ');
         return (
             <div className="space-y-4">
-                <Card className="overflow-hidden">
-                    {cardHeading('Latest attempt')}
-                    <CardContent className="space-y-3 text-sm">
-                        {run ? (
-                            <>
-                                <StatusBadge
-                                    state={uptimeResultState(run.result)}
-                                />
-                                <EvidenceFacts
-                                    rows={[
-                                        ...(run.status_code !== null
-                                            ? [
-                                                  {
-                                                      label: t('Status'),
-                                                      value: run.status_text,
-                                                      mono: true,
-                                                  },
-                                              ]
-                                            : []),
-                                        ...(run.total_time_ms !== null
-                                            ? [
-                                                  {
-                                                      label: t('Duration'),
-                                                      value: `${format.milliseconds(run.total_time_ms)} ${t('ms')}`,
-                                                      mono: true,
-                                                  },
-                                              ]
-                                            : []),
-                                        {
-                                            label: t('Last run'),
-                                            value: (
-                                                <MonitoringTime
-                                                    value={run.ended_at}
-                                                />
-                                            ),
-                                            mono: true,
-                                        },
-                                    ]}
-                                />
-                                {note(run) && (
-                                    <p className="text-muted-foreground">
-                                        {note(run)}
-                                    </p>
-                                )}
-                                {presentation?.explanation && (
-                                    <p className="text-sm text-muted-foreground">
-                                        {format.summary(
-                                            presentation.explanation.key,
-                                            presentation.explanation.params,
-                                        )}
-                                    </p>
-                                )}
-                                {latest && run.status_code === null && (
-                                    <p className="text-muted-foreground">
-                                        {latest.presentation
-                                            ? format.presentation(
-                                                  latest.presentation,
-                                              )
-                                            : latest.summary
-                                              ? format.summary(
-                                                    latest.summary,
-                                                    latest.summary_params,
-                                                )
-                                              : t('No result')}
-                                    </p>
-                                )}
-                            </>
-                        ) : (
-                            <p className="text-muted-foreground">
-                                {t('Awaiting first check result')}
-                            </p>
-                        )}
-                    </CardContent>
-                </Card>
                 {failures.length > 0 && (
                     <Card className="overflow-hidden">
                         <CardHeader>
