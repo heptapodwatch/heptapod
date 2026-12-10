@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import i18n, { mergeCatalogs, registerPageCatalog } from './i18n';
+import i18n, { mergeCatalogs, registerPageCatalog, setLocale } from './i18n';
 import { checkTypes } from './check-types';
 
 test('addon catalogs translate check results without duplicate keys', async () => {
@@ -47,4 +47,15 @@ test('a page catalog loads for every loaded locale and cannot redefine a shared 
             de: async () => ({ 'dns.succeeded': 'page' }),
         }),
     ).rejects.toThrow('Duplicate translation key: dns.succeeded');
+});
+
+test('the last locale switch wins and sets the html lang', async () => {
+    await i18n.changeLanguage('en');
+    document.documentElement.lang = 'en';
+    setLocale('de');
+    setLocale('en');
+    // Drain the queued loads and language changes (one macrotask runs after every pending microtask).
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(i18n.language).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
 });

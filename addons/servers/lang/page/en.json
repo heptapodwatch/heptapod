@@ -68,7 +68,6 @@
     "servers.alert.load_high.lead": "The 5-minute load is :value on :cores vCPU, at or above :threshold for :minutes min.",
     "servers.alert.load_high.recovered": "The 5-minute load is :resolved_value, below :threshold again.",
     "servers.alert.no_report.title": "No report from :server",
-    "servers.alert.no_report.summary": "No report since :time",
     "servers.alert.no_report.lead": "The last report arrived at :time. Check that the server and its agent are running.",
     "servers.alert.no_report.recovered": "Reports arrive again.",
     "servers.alert.resolved": "Resolved: :name",

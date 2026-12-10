@@ -68,7 +68,6 @@
     "servers.alert.load_high.lead": "Die Last über 5 Minuten beträgt :value bei :cores vCPU, seit :minutes Min. bei oder über :threshold.",
     "servers.alert.load_high.recovered": "Die Last über 5 Minuten beträgt :resolved_value, wieder unter :threshold.",
     "servers.alert.no_report.title": "Kein Bericht von :server",
-    "servers.alert.no_report.summary": "Kein Bericht seit :time",
     "servers.alert.no_report.lead": "Der letzte Bericht kam um :time. Prüfen Sie, ob der Server und sein Agent laufen.",
     "servers.alert.no_report.recovered": "Berichte kommen wieder an.",
     "servers.alert.resolved": "Behoben: :name",

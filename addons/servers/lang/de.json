@@ -91,5 +91,6 @@
     "servers.issue.more": "{{name}} +{{count}}",
     "api_tokens.area.servers": "Server",
     "api_tokens.ability.servers_read": "Server und ihre Probleme lesen",
-    "api_tokens.ability.servers_snooze": "Server-Benachrichtigungen stummschalten"
+    "api_tokens.ability.servers_snooze": "Server-Benachrichtigungen stummschalten",
+    "servers.alert.no_report.summary": "Kein Bericht seit :time"
 }

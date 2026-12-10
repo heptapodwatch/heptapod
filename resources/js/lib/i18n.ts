@@ -115,10 +115,12 @@ function loadPageCatalog(locale: string, area: string): Promise<void> {
 
 /** Loads a locale's shared catalog and every page catalog registered so far. */
 export async function loadLocale(locale: string): Promise<void> {
-    await loadSharedCatalog(locale);
-    await Promise.all(
-        [...pageCatalogs.keys()].map((area) => loadPageCatalog(locale, area)),
-    );
+    await Promise.all([
+        loadSharedCatalog(locale),
+        ...[...pageCatalogs.keys()].map((area) =>
+            loadPageCatalog(locale, area),
+        ),
+    ]);
 }
 
 /**
@@ -163,11 +165,16 @@ formatter.add(
         String(value).slice(1),
 );
 
+/** The latest requested locale: a slower earlier switch must not win, and `<html lang>` follows only a loaded locale. */
+let desiredLocale = initialLocale;
+
 function synchronizeLocale(locale: string): void {
-    document.documentElement.lang = locale;
-    if (i18n.language !== locale) {
-        void loadLocale(locale).then(() => i18n.changeLanguage(locale));
-    }
+    desiredLocale = locale;
+    void loadLocale(locale).then(async () => {
+        if (desiredLocale !== locale) return;
+        if (i18n.language !== locale) await i18n.changeLanguage(locale);
+        if (desiredLocale === locale) document.documentElement.lang = locale;
+    });
 }
 
 function synchronizePageLocale(

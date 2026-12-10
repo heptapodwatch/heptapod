@@ -524,7 +524,6 @@ foreach (array_diff(array_keys($pageCatalogs), array_map(static fn (string $targ
 // keys) for a shared component to render, so such keys stay shared. The first argument of t/__/trans/trans_choice renders
 // on the server. A file listed here names keys of its area only for the server or for pages that import that area.
 $pageCatalogProducers = [
-    'addons/servers/src/DatabaseServerIssues.php' => 'servers', // builds the issue text with __()
     'addons/servers/src/Http/ServersController.php' => 'servers', // filter labels of the servers list
     'addons/servers/src/ServerReader.php' => 'servers', // verdict filter labels of the servers list
     'app/Actions/ImportOhDearAccount.php' => 'import', // notices of import plan rows

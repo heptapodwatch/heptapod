@@ -91,5 +91,6 @@
     "servers.issue.more": "{{name}} +{{count}}",
     "api_tokens.area.servers": "Servers",
     "api_tokens.ability.servers_read": "Read servers and their issues",
-    "api_tokens.ability.servers_snooze": "Snooze server alerts"
+    "api_tokens.ability.servers_snooze": "Snooze server alerts",
+    "servers.alert.no_report.summary": "No report since :time"
 }
