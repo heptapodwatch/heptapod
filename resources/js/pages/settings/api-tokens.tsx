@@ -47,6 +47,7 @@ import { Badge } from '@/components/ui/badge';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { cn } from '@/lib/utils';
 import { data as readData, destroy, store } from '@/routes/settings/api-tokens';
+import 'virtual:page-catalog/settings';
 
 type TokenPage = Heptapod.Data.Ui.ApiTokenSettingsData;
 type Token = TokenPage['tokens'][number];

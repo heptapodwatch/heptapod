@@ -19,18 +19,10 @@ export function mergeCatalogs(
     Object.assign(root, addon);
 }
 
-function catalog({ core, addons }: CatalogModule): Record<string, string> {
-    const entries: Record<string, string> = {};
-    for (const [, area] of Object.entries(core).sort(([a], [b]) =>
-        a.localeCompare(b),
-    )) {
-        mergeCatalogs(entries, area);
-    }
-    for (const [, addon] of Object.entries(addons).sort(([a], [b]) =>
-        a.localeCompare(b),
-    )) {
-        mergeCatalogs(entries, addon);
-    }
+/** Laravel `:name` placeholders as i18next interpolations, keeping Laravel's case variants. */
+function laravelPlaceholders(
+    entries: Record<string, string>,
+): Record<string, string> {
     return Object.fromEntries(
         Object.entries(entries).map(([key, value]) => [
             key,
@@ -51,14 +43,96 @@ function catalog({ core, addons }: CatalogModule): Record<string, string> {
     );
 }
 
-/** Adds a locale's catalog once; the app shell preloads the page locale's (resources/views/app.blade.php). */
+function catalog({ core, addons }: CatalogModule): Record<string, string> {
+    const entries: Record<string, string> = {};
+    for (const [, area] of Object.entries(core).sort(([a], [b]) =>
+        a.localeCompare(b),
+    )) {
+        mergeCatalogs(entries, area);
+    }
+    for (const [, addon] of Object.entries(addons).sort(([a], [b]) =>
+        a.localeCompare(b),
+    )) {
+        mergeCatalogs(entries, addon);
+    }
+    return entries;
+}
+
+type PageCatalogLoaders = Record<string, () => Promise<Record<string, string>>>;
+/** Raw keys per loaded locale, so a page catalog cannot redefine a shared key. */
+const loadedEntries = new Map<string, Record<string, string>>();
+/** One load per locale and one per locale and page catalog (`de/settings`); a failed load may run again. */
+const sharedLoads = new Map<string, Promise<void>>();
+const pageLoads = new Map<string, Promise<void>>();
+const pageCatalogs = new Map<string, PageCatalogLoaders>();
+
+function loadOnce(
+    loads: Map<string, Promise<void>>,
+    key: string,
+    load: () => Promise<void>,
+): Promise<void> {
+    let loading = loads.get(key);
+    if (!loading) {
+        loading = load();
+        loads.set(key, loading);
+        loading.catch(() => loads.delete(key));
+    }
+    return loading;
+}
+
+/** Adds a locale's shared catalog once; the app shell preloads the page locale's (resources/views/app.blade.php). */
+function loadSharedCatalog(locale: string): Promise<void> {
+    return loadOnce(sharedLoads, locale, async () => {
+        const load = Object.hasOwn(catalogModules, locale)
+            ? catalogModules[locale]
+            : undefined;
+        if (!load) throw new Error(`Missing translation catalog for ${locale}`);
+        const entries = catalog(await load());
+        loadedEntries.set(locale, entries);
+        i18n.addResourceBundle(
+            locale,
+            'translation',
+            laravelPlaceholders(entries),
+        );
+    });
+}
+
+function loadPageCatalog(locale: string, area: string): Promise<void> {
+    return loadOnce(pageLoads, `${locale}/${area}`, async () => {
+        const load = pageCatalogs.get(area)?.[locale];
+        if (!load)
+            throw new Error(
+                `Missing ${area} translation catalog for ${locale}`,
+            );
+        const [entries] = await Promise.all([
+            load(),
+            loadSharedCatalog(locale),
+        ]);
+        mergeCatalogs(loadedEntries.get(locale)!, entries);
+        i18n.addResources(locale, 'translation', laravelPlaceholders(entries));
+    });
+}
+
+/** Loads a locale's shared catalog and every page catalog registered so far. */
 export async function loadLocale(locale: string): Promise<void> {
-    if (i18n.hasResourceBundle(locale, 'translation')) return;
-    const load = Object.hasOwn(catalogModules, locale)
-        ? catalogModules[locale]
-        : undefined;
-    if (!load) throw new Error(`Missing translation catalog for ${locale}`);
-    i18n.addResourceBundle(locale, 'translation', catalog(await load()));
+    await loadSharedCatalog(locale);
+    await Promise.all(
+        [...pageCatalogs.keys()].map((area) => loadPageCatalog(locale, area)),
+    );
+}
+
+/**
+ * Called by `virtual:page-catalog/<area>` (scripts/language-catalogs.ts): loads the area for every locale loaded or
+ * loading, so its keys exist before the importing page renders and on a later locale switch (loadLocale).
+ */
+export async function registerPageCatalog(
+    area: string,
+    loaders: PageCatalogLoaders,
+): Promise<void> {
+    pageCatalogs.set(area, loaders);
+    await Promise.all(
+        [...sharedLoads.keys()].map((locale) => loadPageCatalog(locale, area)),
+    );
 }
 
 const initialLocale =

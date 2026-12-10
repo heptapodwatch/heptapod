@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { TeamAlertSensitivity } from '@/components/alert-sensitivity-form';
 import { PageHeader } from '@/components/page-header';
+import 'virtual:page-catalog/settings';
 
 export default function Alerts(
     props: ComponentProps<typeof TeamAlertSensitivity>,

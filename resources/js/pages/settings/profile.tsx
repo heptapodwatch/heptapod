@@ -26,6 +26,7 @@ import { update } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import { send } from '@/routes/verification';
 import { TextLink } from '@/components/text-link';
+import 'virtual:page-catalog/settings';
 
 export default function Profile({
     mustVerifyEmail,

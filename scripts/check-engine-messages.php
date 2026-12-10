@@ -182,7 +182,7 @@ foreach (FetchFailureKind::cases() as $kind) {
 $keys = [...$keys, 'causes.outbound.http_status_with_status', 'causes.timeout'];
 foreach ($locales as $locale) {
     $catalog = [];
-    foreach ([...glob($root.'/lang/'.$locale.'/*.json') ?: [], ...glob($root.'/addons/*/lang/'.$locale.'.json') ?: []] as $path) {
+    foreach ([...glob($root.'/lang/'.$locale.'/*.json') ?: [], ...glob($root.'/addons/*/lang/{,page/}'.$locale.'.json', GLOB_BRACE) ?: []] as $path) {
         $catalog += json_decode(file_get_contents($path) ?: throw new RuntimeException('Could not read '.$path), true, flags: JSON_THROW_ON_ERROR);
     }
     foreach (array_unique($keys) as $key) {

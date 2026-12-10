@@ -35,6 +35,7 @@ import {
     BrowserTimezoneHint,
     TimezoneCombobox,
 } from '@/components/timezone-combobox';
+import 'virtual:page-catalog/settings';
 
 function ConfigValue({
     label,

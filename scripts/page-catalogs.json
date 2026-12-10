@@ -1,0 +1,6 @@
+{
+    "client-messages": "lang/{locale}/client-messages.json",
+    "import": "lang/{locale}/import.json",
+    "servers": "addons/servers/lang/page/{locale}.json",
+    "settings": "lang/{locale}/settings.json"
+}

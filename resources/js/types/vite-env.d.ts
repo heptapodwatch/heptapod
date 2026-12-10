@@ -8,3 +8,6 @@ declare module 'virtual:language-catalogs' {
     >;
     export default catalogs;
 }
+
+/** Loads a page-local translation area (scripts/page-catalogs.json) before the importing module evaluates. */
+declare module 'virtual:page-catalog/*' {}

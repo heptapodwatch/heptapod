@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import i18n, { mergeCatalogs } from './i18n';
+import i18n, { mergeCatalogs, registerPageCatalog } from './i18n';
 import { checkTypes } from './check-types';
 
 test('addon catalogs translate check results without duplicate keys', async () => {
@@ -29,4 +29,22 @@ test('Laravel placeholders, including uppercase variants, use i18next interpolat
             length: 8,
         }),
     ).toContain('Passwort');
+});
+
+test('a page catalog loads for every loaded locale and cannot redefine a shared key', async () => {
+    const key = 'test_page.title';
+    await registerPageCatalog('test-page', {
+        en: async () => ({ 'test_page.title': 'Title :name' }),
+        de: async () => ({ 'test_page.title': 'Titel :name' }),
+    });
+    await i18n.changeLanguage('de');
+    expect(i18n.t(key, { name: 'A' })).toBe('Titel A');
+    await i18n.changeLanguage('en');
+    expect(i18n.t(key, { name: 'A' })).toBe('Title A');
+    await expect(
+        registerPageCatalog('test-duplicate', {
+            en: async () => ({ 'dns.succeeded': 'page' }),
+            de: async () => ({ 'dns.succeeded': 'page' }),
+        }),
+    ).rejects.toThrow('Duplicate translation key: dns.succeeded');
 });
