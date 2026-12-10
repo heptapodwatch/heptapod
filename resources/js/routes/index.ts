@@ -194,7 +194,7 @@ loginLinkLogin.form = loginLinkLoginForm
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 export const home = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -209,7 +209,7 @@ home.definition = {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.url = (options?: RouteQueryOptions) => {
@@ -218,7 +218,7 @@ home.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -228,7 +228,7 @@ home.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -238,7 +238,7 @@ home.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -248,7 +248,7 @@ home.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -258,7 +258,7 @@ home.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -268,7 +268,7 @@ home.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -278,7 +278,7 @@ home.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
@@ -288,7 +288,7 @@ home.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 home.query = (options?: RouteQueryOptions): RouteDefinition<'query'> => ({
@@ -298,7 +298,7 @@ home.query = (options?: RouteQueryOptions): RouteDefinition<'query'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 const homeForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -308,7 +308,7 @@ const homeForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -318,7 +318,7 @@ homeForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -333,7 +333,7 @@ homeForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -343,7 +343,7 @@ homeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -358,7 +358,7 @@ homeForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -373,7 +373,7 @@ homeForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => (
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -388,7 +388,7 @@ homeForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -403,7 +403,7 @@ homeForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/'
 */
 homeForm.query = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -420,7 +420,7 @@ home.form = homeForm
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 export const devLogin = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -435,7 +435,7 @@ devLogin.definition = {
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 devLogin.url = (options?: RouteQueryOptions) => {
@@ -444,7 +444,7 @@ devLogin.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 devLogin.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -454,7 +454,7 @@ devLogin.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 devLogin.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -464,7 +464,7 @@ devLogin.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 const devLoginForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -474,7 +474,7 @@ const devLoginForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> =
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 devLoginForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -484,7 +484,7 @@ devLoginForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 devLoginForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -501,7 +501,7 @@ devLogin.form = devLoginForm
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 export const dashboard = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -516,7 +516,7 @@ dashboard.definition = {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.url = (options?: RouteQueryOptions) => {
@@ -525,7 +525,7 @@ dashboard.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -535,7 +535,7 @@ dashboard.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -545,7 +545,7 @@ dashboard.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -555,7 +555,7 @@ dashboard.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -565,7 +565,7 @@ dashboard.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -575,7 +575,7 @@ dashboard.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -585,7 +585,7 @@ dashboard.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => (
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
@@ -595,7 +595,7 @@ dashboard.options = (options?: RouteQueryOptions): RouteDefinition<'options'> =>
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboard.query = (options?: RouteQueryOptions): RouteDefinition<'query'> => ({
@@ -605,7 +605,7 @@ dashboard.query = (options?: RouteQueryOptions): RouteDefinition<'query'> => ({
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 const dashboardForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -615,7 +615,7 @@ const dashboardForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> 
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -625,7 +625,7 @@ dashboardForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> =>
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -640,7 +640,7 @@ dashboardForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> =
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -650,7 +650,7 @@ dashboardForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> 
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -665,7 +665,7 @@ dashboardForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -680,7 +680,7 @@ dashboardForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'>
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -695,7 +695,7 @@ dashboardForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -710,7 +710,7 @@ dashboardForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/dashboard'
 */
 dashboardForm.query = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
