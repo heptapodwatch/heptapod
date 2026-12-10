@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CreateSite;
 use Heptapod\Addons\Domain\BoundedWhoisClient;
+use Heptapod\Addons\Domain\DomainPersistence;
+use Heptapod\Addons\Domain\DomainUpcomingSource;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\History\AddonHistoryRetention;
@@ -35,6 +37,7 @@ use Heptapod\Models\Client;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
+use Heptapod\Queries\SiteDetailReader;
 use Heptapod\Testing\ExamplePublicSuffixList;
 use Heptapod\Testing\FakeDomainRegistrationLookup;
 use Heptapod\Testing\FakeOutboundHttp;
@@ -155,6 +158,29 @@ it('uses PSL and IDNA for the registry identity and preserves WHOIS dates withou
         ->and($run->evidence['rdap_domain_response'])->toBeNull()->and($run->evidence['expires_at'])->toBe('2028-01-01')
         ->and($run->evidence['registered_at'])->toBe('2020-01-01')
         ->and($run->evidence['nameservers'])->toBe(['ns1.example.com']);
+});
+
+it('never reports the private-suffix operator\'s registration as the site\'s and replaces that baseline', function (): void {
+    $operatorExpiry = CarbonImmutable::now()->addDays(60)->startOfSecond();
+    // co.com is a domain at Verisign and, in the PSL private section, the suffix of re.co.com.
+    app()->instance(DomainRegistrationLookup::class, (new FakeDomainRegistrationLookup)->respondWith('co.com',
+        new DomainRegistrationResult(DomainRegistrationSource::Rdap, domainRdap('co.com', $operatorExpiry->toIso8601String()), 'https://rdap.verisign.com/com/v1/')));
+    $check = domainCheckFor('https://co.com');
+    expect(executeDomainJob($check)->summary)->toBe('domain.valid');
+    $upcoming = fn (): array => app(DomainUpcomingSource::class)->read([$check->id], CarbonImmutable::now(), CarbonImmutable::now()->addDays(90));
+    expect($upcoming())->toHaveCount(1);
+
+    $check->site->update(['url' => 'https://www.re.co.com']);
+    $this->travel(1)->seconds();
+    $run = executeDomainJob($check);
+
+    expect($run->result)->toBe(RunResult::Succeeded)->and($run->summary)->toBe('domain.private_suffix')
+        ->and($run->summary_params)->toBe(['domain' => 're.co.com', 'suffix' => 'co.com'])
+        ->and($run->metrics)->toBe(['expires_at' => null, 'not_supported_reason' => null])
+        ->and(app(SiteDetailReader::class)->detail($check->refresh()))->toBeNull()
+        ->and(Event::query()->where('type', 'like', 'domain.%')->count())->toBe(0)
+        ->and($upcoming())->toBe([])
+        ->and(app(DomainPersistence::class)->latest($check->id)['snapshot'])->toMatchArray(['domain' => 're.co.com', 'expires_at' => null, 'source' => null, 'not_supported_reason' => 'private_suffix']);
 });
 
 it('honors custom thresholds and rejects invalid config instead of accepting editable detection reasons', function (): void {

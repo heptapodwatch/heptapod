@@ -18,6 +18,8 @@ The domain check looks up the site's registrable domain once a day (for example 
 
 Some registries, including `.de` (DENIC) and `.ch` (SWITCH), do not publish domain expiration dates over RDAP or automated WHOIS. For those domains, the check stays **OK**, notes that the registry doesn't publish expiry dates, and still flags at-risk registration statuses.
 
+When the site sits under a private suffix from the [Public Suffix List](https://publicsuffix.org/) (for example `shop.example.github.io` or `app.example.co.com`), the domain check makes no lookup. The registry of `.io` or `.com` holds only the suffix operator's own domain (`github.io`, `co.com`), not `example.github.io` or `example.co.com`. The check stays **OK** and notes that no public registry holds the domain.
+
 Upcoming domain expiry dates appear on the **Upcoming** page alongside certificates.
 
 ### Domain settings
@@ -28,12 +30,12 @@ Upcoming domain expiry dates appear on the **Upcoming** page alongside certifica
 
 ### Domain results
 
-| State           | When it happens                                                                                                                                 | What to check                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **OK**          | The domain is active and expires later than **Expiry warning**, or its registry doesn't publish expiry dates and reports no at-risk status.     | Nothing needed.                                                                         |
-| **Warning**     | The domain expires within **Expiry warning** days.                                                                                              | Check auto-renewal and billing details at your registrar.                               |
-| **Failed**      | The domain has expired, or the registry reports an at-risk status (`pending_delete`, `redemption_period`, `client_hold`, or `server_hold`).     | Sign in to your registrar right away to renew the domain or clear the hold.             |
-| **Check error** | The RDAP or WHOIS lookup timed out, returned unreadable data, was blocked by outbound policy, or the registry only offers web-based HTTP WHOIS. | Wait for the next scheduled run or verify RDAP and WHOIS connectivity from your server. |
+| State           | When it happens                                                                                                                                                             | What to check                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **OK**          | The domain is active and expires later than **Expiry warning**, its registry doesn't publish expiry dates and reports no at-risk status, or it sits under a private suffix. | Nothing needed.                                                                         |
+| **Warning**     | The domain expires within **Expiry warning** days.                                                                                                                          | Check auto-renewal and billing details at your registrar.                               |
+| **Failed**      | The domain has expired, or the registry reports an at-risk status (`pending_delete`, `redemption_period`, `client_hold`, or `server_hold`).                                 | Sign in to your registrar right away to renew the domain or clear the hold.             |
+| **Check error** | The RDAP or WHOIS lookup timed out, returned unreadable data, was blocked by outbound policy, or the registry only offers web-based HTTP WHOIS.                             | Wait for the next scheduled run or verify RDAP and WHOIS connectivity from your server. |
 
 Domain emits `domain.expiry_changed` (when expiry shifts by more than 1 day) and `domain.registration_changed` (when the registrar or status flags change). Both appear in Activity and follow the **Changes** category in [Notifications](../notifications.md).
 

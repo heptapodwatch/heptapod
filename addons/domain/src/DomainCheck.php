@@ -56,7 +56,7 @@ final readonly class DomainCheck implements CheckDetailProvider, CheckRunPresent
 
     public function namesCheck(string $key): bool
     {
-        return ! in_array($key, ['checks.presentation.domain_valid_until', 'domain.registry_does_not_publish'], true);
+        return ! in_array($key, ['checks.presentation.domain_valid_until', 'domain.registry_does_not_publish', 'domain.private_suffix'], true);
     }
 
     public function presentRun(CheckRunPresentationInput $run): ?CheckRunPresentationData
@@ -171,14 +171,22 @@ final readonly class DomainCheck implements CheckDetailProvider, CheckRunPresent
         if (! is_string($host)) {
             throw new \InvalidArgumentException('Domain check requires a URL hostname.');
         }
-        $resolved = $this->suffixes->rules()->getICANNDomain(Domain::fromIDNA2008(strtolower(rtrim($host, '.')))->toAscii());
+        $ascii = Domain::fromIDNA2008(strtolower(rtrim($host, '.')))->toAscii();
+        $resolved = $this->suffixes->rules()->getICANNDomain($ascii);
         $domain = $resolved->registrableDomain()->toString();
         $tld = $resolved->suffix()->toString();
         if ($domain === '') {
             throw new \InvalidArgumentException('Domain check requires a registrable domain.');
         }
+        $full = $this->suffixes->rules()->resolve($ascii);
+        $registrable = $full->registrableDomain()->toString();
         $secrets = [...Arr::flatten($this->definition()->configSchema->validateConfig($context->config)->secrets()), ...array_column($context->crawlerHeaders, 'value')];
         $secrets = array_values(array_filter($secrets, static fn (mixed $secret): bool => is_string($secret) && $secret !== ''));
+        if ($registrable !== '' && $registrable !== $domain) {
+            $this->assertSecretFree($registrable, $secrets);
+
+            return $this->privateSuffix($registrable, $full->suffix()->toString(), $context);
+        }
         $this->assertSecretFree($domain, $secrets);
         try {
             $response = $this->lookup->fetch($domain, $context);
@@ -329,6 +337,24 @@ final readonly class DomainCheck implements CheckDetailProvider, CheckRunPresent
         $cause = $policyFailure?->isPolicyRefusal() === true ? $policyFailure->policySummary() : ['key' => $summary, 'params' => []];
 
         return new CheckOutcome(RunResult::Errored, $cause['key'], $cause['params'], null, $snapshot, error: $error ?? new CheckError(\UnexpectedValueException::class, 'Domain expiry lookup unavailable.'));
+    }
+
+    /**
+     * The top-level registry holds the private-suffix operator's own domain (co.com for re.co.com), not
+     * the site's; no lookup is made, so that registration is never shown as the site's. The staged empty row
+     * replaces any earlier baseline, so Upcoming stops listing the operator's expiry.
+     */
+    private function privateSuffix(string $domain, string $suffix, CheckContext $context): CheckOutcome
+    {
+        $this->store->stage($context, 'snapshot', [[
+            'domain' => $domain, 'registrar' => null, 'expires_at' => null, 'registered_at' => null, 'last_changed_at' => null,
+            'last_updated_in_rdap_db_at' => null, 'created_at' => $context->startedAt->toIso8601String(), 'nameservers' => [],
+            'domain_statuses' => [], 'rdap_domain_response' => null, 'date_precision' => null, 'source' => null, 'server' => null,
+            'not_supported_reason' => 'private_suffix',
+        ]]);
+
+        // The reason stays out of the metrics: earlier releases validate metrics on read and would reject it.
+        return new CheckOutcome(RunResult::Succeeded, 'domain.private_suffix', ['domain' => $domain, 'suffix' => $suffix], new DomainMetrics(null, null));
     }
 
     public function persistence(): RunPersistence

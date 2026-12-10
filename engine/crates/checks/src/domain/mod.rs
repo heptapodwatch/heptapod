@@ -37,7 +37,7 @@ pub use parser::{
 };
 pub use persistence::{
     DomainBaseline, DomainPersistenceFinalizer, DomainStore, PgDomainStore,
-    validate_domain_snapshot,
+    private_suffix_snapshot, validate_domain_snapshot,
 };
 pub use psl::{PublicSuffixList, ResolvedDomain};
 
@@ -124,6 +124,15 @@ impl DomainCheck {
         let suffix = resolved.suffix;
 
         let secrets = collect_secrets(context);
+        if let Some(private) = suffixes
+            .resolve_full(raw_host)
+            .filter(|full| full.registrable != domain)
+        {
+            if let Err(msg) = assert_str_secret_free(&private.registrable, &secrets) {
+                return Ok(secret_leak_outcome(msg));
+            }
+            return private_suffix_outcome(store, context, &private, clock.now()).await;
+        }
         if let Err(msg) = assert_str_secret_free(&domain, &secrets) {
             return Ok(secret_leak_outcome(msg));
         }
@@ -339,7 +348,9 @@ impl DomainCheck {
             }
         }
 
-        store.stage(context, &snapshot, clock.now()).await?;
+        store
+            .stage(context, &validate_domain_snapshot(&snapshot)?, clock.now())
+            .await?;
 
         let metrics = DomainMetrics {
             expires_at: snapshot.expires_at.clone(),
@@ -379,6 +390,39 @@ pub async fn execute_domain(
     Ok((
         RunOutcome::Completed(Box::new(outcome)),
         Box::new(DomainPersistenceFinalizer),
+    ))
+}
+
+/// The top-level registry holds the private-suffix operator's own domain (co.com for re.co.com), not
+/// the site's; no lookup is made, so that registration is never shown as the site's. The staged empty row
+/// replaces any earlier baseline, so Upcoming stops listing the operator's expiry.
+async fn private_suffix_outcome<S: DomainStore + ?Sized>(
+    store: &S,
+    context: &CheckContext,
+    private: &ResolvedDomain,
+    now: DateTime<Utc>,
+) -> Result<CheckOutcome, DomainError> {
+    let snapshot = private_suffix_snapshot(
+        &private.registrable,
+        &format_iso8601_utc(context.started_at),
+    );
+    store.stage(context, &snapshot, now).await?;
+    let mut params = BTreeMap::new();
+    params.insert(
+        "domain".to_owned(),
+        Value::String(private.registrable.clone()),
+    );
+    params.insert("suffix".to_owned(), Value::String(private.suffix.clone()));
+    // The reason stays out of the metrics: earlier releases validate metrics on read and would reject it.
+    let metrics = DomainMetrics {
+        expires_at: None,
+        not_supported_reason: None,
+    };
+    Ok(CheckOutcome::new(
+        RunResult::Succeeded,
+        "domain.private_suffix",
+        params,
+        Some(serde_json::to_value(&metrics)?),
     ))
 }
 
@@ -639,16 +683,13 @@ mod tests {
     #[derive(Default)]
     struct MockDomainStore {
         latest: Mutex<Option<DomainBaseline>>,
-        staged: Mutex<Vec<DomainSnapshot>>,
+        staged: Mutex<Vec<Value>>,
     }
 
     impl MockDomainStore {
         fn accept_latest(&self, run_id: i64) {
-            if let Some(snap) = self.staged.lock().unwrap().last().cloned() {
-                *self.latest.lock().unwrap() = Some(DomainBaseline {
-                    run_id,
-                    snapshot: snap.to_persisted_snapshot_value(),
-                });
+            if let Some(snapshot) = self.staged.lock().unwrap().last().cloned() {
+                *self.latest.lock().unwrap() = Some(DomainBaseline { run_id, snapshot });
             }
         }
     }
@@ -662,10 +703,10 @@ mod tests {
         fn stage<'a>(
             &'a self,
             _context: &'a CheckContext,
-            snapshot: &'a DomainSnapshot,
+            snapshot_json: &'a Value,
             _created_at: DateTime<Utc>,
         ) -> BoxFuture<'a, Result<(), DbError>> {
-            self.staged.lock().unwrap().push(snapshot.clone());
+            self.staged.lock().unwrap().push(snapshot_json.clone());
             Box::pin(async { Ok(()) })
         }
     }
@@ -1012,6 +1053,68 @@ mod tests {
             out3.events[1].payload["new"]["domain_statuses"],
             json!({"active": true, "client_transfer_prohibited": true})
         );
+    }
+
+    #[tokio::test]
+    async fn private_suffix_host_never_reports_the_suffix_operators_registration() {
+        let now = Utc.with_ymd_and_hms(2026, 10, 15, 12, 0, 0).unwrap();
+        let clock = FrozenClock::new(now);
+        let psl = PublicSuffixList::bundled();
+        let store = MockDomainStore::default();
+        let lookup = MockLookup::new();
+        // co.com is registered at Verisign by the operator of the private suffix co.com.
+        lookup.respond(
+            "co.com",
+            Ok(DomainRegistrationResult {
+                source: DomainRegistrationSource::Rdap,
+                raw: DomainRegistrationRaw::Rdap(rdap_map(
+                    "co.com",
+                    Some("2029-01-01T00:00:00Z"),
+                    &["active"],
+                    "Operator registrar",
+                )),
+                server: "https://rdap.verisign.com/com/v1/".to_owned(),
+            }),
+        );
+        let operator = DomainCheck::default()
+            .execute_with(
+                &lookup,
+                &store,
+                psl,
+                &make_ctx("https://co.com", json!({}), now, 1),
+                &clock,
+            )
+            .await
+            .unwrap();
+        assert_eq!(operator.summary, "domain.valid");
+        store.accept_latest(1);
+
+        let private = DomainCheck::default()
+            .execute_with(
+                &lookup,
+                &store,
+                psl,
+                &make_ctx("https://www.re.co.com", json!({}), now, 2),
+                &clock,
+            )
+            .await
+            .unwrap();
+        assert_eq!(private.result, RunResult::Succeeded);
+        assert_eq!(private.summary, "domain.private_suffix");
+        assert_eq!(
+            json!(private.summary_params),
+            json!({"domain": "re.co.com", "suffix": "co.com"})
+        );
+        assert_eq!(
+            private.metrics,
+            Some(json!({"expires_at": null, "not_supported_reason": null}))
+        );
+        assert!(private.evidence.is_none() && private.events.is_empty());
+        let staged = store.staged.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(staged["domain"], "re.co.com");
+        assert_eq!(staged["expires_at"], Value::Null);
+        assert_eq!(staged["source"], Value::Null);
+        assert_eq!(staged["not_supported_reason"], "private_suffix");
     }
 
     #[tokio::test]
