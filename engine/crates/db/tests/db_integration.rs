@@ -32,6 +32,17 @@ async fn test_pool() -> Option<PgPool> {
     cfg.connect_pool().await.ok()
 }
 
+/// The tests share one database, and `dispatch_due` claims every due check of a type, so a test running in parallel
+/// can claim another test's check. Each test holds this lock for its whole run.
+static SERIAL: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+
+async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
+    SERIAL
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}
+
 fn test_encrypter() -> LaravelEncrypter {
     LaravelEncrypter::from_raw_keys(vec![[7u8; 32]]).unwrap()
 }
@@ -164,6 +175,7 @@ impl PersistenceFinalizer for CountingFinalizer {
 
 #[tokio::test]
 async fn heartbeat_claim_start_record_incident_history_lifecycle() {
+    let _serial = serial().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
@@ -482,6 +494,7 @@ async fn heartbeat_claim_start_record_incident_history_lifecycle() {
 
 #[tokio::test]
 async fn cancellation_and_maintenance_suppression_work_against_postgres() {
+    let _serial = serial().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
@@ -702,6 +715,7 @@ struct CatchUpCase(&'static str, bool, bool, Option<(i64, i64)>, bool);
 /// exactly when the engine does": an uptime check, so only the catch-up can require the run.
 #[tokio::test]
 async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
+    let _serial = serial().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
@@ -767,6 +781,7 @@ async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
 /// confirming rerun forward like an opening's (TransactionalResultRecorder).
 #[tokio::test]
 async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
+    let _serial = serial().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
