@@ -59,10 +59,19 @@ $load = static function (string $file, string $locale, string $prefix = '') use 
         }
     }
 };
+// The browser catalog (scripts/language-catalogs.ts) is every JSON area except mail.json, which only the server renders.
+$browser = $catalog;
+$mail = $catalog;
 foreach ($locales as $locale) {
     foreach ([$root.'/lang/'.$locale.'.json', ...glob($root.'/lang/'.$locale.'/*.json'), ...glob($root.'/addons/*/lang/'.$locale.'.json')] as $file) {
         if (is_file($file)) {
             $load($file, $locale);
+            $area = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+            if ($file === $root.'/lang/'.$locale.'/mail.json') {
+                $mail[$locale] += $area;
+            } elseif (dirname($file) !== $root.'/lang') {
+                $browser[$locale] += $area;
+            }
         }
     }
     foreach ($files($root.'/lang/'.$locale) as $file) {
@@ -350,13 +359,101 @@ $javascript = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
 $dynamic += $javascript['dynamic'];
 $references = [...$references, ...$javascript['references']];
 foreach ($references as $reference) {
+    $browserReference = str_starts_with($reference['file'], 'resources/js/');
     foreach ($locales as $locale) {
         $key = $reference['key'];
-        if (! isset($catalog[$locale][$key]) && ! (isset($catalog[$locale][$key.'_one']) && isset($catalog[$locale][$key.'_other']))) {
-            echo $reference['file'].':'.$reference['line'].' missing '.$locale.' translation: '.$key.PHP_EOL;
+        $lines = $browserReference ? $browser[$locale] : $catalog[$locale];
+        if (! isset($lines[$key]) && ! (isset($lines[$key.'_one']) && isset($lines[$key.'_other']))) {
+            echo $reference['file'].':'.$reference['line'].' missing '.$locale.($browserReference ? ' browser' : '').' translation: '.$key.PHP_EOL;
             $failures++;
         }
     }
+}
+// Mail text stays out of the browser: no frontend string or template can name a mail.json key, and in PHP only the mail
+// builders below may name one, so no Inertia prop carries a mail key to the client. A key the client needs belongs in
+// another area; a new mail builder joins this list.
+$mailBuilders = [
+    'addons/channels/src/AlertMailBuilder.php',
+    'app/Actions/BuildAlertMailContext.php',
+    'app/Contracts/Mail/AlertMailContext.php',
+    'app/Events/Notifications/CatchUpMail.php',
+    'app/Events/Notifications/DigestMail.php',
+    'app/Events/Notifications/MailRouting.php',
+    'app/Events/Notifications/RetainedEventMail.php',
+    'app/Notifications/AccountMailFactory.php',
+    'app/Servers/ServerIssueMailer.php',
+    'app/SystemHealth/SystemIssueMailer.php',
+];
+$mailKeys = array_keys($mail['en']);
+$mailNamespaces = array_values(array_unique(array_map(
+    static fn (string $key): string => substr($key, 0, strpos($key, '.') + 1),
+    array_filter($mailKeys, static fn (string $key): bool => str_contains($key, '.')),
+)));
+$namesMail = static fn (string $text): bool => in_array($text, $mailKeys, true)
+    || array_any($mailNamespaces, static fn (string $namespace): bool => str_starts_with($text, $namespace));
+foreach ($locales as $locale) {
+    foreach (array_keys($browser[$locale]) as $key) {
+        if ($namesMail($key)) {
+            echo $sources[$locale][$key].' browser key '.$key.' uses a mail.json namespace; mail namespaces belong to mail.json only.'.PHP_EOL;
+            $failures++;
+        }
+    }
+}
+foreach ($javascript['literals'] as $literal) {
+    if ($namesMail($literal['text'])) {
+        echo $literal['file'].':'.$literal['line'].' names mail text '.$literal['text'].'; mail.json is not in the browser catalog.'.PHP_EOL;
+        $failures++;
+    }
+}
+// shortcut: a template with no static head (`${prefix}.label`) is skipped; the literal check above only sees its prefix
+// when that literal carries the namespace dot ('emails.'). Upgrade if a frontend template ever builds mail keys that way.
+foreach ($javascript['templates'] as $template) {
+    if ($template['parts'][0] === '') {
+        continue;
+    }
+    $pattern = '/^'.implode('.+', array_map(static fn (string $part): string => preg_quote($part, '/'), $template['parts'])).'$/s';
+    foreach ($mailKeys as $key) {
+        if (preg_match($pattern, $key) === 1) {
+            echo $template['file'].':'.$template['line'].' template can build mail key '.$key.'; mail.json is not in the browser catalog.'.PHP_EOL;
+            $failures++;
+        }
+    }
+}
+$mailNamers = [];
+foreach (['app', 'addons', 'bootstrap', 'config', 'routes', 'resources/views'] as $directory) {
+    foreach ($files($root.'/'.$directory) as $file) {
+        $relative = substr($file, strlen($root) + 1);
+        if (! str_ends_with($file, '.php') || preg_match('~^addons/[^/]+/tests/~', $relative) === 1) {
+            continue;
+        }
+        $source = (string) file_get_contents($file);
+        if (str_ends_with($file, '.blade.php')) {
+            preg_match_all('/([\x27\x22])((?:\\\\.|(?!\1).)*)\1/s', $source, $strings);
+            $texts = $strings[2];
+        } else {
+            $texts = [];
+            foreach (token_get_all($source) as $token) {
+                if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {
+                    $texts[] = $decode($token[1]);
+                } elseif (is_array($token) && $token[0] === T_ENCAPSED_AND_WHITESPACE) {
+                    $texts[] = $token[1];
+                }
+            }
+        }
+        foreach ($texts as $text) {
+            if ($namesMail($text)) {
+                $mailNamers[$relative] = $text;
+            }
+        }
+    }
+}
+foreach (array_diff_key($mailNamers, array_flip($mailBuilders)) as $file => $text) {
+    echo $file.' names mail text '.$text.' outside a mail builder; move a client-bound key out of mail.json, or list a new mail builder in $mailBuilders.'.PHP_EOL;
+    $failures++;
+}
+foreach (array_diff($mailBuilders, array_keys($mailNamers)) as $file) {
+    echo $file.' is listed as a mail builder but names no mail.json key; remove it from $mailBuilders.'.PHP_EOL;
+    $failures++;
 }
 echo 'Translations: '.count($references).' literal keys checked; '.$dynamic.' dynamic calls skipped; '.$failures.' failures.'.PHP_EOL;
 exit($failures === 0 ? 0 : 1);
