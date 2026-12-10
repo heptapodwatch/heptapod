@@ -34,7 +34,8 @@ export function languageCatalogs(): Plugin {
             }
             if (id.startsWith(resolve(root, catalogPath) + '/')) {
                 const locale = id.slice(id.lastIndexOf('/') + 1, -3);
-                return `export const core = import.meta.glob('/lang/${locale}/*.json', { eager: true, import: 'default' });
+                // Mail text only renders on the server (scripts/check-translations.php keeps the browser off it).
+                return `export const core = import.meta.glob(['/lang/${locale}/*.json', '!/lang/${locale}/mail.json'], { eager: true, import: 'default' });
                     export const addons = import.meta.glob('/addons/*/lang/${locale}.json', { eager: true, import: 'default' });`;
             }
         },
