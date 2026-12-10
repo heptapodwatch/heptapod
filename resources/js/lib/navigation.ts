@@ -1,25 +1,26 @@
 import { edit as profileEdit } from '@/routes/profile';
-import { index as runsIndex } from '@/routes/runs';
+import { index as runsIndex } from '@/routes/system/runs';
 import { index as serversIndex } from '@/routes/servers';
 import { edit as securityEdit } from '@/routes/security';
 import { edit as alertsEdit } from '@/routes/settings/alerts';
 import { edit as apiTokensEdit } from '@/routes/settings/api-tokens';
 import { edit as importEdit } from '@/routes/settings/import/ohdear';
-import { edit as emailEdit } from '@/routes/settings/email';
-import { edit as instanceEdit } from '@/routes/settings/instance';
+import { edit as emailEdit } from '@/routes/system/email';
+import { edit as instanceEdit } from '@/routes/system/settings';
 import { index as membersIndex } from '@/routes/settings/members';
 import {
     edit as notificationsEdit,
     team as teamNotifications,
 } from '@/routes/settings/notifications';
-import { edit as systemEdit } from '@/routes/settings/system';
-import { edit as updatesEdit } from '@/routes/settings/updates';
+import { health as systemHealth } from '@/routes/system';
+import { edit as updatesEdit } from '@/routes/system/updates';
 import type { Auth } from '@/types';
 import {
     Activity,
     Bell,
     BellRing,
     CalendarDays,
+    Cpu,
     Gauge,
     Globe,
     HeartPulse,
@@ -40,15 +41,17 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 
-/** App sidebar groups, then the settings sidebar groups. */
+/** App sidebar groups, then the Settings rail groups, then the System rail and System › Settings tabs. */
 export type NavigationGroup =
     | 'Primary'
     | 'Planning'
     | 'Operations'
     | 'Footer'
-    | 'Account'
+    | 'You'
+    | 'Alerts'
     | 'Team'
-    | 'Instance';
+    | 'System'
+    | 'SystemSettings';
 
 export type NavigationEntry = {
     /** Translation key; the nav label and the destination's h1 use the same key. */
@@ -58,15 +61,15 @@ export type NavigationEntry = {
     group: NavigationGroup;
     /** Shared `auth` flag that must be true for the entry to show. */
     permission?: Exclude<keyof Auth, 'user'>;
-    /** Path prefix the entry owns; the longest matching entry is the active one. */
+    /** Path prefix the entry owns; the longest matching entry is the active one. An entry with a rail owns the rail's paths. */
     match?: string;
     /** Second key of the `G` then key navigation shortcut. */
     shortcut?: string;
 };
 
 /**
- * Every navigation destination, once, in priority order. Sidebar, settings sidebar, command palette and shortcuts read this
- * list: the daily monitoring views first, then Planning & history, then Operations.
+ * Every navigation destination, once, in priority order. Sidebar, the Settings and System rails, command palette and
+ * shortcuts read this list: the daily monitoring views first, then Planning & history, then System.
  */
 export const navigation: NavigationEntry[] = [
     {
@@ -120,27 +123,11 @@ export const navigation: NavigationEntry[] = [
         shortcut: 'u',
     },
     {
-        title: 'Runs',
-        href: runsIndex.url(),
-        icon: RotateCw,
+        title: 'System',
+        href: systemHealth.url(),
+        icon: Cpu,
         group: 'Operations',
-        shortcut: 'r',
-    },
-    {
-        title: 'System health',
-        href: systemEdit.url(),
-        icon: HeartPulse,
-        group: 'Operations',
-        permission: 'canViewSystemHealth',
-        shortcut: 'h',
-    },
-    {
-        title: 'Updates & backups',
-        href: updatesEdit.url(),
-        icon: RefreshCw,
-        group: 'Operations',
-        permission: 'canViewUpdates',
-        shortcut: 'b',
+        match: '/system',
     },
     {
         title: 'Settings',
@@ -153,25 +140,39 @@ export const navigation: NavigationEntry[] = [
         title: 'Profile',
         href: profileEdit.url(),
         icon: UserRound,
-        group: 'Account',
-    },
-    {
-        title: 'My notifications',
-        href: notificationsEdit.url(),
-        icon: Bell,
-        group: 'Account',
+        group: 'You',
     },
     {
         title: 'Security',
         href: securityEdit.url(),
         icon: Shield,
-        group: 'Account',
+        group: 'You',
     },
     {
         title: 'API tokens',
         href: apiTokensEdit.url(),
         icon: KeyRound,
-        group: 'Account',
+        group: 'You',
+    },
+    {
+        title: 'My notifications',
+        href: notificationsEdit.url(),
+        icon: Bell,
+        group: 'Alerts',
+    },
+    {
+        title: 'Notifications',
+        href: teamNotifications.url(),
+        icon: BellRing,
+        group: 'Alerts',
+        permission: 'canManageChannels',
+    },
+    {
+        title: 'alert_sensitivity.title',
+        href: alertsEdit.url(),
+        icon: Gauge,
+        group: 'Alerts',
+        permission: 'canManageChannels',
     },
     {
         title: 'Members',
@@ -188,36 +189,45 @@ export const navigation: NavigationEntry[] = [
         permission: 'canManageMembers',
     },
     {
-        title: 'Notifications',
-        href: teamNotifications.url(),
-        icon: BellRing,
-        group: 'Team',
-        permission: 'canManageChannels',
+        title: 'System health',
+        href: systemHealth.url(),
+        icon: HeartPulse,
+        group: 'System',
+        permission: 'canViewSystemHealth',
+        shortcut: 'h',
     },
     {
-        title: 'alert_sensitivity.title',
-        href: alertsEdit.url(),
-        icon: Gauge,
-        group: 'Team',
-        permission: 'canManageChannels',
+        title: 'Runs',
+        href: runsIndex.url(),
+        icon: RotateCw,
+        group: 'System',
+        shortcut: 'r',
+    },
+    {
+        title: 'Updates & backups',
+        href: updatesEdit.url(),
+        icon: RefreshCw,
+        group: 'System',
+        permission: 'canViewUpdates',
+        shortcut: 'b',
     },
     {
         title: 'General',
         href: instanceEdit.url(),
         icon: SlidersHorizontal,
-        group: 'Instance',
+        group: 'SystemSettings',
         permission: 'canManageInstance',
     },
     {
         title: 'settings.email.title',
         href: emailEdit.url(),
         icon: Mail,
-        group: 'Instance',
+        group: 'SystemSettings',
         permission: 'canManageInstance',
     },
 ];
 
-export const settingsGroups = ['Account', 'Team', 'Instance'] as const;
+export const settingsGroups = ['You', 'Alerts', 'Team'] as const;
 
 export const appSidebarNavigation = navigation.filter(
     (entry) =>
@@ -237,7 +247,7 @@ function owns(prefix: string, path: string): boolean {
     return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-/** The entry whose path prefix matches the current path most specifically, so System health wins over Settings on /settings/system. */
+/** The entry whose path prefix matches the current path most specifically, so Runs wins over System health on /system/runs. */
 export function activeNavigationEntry(
     entries: NavigationEntry[],
     path: string,

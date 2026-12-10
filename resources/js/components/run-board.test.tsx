@@ -13,7 +13,7 @@ vi.mock('@inertiajs/react', () => ({
         ...props
     }: ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
     usePage: () => ({
-        url: '/runs',
+        url: '/system/runs',
         props: { timezone: 'UTC', auth: { user: { id: 7 } } },
     }),
     router: { on: () => () => {}, reload: vi.fn() },

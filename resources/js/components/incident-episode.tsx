@@ -89,7 +89,7 @@ import {
     snooze,
 } from '@/routes/incidents';
 import { show as checkShow, run as checkRun } from '@/routes/sites/checks';
-import { index as runsIndex } from '@/routes/runs';
+import { index as runsIndex } from '@/routes/system/runs';
 import { show as siteShow } from '@/routes/sites';
 import { show as clientShow } from '@/routes/clients';
 import { index as maintenanceIndex } from '@/routes/maintenance';

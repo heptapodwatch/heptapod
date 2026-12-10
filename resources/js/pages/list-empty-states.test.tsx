@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ActivityIndex from '@/pages/activity/index';
 import IncidentsIndex from '@/pages/incidents/index';
 import MaintenanceIndex from '@/pages/maintenance/index';
-import RunsIndex from '@/pages/runs/index';
+import RunsIndex from '@/pages/system/runs';
 import SitesIndex from '@/pages/sites/index';
 import UpcomingIndex from '@/pages/upcoming/index';
 

@@ -11,7 +11,7 @@ import { StreamLostStrip } from '@/components/stream-lost-strip';
 import { useShellLiveReload } from '@/hooks/use-live';
 import { useRef, useState, type ComponentProps } from 'react';
 import { usePage } from '@inertiajs/react';
-import { appSidebarNavigation, visibleNavigation } from '@/lib/navigation';
+import { visibleNavigation } from '@/lib/navigation';
 import { shortcutList, useGlobalShortcuts } from '@/lib/shortcuts';
 import type { AppLayoutProps } from '@/types';
 
@@ -22,9 +22,8 @@ export default function AppSidebarLayout({
     const { props } = usePage();
     const [searchOpen, setSearchOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
-    const destinations = visibleNavigation(props.auth).filter((entry) =>
-        appSidebarNavigation.includes(entry),
-    );
+    // Every destination the user may open; the G shortcuts include the System rail's pages.
+    const destinations = visibleNavigation(props.auth);
     const shortcuts = shortcutList(destinations);
     useGlobalShortcuts({
         entries: props.auth.user ? destinations : [],
@@ -85,7 +84,7 @@ export default function AppSidebarLayout({
                         onOpenChange={setSearchOpen}
                         onOpen={rememberPaletteFocus}
                         onCloseAutoFocus={restorePaletteFocus}
-                        destinations={visibleNavigation(props.auth)}
+                        destinations={destinations}
                         onShowShortcuts={() => setShortcutsOpen(true)}
                     />
                 )}

@@ -1,8 +1,8 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -11,13 +11,13 @@ export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 edit.definition = {
     methods: ["get","head"],
-    url: '/settings/system',
+    url: '/system',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 edit.url = (options?: RouteQueryOptions) => {
     return edit.definition.url + queryParams(options)
@@ -25,8 +25,8 @@ edit.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -35,8 +35,8 @@ edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: edit.url(options),
@@ -45,8 +45,8 @@ edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -55,8 +55,8 @@ const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -65,8 +65,8 @@ editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::edit
-* @see app/Http/Controllers/Settings/SystemHealthController.php:26
-* @route '/settings/system'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:28
+* @route '/system'
 */
 editForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url({
@@ -82,8 +82,8 @@ edit.form = editForm
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 const SystemHealthController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: SystemHealthController.url(options),
@@ -92,13 +92,13 @@ const SystemHealthController = (options?: RouteQueryOptions): RouteDefinition<'g
 
 SystemHealthController.definition = {
     methods: ["get","head"],
-    url: '/settings/system/data',
+    url: '/system/data',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 SystemHealthController.url = (options?: RouteQueryOptions) => {
     return SystemHealthController.definition.url + queryParams(options)
@@ -106,8 +106,8 @@ SystemHealthController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 SystemHealthController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: SystemHealthController.url(options),
@@ -116,8 +116,8 @@ SystemHealthController.get = (options?: RouteQueryOptions): RouteDefinition<'get
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 SystemHealthController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: SystemHealthController.url(options),
@@ -126,8 +126,8 @@ SystemHealthController.head = (options?: RouteQueryOptions): RouteDefinition<'he
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 const SystemHealthControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: SystemHealthController.url(options),
@@ -136,8 +136,8 @@ const SystemHealthControllerForm = (options?: RouteQueryOptions): RouteFormDefin
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 SystemHealthControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: SystemHealthController.url(options),
@@ -146,8 +146,8 @@ SystemHealthControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinit
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\SystemHealthController::__invoke
-* @see app/Http/Controllers/Settings/SystemHealthController.php:33
-* @route '/settings/system/data'
+* @see app/Http/Controllers/Settings/SystemHealthController.php:40
+* @route '/system/data'
 */
 SystemHealthControllerForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: SystemHealthController.url({

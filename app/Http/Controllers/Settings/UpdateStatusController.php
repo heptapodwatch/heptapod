@@ -24,7 +24,7 @@ final class UpdateStatusController extends Controller
 {
     public function edit(#[CurrentUser] User $user, UpdateStatusReader $reader, BackupHistoryReader $backups): Response
     {
-        return Inertia::render('settings/updates', new UpdatesPageData(
+        return Inertia::render('system/updates', new UpdatesPageData(
             updatesPage: UpdatesSettingsPageData::from([
                 'updates' => $this->withNotes($reader),
                 'backups' => Capability::ManageInstance->allows($user) ? $backups->read($user) : null,

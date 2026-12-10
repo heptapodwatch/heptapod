@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -11,13 +11,13 @@ export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 edit.definition = {
     methods: ["get","head"],
-    url: '/settings/email',
+    url: '/system/settings/email',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 edit.url = (options?: RouteQueryOptions) => {
     return edit.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ edit.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -36,7 +36,7 @@ edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: edit.url(options),
@@ -46,7 +46,7 @@ edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -56,7 +56,7 @@ const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -66,7 +66,7 @@ editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::edit
 * @see app/Http/Controllers/Settings/EmailController.php:21
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 editForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url({
@@ -83,7 +83,7 @@ edit.form = editForm
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::update
 * @see app/Http/Controllers/Settings/EmailController.php:32
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(options),
@@ -92,13 +92,13 @@ export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> =>
 
 update.definition = {
     methods: ["patch"],
-    url: '/settings/email',
+    url: '/system/settings/email',
 } satisfies RouteDefinition<["patch"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::update
 * @see app/Http/Controllers/Settings/EmailController.php:32
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 update.url = (options?: RouteQueryOptions) => {
     return update.definition.url + queryParams(options)
@@ -107,7 +107,7 @@ update.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::update
 * @see app/Http/Controllers/Settings/EmailController.php:32
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(options),
@@ -117,7 +117,7 @@ update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::update
 * @see app/Http/Controllers/Settings/EmailController.php:32
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url({
@@ -132,7 +132,7 @@ const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailController::update
 * @see app/Http/Controllers/Settings/EmailController.php:32
-* @route '/settings/email'
+* @route '/system/settings/email'
 */
 updateForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url({

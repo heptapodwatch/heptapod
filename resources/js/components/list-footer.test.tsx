@@ -128,7 +128,7 @@ it('offers only the next page for a cursor list', async () => {
     await i18n.changeLanguage('en');
     renderFooter({
         count: '20 runs on this page',
-        next: { href: '/runs?before=42', only: ['runs'] },
+        next: { href: '/system/runs?before=42', only: ['runs'] },
     });
 
     expect(screen.queryByText(/Previous page|Page \d/)).toBeNull();

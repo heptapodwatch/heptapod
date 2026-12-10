@@ -16,7 +16,6 @@ import {
 } from '@/components/list-filter-bar';
 import { ListHeader, ListRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/page-header';
-import { PageContainer } from '@/components/page-container';
 import { RunBoard } from '@/components/run-board';
 import {
     RunResultChip,
@@ -28,7 +27,7 @@ import { ResultSummary } from '@/components/result-summary';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/use-format';
 import { checkTypes } from '@/lib/check-types';
-import { index as runsIndex } from '@/routes/runs';
+import { index as runsIndex } from '@/routes/system/runs';
 import { show as checkShow } from '@/routes/sites/checks';
 import { EntityLink } from '@/components/entity-link';
 import { TextLink } from '@/components/text-link';
@@ -76,7 +75,7 @@ export default function Runs({
     const checkScoped = check != null && check.value !== null;
     const active = filtersActive(filters);
     return (
-        <PageContainer>
+        <>
             <Head title={t('Runs')} />
             <PageHeader
                 title={t('Runs')}
@@ -272,6 +271,6 @@ export default function Runs({
                     </div>
                 )}
             </section>
-        </PageContainer>
+        </>
     );
 }

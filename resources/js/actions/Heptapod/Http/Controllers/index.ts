@@ -2,7 +2,6 @@ import Api from './Api'
 import InvitationController from './InvitationController'
 import UpcomingController from './UpcomingController'
 import ActivityController from './ActivityController'
-import RunsController from './RunsController'
 import LiveChangesController from './LiveChangesController'
 import SearchController from './SearchController'
 import PickerController from './PickerController'
@@ -49,6 +48,7 @@ import CancelCheckRunController from './CancelCheckRunController'
 import RequestSiteChecksController from './RequestSiteChecksController'
 import Notifications from './Notifications'
 import Settings from './Settings'
+import RunsController from './RunsController'
 import HealthController from './HealthController'
 import CronPingController from './CronPingController'
 import MailCanaryController from './MailCanaryController'
@@ -58,7 +58,6 @@ const Controllers = {
     InvitationController: Object.assign(InvitationController, InvitationController),
     UpcomingController: Object.assign(UpcomingController, UpcomingController),
     ActivityController: Object.assign(ActivityController, ActivityController),
-    RunsController: Object.assign(RunsController, RunsController),
     LiveChangesController: Object.assign(LiveChangesController, LiveChangesController),
     SearchController: Object.assign(SearchController, SearchController),
     PickerController: Object.assign(PickerController, PickerController),
@@ -105,6 +104,7 @@ const Controllers = {
     RequestSiteChecksController: Object.assign(RequestSiteChecksController, RequestSiteChecksController),
     Notifications: Object.assign(Notifications, Notifications),
     Settings: Object.assign(Settings, Settings),
+    RunsController: Object.assign(RunsController, RunsController),
     HealthController: Object.assign(HealthController, HealthController),
     CronPingController: Object.assign(CronPingController, CronPingController),
     MailCanaryController: Object.assign(MailCanaryController, MailCanaryController),

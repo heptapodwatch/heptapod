@@ -153,9 +153,9 @@ export function Rail({
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
     const visibleGroups = groups.filter((group) => group.entries.length > 0);
-    // The picker names the active entry; a page outside every entry names the rail.
+    // The picker names the active entry. On the head's own page, or a page outside every entry, it names the rail: the
+    // head already shows above the picker (phoneHead).
     const current = [
-        head?.entry,
         ...visibleGroups.flatMap((group) => group.entries),
         settings,
     ].find((entry) => entry?.active);

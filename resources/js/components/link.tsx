@@ -1,7 +1,7 @@
 import { Link as InertiaLink } from '@inertiajs/react';
 import type { ComponentProps } from 'react';
-import { edit as systemHealth } from '@/routes/settings/system';
-import { edit as updatesAndBackups } from '@/routes/settings/updates';
+import { health as systemHealth } from '@/routes/system';
+import { edit as updatesAndBackups } from '@/routes/system/updates';
 
 /**
  * Pages whose response does outbound or expensive work, so a hover alone must not request them: System health probes the

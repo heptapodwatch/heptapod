@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useHttpRequest } from '@/hooks/use-http-request';
-import { preview as previewRoute } from '@/routes/settings/email';
+import { preview as previewRoute } from '@/routes/system/email';
 
 /** A logo with the size Branded mail renders it at: 24 px high, or less when a wide logo hits the 200 px width cap. */
 export type LogoDraft = {

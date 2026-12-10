@@ -8,6 +8,7 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Data\Ui\SystemHealthPageData;
 use Heptapod\Data\Ui\SystemPageData;
+use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Models\User;
 use Heptapod\Queries\ShellHealthReader;
@@ -17,15 +18,21 @@ use Heptapod\SystemHealth\ReadSystemHealth;
 use Heptapod\SystemHealth\SystemHealthData;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\LaravelData\Lazy;
 
 final class SystemHealthController extends Controller
 {
-    public function edit(#[CurrentUser] User $user, ReadSystemHealth $health, ShellHealthReader $activity, ListPaging $paging): Response
+    public function edit(#[CurrentUser] User $user, ReadSystemHealth $health, ShellHealthReader $activity, ListPaging $paging): Response|RedirectResponse
     {
-        return Inertia::render('settings/system', new SystemPageData(
+        // System health is for managers; everyone else opens System on Runs.
+        if (! Capability::Manage->allows($user)) {
+            return to_route('system.runs.index');
+        }
+
+        return Inertia::render('system/health', new SystemPageData(
             systemPage: Lazy::closure(fn (): SystemHealthPageData => $this->data($user, $health, $activity, $paging)),
         ));
     }
@@ -48,7 +55,7 @@ final class SystemHealthController extends Controller
     private function data(User $user, ReadSystemHealth $health, ShellHealthReader $activity, ListPaging $paging): SystemHealthPageData
     {
         $reading = $health();
-        $issuesPaginator = $paging->paginateList($reading->systemIssues, 'system_issues')->withPath(route('settings.system.edit'));
+        $issuesPaginator = $paging->paginateList($reading->systemIssues, 'system_issues')->withPath(route('system.health'));
         $safe = SystemHealthData::from([
             ...$reading->toArray(),
             'reverb' => new HealthMetric($reading->reverb->status, $reading->reverb->value),

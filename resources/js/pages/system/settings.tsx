@@ -21,7 +21,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { secret as canaryMailSecret } from '@/routes/settings/canary-mail';
+import { secret as canaryMailSecret } from '@/routes/system/canary-mail';
 import { useTranslation } from 'react-i18next';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,7 @@ import { Input } from '@/components/ui/input';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { useFormat } from '@/hooks/use-format';
-import { update } from '@/routes/settings/instance';
+import { update } from '@/routes/system/settings';
 import { TextLink } from '@/components/text-link';
 import {
     BrowserTimezoneHint,

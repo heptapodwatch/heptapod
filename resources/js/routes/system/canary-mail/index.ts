@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/settings/canary-mail/secret'
+* @route '/system/settings/canary-mail/secret'
 */
 export const secret = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: secret.url(options),
@@ -11,13 +11,13 @@ export const secret = (options?: RouteQueryOptions): RouteDefinition<'post'> => 
 
 secret.definition = {
     methods: ["post"],
-    url: '/settings/canary-mail/secret',
+    url: '/system/settings/canary-mail/secret',
 } satisfies RouteDefinition<["post"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/settings/canary-mail/secret'
+* @route '/system/settings/canary-mail/secret'
 */
 secret.url = (options?: RouteQueryOptions) => {
     return secret.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ secret.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/settings/canary-mail/secret'
+* @route '/system/settings/canary-mail/secret'
 */
 secret.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: secret.url(options),
@@ -36,7 +36,7 @@ secret.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/settings/canary-mail/secret'
+* @route '/system/settings/canary-mail/secret'
 */
 const secretForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: secret.url(options),
@@ -46,7 +46,7 @@ const secretForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 /**
 * @see \Heptapod\Http\Controllers\Settings\CanaryMailSecretController::__invoke
 * @see app/Http/Controllers/Settings/CanaryMailSecretController.php:14
-* @route '/settings/canary-mail/secret'
+* @route '/system/settings/canary-mail/secret'
 */
 secretForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: secret.url(options),

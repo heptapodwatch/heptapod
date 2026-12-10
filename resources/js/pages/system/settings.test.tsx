@@ -8,7 +8,7 @@ import {
     screen,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import Instance from '@/pages/settings/instance';
+import Instance from '@/pages/system/settings';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),

@@ -76,7 +76,7 @@ export function AppSidebar({
             count:
                 item.title === 'Incidents'
                     ? health?.open_incident_count || undefined
-                    : item.title === 'Runs'
+                    : item.title === 'System'
                       ? props.lateRunsCount || undefined
                       : undefined,
         }));

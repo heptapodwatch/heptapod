@@ -45,7 +45,6 @@ use Heptapod\Http\Controllers\RequestSiteChecksController;
 use Heptapod\Http\Controllers\RestoreClientController;
 use Heptapod\Http\Controllers\RotateCronPingUrlController;
 use Heptapod\Http\Controllers\RotateMailCanaryAddressController;
-use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\SearchController;
 use Heptapod\Http\Controllers\SiteCheckSnoozeController;
 use Heptapod\Http\Controllers\SiteIconController;
@@ -90,7 +89,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::permanentRedirect('dashboard', '/sites')->name('dashboard');
     Route::get('upcoming', UpcomingController::class)->name('upcoming.index');
     Route::get('activity', ActivityController::class)->name('activity.index');
-    Route::get('runs', RunsController::class)->name('runs.index');
     Route::get('live/changes', LiveChangesController::class)->name('live.changes');
     Route::get('search', SearchController::class)->name('search');
     Route::get('pickers/{kind}', PickerController::class)->whereIn('kind', ['sites', 'clients'])->middleware('throttle:pickers')->name('pickers');
@@ -171,6 +169,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 });
 
 require __DIR__.'/settings.php';
+require __DIR__.'/system.php';
 
 // Missing browser pages need session/locale middleware; API misses keep Laravel's JSON 404.
 // Any method and no CSRF: the fallback only answers 404 (it changes no state), so unknown non-GET URLs such as

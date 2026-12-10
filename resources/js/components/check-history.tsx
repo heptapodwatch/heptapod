@@ -2,7 +2,7 @@ import { History } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { ListFooter } from '@/components/list-footer';
 import { TextLink } from '@/components/text-link';
-import { index as runsIndex } from '@/routes/runs';
+import { index as runsIndex } from '@/routes/system/runs';
 import { Disclosure } from '@/components/ui/disclosure';
 import { PresentationChanges } from '@/components/presentation-changes';
 import { useTranslation } from 'react-i18next';

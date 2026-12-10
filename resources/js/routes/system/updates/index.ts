@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -11,13 +11,13 @@ export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 edit.definition = {
     methods: ["get","head"],
-    url: '/settings/updates',
+    url: '/system/updates',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 edit.url = (options?: RouteQueryOptions) => {
     return edit.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ edit.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: edit.url(options),
@@ -36,7 +36,7 @@ edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: edit.url(options),
@@ -46,7 +46,7 @@ edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -56,7 +56,7 @@ const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url(options),
@@ -66,7 +66,7 @@ editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::edit
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:25
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 editForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: edit.url({
@@ -83,7 +83,7 @@ edit.form = editForm
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: status.url(options),
@@ -92,13 +92,13 @@ export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => (
 
 status.definition = {
     methods: ["get","head"],
-    url: '/settings/updates/data',
+    url: '/system/updates/data',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 status.url = (options?: RouteQueryOptions) => {
     return status.definition.url + queryParams(options)
@@ -107,7 +107,7 @@ status.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: status.url(options),
@@ -117,7 +117,7 @@ status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: status.url(options),
@@ -127,7 +127,7 @@ status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 const statusForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: status.url(options),
@@ -137,7 +137,7 @@ const statusForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 statusForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: status.url(options),
@@ -147,7 +147,7 @@ statusForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::status
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:35
-* @route '/settings/updates/data'
+* @route '/system/updates/data'
 */
 statusForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: status.url({
@@ -164,7 +164,7 @@ status.form = statusForm
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::update
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:40
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(options),
@@ -173,13 +173,13 @@ export const update = (options?: RouteQueryOptions): RouteDefinition<'patch'> =>
 
 update.definition = {
     methods: ["patch"],
-    url: '/settings/updates',
+    url: '/system/updates',
 } satisfies RouteDefinition<["patch"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::update
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:40
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 update.url = (options?: RouteQueryOptions) => {
     return update.definition.url + queryParams(options)
@@ -188,7 +188,7 @@ update.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::update
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:40
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(options),
@@ -198,7 +198,7 @@ update.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::update
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:40
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url({
@@ -213,7 +213,7 @@ const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 /**
 * @see \Heptapod\Http\Controllers\Settings\UpdateStatusController::update
 * @see app/Http/Controllers/Settings/UpdateStatusController.php:40
-* @route '/settings/updates'
+* @route '/system/updates'
 */
 updateForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: update.url({
