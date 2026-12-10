@@ -58,11 +58,6 @@ vi.mock('@/hooks/use-live', () => ({
 vi.mock('@laravel/echo-react', () => ({
     useConnectionStatus: () => 'connected',
 }));
-// The Sites headline band is covered by sites-attention-band.test.tsx; here only the list below it matters.
-vi.mock('@/components/sites-attention-band', () => ({
-    SitesAttentionBand: () => null,
-}));
-
 beforeEach(() => {
     vi.stubGlobal(
         'ResizeObserver',
@@ -216,8 +211,6 @@ function sites(
             }}
             sites_pagination={pagination}
             tiles={tiles}
-            needs_attention={[]}
-            needs_attention_total={0}
             advisory_packages={[]}
             more_advisory_packages={false}
         />,

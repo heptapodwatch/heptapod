@@ -33,11 +33,11 @@ it('reads only selected sites props during a live partial reload', function (): 
         'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'tiles',
     ])->assertOk();
 
-    expect($response->json('props'))->toHaveKey('tiles')->not->toHaveKeys(['sites', 'needs_attention', 'summary']);
+    expect($response->json('props'))->toHaveKey('tiles')->not->toHaveKeys(['sites', 'summary']);
     // The tags prop runs its own TagsReader query; a partial reload that does not ask for tags must not evaluate it.
     expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'from "tags"') || str_contains($sql, 'from "taggables"')))->toBeEmpty();
-    // Tiles asked alone do not also read the band's attention rows.
-    expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'json_agg(attention')))->toBeEmpty();
+    // Tiles asked alone do not also read the summary's index projection (SitesReader::index()).
+    expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'count(DISTINCT client_id)')))->toBeEmpty();
 });
 
 it('evaluates only requested detail props while ignoring stale presentation selection', function (): void {

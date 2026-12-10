@@ -48,7 +48,7 @@ final class StatusController extends Controller
         $showsServers = InstanceFeature::Servers->enabled() && $servers->allows($user);
 
         return Inertia::render('status', new StatusPageData(
-            sites: Lazy::closure(static fn (): array => $reader->listRows($read()->getCollection(), null)['sites']),
+            sites: Lazy::closure(static fn (): array => $reader->listRows($read()->getCollection())),
             sites_history: Lazy::closure(static fn (): array => $reader->history($read()->getCollection())),
             sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read())),
             sort: $sort,

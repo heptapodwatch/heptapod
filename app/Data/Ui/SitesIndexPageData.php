@@ -21,7 +21,6 @@ final class SitesIndexPageData extends Data
      * @param  ClosureLazy|list<SiteHistoryData>  $sites_history
      * @param  ClosureLazy|list<ClientData>  $clients
      * @param  ClosureLazy|list<TagData>  $tags
-     * @param  ClosureLazy|list<SiteRowData>  $needs_attention
      * @param  ClosureLazy|list<SecurityAdvisoryPackageData>  $advisory_packages
      */
     public function __construct(
@@ -35,8 +34,6 @@ final class SitesIndexPageData extends Data
         public readonly ClosureLazy|SiteListSummaryData $summary,
         public readonly ClosureLazy|bool $can_create,
         public readonly ClosureLazy|DashboardTilesData $tiles,
-        public readonly ClosureLazy|array $needs_attention,
-        public readonly ClosureLazy|int $needs_attention_total,
         public readonly ClosureLazy|array $advisory_packages,
         public readonly ClosureLazy|bool $more_advisory_packages,
     ) {}

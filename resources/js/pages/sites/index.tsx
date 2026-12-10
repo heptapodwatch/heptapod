@@ -19,13 +19,12 @@ import { useBufferedPage } from '@/hooks/use-buffered-changes';
 import { useFlip } from '@/hooks/use-flip';
 import { PendingChanges } from '@/components/pending-changes';
 import { Globe, Plus } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ListSortSelect } from '@/components/list-table';
 import { SitesTable, useSiteSortColumns } from '@/components/sites-table';
 import { listResponsePoints } from '@/components/monitoring';
 import { EmptyState } from '@/components/empty-state';
-import { SitesAttentionBand } from '@/components/sites-attention-band';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/use-format';
 import { SeverityBadge } from '@/components/security-advisory-list';
@@ -42,8 +41,6 @@ export default function SitesIndex({
     sort: currentSort,
     sites_pagination,
     tiles,
-    needs_attention,
-    needs_attention_total,
     advisory_packages,
     more_advisory_packages,
 }: Heptapod.Data.Ui.SitesIndexPageData) {
@@ -57,13 +54,10 @@ export default function SitesIndex({
             'clients',
             'tags',
             'tiles',
-            'needs_attention',
-            'needs_attention_total',
             'advisory_packages',
             'more_advisory_packages',
         ],
     );
-    const listRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
     const format = useFormat();
     const sortColumns = useSiteSortColumns();
@@ -128,29 +122,31 @@ export default function SitesIndex({
         <>
             <Head title={t('Sites')} />
             <PageContainer>
-                {/* The band is the header of a portfolio with sites (ring, headline, meta); an empty one gets the plain header. */}
-                {tiles.sites === 0 && (
-                    <PageHeader
-                        title={t('Sites')}
-                        description={t('No sites monitored yet')}
-                        notices={<MonitoringHealthNotices />}
-                        actions={addSiteAction}
-                    />
-                )}
-                <SitesAttentionBand
-                    actions={addSiteAction}
+                {/* The inventory: what needs attention, and why, is on Status. */}
+                <PageHeader
+                    title={t('Sites')}
+                    description={
+                        tiles.sites === 0
+                            ? t('No sites monitored yet')
+                            : t('sites.head.portfolio', {
+                                  sites: t('{{count}} sites', {
+                                      count: tiles.sites,
+                                      formattedCount: format.number(
+                                          tiles.sites,
+                                      ),
+                                  }),
+                                  clients: t('{{count}} clients', {
+                                      count: summary.clients,
+                                      formattedCount: format.number(
+                                          summary.clients,
+                                      ),
+                                  }),
+                              })
+                    }
                     notices={<MonitoringHealthNotices />}
-                    clientCount={summary.clients}
-                    tiles={tiles}
-                    needsAttention={needs_attention}
-                    needsAttentionTotal={needs_attention_total}
-                    clients={clients}
-                    onShowAll={() => {
-                        visit({ attention: '1' });
-                        listRef.current?.scrollIntoView({ block: 'start' });
-                    }}
+                    actions={addSiteAction}
                 />
-                <div ref={listRef} className="flex flex-col gap-6">
+                <div className="flex flex-col gap-6">
                     <ListFilterBar
                         filters={draftFilters}
                         sources={{
@@ -259,6 +255,8 @@ function SitesList({
                 ref={rowsRef}
                 sites={buffered.rows}
                 clients={clients}
+                // Status lists what needs attention with its reason; this list is the inventory with every other column.
+                whyByDefault={false}
                 sort={sort}
                 onSort={onSort}
                 empty={

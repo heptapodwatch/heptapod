@@ -88,17 +88,6 @@ enum SiteStatus: string
     }
 
     /**
-     * The severity rank of a state column as SQL.
-     *
-     * @param  literal-string  $column
-     * @return literal-string
-     */
-    public static function rankSql(string $column): string
-    {
-        return self::caseSql($column, self::cases(), '');
-    }
-
-    /**
      * The severity rank of a state column among attention states; every other state ranks quietRank().
      *
      * @param  literal-string  $column

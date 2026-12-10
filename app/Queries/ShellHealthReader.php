@@ -7,9 +7,6 @@ namespace Heptapod\Queries;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\ServerIssues;
-use Heptapod\Contracts\ServersAccess;
 use Heptapod\Data\Ui\ShellHealthData;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\HealthStatus;
@@ -104,7 +101,6 @@ final readonly class ShellHealthReader
         usort($causes, static fn (array $a, array $b): int => $a['severity'] <=> $b['severity']);
         $causes = array_map(static fn (array $cause): array => ['title_key' => $cause['title_key'], 'action_key' => $cause['action_key'], 'href' => $cause['href']], array_slice($causes, 0, 3));
 
-        return new ShellHealthData($status, $heartbeat?->toIso8601String(), $latest === null ? null : CarbonImmutable::parse($latest)->toIso8601String(), $errors, (int) $stats->active_checks, (int) $stats->site_count, (int) $stats->open_incident_count, $downSiteCount, $this->coverage->coversAny($siteIds), $systemIssueStatus, $systemIssues?->count() ?? 0,
-            InstanceFeature::Servers->enabled() && app(ServersAccess::class)->allows($user) ? app(ServerIssues::class)->counts()['issues'] : 0, $causes);
+        return new ShellHealthData($status, $heartbeat?->toIso8601String(), $latest === null ? null : CarbonImmutable::parse($latest)->toIso8601String(), $errors, (int) $stats->active_checks, (int) $stats->site_count, (int) $stats->open_incident_count, $downSiteCount, $this->coverage->coversAny($siteIds), $systemIssueStatus, $systemIssues?->count() ?? 0, $causes);
     }
 }
