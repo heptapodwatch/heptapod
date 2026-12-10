@@ -43,20 +43,23 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 });
 
 /*
- * The old addresses of the System pages, from sent mails and bookmarks: a permanent redirect to the same place under
- * /system with the query kept. Before auth, so a signed-out visit lands on the new address after login.
+ * The old addresses of the System pages, from sent mails, bookmarks and open tabs: a permanent redirect to the same place
+ * under /system with the query kept. Reads get 301; writes get 308, so the browser repeats the same method and body
+ * (with its session cookie, CSRF token and Inertia headers, all same-origin) at the new address. Before auth, so a
+ * signed-out visit lands on the new address after login.
  */
 foreach ([
     'settings/system' => 'system',
     'settings/updates' => 'system/updates',
     'settings/backups' => 'system/backups',
     'settings/instance' => 'system/settings',
+    'settings/canary-mail' => 'system/settings/canary-mail',
     'settings/email' => 'system/settings/email',
     'runs' => 'system/runs',
 ] as $old => $new) {
-    Route::get($old.'/{rest?}', static function (Request $request) use ($old, $new): RedirectResponse {
+    Route::any($old.'/{rest?}', static function (Request $request) use ($old, $new): RedirectResponse {
         $query = $request->getQueryString();
 
-        return redirect($new.Str::after($request->path(), $old).($query === null ? '' : '?'.$query), 301);
+        return redirect($new.Str::after($request->path(), $old).($query === null ? '' : '?'.$query), $request->isMethodSafe() ? 301 : 308);
     })->where('rest', '.*');
 }

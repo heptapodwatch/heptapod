@@ -193,6 +193,9 @@ $emailPreview = $request('GET', '/system/settings/email/preview?kind=alert&desig
 verify($emailPreview->getStatusCode() === 200 && $emailPreview->getHeader('Location') === [] && $emailPreview->getHeader('Content-Type') === ['application/json'], 'Email preview must answer raw JSON without redirect');
 verify(str_contains(json_decode((string) $emailPreview->getBody(), true, flags: JSON_THROW_ON_ERROR)['html'] ?? '', 'data:image/png;base64,'), 'Email preview must inline the mail images');
 $emailXsrf = urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')));
+// An email settings form still open at the old address: 308 to the canonical origin, so the browser repeats the PATCH there.
+$emailMoved = $request('POST', '/settings/email', ['headers' => ['X-XSRF-TOKEN' => $emailXsrf], 'form_params' => ['_method' => 'PATCH', 'mail_design' => 'branded']]);
+verify($emailMoved->getStatusCode() === 308 && $emailMoved->getHeader('Location') === ['https://monitor.example.com:8443/system/settings/email'], 'An old email settings write must move with 308 to the canonical HTTPS origin: '.$emailMoved->getStatusCode().' '.$emailMoved->getHeaderLine('Location'));
 $emailSave = $request('POST', '/system/settings/email', ['headers' => ['X-XSRF-TOKEN' => $emailXsrf], 'form_params' => ['_method' => 'PATCH', 'mail_design' => 'branded']]);
 verify($emailSave->getStatusCode() === 302 && $emailSave->getHeader('Location') === ['https://monitor.example.com:8443/system/settings/email'], 'Email settings save must redirect to the canonical HTTPS settings origin: '.$emailSave->getStatusCode().' '.$emailSave->getHeaderLine('Location'));
 verify(route('notification-channels.update', ['channel' => 1]) === 'https://monitor.example.com:8443/notification-channels/1', 'Channel updates must use the canonical HTTPS origin');

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Http\ListPageSize;
 use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\User;
+use Heptapod\Settings\InstanceSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -123,3 +124,23 @@ it('moves the old System addresses permanently to /system and keeps their query'
     ['/settings/email/preview?design=plain&kind=alert', '/system/settings/email/preview?design=plain&kind=alert'],
     ['/runs?check=7&period=7d', '/system/runs?check=7&period=7d'],
 ]);
+
+it('moves writes to the old System addresses with 308, so the same method and body reach the new address', function (string $method, string $old, string $new): void {
+    $this->call($method, $old, ['name' => 'Moved'])->assertStatus(308)->assertHeader('Location', url($new));
+})->with([
+    ['PATCH', '/settings/updates', '/system/updates'],
+    ['POST', '/settings/backups', '/system/backups'],
+    ['PATCH', '/settings/instance?from=tab', '/system/settings?from=tab'],
+    ['PATCH', '/settings/email', '/system/settings/email'],
+    ['POST', '/settings/canary-mail/secret', '/system/settings/canary-mail/secret'],
+]);
+
+it('saves an open old settings form at the new address when the browser repeats the write after the 308', function (): void {
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $body = ['name' => 'Moved Monitor', 'timezone' => 'Europe/Berlin'];
+
+    $location = $this->actingAs($owner)->patch('/settings/instance', $body)->assertStatus(308)->headers->get('Location');
+    $this->patch((string) $location, $body)->assertRedirect('/system/settings');
+    expect(app(InstanceSettings::class)->name)->toBe('Moved Monitor');
+});
