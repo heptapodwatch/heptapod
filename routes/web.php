@@ -53,6 +53,7 @@ use Heptapod\Http\Controllers\SiteOverviewController;
 use Heptapod\Http\Controllers\SiteProbeController;
 use Heptapod\Http\Controllers\SiteSettingsController;
 use Heptapod\Http\Controllers\SitesIndexController;
+use Heptapod\Http\Controllers\StatusController;
 use Heptapod\Http\Controllers\UpcomingController;
 use Heptapod\Http\Controllers\UpdateCheckSettingsController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -121,6 +122,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('incidents/{incident}/note', [IncidentActionsController::class, 'update'])->whereNumber('incident')->name('incidents.note');
     Route::post('incidents/{incident}/snooze', [IncidentActionsController::class, 'store'])->whereNumber('incident')->name('incidents.snooze');
     Route::delete('incidents/{incident}/snooze', [IncidentActionsController::class, 'destroy'])->whereNumber('incident')->name('incidents.unsnooze');
+    Route::get('status', StatusController::class)->name('status');
     Route::get('sites', SitesIndexController::class)->name('sites.index');
     Route::get('sites/create', [AddSiteController::class, 'create'])->name('sites.create');
     Route::post('sites/probe', SiteProbeController::class)->can(Capability::Manage)->middleware('throttle:site-probe')->name('sites.probe');

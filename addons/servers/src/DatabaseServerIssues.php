@@ -6,6 +6,7 @@ namespace Heptapod\Addons\Servers;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\ServerIssueMessage;
+use Heptapod\Contracts\ServerIssueRowData;
 use Heptapod\Contracts\ServerIssues;
 use Illuminate\Support\Facades\DB;
 
@@ -69,6 +70,39 @@ final class DatabaseServerIssues implements ServerIssues
                 ? ['key' => 'servers.alert.no_report.summary', 'params' => ['time' => $this->text($facts, 'last_report_at')]] : null);
     }
 
+    public function open(string $locale, string $timezone): array
+    {
+        $rows = [];
+        $issues = DB::table('server_issues')->join('servers', 'servers.id', '=', 'server_issues.server_id')->whereNull('server_issues.resolved_at')
+            ->orderByDesc('server_issues.opened_at')->orderByDesc('server_issues.id')
+            ->get(['server_issues.id', 'server_issues.server_id', 'server_issues.kind', 'server_issues.scope', 'server_issues.opened_at',
+                'server_issues.opened_values', 'servers.name']);
+        foreach ($issues as $issue) {
+            /** @var array<string, mixed> $row */
+            $row = (array) $issue;
+            $values = json_decode($this->text($row, 'opened_values'), true);
+            $kind = ServerIssueKind::from($this->text($row, 'kind'));
+            $scope = $this->text($row, 'scope');
+            $name = $this->text($row, 'name');
+            $serverId = $this->id($row, 'server_id');
+            $opened = CarbonImmutable::parse($this->text($row, 'opened_at'))->toIso8601String();
+            /** @var array<string, mixed> $facts */
+            $facts = [...(is_array($values) ? $values : []), 'kind' => $kind->value, 'scope' => $scope, 'opened_at' => $opened, 'server_id' => $serverId];
+            $rows[] = new ServerIssueRowData($this->id($row, 'id'), $serverId, $name, $kind->value,
+                __('servers.issue.'.$kind->value, locale: $locale).($scope === '' ? '' : ' ('.$scope.')'),
+                $this->message($facts, $name, false, $locale, $timezone)->summary, $opened);
+        }
+
+        return $rows;
+    }
+
+    public function counts(): array
+    {
+        $open = DB::table('server_issues')->whereNull('resolved_at');
+
+        return ['servers' => DB::table('servers')->count(), 'with_issues' => (clone $open)->distinct()->count('server_id'), 'issues' => $open->count()];
+    }
+
     public function snoozedUntil(int $serverId): ?CarbonImmutable
     {
         $until = DB::table('servers')->where('id', $serverId)->value('snoozed_until');
@@ -86,6 +120,14 @@ final class DatabaseServerIssues implements ServerIssues
         }
 
         return isset($this->servers[$serverId]);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function id(array $row, string $key): int
+    {
+        $value = $row[$key] ?? null;
+
+        return is_int($value) ? $value : throw new \LogicException('A server issue row needs its '.$key.'.');
     }
 
     /** @param array<string, mixed> $facts */

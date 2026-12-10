@@ -25,6 +25,8 @@ final class ShellHealthData extends Data
         /** Worst severity of open system issues; null when there are none or the user cannot open System health. */
         public readonly ?HealthStatus $system_issue_status,
         public readonly int $system_issue_count,
+        /** Open server issues; 0 while servers are off or the user cannot see them. */
+        public readonly int $open_server_issue_count,
         public readonly array $causes = [],
     ) {}
 }

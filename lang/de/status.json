@@ -1,0 +1,12 @@
+{
+    "status.need_attention_one": "{{count}} von {{total}} braucht Aufmerksamkeit",
+    "status.need_attention_other": "{{count}} von {{total}} brauchen Aufmerksamkeit",
+    "status.all_ok_one": "{{count}} von {{count}} ist in Ordnung",
+    "status.all_ok_other": "Alle {{count}} sind in Ordnung",
+    "status.sites_ok": "Keine Website braucht Aufmerksamkeit.",
+    "status.servers_ok": "Kein Server braucht Aufmerksamkeit.",
+    "status.system_ok": "Heptapod läuft normal.",
+    "status.all_servers": "Alle Server",
+    "status.and_more_one": "und {{count}} weiteres",
+    "status.and_more_other": "und {{count}} weitere"
+}

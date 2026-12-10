@@ -902,6 +902,15 @@ readonly package: string,
 readonly sites: number,
 readonly severity: string | null,
 };
+export type ServerIssueRowData = {
+readonly id: number,
+readonly server_id: number,
+readonly server_name: string,
+readonly kind: Heptapod.Addons.Servers.ServerIssueKind,
+readonly name: string,
+readonly summary: string,
+readonly opened_at: string,
+};
 export type ServerSearchData = {
 readonly id: number,
 readonly name: string,
@@ -2190,6 +2199,7 @@ readonly down_site_count: number,
 readonly notifications_covered: boolean,
 readonly system_issue_status: Heptapod.Enums.HealthStatus | null,
 readonly system_issue_count: number,
+readonly open_server_issue_count: number,
 readonly causes: {
 title_key: string,
 action_key: string,
@@ -2327,6 +2337,22 @@ readonly needs_attention: Heptapod.Data.Ui.SiteRowData[],
 readonly needs_attention_total: number,
 readonly advisory_packages: Heptapod.Contracts.SecurityAdvisoryPackageData[],
 readonly more_advisory_packages: boolean,
+};
+export type StatusPageData = {
+readonly sites: Heptapod.Data.Ui.SiteRowData[],
+readonly sites_history: Heptapod.Data.Ui.SiteHistoryData[],
+readonly sites_pagination: Heptapod.Contracts.PaginationData,
+readonly sort: string,
+readonly clients: Heptapod.Data.Ui.ClientData[],
+readonly tiles: Heptapod.Data.Ui.DashboardTilesData,
+readonly attention_total: number,
+readonly servers: Heptapod.Data.Ui.StatusServersData | null,
+readonly system: Heptapod.SystemHealth.SystemIssueData[] | null,
+};
+export type StatusServersData = {
+readonly total: number,
+readonly with_issues: number,
+readonly issues: Heptapod.Contracts.ServerIssueRowData[],
 };
 export type SystemHealthPageData = {
 readonly health: Heptapod.SystemHealth.SystemHealthData,

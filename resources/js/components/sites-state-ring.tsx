@@ -69,8 +69,11 @@ function arcs(tiles: Heptapod.Data.Ui.DashboardTilesData): Arc[] {
  */
 export function SitesStateRing({
     tiles,
+    label,
 }: {
     tiles: Heptapod.Data.Ui.DashboardTilesData;
+    /** Focus preview, Status boxes: the ring also sums up servers and the system, so it needs their name. */
+    label?: string;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -127,7 +130,7 @@ export function SitesStateRing({
                     ref={ring}
                     role="img"
                     tabIndex={0}
-                    aria-label={t('Sites')}
+                    aria-label={label ?? t('Sites')}
                     data-sites-state-ring
                     data-down={tiles.down > 0 ? '' : undefined}
                     className="sites-state-ring relative inline-block size-12 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-13"

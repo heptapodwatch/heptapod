@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next';
 import { BrandLink } from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
-import { SidebarStatus } from '@/components/sidebar-status';
 import {
     Sidebar,
     SidebarContent,
@@ -24,7 +23,12 @@ import {
     SidebarSeparator,
     useSidebar,
 } from '@/components/ui/sidebar';
-import { appSidebarNavigation, visibleNavigation } from '@/lib/navigation';
+import {
+    appSidebarNavigation,
+    sidebarGroups,
+    visibleNavigation,
+} from '@/lib/navigation';
+import { Fragment } from 'react';
 
 function SidebarCollapseButton({
     tooltipSide,
@@ -72,20 +76,21 @@ export function AppSidebar({
     const { props } = usePage();
     const health = props.overallHealth;
     const collapsed = !isMobile && state === 'collapsed';
+    // One red number, on Status: what is broken now (open incidents, open server issues, open system issues).
+    const broken =
+        (health?.open_incident_count ?? 0) +
+        (health?.open_server_issue_count ?? 0) +
+        (health?.system_issue_count ?? 0);
     const items = visibleNavigation(props.auth)
         .filter((item) => appSidebarNavigation.includes(item))
         .map((item) => ({
             ...item,
             title: t(item.title),
-            count:
-                item.title === 'Incidents'
-                    ? health?.open_incident_count || undefined
-                    : item.title === 'System'
-                      ? props.lateRunsCount || undefined
-                      : undefined,
+            count: item.group === 'Status' ? broken || undefined : undefined,
         }));
-    const planningItems = items.filter((item) => item.group === 'Planning');
-    const operationsItems = items.filter((item) => item.group === 'Operations');
+    const groups = sidebarGroups
+        .map((group) => items.filter((item) => item.group === group))
+        .filter((group) => group.length > 0);
     return (
         <Sidebar
             collapsible="icon"
@@ -158,30 +163,19 @@ export function AppSidebar({
                 className="flex min-h-0 flex-1 flex-col"
             >
                 <SidebarContent>
-                    <NavMain
-                        items={items.filter((item) => item.group === 'Primary')}
-                    />
-                    {planningItems.length > 0 && (
-                        <>
-                            <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-                            <NavMain
-                                title={t('Planning & history')}
-                                items={planningItems}
-                            />
-                        </>
-                    )}
-                    {operationsItems.length > 0 && (
-                        <>
-                            <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-                            <NavMain
-                                title={t('Operations')}
-                                items={operationsItems}
-                            />
-                        </>
-                    )}
+                    {groups.map((group, index) => (
+                        <Fragment key={group[0]!.group}>
+                            {index > 0 && (
+                                <>
+                                    <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
+                                    <div className="mx-4 border-t border-border-soft group-data-[collapsible=icon]:hidden" />
+                                </>
+                            )}
+                            <NavMain items={group} />
+                        </Fragment>
+                    ))}
                 </SidebarContent>
                 <SidebarFooter>
-                    <SidebarStatus />
                     <NavMain
                         className="p-0"
                         items={items.filter((item) => item.group === 'Footer')}

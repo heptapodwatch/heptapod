@@ -227,6 +227,8 @@ export function SitesTable({
     sites,
     clients,
     showClient = true,
+    attention = false,
+    whyByDefault = true,
     sort,
     onSort,
     empty,
@@ -237,6 +239,10 @@ export function SitesTable({
     sites: SiteDto[];
     clients: Heptapod.Data.Ui.ClientData[];
     showClient?: boolean;
+    /** The fixed columns of a list of sites that need attention (Status, a client): Status, Site, Client, Why, Uptime. */
+    attention?: boolean;
+    /** The Sites inventory leaves Why to Status unless the viewer switches the column on. */
+    whyByDefault?: boolean;
     /** The server's current sort (`name`, `-client`, …); the matching header shows its direction. */
     sort?: string;
     onSort?: (sort: string) => void;
@@ -256,8 +262,14 @@ export function SitesTable({
     const scoresByDefault =
         sites.filter(hasListScoreCheck).length * 2 >= sites.length;
     const shows = (column: HideableSiteColumn) =>
-        columnChoices.get(column) ??
-        (column === 'list_scores' ? scoresByDefault : true);
+        attention
+            ? ['client_id', 'why', 'uptime'].includes(column)
+            : (columnChoices.get(column) ??
+              (column === 'list_scores'
+                  ? scoresByDefault
+                  : column === 'why'
+                    ? whyByDefault
+                    : true));
     const hideable: HideableSiteColumn[] = [
         ...(showClient ? (['client_id'] as const) : []),
         'why',
@@ -410,6 +422,18 @@ export function SitesTable({
             ...column,
             className: cn(columnClass[column.id], column.className),
         }));
+    // One column takes the spare width, so Status, Site and Client keep the same widths on every page that shows this
+    // table. That is Why; without it, the first of the columns after Client gives up its fixed width.
+    if (!columns.some((column) => column.id === 'why')) {
+        const spare = columns.find((column) =>
+            ['checks', 'list_scores', 'response'].includes(column.id),
+        );
+        if (spare)
+            spare.className = spare.className
+                .split(' ')
+                .filter((name) => !/(^|:)(max-)?w-\[/.test(name))
+                .join(' ');
+    }
     const card = (site: SiteDto) => {
         const worstCheck = isAttentionState(site.state)
             ? site.checks
@@ -527,11 +551,13 @@ export function SitesTable({
             sort={sort}
             onSort={onSort}
             columnsMenu={
-                <SiteColumnsMenu
-                    columns={hideable}
-                    choices={columnChoices}
-                    shows={shows}
-                />
+                attention ? undefined : (
+                    <SiteColumnsMenu
+                        columns={hideable}
+                        choices={columnChoices}
+                        shows={shows}
+                    />
+                )
             }
             empty={empty}
             count={count}
