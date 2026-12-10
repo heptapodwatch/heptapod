@@ -864,7 +864,7 @@
     "Check history maintenance is failing or stuck": "Wartung des Prüfverlaufs schlägt fehl oder hängt",
     "Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.": "Verdichtung und Aufbewahrung stehen still, bis ein Lauf gelingt. Prüfen Sie das Scheduler-Log für den Befehl maintain-check-data.",
     "The last backup failed": "Die letzte Sicherung ist fehlgeschlagen",
-    "Check the backup disk and its credentials, then start a backup in Settings › Updates.": "Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter Einstellungen › Updates & Sicherungen.",
+    "Check the backup disk and its credentials, then start a backup in System › Updates & backups.": "Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter System › Updates & Sicherungen.",
     "No successful backup for more than 26 hours": "Seit mehr als 26 Stunden keine erfolgreiche Sicherung",
     "Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.": "Sicherungen laufen täglich um 02:30 UTC. Prüfen Sie, ob der Scheduler läuft und der Sicherungsspeicher erreichbar ist.",
     "The scheduler or the check dispatcher stopped": "Der Scheduler oder der Prüf-Dispatcher ist gestoppt",

@@ -105,7 +105,7 @@ Each channel uses one time zone for both its schedule and the timestamps in its 
 
 1. The channel's own **Timezone** (set in its **Edit** sheet).
 2. The owner's time zone: the user's profile (**Settings → Profile**) or the client's **Settings** tab. Team channels skip this step.
-3. The instance time zone (**Settings → General**).
+3. The instance time zone (**System → Settings → General**).
 
 Leaving a profile, client, or channel on **Default** follows the next level in that list automatically. Alert emails always use the receiving channel's time zone, not the client's time zone on the site. Schedule or time-zone edits take effect starting with the next digest.
 

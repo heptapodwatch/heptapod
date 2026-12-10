@@ -52,7 +52,6 @@
     "servers.list.count_one": "{{formattedCount}} Server",
     "servers.list.count_other": "{{formattedCount}} Server",
     "servers.link.unknown_site": "Eine dieser Websites existiert nicht oder ist für Sie nicht sichtbar.",
-    "servers.settings.action": "Einstellungen…",
     "servers.mounts.hidden": "Ignoriert: {{mounts}}.",
     "servers.mounts.change": "Ändern…",
     "servers.alert.disk_full.title": "Festplatte fast voll auf :server",

@@ -49,7 +49,7 @@
     "system_mail.maintenance_failed.action": "Verdichtung und Aufbewahrung stehen still, bis ein Lauf gelingt. Prüfen Sie das Scheduler-Log für den Befehl maintain-check-data.",
     "system_mail.maintenance_failed.recovered": "Ein Wartungslauf des Prüfverlaufs ist wieder gelungen.",
     "system_mail.backup_failed.title": "Die letzte Sicherung ist fehlgeschlagen",
-    "system_mail.backup_failed.action": "Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter Einstellungen › Updates & Sicherungen.",
+    "system_mail.backup_failed.action": "Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter System › Updates & Sicherungen.",
     "system_mail.backup_failed.recovered": "Eine Sicherung wurde erfolgreich abgeschlossen.",
     "system_mail.backup_stale.title": "Seit mehr als 26 Stunden keine erfolgreiche Sicherung",
     "system_mail.backup_stale.action": "Sicherungen laufen täglich um 02:30 UTC. Prüfen Sie, ob der Scheduler läuft und der Sicherungsspeicher erreichbar ist.",

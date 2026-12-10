@@ -864,7 +864,7 @@
     "Check history maintenance is failing or stuck": "Check history maintenance is failing or stuck",
     "Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.": "Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.",
     "The last backup failed": "The last backup failed",
-    "Check the backup disk and its credentials, then start a backup in Settings › Updates.": "Check the backup disk and its credentials, then start a backup in Settings › Updates.",
+    "Check the backup disk and its credentials, then start a backup in System › Updates & backups.": "Check the backup disk and its credentials, then start a backup in System › Updates & backups.",
     "No successful backup for more than 26 hours": "No successful backup for more than 26 hours",
     "Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.": "Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.",
     "The scheduler or the check dispatcher stopped": "The scheduler or the check dispatcher stopped",

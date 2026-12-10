@@ -367,7 +367,7 @@ export default function ServerShow({
                     }
                     gear={
                         <SettingsGear
-                            label={t('servers.settings.action')}
+                            label={t('servers.settings.title')}
                             onClick={() => setSheet('settings')}
                         />
                     }

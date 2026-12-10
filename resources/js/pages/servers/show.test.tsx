@@ -87,7 +87,7 @@ it('only enables Save for a changed server settings draft and lets the server va
         />,
     );
     fireEvent.click(
-        screen.getByRole('button', { name: 'servers.settings.action' }),
+        screen.getByRole('button', { name: 'servers.settings.title' }),
     );
 
     const controls = within(

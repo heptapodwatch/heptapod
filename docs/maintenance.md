@@ -26,7 +26,7 @@ The **Maintenance** list defaults to 50 windows per page (you can switch between
 - A muted window suppresses opening alerts, recovery alerts, and all **Down** reminders for covered sites, including reminders for incidents opened before the window started.
 - An unmuted window marks planned work without changing alert delivery.
 - Client and tag windows match dynamically at check time, so sites added to that client or tag later join automatically.
-- A site's **Overview** displays the active or upcoming window on its **Maintenance** control, and the site navigation marks active maintenance with **Maintenance**.
+- A site page displays the active or upcoming window on its **Maintenance** control, and the site navigation marks active maintenance with **Maintenance**.
 
 ## Catch-up alerts
 

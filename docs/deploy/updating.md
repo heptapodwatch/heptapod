@@ -3,13 +3,13 @@ title: Updating
 description: Upgrade Heptapod safely with scripts/upgrade.sh, follow drain progress, and recover or roll back if needed.
 ---
 
-**Operations → Updates & backups** shows your installed version, whether a newer release is available, and release notes for every skipped version (including security notices). When a release or security fix is waiting, Owners and Admins also see a pulsing Heptapod mark in the sidebar.
+**System → Updates & backups** shows your installed version, whether a newer release is available, and release notes for every skipped version (including security notices). When a release or security fix is waiting, Owners and Admins also see a pulsing Heptapod mark in the sidebar.
 
 Upgrades run on the server with `scripts/upgrade.sh`. The script validates disk space and configuration, creates a pre-upgrade backup, runs migrations, swaps containers, and verifies every service before leaving maintenance mode.
 
 ## Before you upgrade
 
-1. Read the release notes for every version between your installed release and the target under **Operations → Updates & backups** or on the [GitHub releases page](https://github.com/heptapodwatch/heptapod/releases).
+1. Read the release notes for every version between your installed release and the target under **System → Updates & backups** or on the [GitHub releases page](https://github.com/heptapodwatch/heptapod/releases).
 2. Copy a recent backup off the server (see [Backups](./backups.md)). The upgrade script creates a local pre-upgrade archive on the same host, which protects against a failed upgrade but not host loss.
 3. Plan for a short maintenance window. Draining the `worker` and `engine` containers waits for running crawls to finish, which can take up to about 21 minutes (`stop_grace_period: 1275s`). If you run an external [watchdog](../watchdog.md), expect a missed-heartbeat alert when an upgrade takes longer than the watchdog's grace time.
 
@@ -88,7 +88,7 @@ Once an upgrade reaches release acceptance (`artisan up`), `scripts/rollback.sh`
 
 ## After the upgrade
 
-Sign in, open a site, and run a check. Check **Operations → System health** (or run `sudo docker compose --env-file .env.prod exec app php artisan heptapod:system-health`) to confirm every service is healthy.
+Sign in, open a site, and run a check. Check **System → System health** (or run `sudo docker compose --env-file .env.prod exec app php artisan heptapod:system-health`) to confirm every service is healthy.
 
 Preview and apply the check-schedule rebalance so scheduled checks stay evenly spread across the hour:
 
