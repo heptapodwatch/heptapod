@@ -34,7 +34,7 @@ Turning Servers on takes two steps:
     docker compose --env-file .env.prod up -d --force-recreate app worker scheduler
     ```
 
-2. As an Owner, open **System → Settings → General**, check **Servers (experimental)** under **Experimental**, and select **Save**.
+2. As an Owner, open **Settings → General**, check **Servers (experimental)** under **Experimental**, and select **Save**.
 
 Once enabled, **Servers** appears in the sidebar for Owners and Admins. Members do not see servers, server alerts, or the server card on sites.
 
@@ -123,7 +123,7 @@ A resource issue opens when every sample across the configured duration stays at
 | **High load**                    | `2.0 × vCPU` (5-min load) | `0.1–100 × vCPU`  | `15 min`         | `1–1,440 min`    |
 | **No report**                    | `2 min` without a report  | `2–60 min`        | —                | —                |
 
-To customize thresholds for a single server, select the gear (**Server settings**) on its page. Under **Alert thresholds**, edit any value or duration (each disk mount can have its own threshold) or select **Reset** to restore the default. Under **Mounts**, clear a mount's checkbox to ignore it; ignored mounts stop alerting and close any open disk issue without sending a recovery alert.
+To customize thresholds for a single server, select **Settings…** on its page. Under **Alert thresholds**, edit any value or duration (each disk mount can have its own threshold) or select **Reset** to restore the default. Under **Mounts**, clear a mount's checkbox to ignore it; ignored mounts stop alerting and close any open disk issue without sending a recovery alert.
 
 Heptapod checks for missing reports every 5 minutes, and the next arriving report resolves **No report**.
 
@@ -133,7 +133,7 @@ Heptapod checks for missing reports every 5 minutes, and the next arriving repor
 
 ### Snooze a server
 
-Select **Snooze** under **More actions** on a server page to silence alerts for 1 hour, 1 day, 7 days, or **Until a date…** (select **End snooze** to cancel early). Samples continue arriving and issues still open and resolve normally:
+Select **Snooze** on a server page to silence alerts for 1 hour, 1 day, 7 days, or **Until a date…** (select **End snooze** to cancel early). Samples continue arriving and issues still open and resolve normally:
 
 - Any issue still open when the snooze ends sends its alert at that time.
 - Issues that resolve before the snooze ends do not send a recovery alert.
@@ -157,7 +157,7 @@ Owner and Admin API tokens scoped to all clients can read servers and issues (`s
 
 ## Turn it off
 
-Clear **Servers (experimental)** in **System → Settings → General**, or set `HEPTAPOD_SERVERS_ENABLED=false` in `.env.prod` and recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`).
+Clear **Servers (experimental)** in **Settings → General**, or set `HEPTAPOD_SERVERS_ENABLED=false` in `.env.prod` and recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`).
 
 - **Servers**, individual server pages, site server cards, and the **Servers** notification category are hidden from the UI.
 - Server API endpoints and the agent ingest endpoint return `404` (installed agents back off and retry every 15 minutes).

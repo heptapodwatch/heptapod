@@ -7,8 +7,8 @@ The installer writes `.env.prod` with mode `0600` in your installation directory
 
 Day-to-day settings live in the web interface rather than `.env.prod`:
 
-- **System → Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
-- **System → Settings → Email**: email branding (logo, colors, and footer).
+- **Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
+- **Settings → Email**: email branding (logo, colors, and footer).
 - **Settings → Notifications**, **Settings → My notifications**, **Client → Notifications**, and **Settings → Alert sensitivity**: notification channels, routing, quiet hours, and noise control.
 - **System → System health**: worker, queue, scheduler, dispatcher, database, and backup status.
 - **System → Updates & backups**: available releases, release notes, and manual backups.
@@ -59,7 +59,7 @@ MAIL_FROM_NAME="Heptapod"
 
 Use `MAIL_SCHEME=smtp` for STARTTLS (commonly port `587`) or `MAIL_SCHEME=smtps` for implicit TLS (commonly port `465`). Keep `APP_NAME` unchanged, because it also names the cache, session, and backup paths; change `MAIL_FROM_NAME` to customize the sender display name.
 
-After recreating the containers, send a test email from **Settings → Notifications** (team channel) or **Settings → My notifications** (personal account email). Heptapod records whether the SMTP server accepted each message, which does not guarantee inbox delivery. Customize logo and footer branding under **System → Settings → Email** (see [Email and client updates](../email-and-client-updates.md)).
+After recreating the containers, send a test email from **Settings → Notifications** (team channel) or **Settings → My notifications** (personal account email). Heptapod records whether the SMTP server accepted each message, which does not guarantee inbox delivery. Customize logo and footer branding under **Settings → Email** (see [Email and client updates](../email-and-client-updates.md)).
 
 ## Core and reverse proxy
 
@@ -138,7 +138,7 @@ Setting both target lists to empty strings turns the outage guard off.
 
 ## Experimental features
 
-Experimental features use a two-step opt-in: enable the server variable in `.env.prod` and recreate the containers, then turn the feature on as an Owner under **System → Settings → General**. Leaving the variable `false` is a hard off that the UI cannot override.
+Experimental features use a two-step opt-in: enable the server variable in `.env.prod` and recreate the containers, then turn the feature on as an Owner under **Settings → General**. Leaving the variable `false` is a hard off that the UI cannot override.
 
 - `HEPTAPOD_SERVERS_ENABLED=true` enables [Server monitoring](../servers.md).
 - `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` enables [Mail delivery checks](../checks/mail-delivery.md).

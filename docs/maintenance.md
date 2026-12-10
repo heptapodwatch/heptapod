@@ -17,7 +17,7 @@ Owners and Admins can create maintenance windows.
 6. Keep or toggle **Mute alerts during the window** and **Alert if still failing at the end** (both are on by default).
 7. Select **Schedule maintenance**.
 
-The **Maintenance** list defaults to 50 windows per page (you can switch between 10, 20, 50, and 100) and labels each window **Planned**, **Active**, or **Done**. Filter the list by **Window state** or client. A site's **Overview** links straight to its windows; if a site leaves a shared client or tag window early, that window shows as **Done** at the departure time.
+The **Maintenance** list defaults to 50 windows per page (you can switch between 10, 20, 50, and 100) and labels each window **Planned**, **Active**, or **Done**. Filter the list by **Window state** or client. A site page links straight to its windows; if a site leaves a shared client or tag window early, that window shows as **Done** at the departure time.
 
 ## What happens during a window
 
@@ -65,7 +65,7 @@ Every change is recorded in the audit log.
 
 - Owners and Admins can view and edit every maintenance window.
 - Members with access to all clients can view every window read-only.
-- Members limited to assigned clients see only site and client windows for those clients. They do not see tag windows because sites from other clients can share a tag. On an affected site's **Overview**, they see only that maintenance is active and whether alerts are muted.
+- Members limited to assigned clients see only site and client windows for those clients. They do not see tag windows because sites from other clients can share a tag. On an affected site's page, they see only that maintenance is active and whether alerts are muted.
 
 ## Live updates and API
 

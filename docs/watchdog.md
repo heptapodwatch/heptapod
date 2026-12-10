@@ -30,7 +30,7 @@ Set `INSTANCE_HEARTBEAT_URL` in `.env.prod` (see [Configuration](./deploy/config
 - Leave `INSTANCE_HEARTBEAT_URL` empty to disable the heartbeat.
 - Heptapod queries PostgreSQL to build the request, so if the database is down, the heartbeat is not sent.
 - During an upgrade or rollback, the scheduler stops and does not send heartbeats. Expect a watchdog alert if the upgrade runs longer than your watchdog's grace time.
-- **System → Settings → General** shows under **Watch the watcher** whether the heartbeat is configured and when it last succeeded.
+- **Settings → General** shows under **Watch the watcher** whether the heartbeat is configured and when it last succeeded.
 
 A missing heartbeat points to the server, the scheduler, PostgreSQL, or the network path between Heptapod and the watchdog.
 
@@ -51,7 +51,7 @@ A heartbeat with a growing integer means the scheduler is running, but checks ar
 
 - `/up` does not check PostgreSQL, Redis, the queue worker, or the scheduler.
 - `/up` continues returning 200 during maintenance mode as long as the web container runs.
-- **System → Settings → General** shows the exact URL under **Health URL for polling**.
+- **Settings → General** shows the exact URL under **Health URL for polling**.
 
 A failing `/up` check means the watchdog cannot reach Heptapod's web application (visitors on other networks may still reach it). Because the heartbeat and `/up` fail independently, watch both.
 

@@ -687,7 +687,7 @@ opens no system issue and sends no email.
 
 Servers (an agent on each server reports disk, memory and CPU) are off by default.
 `HEPTAPOD_SERVERS_ENABLED=true` in `.env.prod` allows them after the app and scheduler
-containers are recreated; an Owner then switches them on in System › Settings › General ›
+containers are recreated; an Owner then switches them on in Settings › General ›
 Servers (experimental). `HEPTAPOD_SERVERS_ENABLED=false` is a hard off that the UI
 cannot override. While servers are off, `/servers` and the agent endpoint
 `POST /agent/v1/report` answer 404 and no server job runs; stored servers and samples
@@ -701,7 +701,7 @@ scheduled task `servers:prune-samples` deletes older ones.
 
 Mail delivery checks (a site's app sends a canary mail, a mail relay reports its arrival) are off by default.
 `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod` allows them after the app and scheduler containers are recreated; an
-Owner then switches them on in System › Settings › General › Mail delivery (experimental). `false` is a hard off that the UI cannot
+Owner then switches them on in Settings › General › Mail delivery (experimental). `false` is a hard off that the UI cannot
 override. While mail delivery is off, the check type is not offered, stored mail delivery checks are neither evaluated nor
 alerted, `POST /mail/canary` answers 404 and the served OpenAPI document does not list the check type. The image's web
 server refuses canary reports above 8 KiB on `/mail/canary`; a reverse proxy in front without that image needs the same

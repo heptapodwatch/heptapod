@@ -105,7 +105,7 @@ Each channel uses one time zone for both its schedule and the timestamps in its 
 
 1. The channel's own **Timezone** (set in its **Edit** sheet).
 2. The owner's time zone: the user's profile (**Settings → Profile**) or the client's **Settings** tab. Team channels skip this step.
-3. The instance time zone (**System → Settings → General**).
+3. The instance time zone (**Settings → General**).
 
 Leaving a profile, client, or channel on **Default** follows the next level in that list automatically. Alert emails always use the receiving channel's time zone, not the client's time zone on the site. Schedule or time-zone edits take effect starting with the next digest.
 
@@ -115,15 +115,9 @@ Digests gather every open item set to **Digest**, including items opened on earl
 Daily digests are in beta. They can occasionally repeat warnings, include outdated items, or count a warning twice after it recovers and returns. Use **Immediate** delivery for alerts you rely on.
 :::
 
-## Who gets this
+## Sites without an alert route
 
-Before an outage happens, use **Who gets this** to verify routing. You can open it from **Site settings → Alerts** or from any open incident.
-
-Pick a check and a category to preview which channels receive the alert right away and which wait for quiet hours or a digest. For excluded channels, Heptapod explains why: category off, site excluded, check type filtered, paused, unverified, or no access.
-
-Every enabled check page also shows a one-line channel count, and a site's overview shows it while the Uptime check is on. Owners and Admins get a **Details** link straight into **Who gets this**. The preview sends nothing, does not replay history, and masks other people's addresses for Members.
-
-The sidebar, Sites list, and Add site page warn you if monitored sites have no outage or failure channel. That global warning does not account for per-channel **Check types** filters, so check **Who gets this** to confirm coverage for a specific check.
+Status and the Add site page warn you if monitored sites have no outage or failure channel. That warning does not account for per-channel **Check types** filters. To see where a check's alerts go, open **Settings → Notifications** (team channels), the client's **Notifications** and each channel's sheet: it lists the categories, sites and check types the channel hears about.
 
 ## Delivery outcomes
 

@@ -76,7 +76,8 @@ Every primary view answers one question; ordering, density and liveness follow f
 
 | View | Question |
 |---|---|
-| Sites | Is everything OK, and what needs me? |
+| Status | Does anything need me? |
+| Sites | What do I watch, and how is each site? |
 | Site | Is this site OK? |
 | Check detail | What does this check see now, and what can I do about it? |
 | Incidents | What broke, when, for how long, is it still going? |
@@ -88,7 +89,7 @@ Every primary view answers one question; ordering, density and liveness follow f
 
 - Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. Upcoming and the site page apply changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
 - The PageHeader description is one useful line, not boilerplate. Client and site context is plain text above the title; status and facts never repeat the title.
-- Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More (or, without a primary, the secondary buttons). Never a lone More menu without a primary, except on a check: its Snooze and Turn check off live in More even without Run check. Settings never sit in More.
+- Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More (or, without a primary, the secondary buttons). A check also has Snooze, as a visible button before the primary: Snooze · Run check · gear · More. Never a lone More menu without a primary. Settings never sit in More.
 
 ### Sites header
 
@@ -97,7 +98,7 @@ One summary: the state ring, the health headline and one meta line. While monito
 ## Forms
 
 - `SchemaFields` derives full-width lists and URLs, monospace URL entry, and syntax hints from field kinds and validation rules. Long check settings sheets declare groups in schema presentation and render them with `FormSection`.
-- One page, one form, one bar. Every inline field on a page is a draft of that page's one form, saved through `FormActions`. No per-section or per-card Save, no inline edit that applies at once, never a second bar (move the second form into a sheet). Read-only controls are not drafts: a preview picker (Who gets this) or a read-only step (Oh Dear import's Show plan) acts at once and saves nothing. A page that works only through sheets and dialogs has no bar.
+- One page, one form, one bar. Every inline field on a page is a draft of that page's one form, saved through `FormActions`. No per-section or per-card Save, no inline edit that applies at once, never a second bar (move the second form into a sheet). Read-only controls are not drafts: a read-only step (Oh Dear import's Show plan) acts at once and saves nothing. A page that works only through sheets and dialogs has no bar.
 - Everything outside the form is a button that names its effect: "Change…" opens a SheetForm, delete opens a ConfirmDialog, one-shot actions act at once.
 - Choice controls, by case:
   - 2–4 fixed options: `RadioGroup`;
@@ -178,18 +179,19 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 ### Rail
 
 The second level of a site, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
-- Every rail entry has a leading mark: a status mark when the entry is a watched thing (a check), an icon otherwise.
-- Below `lg` every rail is the same section picker: a button naming the current entry that opens the entries in a drawer.
+- A rail entry for a watched thing has a leading mark: a check its status mark, the site row its avatar. A rail entry for a page (System, Settings) is text only, no icon.
+- Below `lg` a rail of watched things (a site's checks) is a section picker: a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer. A rail of a few fixed pages (System, Settings) is a row of tabs.
 
 ### Settings of a thing
 
-- A thing with a rail (site, System) has Settings as its last rail entry.
-- A thing without a rail (check, client, server) has the gear in its header cluster.
+- The gear in the header cluster opens the settings of the thing you look at (site, check). On a site the rail stays beside the settings, so one click leads back, and the gear shows as current.
+- A client's settings open from the labelled **Client settings** button; the client's name beside the settings tabs leads back.
+- Instance settings are pages of Settings (group Instance), not of System.
 - Settings never sit inside a More menu.
 
 ## Icons
 
-- Main nav and rail entries have a leading mark (see Rail).
+- Main nav entries have an icon. Rail entries have none; a check keeps its status mark (see Rail).
 - The gear means "settings of what you look at": icon-only, with a tooltip. Global Settings is the labelled nav entry.
 - Every icon-only control has an accessible name and a tooltip; every decorative icon is hidden from screen readers.
 
@@ -200,21 +202,17 @@ A navigation shows the page's final above-the-fold content in one step: no skele
 - In-app links prefetch on hover through `Link` (`resources/js/components/link.tsx`); never import `Link` from `@inertiajs/react` (lint). A row body never prefetches, only its name link. A page whose response does outbound or expensive work (probes, remote storage) goes into `noHoverPrefetch` there.
 - A lazy chunk shown above the fold loads with the page: plots use `lazyChart` and the page's `preload` export (app.tsx calls it on prefetch and resolve).
 
-### Sidebar footer
+### Sidebar
 
-Status rows appear only while they are true; with nothing to report the group does not render.
+The main navigation has four groups, one per question, with a line between them and no titles: Status · Sites, Servers, System · Clients · Incidents, Maintenance. Settings is in the footer. Only Status carries a number: what is broken now, in the same muted colour as any count. The sidebar has no status rows; a warning that needs the user is a notice on Status.
 
 ## Site frame
 
-Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N", "Other checks" and Settings. The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
+Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N" and "Other checks". The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
 
 ## Site page
 
-The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body adds only numbers worth a glance and the alert line. Events, upcoming items and check tables live on their own pages.
-
-### Who gets this
-
-The full notification explainer appears only in Site settings → Alerts and on the incident page. Everywhere else it is one line with the channel count, plus a Details link for people who may open Site settings.
+The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body starts with Needs attention (one row per check that needs the user, with its cause), then numbers worth a glance, then the site's newest incidents. Events, upcoming items and check tables live on their own pages. Where an alert goes is answered in Settings (the channels), not on site, check or incident pages.
 
 ## Check detail
 

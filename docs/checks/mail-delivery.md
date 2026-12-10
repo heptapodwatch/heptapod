@@ -4,7 +4,7 @@ description: Verify that a site's outbound mail actually arrives by sending sche
 ---
 
 :::caution
-Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`), and enable **Mail delivery (experimental)** in **System → Settings → General**.
+Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`), and enable **Mail delivery (experimental)** in **Settings → General**.
 :::
 
 Sending an email from your app only proves that the app handed the message to an SMTP server or mail API. The mail delivery check verifies the full delivery path by having your site send a scheduled canary email to a mail relay that reports each arrival back to Heptapod. If a provider account locks up, SMTP credentials expire, a queue worker stalls, or DNS authentication breaks, Heptapod catches it.
@@ -22,7 +22,7 @@ Sending an email from your app only proves that the app handed the message to an
 
 Heptapod does not receive email directly. A lightweight mail relay receives each canary message and sends a small JSON summary back to Heptapod. These steps use Cloudflare Email Routing and an Email Worker, though any relay that implements the [relay HTTP contract](#relay-http-contract) works.
 
-1. As an Owner, open **System → Settings → General → Mail canary**, enter a **Canary mail address** without a `+` (for example `canary@example.com`), and select **Save**.
+1. As an Owner, open **Settings → General → Mail canary**, enter a **Canary mail address** without a `+` (for example `canary@example.com`), and select **Save**.
 2. Select **Generate secret** and copy the **Relay secret**. It is shown once. Use **Replace secret** if you ever need to rotate it; canary reports are rejected until the relay uses the new secret.
 3. In Cloudflare, enable **Email Routing** for your domain and turn on **Subaddressing** in its settings.
 4. Deploy the [example Cloudflare worker](https://github.com/heptapodwatch/heptapod/tree/main/docs/examples/mail-canary-worker). Set `HEPTAPOD_CANARY_URL` to the **Relay endpoint** shown in Heptapod, then store the secret and deploy:
@@ -34,7 +34,7 @@ Heptapod does not receive email directly. A lightweight mail relay receives each
 
 5. Add an Email Routing rule in Cloudflare for `canary@example.com` with action **Send to a Worker** pointing to `heptapod-mail-canary`.
 
-Each mail delivery check gets its own subaddress (`canary+<token>@example.com`). To disable the canary relay instance-wide, clear **Canary mail address** in **System → Settings → General**; mail delivery checks then show **Mail canary not set up** and stop evaluating.
+Each mail delivery check gets its own subaddress (`canary+<token>@example.com`). To disable the canary relay instance-wide, clear **Canary mail address** in **Settings → General**; mail delivery checks then show **Mail canary not set up** and stop evaluating.
 
 ## 2. Enable the check in Heptapod
 
