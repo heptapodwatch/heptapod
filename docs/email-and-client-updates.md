@@ -9,11 +9,11 @@ Heptapod uses email for automatic alert notifications, team invitations, passwor
 
 A fresh Heptapod installation starts with `MAIL_MAILER=log`, which writes emails to the application log without sending them. The `array` mailer also skips delivery. Deliveries made under either mailer appear as **Logged, not delivered** in your incident timelines and message history.
 
-Owners can check the active mail transport in **Settings → Email** under **Delivery**. To configure SMTP or an API mail driver in `.env.prod` and recreate the containers, follow the [email section in Configuration](./deploy/configuration.md#email). After configuring mail, open any email channel under **Settings → Notifications** and select **Send test** to confirm real delivery.
+Owners can check the active mail transport in **System → Settings → Email** under **Delivery**. To configure SMTP or an API mail driver in `.env.prod` and recreate the containers, follow the [email section in Configuration](./deploy/configuration.md#email). After configuring mail, open any email channel under **Settings → Notifications** and select **Send test** to confirm real delivery.
 
 ## Email appearance
 
-Owners customize how every email from the instance looks in **Settings → Email**. The settings apply to alert emails, system alerts, manual client updates, invitations, and account emails. A live preview beside the form lets you inspect an alert or password reset in both light and dark mode before saving.
+Owners customize how every email from the instance looks in **System → Settings → Email**. The settings apply to alert emails, system alerts, manual client updates, invitations, and account emails. A live preview beside the form lets you inspect an alert or password reset in both light and dark mode before saving.
 
 1. Choose a **Design**: **Branded** (logo, cards, status colours, and action buttons) or **Plain** (minimal text that reads like a personal email).
 2. Optionally set a **Sender name** (up to 100 characters, single line). The From email address comes from your server configuration (`MAIL_FROM_ADDRESS`).

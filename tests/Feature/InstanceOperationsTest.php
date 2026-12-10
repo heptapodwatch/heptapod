@@ -17,12 +17,12 @@ it('keeps mail and heartbeat secrets out of instance props and restricts edits t
     $admin->assignRole('Admin');
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $this->getJson(route('settings.instance.data'))->assertUnauthorized();
-    $this->actingAs($member)->getJson(route('settings.instance.data'))->assertForbidden();
-    $this->actingAs($admin)->patchJson(route('settings.instance.update'), ['name' => 'No'])->assertForbidden();
-    $this->actingAs($owner)->patchJson(route('settings.instance.update'), ['name' => 'Agency Monitor'])
+    $this->getJson(route('system.settings.data'))->assertUnauthorized();
+    $this->actingAs($member)->getJson(route('system.settings.data'))->assertForbidden();
+    $this->actingAs($admin)->patchJson(route('system.settings.update'), ['name' => 'No'])->assertForbidden();
+    $this->actingAs($owner)->patchJson(route('system.settings.update'), ['name' => 'Agency Monitor'])
         ->assertOk()->assertJsonPath('name', 'Agency Monitor');
-    $response = $this->getJson(route('settings.instance.data'))->assertOk()
+    $response = $this->getJson(route('system.settings.data'))->assertOk()
         ->assertJsonPath('name', 'Agency Monitor')->assertJsonPath('smtp.password_configured', true)
         ->assertJsonPath('heartbeat_configured', true);
     expect($response->getContent())->toContain('Agency Monitor')
@@ -39,8 +39,8 @@ it('shows real system health to operators without sending private probe details 
     $owner->assignRole('Owner');
     $member = User::factory()->create();
     $member->assignRole('Member');
-    $this->actingAs($member)->getJson(route('settings.system.data'))->assertForbidden();
-    $response = $this->actingAs($owner)->getJson(route('settings.system.data'))->assertOk()
+    $this->actingAs($member)->getJson(route('system.health.data'))->assertForbidden();
+    $response = $this->actingAs($owner)->getJson(route('system.health.data'))->assertOk()
         ->assertJsonPath('health.browserServices.lighthouse.status', 'down');
     expect($response->getContent())->not->toContain('private-body-secret')->not->toContain('service.example.test');
 });

@@ -77,7 +77,7 @@ $sheetContentOwners = [
     'resources/js/components/sheet-form.tsx' => 'The record create/edit sheet primitive.',
     'resources/js/components/ui/sidebar.tsx' => 'The mobile sidebar drawer, not a form.',
     // Its own Sheet, not the sidebar's: a second SidebarProvider would shadow the app sidebar and register a second ⌘B.
-    'resources/js/layouts/site-sections-layout.tsx' => 'The site section drawer below lg: navigation, not a form.',
+    'resources/js/components/rail.tsx' => 'The rail drawer below lg: navigation, not a form.',
     'resources/js/pages/dev/components.tsx' => 'Design-preview sheet on /dev/components, not routed.',
 ];
 /** Raw <button> elements outside components/ui/: each is a shared primitive or a row target that draws the shared ring itself. Every other button is Button. */
@@ -229,18 +229,17 @@ $failures = [];
 /** Vertical navigation remains separate; all horizontal navigation belongs to SectionTabs. */
 $navigationOwners = [
     'resources/js/components/section-tabs.tsx',
-    'resources/js/components/nav-main.tsx', // App sidebar: vertical primary navigation.
-    'resources/js/layouts/settings/layout.tsx', // Desktop grouped sidebar; mobile uses SectionTabs.
-    'resources/js/layouts/site-sections-layout.tsx', // The site rail: vertical; below lg the same list in a drawer.
+    'resources/js/components/app-sidebar.tsx', // App sidebar: the one landmark of the main navigation.
+    'resources/js/components/rail.tsx', // The one Rail (site, System, Settings): vertical; below lg the same list in a drawer.
 ];
 /** Per allowlisted file: how many link tags carry its marker attribute. */
 $markedLinkCounts = [];
 /*
  * One destination, one entry (heptapod-ui-rules Navigation): the nav owners render the one registry, the user menu holds
- * identity, theme and Log out only, and the registry lists each href once. The only shared href is the footer Settings
- * entry, which opens the first settings page.
+ * identity, theme and Log out only, and the registry lists each href once. The only shared hrefs are those of an entry
+ * that owns a rail (it has `match`: Settings, System), which opens the rail's first page.
  */
-foreach (['resources/js/components/nav-main.tsx', 'resources/js/layouts/settings/layout.tsx'] as $path) {
+foreach (['resources/js/components/nav-main.tsx', 'resources/js/layouts/settings/layout.tsx', 'resources/js/layouts/system/layout.tsx'] as $path) {
     if (! str_contains((string) file_get_contents($root.'/'.$path), "from '@/lib/navigation'")) {
         $failures[] = "{$path}: navigation owner must render entries from resources/js/lib/navigation.ts";
     }
@@ -250,13 +249,13 @@ if (preg_match_all("~from '@/routes(?:/[^']*)?'~", $userMenu, $userMenuRoutes) !
     $failures[] = 'resources/js/components/user-menu-content.tsx: the user menu links only to Log out; Settings and other destinations live in the sidebar';
 }
 $registry = (string) file_get_contents($root.'/resources/js/lib/navigation.ts');
-preg_match_all("~\{\s*title: '([^']+)',\s*href: ([^,]+),[^}]*?group: '(\w+)'~s", $registry, $entries, PREG_SET_ORDER);
+preg_match_all("~\{\s*title: '([^']+)',\s*href: ([^,]+),([^}]*?)group: '(\w+)'([^}]*)\}~s", $registry, $entries, PREG_SET_ORDER);
 if (count($entries) < 10) {
     $failures[] = 'resources/js/lib/navigation.ts: could not read the navigation registry entries';
 }
 $registryHrefs = [];
-foreach ($entries as [, $title, $href, $group]) {
-    $key = $group === 'Footer' ? 'footer:'.$href : $href;
+foreach ($entries as [, $title, $href, $before, , $after]) {
+    $key = str_contains($before.$after, 'match:') ? 'rail:'.$href : $href;
     if (isset($registryHrefs[$key])) {
         $failures[] = "resources/js/lib/navigation.ts: {$title} repeats {$href} ({$registryHrefs[$key]}); one destination, one entry";
     }

@@ -39,7 +39,7 @@ function databaseSizeSample(string $day, int $totalBytes, array $tables, array $
 }
 
 it('records one catalog sample per UTC day with the last 24 hours of intake and keeps three years of samples', function (): void {
-    $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()->assertJsonPath('health.databaseGrowth', null);
+    $this->actingAs($this->owner)->getJson('/system/data')->assertOk()->assertJsonPath('health.databaseGrowth', null);
     $check = Check::factory()->create();
     Event::factory()->for($check)->count(2)->create(['occurred_at' => now()->subHours(23)]);
     Event::factory()->for($check)->create(['occurred_at' => now()->subHours(25)]);
@@ -76,7 +76,7 @@ it('records one catalog sample per UTC day with the last 24 hours of intake and 
     expect(json_decode(DB::table('database_size_samples')->where('sampled_on', '2026-10-07')->value('intake'), true))
         ->toMatchArray(['hourly_rollups' => 3, 'daily_rollups' => 3]);
 
-    $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()
+    $this->actingAs($this->owner)->getJson('/system/data')->assertOk()
         ->assertJsonPath('health.databaseGrowth.sampleCount', 2)->assertJsonPath('health.databaseGrowth.measured', false);
 });
 
@@ -94,7 +94,7 @@ it('levels the projection off at the enforced retention windows and fits it agai
             ['check_results' => 100, 'attempts' => 100, 'hourly_rollups' => 24, 'daily_rollups' => 0, 'history' => 0]);
     }
 
-    $growth = $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    $growth = $this->actingAs($this->owner)->getJson('/system/data')->assertOk()->json('health.databaseGrowth');
 
     expect($growth)->toMatchArray(['measured' => true, 'sampleCount' => 7,
         'in30DaysBytes' => 10_000_000 + 2_100_000 + 600_000 + 72_000,
@@ -110,13 +110,13 @@ it('levels the projection off at the enforced retention windows and fits it agai
 
     // Without hourly deletion the configured 92 days are not enforced, so hourly rollups keep growing and nothing levels off.
     config(['monitoring.hourly_rollup_deletion_enabled' => false]);
-    $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    $growth = $this->getJson('/system/data')->assertOk()->json('health.databaseGrowth');
     expect($growth)->toMatchArray(['plateauBytes' => null, 'plateauOn' => null, 'monthlyGrowthBytes' => 72_000, 'in365DaysBytes' => 12_700_000 + 876_000])
         ->and($growth['classes'][2])->toMatchArray(['dataClass' => 'hourly_rollups', 'retentionDays' => 92, 'retentionEnforced' => false]);
 
     // While a monthly partition of an earlier release remains, check results may stay a month past the setting: 30 + 31 days.
     DB::statement("CREATE TABLE check_runs_2027_06 PARTITION OF check_runs FOR VALUES FROM ('2027-06-01T00:00:00Z') TO ('2027-07-01T00:00:00Z')");
-    $growth = $this->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    $growth = $this->getJson('/system/data')->assertOk()->json('health.databaseGrowth');
     expect($growth['classes'][0])->toMatchArray(['dataClass' => 'check_results', 'in365DaysBytes' => 6_100_000, 'retentionDays' => 30]);
 });
 
@@ -125,7 +125,7 @@ it('estimates unbounded growth from the current intake before a week of samples 
     // History has no enforced retention: 5000 B per event at 20 events a day grows 100 000 B a day without limit.
     databaseSizeSample('2026-10-06', 2_000_000, ['events' => ['bytes' => 50_000, 'rows' => 10]], ['history' => 20]);
 
-    $growth = $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()->json('health.databaseGrowth');
+    $growth = $this->actingAs($this->owner)->getJson('/system/data')->assertOk()->json('health.databaseGrowth');
 
     expect($growth)->toMatchArray(['measured' => false, 'sampleCount' => 1, 'in90DaysBytes' => 11_000_000, 'in365DaysBytes' => 38_500_000,
         'plateauBytes' => null, 'monthlyGrowthBytes' => 3_000_000])
@@ -135,7 +135,7 @@ it('estimates unbounded growth from the current intake before a week of samples 
 
     // Five days later the free space is read again; only growth after today counts against it, not the days since the sample.
     $this->travelTo(CarbonImmutable::parse('2026-10-11T12:00:00Z'));
-    $this->getJson('/settings/system/data')->assertOk()->assertJsonPath('health.databaseGrowth.disk.fillsOn', '2026-10-21');
+    $this->getJson('/system/data')->assertOk()->assertJsonPath('health.databaseGrowth.disk.fillsOn', '2026-10-21');
 });
 
 it('says plainly when the database disk cannot be read instead of guessing its free space', function (?string $path, ?DiskReadFailure $failure): void {
@@ -143,7 +143,7 @@ it('says plainly when the database disk cannot be read instead of guessing its f
     $this->disk->samples['/fixture/postgres'] = new DiskReadException(DiskReadFailure::Missing, '/fixture/postgres');
     databaseSizeSample('2026-10-06', 2_000_000, ['events' => ['bytes' => 50_000, 'rows' => 10]], ['history' => 20]);
 
-    $this->actingAs($this->owner)->getJson('/settings/system/data')->assertOk()
+    $this->actingAs($this->owner)->getJson('/system/data')->assertOk()
         ->assertJsonPath('health.databaseGrowth.disk', ['path' => $path, 'failure' => $failure?->value, 'freeBytes' => null, 'fillsOn' => null, 'spareBytes' => null]);
 })->with([
     'unreadable path' => ['/fixture/postgres', DiskReadFailure::Missing],

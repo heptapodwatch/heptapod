@@ -19,8 +19,8 @@ it('prefetches page links on hover but never a write or a page whose response ru
     render(
         <>
             <Link href="/sites/3">Site</Link>
-            <Link href="/settings/system">System health</Link>
-            <Link href="/settings/updates?backup_archives_page=2">Updates</Link>
+            <Link href="/system">System health</Link>
+            <Link href="/system/updates?backup_archives_page=2">Updates</Link>
             <Link href="/logout" method="post">
                 Log out
             </Link>

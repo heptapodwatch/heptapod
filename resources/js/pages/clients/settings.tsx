@@ -150,7 +150,13 @@ export default function ClientSettings({
 
     return (
         <>
-            <Head title={t(creating ? 'New client' : 'Client settings')} />
+            <Head
+                title={
+                    client
+                        ? `${client.name} · ${t('Settings')}`
+                        : t('New client')
+                }
+            />
             <PageContainer>
                 {client ? (
                     <ClientHeader

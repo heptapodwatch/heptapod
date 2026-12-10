@@ -1,6 +1,5 @@
 import 'virtual:page-catalog/settings';
 import { TooltipHint } from '@/components/truncated-text';
-import { PageContainer } from '@/components/page-container';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { SectionHeading } from '@/components/section-heading';
 import { StatusBadge } from '@/components/monitoring';
@@ -25,7 +24,7 @@ import { focusRingClass } from '@/lib/interaction';
 import { StatTile } from '@/components/stat-tile';
 import { DatabaseGrowth } from '@/components/database-growth';
 import { useFormat } from '@/hooks/use-format';
-import { data as readData } from '@/routes/settings/system';
+import { data as readData } from '@/routes/system/health';
 import { TextLink } from '@/components/text-link';
 import {
     Tooltip,
@@ -191,7 +190,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
         Object.values(health.queues).some((metric) => metric.status !== 'ok');
 
     return (
-        <PageContainer aria-busy={query.processing}>
+        <div aria-busy={query.processing} className="space-y-6">
             <Head title={t('System health')} />
             <PageHeader
                 title={t('System health')}
@@ -815,6 +814,6 @@ export default function System({ systemPage }: { systemPage: Page }) {
                 </p>
             </section>
             <DatabaseGrowth growth={health.databaseGrowth} />
-        </PageContainer>
+        </div>
     );
 }

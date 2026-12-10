@@ -26,7 +26,7 @@ it('requests a real queued backup, locks busy controls, refreshes terminal outco
     $this->actingAs($owner);
     $button = $locale === 'de' ? 'Jetzt sichern' : 'Back up now';
     $refresh = $locale === 'de' ? 'Aktualisieren' : 'Refresh';
-    $page = visit('/settings/updates')->assertEnabled($button);
+    $page = visit('/system/updates')->assertEnabled($button);
     $page->script('window.__backupBusy = false; new MutationObserver(() => { const root = document.querySelector("[aria-busy=true]"); if (root && Array.from(root.querySelectorAll("button")).filter(button => !button.closest("summary")).every(button => button.disabled)) window.__backupBusy = true; }).observe(document.querySelector("main"), { attributes: true, subtree: true });');
     $page->click($button)->assertSee($locale === 'de' ? 'Sicherungsanfrage' : 'Backup request')
         ->assertSee($locale === 'de' ? 'In Warteschlange' : 'Queued')->assertDisabled($button);
@@ -58,7 +58,7 @@ it('shows unknown observations without invented archives or recoverability in th
     $owner = User::factory()->create(['locale' => $locale]);
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    $page = visit('/settings/updates')->assertSee($locale === 'de' ? 'Keine Sicherungsläufe aufgezeichnet.' : 'No backup runs recorded.')
+    $page = visit('/system/updates')->assertSee($locale === 'de' ? 'Keine Sicherungsläufe aufgezeichnet.' : 'No backup runs recorded.')
         ->assertSee($locale === 'de' ? 'Unbekannt' : 'Unknown')
         ->assertDisabled($locale === 'de' ? 'Release-Prüfung deaktivieren' : 'Disable release checks')
         ->assertDontSee('214 MB')->assertDontSee('/srv/heptapod');
@@ -89,7 +89,7 @@ it('preserves release observations on request errors and recovers without wideni
     $owner = User::factory()->create(['locale' => 'en']);
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    $page = visit('/settings/profile')->click('Updates & backups')->assertPathIs('/settings/updates');
+    $page = visit('/settings/profile')->click('Updates & backups')->assertPathIs('/system/updates');
     $page->click('Disable release checks')->assertSee('Release checks disabled by Owner');
     expect(app(InstanceSettings::class)->refresh()->updates_enabled)->toBeFalse();
     $page->click('Enable release checks')->assertSee('No release check recorded');
@@ -123,7 +123,7 @@ it('separates cached release metadata from current availability', function (stri
     $owner = User::factory()->create(['locale' => 'en']);
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    $page = visit('/settings/updates')->assertSee($message)->assertSee('Check details')->assertNoJavaScriptErrors();
+    $page = visit('/system/updates')->assertSee($message)->assertSee('Check details')->assertNoJavaScriptErrors();
     if ($state !== 'reachable') {
         $page->assertDontSee('v1.2.3 available');
     }
@@ -133,7 +133,7 @@ it('recovers from a concurrent backup request without creating a duplicate', fun
     $owner = User::factory()->create(['locale' => 'en']);
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    $page = visit('/settings/updates')->assertEnabled('Back up now');
+    $page = visit('/system/updates')->assertEnabled('Back up now');
     app(RequestBackup::class)($owner);
     $page->click('Back up now')->assertSee('A backup is already queued or running.')
         ->assertDisabled('Back up now')->click('Refresh')->assertSee('Queued')->assertDisabled('Back up now')->assertNoJavaScriptErrors();
@@ -146,6 +146,6 @@ it('distinguishes an unreachable archive disk from an empty inventory', function
     $owner = User::factory()->create(['locale' => 'en']);
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    visit('/settings/updates')->assertSee('Archive disk unreachable')->assertSee('Archive inventory unavailable.')
+    visit('/system/updates')->assertSee('Archive disk unreachable')->assertSee('Archive inventory unavailable.')
         ->assertDontSee('No archives found on the configured disk.')->assertNoJavaScriptErrors();
 });

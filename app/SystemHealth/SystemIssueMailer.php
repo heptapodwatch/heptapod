@@ -289,7 +289,7 @@ final readonly class SystemIssueMailer implements AlertRule
         $message = new AlertMessage($event->id, $recovered ? AlertSeverity::Recovered : ($issue->severity() === HealthStatus::Down ? AlertSeverity::Down : AlertSeverity::Warning),
             'system_mail.subject_'.($recovered ? 'recovered' : 'open'), ['title' => $this->issueTitle($issue, $locale)], 'system_mail.facts', [],
             null, $this->settings->name, config()->string('app.url'), null, $issue->opened_at->utc(), null, null,
-            route('settings.system.edit'), systemFacts: [$mail->lead ?? $mail->preheader, ...$facts]);
+            route('system.health'), systemFacts: [$mail->lead ?? $mail->preheader, ...$facts]);
 
         return new SystemIssueNotification($message, $mail, $event->id.':'.$channel->id);
     }
@@ -349,7 +349,7 @@ final readonly class SystemIssueMailer implements AlertRule
             footerWhy: __($team ? 'system_mail.why_team' : ($owner ? 'system_mail.why_owner' : 'system_mail.why_admin'), locale: $locale),
             instance: $this->settings->name.' · '.parse_url(config()->string('app.url'), PHP_URL_HOST), tone: $tone, lead: $lead,
             blocks: [new FactsBlock(__('system_mail.facts', locale: $locale), $rows)],
-            primary: ['label' => __('system_mail.open_system_health', locale: $locale), 'url' => route('settings.system.edit')], design: $this->settings->mail_design);
+            primary: ['label' => __('system_mail.open_system_health', locale: $locale), 'url' => route('system.health')], design: $this->settings->mail_design);
     }
 
     private function issueTitle(SystemIssue $issue, string $locale): string

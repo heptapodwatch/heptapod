@@ -6,13 +6,7 @@ use Heptapod\Http\Controllers\Notifications\OwnNotificationSettingsController;
 use Heptapod\Http\Controllers\Notifications\TeamNotificationSettingsController;
 use Heptapod\Http\Controllers\Settings\AlertSensitivityController;
 use Heptapod\Http\Controllers\Settings\ApiTokensController;
-use Heptapod\Http\Controllers\Settings\BackupController;
-use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
-use Heptapod\Http\Controllers\Settings\EmailController;
-use Heptapod\Http\Controllers\Settings\EmailLogoController;
-use Heptapod\Http\Controllers\Settings\EmailPreviewController;
 use Heptapod\Http\Controllers\Settings\ImportOhDearController;
-use Heptapod\Http\Controllers\Settings\InstanceController;
 use Heptapod\Http\Controllers\Settings\InvitationResendController;
 use Heptapod\Http\Controllers\Settings\InvitationRevokeController;
 use Heptapod\Http\Controllers\Settings\MembersController;
@@ -21,8 +15,6 @@ use Heptapod\Http\Controllers\Settings\ProfileController;
 use Heptapod\Http\Controllers\Settings\RetryOhDearImportController;
 use Heptapod\Http\Controllers\Settings\SecurityController;
 use Heptapod\Http\Controllers\Settings\StartOhDearImportController;
-use Heptapod\Http\Controllers\Settings\SystemHealthController;
-use Heptapod\Http\Controllers\Settings\UpdateStatusController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
@@ -56,10 +48,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('settings/notifications/data', [OwnNotificationSettingsController::class, 'show'])->name('settings.notifications.data');
 
     Route::middleware('can:'.Capability::Manage->value)->group(function (): void {
-        Route::get('settings/system', [SystemHealthController::class, 'edit'])->name('settings.system.edit');
-        Route::get('settings/system/data', SystemHealthController::class)->name('settings.system.data');
-        Route::get('settings/updates', [UpdateStatusController::class, 'edit'])->name('settings.updates.edit');
-        Route::get('settings/updates/data', [UpdateStatusController::class, 'show'])->name('settings.updates.status');
         Route::get('settings/members', [MembersController::class, 'edit'])->name('settings.members.index');
         Route::get('settings/members/data', [MembersController::class, 'index'])->name('settings.members.data');
         Route::post('settings/members/invitations', [MembersController::class, 'store'])->name('settings.members.invite');
@@ -82,18 +70,6 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     });
 
     Route::middleware('can:'.Capability::ManageInstance->value)->group(function (): void {
-        Route::get('settings/instance', [InstanceController::class, 'edit'])->name('settings.instance.edit');
-        Route::get('settings/instance/data', [InstanceController::class, 'show'])->name('settings.instance.data');
-        Route::patch('settings/instance', [InstanceController::class, 'update'])->name('settings.instance.update');
-        Route::post('settings/canary-mail/secret', CanaryMailSecretController::class)->name('settings.canary-mail.secret');
-        Route::get('settings/email', [EmailController::class, 'edit'])->name('settings.email.edit');
-        Route::patch('settings/email', [EmailController::class, 'update'])->name('settings.email.update');
-        Route::get('settings/email/preview', EmailPreviewController::class)->name('settings.email.preview');
-        Route::get('settings/email/logo/{variant}/{file}', EmailLogoController::class)->whereIn('variant', ['light', 'dark'])
-            ->where('file', '[a-f0-9]{64}\\.(png|jpg)')->name('settings.email.logo');
-        Route::get('settings/backups/data', [BackupController::class, 'index'])->name('settings.backups.data');
-        Route::post('settings/backups', [BackupController::class, 'store'])->middleware('throttle:backup-now')->name('settings.backups.store');
-        Route::patch('settings/updates', [UpdateStatusController::class, 'update'])->name('settings.updates.update');
         Route::delete('settings/notifications/team/migration-report', DismissNotificationMigrationReportController::class)->name('settings.notifications.team.migration-report.dismiss');
     });
 });

@@ -198,7 +198,7 @@ export default function IncidentDetail(
     }, [ownRun]);
     return (
         <>
-            <Head title={header.name} />
+            <Head title={`${header.name} · ${t('Incident')} #${incident.id}`} />
             <PageContainer>
                 <IncidentEpisode
                     page={page}

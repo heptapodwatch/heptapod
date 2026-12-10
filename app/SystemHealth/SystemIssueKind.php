@@ -58,7 +58,7 @@ enum SystemIssueKind: string
             self::CheckNotFresh => 'system_issue.check_not_fresh.action',
             self::DiskSpaceLow => 'Check the path and its free space. Warning below 20%; critical below 10%.',
             self::MaintenanceFailed => 'Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.',
-            self::BackupFailed => 'Check the backup disk and its credentials, then start a backup in Settings › Updates.',
+            self::BackupFailed => 'Check the backup disk and its credentials, then start a backup in System › Updates & backups.',
             self::BackupStale => 'Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.',
             self::SchedulerStale => 'Checks, maintenance and backups do not run. Restart the scheduler and dispatcher services.',
             self::ChecksNotRunning => 'Checks are due but no results arrive. Check that the worker service exists and is running.',
@@ -78,10 +78,10 @@ enum SystemIssueKind: string
     public function navigationAction(?User $user): array
     {
         if ($this === self::MailLogOnly && $user instanceof User && Capability::ManageInstance->allows($user)) {
-            return ['action_key' => 'Open mail settings', 'href' => route('settings.email.edit')];
+            return ['action_key' => 'Open mail settings', 'href' => route('system.email.edit')];
         }
         if ($user instanceof User && Capability::Manage->allows($user)) {
-            return ['action_key' => 'Open System health', 'href' => route('settings.system.edit')];
+            return ['action_key' => 'Open System health', 'href' => route('system.health')];
         }
 
         return ['action_key' => 'Learn more', 'href' => $this === self::MailLogOnly

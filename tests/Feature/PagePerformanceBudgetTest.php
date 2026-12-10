@@ -95,10 +95,10 @@ it('keeps page query counts constant from three to thirty sites', function (stri
     'sites history, 100 per page' => ['/sites?per_page=100', 'sites/index', 'sites_history'],
     'incidents list, 100 per page' => ['/incidents?per_page=100', 'incidents/index', ''],
     'clients list, 100 per page' => ['/clients?per_page=100', 'clients/index', ''],
-    'runs, 100 per page' => ['/runs?per_page=100', 'runs/index', ''],
+    'runs, 100 per page' => ['/system/runs?per_page=100', 'system/runs', ''],
     'activity' => ['/activity?period=7d', 'activity/index', ''],
     'activity live head' => ['/activity?period=7d', 'activity/index', 'head'],
-    'runs history, 100 per page' => ['/runs?per_page=100', 'runs/index', 'runs,next_cursor'],
+    'runs history, 100 per page' => ['/system/runs?per_page=100', 'system/runs', 'runs,next_cursor'],
 ]);
 
 it('keeps fixed-seed page props within the JSON payload budget', function (string $path, string $component, string $props, int $budget): void {

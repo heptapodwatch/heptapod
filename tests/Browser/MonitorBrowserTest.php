@@ -401,7 +401,7 @@ it('offers only sidebar navigation links that resolve to available pages', funct
     foreach (array_unique($paths) as $path) {
         $this->get($path)->assertOk();
     }
-    $page->assertPresent('nav a[href="/runs"]')->click('nav a[href="/activity"]')
+    $page->assertPresent('nav a[href="/system/runs"]')->click('nav a[href="/activity"]')
         ->assertPathIs('/activity')->assertNoJavaScriptErrors();
 });
 

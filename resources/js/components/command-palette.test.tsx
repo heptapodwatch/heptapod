@@ -82,6 +82,8 @@ it('offers every destination once and navigates to it', () => {
         selector: '[cmdk-group-heading]',
     }).parentElement!;
     expect(goTo.querySelectorAll('[cmdk-item]')).toHaveLength(hrefs.size);
+    // System and System health share /system: one command that keeps the G H hint.
+    expect(option('SystemG H')).toBeTruthy();
     fireEvent.click(option('Notifications'));
     expect(visit).toHaveBeenCalledWith('/settings/notifications/team');
 });

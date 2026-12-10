@@ -28,7 +28,7 @@ it('renders each health cause as a warning notice below the page title with its 
         {
             title_key: 'Email delivery is not configured',
             action_key: 'Configure email delivery',
-            href: '/settings/system',
+            href: '/system',
         },
     ];
     renderHeader();
@@ -39,7 +39,7 @@ it('renders each health cause as a warning notice below the page title with its 
         screen
             .getByRole('link', { name: 'Configure email delivery' })
             .getAttribute('href'),
-    ).toBe('/settings/system');
+    ).toBe('/system');
     const heading = screen.getByRole('heading', { level: 1 });
     expect(
         heading.compareDocumentPosition(notice) &

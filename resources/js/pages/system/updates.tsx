@@ -3,7 +3,6 @@ import { ActionNoteSlot } from '@/components/action-note-slot';
 import { TooltipHint } from '@/components/truncated-text';
 import { Disclosure } from '@/components/ui/disclosure';
 import InputError from '@/components/input-error';
-import { PageContainer } from '@/components/page-container';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { SectionHeading } from '@/components/section-heading';
 import { CooldownReason, useCooldown } from '@/components/cooldown-reason';
@@ -39,8 +38,8 @@ import { useFormat } from '@/hooks/use-format';
 import {
     data as backupData,
     store as requestBackup,
-} from '@/routes/settings/backups';
-import { status, update } from '@/routes/settings/updates';
+} from '@/routes/system/backups';
+import { status, update } from '@/routes/system/updates';
 import 'virtual:page-catalog/settings';
 
 type Page = Heptapod.Data.Ui.UpdatesSettingsPageData;
@@ -225,7 +224,7 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
         keep_yearly_backups_for_years: 'Keep yearly backups for :count years',
     };
     return (
-        <PageContainer aria-busy={busy}>
+        <div aria-busy={busy} className="space-y-6">
             <Head title={t('Updates & backups')} />
             <PageHeader
                 title={t('Updates & backups')}
@@ -757,7 +756,7 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                     docs/deploy/operations.md
                 </code>
             </FormSection>
-        </PageContainer>
+        </div>
     );
 }
 

@@ -12,7 +12,7 @@ import {
     type RunState,
 } from '@/lib/live-store';
 import { show as importRun } from '@/routes/settings/import/ohdear/runs';
-import { edit as updatesPage } from '@/routes/settings/updates';
+import { edit as updatesPage } from '@/routes/system/updates';
 import { show as checkShow } from '@/routes/sites/checks';
 
 /** An own result shows for about a minute after it finished (RunningNowReader::OWN_RESULT_SECONDS). */

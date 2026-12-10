@@ -14,6 +14,6 @@ it('opens every run from Activity on mobile when the translated link wraps', fun
     $this->actingAs($owner);
 
     visit('/activity')->resize(390, 844)
-        ->click('main a[href="/runs"]')->assertPathIs('/runs')
+        ->click('main a[href="/system/runs"]')->assertPathIs('/system/runs')
         ->assertSee('Versuchsverlauf')->assertNoJavaScriptErrors();
 });

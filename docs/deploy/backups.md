@@ -13,7 +13,7 @@ If you store application files on S3 (`HEPTAPOD_STORAGE_DISK=s3`), objects in th
 
 ## Schedule and retention
 
-Daily cleanup applies these defaults (configured in `.env.prod` and visible under **Settings → General**):
+Daily cleanup applies these defaults (configured in `.env.prod` and visible under **System → Settings → General**):
 
 - Keep all backups for **7 days** (`BACKUP_KEEP_ALL_DAYS`)
 - Keep daily backups for **16 days** (`BACKUP_KEEP_DAILY_DAYS`)
@@ -26,7 +26,7 @@ Pre-upgrade backups created by `scripts/upgrade.sh` live separately under `/back
 
 ## View, run, and copy backups off-server
 
-Owners see recent archives and run outcomes under **Operations → Updates & backups**, and can trigger an on-demand backup there. The web UI never restores a backup; restoration always runs on the server.
+Owners see recent archives and run outcomes under **System → Updates & backups**, and can trigger an on-demand backup there. The web UI never restores a backup; restoration always runs on the server.
 
 Commands below use a hosted installation in `/opt/heptapod` with `sudo` (on a Git checkout in `$HOME/heptapod`, omit `sudo`). To trigger a backup manually and copy archives off the Docker volume:
 
@@ -100,6 +100,6 @@ Test a restore on a separate server before you need one. Verifying that an archi
 
 ## Backup health alerts
 
-A failed backup opens the `backup_failed` system issue, and going **26 hours** without a successful backup opens `backup_stale`. Both appear under **Operations → System health** and notify Owners, opted-in Admins, and any team channels subscribed to System alerts.
+A failed backup opens the `backup_failed` system issue, and going **26 hours** without a successful backup opens `backup_stale`. Both appear under **System → System health** and notify Owners, opted-in Admins, and any team channels subscribed to System alerts.
 
 A stopped server cannot report itself. Configure an external [watchdog](../watchdog.md) to alert you when the server or scheduler goes down.

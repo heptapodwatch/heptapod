@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 const EmailLogoController = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: EmailLogoController.url(args, options),
@@ -11,13 +11,13 @@ const EmailLogoController = (args: { variant: string | number, file: string | nu
 
 EmailLogoController.definition = {
     methods: ["get","head"],
-    url: '/settings/email/logo/{variant}/{file}',
+    url: '/system/settings/email/logo/{variant}/{file}',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 EmailLogoController.url = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
@@ -43,7 +43,7 @@ EmailLogoController.url = (args: { variant: string | number, file: string | numb
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 EmailLogoController.get = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: EmailLogoController.url(args, options),
@@ -53,7 +53,7 @@ EmailLogoController.get = (args: { variant: string | number, file: string | numb
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 EmailLogoController.head = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: EmailLogoController.url(args, options),
@@ -63,7 +63,7 @@ EmailLogoController.head = (args: { variant: string | number, file: string | num
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 const EmailLogoControllerForm = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailLogoController.url(args, options),
@@ -73,7 +73,7 @@ const EmailLogoControllerForm = (args: { variant: string | number, file: string 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 EmailLogoControllerForm.get = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailLogoController.url(args, options),
@@ -83,7 +83,7 @@ EmailLogoControllerForm.get = (args: { variant: string | number, file: string | 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailLogoController::__invoke
 * @see app/Http/Controllers/Settings/EmailLogoController.php:16
-* @route '/settings/email/logo/{variant}/{file}'
+* @route '/system/settings/email/logo/{variant}/{file}'
 */
 EmailLogoControllerForm.head = (args: { variant: string | number, file: string | number } | [variant: string | number, file: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailLogoController.url(args, {

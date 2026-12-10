@@ -54,7 +54,7 @@ After the first run, the **Application health** tab lists every reported compone
 
 When editing an already-enabled check from its **Configure** sheet, select **Test health endpoint** to verify reachability, authentication, freshness, and JSON structure before **Save** unlocks. If you change **URL** to a different scheme, host, or port, re-enter **Shared secret** and any secret **Request headers** values so stored credentials are never sent to another origin.
 
-To mute alerts temporarily, use **Snooze** in the check header; see [Alert sensitivity](../alert-sensitivity.md).
+To mute alerts temporarily, use **Snooze** under **More actions** in the check header; see [Alert sensitivity](../alert-sensitivity.md).
 
 ## Laravel and Composer security advisories
 

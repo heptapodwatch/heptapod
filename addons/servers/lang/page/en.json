@@ -52,7 +52,6 @@
     "servers.list.count_one": "{{formattedCount}} server",
     "servers.list.count_other": "{{formattedCount}} servers",
     "servers.link.unknown_site": "One of these sites does not exist or is not visible to you.",
-    "servers.settings.action": "Settings…",
     "servers.mounts.hidden": "Ignored: {{mounts}}.",
     "servers.mounts.change": "Change…",
     "servers.alert.disk_full.title": "Disk almost full on :server",

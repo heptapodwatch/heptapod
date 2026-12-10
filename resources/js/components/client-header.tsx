@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ClientMark } from '@/components/client-mark';
 import { PageHeader } from '@/components/page-header';
 import { SectionTabs } from '@/components/section-tabs';
+import { SettingsGear } from '@/components/settings-gear';
 import {
     notifications as clientNotifications,
     settings as clientSettings,
@@ -31,6 +32,15 @@ export function ClientHeader({
                 title={client.name}
                 description={t('pages.client.header_description')}
                 leading={<ClientMark client={client} />}
+                gear={
+                    canManage && (
+                        <SettingsGear
+                            label={t('Client settings')}
+                            href={clientSettings.url(client.id)}
+                            current={section === 'settings'}
+                        />
+                    )
+                }
                 meta={
                     client.archived_at ? (
                         <span>
@@ -70,11 +80,6 @@ export function ClientHeader({
                                   value: 'notifications',
                                   label: t('Notifications'),
                                   href: clientNotifications.url(client.id),
-                              },
-                              {
-                                  value: 'settings',
-                                  label: t('Settings'),
-                                  href: clientSettings.url(client.id),
                               },
                           ]
                         : []),

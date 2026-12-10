@@ -13,7 +13,7 @@ vi.mock('@inertiajs/react', () => ({
         ...props
     }: ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
     usePage: () => ({
-        url: '/runs',
+        url: '/system/runs',
         props: { timezone: 'UTC', auth: { user: { id: 7 } } },
     }),
     router: { on: () => () => {}, reload: vi.fn() },
@@ -105,8 +105,9 @@ function board(
     return { current, queued_more: 0, finished };
 }
 
+/** The lane that shows the site's card; null once its run has finished (the attempt history holds it). */
 function columnOf(container: HTMLElement, site: string): string | null {
-    for (const column of ['queued', 'running', 'finished'])
+    for (const column of ['queued', 'running'])
         if (
             within(
                 container.querySelector<HTMLElement>(
@@ -124,7 +125,7 @@ function advance(ms: number) {
     });
 }
 
-it('holds a fast run in Queued and Running for their minimum dwell before it reaches Finished', () => {
+it('holds a fast run in Queued and Running for their minimum dwell before it leaves the board', () => {
     const { container, rerender } = render(
         <RunBoard data={board([active(1, 'queued')], [])} scope="" />,
     );
@@ -141,8 +142,7 @@ it('holds a fast run in Queued and Running for their minimum dwell before it rea
     advance(1199);
     expect(columnOf(container, 'Site 1')).toBe('running');
     advance(1);
-    expect(columnOf(container, 'Site 1')).toBe('finished');
-    expect(container.textContent).toContain('87 ms');
+    expect(columnOf(container, 'Site 1')).toBeNull();
 });
 
 it('queues a burst of fast runs instead of dropping any, each on its own clock', () => {
@@ -159,47 +159,18 @@ it('queues a burst of fast runs instead of dropping any, each on its own clock',
     expect(columnOf(container, 'Site 2')).toBe('running');
 
     advance(100);
-    expect(columnOf(container, 'Site 1')).toBe('finished');
+    expect(columnOf(container, 'Site 1')).toBeNull();
     expect(columnOf(container, 'Site 2')).toBe('running');
     advance(1000);
-    expect(columnOf(container, 'Site 2')).toBe('finished');
+    expect(columnOf(container, 'Site 2')).toBeNull();
 });
 
-it('shows a run that was never on the board in its real column at once', () => {
+it('never shows a run that finished before it reached the board', () => {
     const { container, rerender } = render(
         <RunBoard data={board([], [])} scope="" />,
     );
     rerender(<RunBoard data={board([], [done(3)])} scope="" />);
-    expect(columnOf(container, 'Site 3')).toBe('finished');
-});
-
-it("shows every finished result as a visible chip, uptime failures as Failed, and You on the viewer's own run", () => {
-    const { container } = render(
-        <RunBoard
-            data={board(
-                [],
-                [
-                    {
-                        ...done(1),
-                        result: 'failed',
-                        summary: 'causes.error',
-                        actor_id: 7,
-                    },
-                    { ...done(2), result: 'failed', check_type: 'cron' },
-                ],
-            )}
-            scope=""
-        />,
-    );
-    const finished = container.querySelector<HTMLElement>(
-        '[data-run-column="finished"]',
-    )!;
-    const [uptime, cron] = within(finished).getAllByRole('listitem');
-    // The headline does not replace the result word.
-    expect(within(uptime!).getByText('Failed')).toBeTruthy();
-    expect(within(uptime!).getByText('You')).toBeTruthy();
-    expect(within(cron!).getByText('Failed')).toBeTruthy();
-    expect(within(cron!).queryByText('You')).toBeNull();
+    expect(columnOf(container, 'Site 3')).toBeNull();
 });
 
 it('moves cards without delay under reduced motion', () => {
@@ -208,35 +179,8 @@ it('moves cards without delay under reduced motion', () => {
         <RunBoard data={board([active(1, 'queued')], [])} scope="" />,
     );
     rerender(<RunBoard data={board([], [done(1)])} scope="" />);
-    expect(columnOf(container, 'Site 1')).toBe('finished');
+    expect(columnOf(container, 'Site 1')).toBeNull();
 });
-
-it('shows the newest eight finished runs and links the rest to the attempt history', () => {
-    const many = Array.from({ length: 20 }, (_, index) => done(index + 1));
-    const { container, rerender } = render(
-        <RunBoard data={board([], many)} scope="" />,
-    );
-    const column = container.querySelector<HTMLElement>(
-        '[data-run-column="finished"]',
-    )!;
-    expect(within(column).getAllByRole('listitem')).toHaveLength(8);
-    expect(within(column).getByText('Site 8')).toBeTruthy();
-    expect(within(column).queryByText('Site 9')).toBeNull();
-    expect(
-        within(column)
-            .getByRole('link', { name: 'runs.board.showHistory' })
-            .getAttribute('href'),
-    ).toBe('#run-history');
-
-    rerender(<RunBoard data={board([], many.slice(0, 8))} scope="" />);
-    expect(
-        within(column).queryByRole('link', { name: 'runs.board.showHistory' }),
-    ).toBeNull();
-});
-
-function finishedAt(attempt: number, endedAt: string) {
-    return { ...done(attempt), ended_at: endedAt };
-}
 
 function setHidden(hidden: boolean) {
     Object.defineProperty(document, 'hidden', {
@@ -248,7 +192,7 @@ function setHidden(hidden: boolean) {
     });
 }
 
-it('shows a run that finished while the tab was hidden in Finished at once after return', () => {
+it('drops a run that finished while the tab was hidden at once after return', () => {
     const { container, rerender } = render(
         <RunBoard data={board([active(1, 'queued')], [])} scope="" />,
     );
@@ -257,7 +201,7 @@ it('shows a run that finished while the tab was hidden in Finished at once after
     setHidden(false);
     // The resync reload after return reports the run as finished long ago.
     rerender(<RunBoard data={board([], [done(1)])} scope="" />);
-    expect(columnOf(container, 'Site 1')).toBe('finished');
+    expect(columnOf(container, 'Site 1')).toBeNull();
 
     // Later fast runs get their dwell again.
     rerender(
@@ -265,41 +209,6 @@ it('shows a run that finished while the tab was hidden in Finished at once after
     );
     rerender(<RunBoard data={board([], [done(2), done(1)])} scope="" />);
     expect(columnOf(container, 'Site 2')).toBe('running');
-});
-
-it('keeps Finished newest-first when a held run arrives after newer and older results', () => {
-    const { container, rerender } = render(
-        <RunBoard
-            data={board(
-                [active(1, 'running')],
-                [finishedAt(3, '2026-10-21T11:59:00+00:00')],
-            )}
-            scope=""
-        />,
-    );
-    // Run 1 finishes; run 4 (never on the board) finishes later and shows at once.
-    rerender(
-        <RunBoard
-            data={board(
-                [],
-                [
-                    finishedAt(4, '2026-10-21T12:00:02+00:00'),
-                    finishedAt(1, '2026-10-21T12:00:01+00:00'),
-                    finishedAt(3, '2026-10-21T11:59:00+00:00'),
-                ],
-            )}
-            scope=""
-        />,
-    );
-    const order = () =>
-        [
-            ...container.querySelectorAll(
-                '[data-run-column="finished"] li[data-flip-key]',
-            ),
-        ].map((item) => item.textContent?.match(/Site \d+/)?.[0]);
-    expect(order()).toEqual(['Site 4', 'Site 3']);
-    advance(1200);
-    expect(order()).toEqual(['Site 4', 'Site 1', 'Site 3']);
 });
 
 it('counts in the column headings and the mobile tabs match the cards shown during a dwell', () => {
@@ -317,11 +226,7 @@ it('counts in the column headings and the mobile tabs match the cards shown duri
     ).getAllByRole('radio');
     for (const step of [0, 400, 800]) {
         advance(step);
-        for (const [index, column] of [
-            'queued',
-            'running',
-            'finished',
-        ].entries()) {
+        for (const [index, column] of ['queued', 'running'].entries()) {
             const cards = container.querySelectorAll(
                 `[data-run-column="${column}"] li[data-flip-key]`,
             ).length;
@@ -332,7 +237,7 @@ it('counts in the column headings and the mobile tabs match the cards shown duri
         }
     }
     expect(columnOf(container, 'Site 1')).toBe('running');
-    expect(columnOf(container, 'Site 2')).toBe('finished');
+    expect(columnOf(container, 'Site 2')).toBeNull();
 });
 
 it('clears the dwell timer on unmount and shows the new scope without held cards', () => {
@@ -350,7 +255,7 @@ it('clears the dwell timer on unmount and shows the new scope without held cards
     // A filter change shows the new scope as it is; no dwell timer is left from the old one.
     rerender(<RunBoard data={board([], [done(1)])} scope="uptime" />);
     vi.advanceTimersToNextFrame();
-    expect(columnOf(container, 'Site 1')).toBe('finished');
+    expect(columnOf(container, 'Site 1')).toBeNull();
     expect(vi.getTimerCount()).toBe(baseline);
 
     rerender(

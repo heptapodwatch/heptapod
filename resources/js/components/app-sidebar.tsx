@@ -46,7 +46,11 @@ function SidebarCollapseButton({
                     onClick={toggleSidebar}
                     className="rounded-md text-muted-foreground hover:text-sidebar-accent-foreground"
                 >
-                    {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                    {collapsed ? (
+                        <PanelLeftOpen aria-hidden />
+                    ) : (
+                        <PanelLeftClose aria-hidden />
+                    )}
                 </Button>
             </TooltipTrigger>
             <TooltipContent side={tooltipSide} align="center">
@@ -76,7 +80,7 @@ export function AppSidebar({
             count:
                 item.title === 'Incidents'
                     ? health?.open_incident_count || undefined
-                    : item.title === 'Runs'
+                    : item.title === 'System'
                       ? props.lateRunsCount || undefined
                       : undefined,
         }));
@@ -119,7 +123,7 @@ export function AppSidebar({
                                                 aria-haspopup="dialog"
                                                 onClick={onOpenShortcuts}
                                             >
-                                                <CircleHelp />
+                                                <CircleHelp aria-hidden />
                                             </Button>
                                         </TooltipTrigger>
                                         <TooltipContent side="bottom">
@@ -148,38 +152,43 @@ export function AppSidebar({
                 )}
             </SidebarHeader>
             <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-            <SidebarContent>
-                <NavMain
-                    label={t('Main')}
-                    items={items.filter((item) => item.group === 'Primary')}
-                />
-                {planningItems.length > 0 && (
-                    <>
-                        <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-                        <NavMain
-                            title={t('Planning & history')}
-                            items={planningItems}
-                        />
-                    </>
-                )}
-                {operationsItems.length > 0 && (
-                    <>
-                        <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
-                        <NavMain
-                            title={t('Operations')}
-                            items={operationsItems}
-                        />
-                    </>
-                )}
-            </SidebarContent>
-            <SidebarFooter>
-                <SidebarStatus />
-                <NavMain
-                    className="p-0"
-                    items={items.filter((item) => item.group === 'Footer')}
-                />
-                <NavUser />
-            </SidebarFooter>
+            {/* The one landmark of the main navigation: every group, the status rows, Settings and the user. */}
+            <nav
+                aria-label={t('Main')}
+                className="flex min-h-0 flex-1 flex-col"
+            >
+                <SidebarContent>
+                    <NavMain
+                        items={items.filter((item) => item.group === 'Primary')}
+                    />
+                    {planningItems.length > 0 && (
+                        <>
+                            <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
+                            <NavMain
+                                title={t('Planning & history')}
+                                items={planningItems}
+                            />
+                        </>
+                    )}
+                    {operationsItems.length > 0 && (
+                        <>
+                            <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
+                            <NavMain
+                                title={t('Operations')}
+                                items={operationsItems}
+                            />
+                        </>
+                    )}
+                </SidebarContent>
+                <SidebarFooter>
+                    <SidebarStatus />
+                    <NavMain
+                        className="p-0"
+                        items={items.filter((item) => item.group === 'Footer')}
+                    />
+                    <NavUser />
+                </SidebarFooter>
+            </nav>
         </Sidebar>
     );
 }

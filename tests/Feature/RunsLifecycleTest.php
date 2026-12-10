@@ -120,7 +120,7 @@ it('serves scoped schedule, live attempts, actors and late tolerance without lea
     $restricted->assignRole('Member');
     $restricted->clients()->attach($site->client_id);
     $this->actingAs($restricted);
-    $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->component('runs/index')->has('runs', 1));
+    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->component('system/runs')->has('runs', 1));
     $this->get("/sites/{$hidden->site_id}/checks/{$hidden->id}")->assertNotFound();
     $this->actingAs($user);
 
@@ -146,8 +146,8 @@ it('retains history for paused and disabled checks without counting them as acti
     } else {
         $check->update(['enabled' => false]);
     }
-    $this->get('/runs?check='.$check->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->component('runs/index')->has('runs', 1)->where('runs.0.check_id', $check->id)->has('current', 0));
+    $this->get('/system/runs?check='.$check->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->component('system/runs')->has('runs', 1)->where('runs.0.check_id', $check->id)->has('current', 0));
     expect(app(RunsReader::class)->lateCount($user))->toBe(0);
 })->with([true, false]);
 
@@ -173,7 +173,7 @@ it('requires confirmation for run all, keeps cadence and cancels queued heavy wo
     expect(CheckRunAttempt::query()->where('check_id', $heavy->id)->sole()->phase)->toBe(RunPhase::Cancelled)
         ->and($heavy->refresh()->claim_token)->toBeNull()
         ->and(CheckRun::query()->count())->toBe(0);
-    $this->get('/runs')->assertInertia(fn (Assert $page): Assert => $page->component('runs/index')->where('runs.0.note', 'Cancelled'));
+    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->component('system/runs')->where('runs.0.note', 'Cancelled'));
     $this->post("/sites/{$site->id}/checks/{$fast->id}/cancel")->assertSessionHasErrors('check');
     $third = Check::factory()->for($site)->create(['type' => CheckKey::CertificateHealth]);
     // The cancelled heavy check runs again at once; the fast one is still queued.
@@ -405,13 +405,13 @@ it('bounds Runs list query work and SQL count as attempt history grows', functio
     $requestRuns(2);
     DB::enableQueryLog();
     DB::flushQueryLog();
-    $this->actingAs($user)->get('/runs?show_same_result=1')->assertOk();
+    $this->actingAs($user)->get('/system/runs?show_same_result=1')->assertOk();
     $fewQueries = count(DB::getQueryLog());
     DB::disableQueryLog();
     $requestRuns($count - 2);
     DB::enableQueryLog();
     DB::flushQueryLog();
-    $response = $this->get('/runs?show_same_result=1');
+    $response = $this->get('/system/runs?show_same_result=1');
     $queries = DB::getQueryLog();
     DB::disableQueryLog();
     $list = collect($queries)->first(static fn (array $query): bool => str_contains($query['query'], '"check_run_attempts"') && str_contains($query['query'], 'order by "requested_at" desc, "id" desc'));
@@ -422,7 +422,7 @@ it('bounds Runs list query work and SQL count as attempt history grows', functio
         ->and($fewQueries)->toBeLessThanOrEqual(34, 'the Runs list used '.$fewQueries.' queries, over its budget of 34')
         ->and(QueryPlanWork::forQuery($list['query'], $list['bindings']))->toBeLessThan($count * 20);
     expect(collect($queries)->filter(static fn (array $query): bool => str_contains($query['query'], 'select count(*)') && str_contains($query['query'], '"queue" = ?')))->toBeEmpty();
-    $response->assertInertia(fn (Assert $page): Assert => $page->component('runs/index')->where('runs.0.run.queue_position', $count));
+    $response->assertInertia(fn (Assert $page): Assert => $page->component('system/runs')->where('runs.0.run.queue_position', $count));
 })->with([20, 200]);
 
 it('bounds filtered history work as older attempts accumulate', function (): void {

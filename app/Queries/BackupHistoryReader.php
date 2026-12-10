@@ -26,7 +26,7 @@ final readonly class BackupHistoryReader
         $name = config()->string('backup.backup.name');
         $destination = BackupDestination::create($disk, $name);
         $reachable = $destination->isReachable();
-        $path = route('settings.updates.edit');
+        $path = route('system.updates.edit');
 
         $allArchives = $reachable ? array_values(BackupCollection::createFromFiles(
             $destination->disk(),

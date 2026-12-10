@@ -35,7 +35,7 @@ final class RunsController extends Controller
                     $check = $reader->findVisibleCheck($user, (int) $id);
                     $site = $check?->site;
                     unset($remaining['before']);
-                    $clearUrl = route('runs.index', $remaining, absolute: false);
+                    $clearUrl = route('system.runs.index', $remaining, absolute: false);
                     if (! $check instanceof Check || ! $site instanceof Site) {
                         return ['display' => __('runs.filters.checkUnavailable'), 'clear_url' => $clearUrl];
                     }
@@ -83,7 +83,7 @@ final class RunsController extends Controller
             return $history ??= $reader->history($user, $filters->per_page, $filters->check, $filters->before, $filters->client, $filters->type?->value, $filters->state, $filters->show_same_result, since: $since, manualOnly: $filters->started_manually);
         };
 
-        return Inertia::render('runs/index', new RunsIndexPageData(
+        return Inertia::render('system/runs', new RunsIndexPageData(
             current: Lazy::closure(static fn (): array => $read()->current),
             queued_more: Lazy::closure(static fn (): int => $read()->queued_more),
             finished: Lazy::closure(static fn (): array => $read()->finished),

@@ -288,7 +288,13 @@ export default function SiteShow(page: SitePage) {
     ) : null;
     return (
         <>
-            <Head title={header.name} />
+            <Head
+                title={
+                    isCheck
+                        ? `${header.name} · ${t(page.check.label_key)}`
+                        : header.name
+                }
+            />
             {openUptime && (
                 <IncidentBanner
                     siteName={header.name}
@@ -310,7 +316,7 @@ export default function SiteShow(page: SitePage) {
                 site={site}
                 client={client}
                 checks={listedChecks}
-                value={isCheck ? String(page.check.id) : 'overview'}
+                value={isCheck ? String(page.check.id) : 'site'}
                 canOpenSettings={canManage || page.can_move}
                 maintenance={page.maintenance}
             >

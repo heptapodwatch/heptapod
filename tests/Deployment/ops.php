@@ -85,8 +85,20 @@ $englishMissing = $request('GET', '/missing-ops-page', ['headers' => ['Accept-La
 verify(str_contains((string) $englishMissing->getBody(), '<html lang="en"'), 'An explicit supported guest language must override the configured locale');
 $alertsGuest = $request('GET', '/settings/alerts');
 verify($alertsGuest->getStatusCode() === 302 && $alertsGuest->getHeader('Location') === ['https://monitor.example.com:8443/login'], 'Alert sensitivity guest redirect must use the canonical HTTPS login origin');
-$emailGuest = $request('GET', '/settings/email');
+$emailGuest = $request('GET', '/system/settings/email');
 verify($emailGuest->getStatusCode() === 302 && $emailGuest->getHeader('Location') === ['https://monitor.example.com:8443/login'], 'Email settings guest redirect must use the canonical HTTPS login origin');
+// The System pages' old addresses (sent mails, bookmarks) move permanently to the canonical HTTPS origin and keep their query.
+foreach ([
+    '/settings/system?system_issues_page=2' => '/system?system_issues_page=2',
+    '/settings/updates?backup_archives_page=2' => '/system/updates?backup_archives_page=2',
+    '/settings/backups/data' => '/system/backups/data',
+    '/settings/instance' => '/system/settings',
+    '/settings/email' => '/system/settings/email',
+    '/runs?state=queued&client=1' => '/system/runs?client=1&state=queued',
+] as $old => $new) {
+    $moved = $request('GET', $old);
+    verify($moved->getStatusCode() === 301 && $moved->getHeader('Location') === ['https://monitor.example.com:8443'.$new], "Old address {$old} must move permanently to {$new}: ".$moved->getStatusCode().' '.$moved->getHeaderLine('Location'));
+}
 // Servers are allowed by this stack's environment (ops.yaml) but switched off until an Owner turns them on: nothing exists yet.
 foreach ([['GET', '/servers'], ['GET', '/servers/1'], ['POST', '/agent/v1/report']] as [$method, $path]) {
     $serversGuest = $request($method, $path);
@@ -174,15 +186,18 @@ verify($request('GET', '/sites')->getStatusCode() === 200, 'Authenticated sessio
 $alertsPage = $request('GET', '/settings/alerts');
 verify($alertsPage->getStatusCode() === 200 && $alertsPage->getHeader('Location') === [], 'Owner alert sensitivity page must be served without redirect');
 verify(str_contains((string) $alertsPage->getBody(), 'https://monitor.example.com:8443'), 'Alert sensitivity page must use the canonical HTTPS origin');
-$emailPage = $request('GET', '/settings/email');
+$emailPage = $request('GET', '/system/settings/email');
 verify($emailPage->getStatusCode() === 200 && $emailPage->getHeader('Location') === [], 'Owner email settings page must be served without redirect');
 verify(str_contains((string) $emailPage->getBody(), 'https://monitor.example.com:8443'), 'Email settings page must use the canonical HTTPS origin');
-$emailPreview = $request('GET', '/settings/email/preview?kind=alert&design=branded', ['headers' => ['Accept' => 'application/json']]);
+$emailPreview = $request('GET', '/system/settings/email/preview?kind=alert&design=branded', ['headers' => ['Accept' => 'application/json']]);
 verify($emailPreview->getStatusCode() === 200 && $emailPreview->getHeader('Location') === [] && $emailPreview->getHeader('Content-Type') === ['application/json'], 'Email preview must answer raw JSON without redirect');
 verify(str_contains(json_decode((string) $emailPreview->getBody(), true, flags: JSON_THROW_ON_ERROR)['html'] ?? '', 'data:image/png;base64,'), 'Email preview must inline the mail images');
 $emailXsrf = urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')));
-$emailSave = $request('POST', '/settings/email', ['headers' => ['X-XSRF-TOKEN' => $emailXsrf], 'form_params' => ['_method' => 'PATCH', 'mail_design' => 'branded']]);
-verify($emailSave->getStatusCode() === 302 && $emailSave->getHeader('Location') === ['https://monitor.example.com:8443/settings/email'], 'Email settings save must redirect to the canonical HTTPS settings origin: '.$emailSave->getStatusCode().' '.$emailSave->getHeaderLine('Location'));
+// An email settings form still open at the old address: 308 to the canonical origin, so the browser repeats the PATCH there.
+$emailMoved = $request('POST', '/settings/email', ['headers' => ['X-XSRF-TOKEN' => $emailXsrf], 'form_params' => ['_method' => 'PATCH', 'mail_design' => 'branded']]);
+verify($emailMoved->getStatusCode() === 308 && $emailMoved->getHeader('Location') === ['https://monitor.example.com:8443/system/settings/email'], 'An old email settings write must move with 308 to the canonical HTTPS origin: '.$emailMoved->getStatusCode().' '.$emailMoved->getHeaderLine('Location'));
+$emailSave = $request('POST', '/system/settings/email', ['headers' => ['X-XSRF-TOKEN' => $emailXsrf], 'form_params' => ['_method' => 'PATCH', 'mail_design' => 'branded']]);
+verify($emailSave->getStatusCode() === 302 && $emailSave->getHeader('Location') === ['https://monitor.example.com:8443/system/settings/email'], 'Email settings save must redirect to the canonical HTTPS settings origin: '.$emailSave->getStatusCode().' '.$emailSave->getHeaderLine('Location'));
 verify(route('notification-channels.update', ['channel' => 1]) === 'https://monitor.example.com:8443/notification-channels/1', 'Channel updates must use the canonical HTTPS origin');
 $removedPreferences = $request('PUT', '/notification-channels/1/preferences', [
     'headers' => ['Accept' => 'application/json', 'X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))],
@@ -212,9 +227,9 @@ foreach (['csv' => 'text/csv; charset=UTF-8', 'md' => 'text/markdown; charset=UT
 }
 $xsrf = urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')));
 $serversSwitch = function (bool $on) use ($request, &$cookies): void {
-    $response = $request('PATCH', '/settings/instance', ['headers' => ['X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))],
+    $response = $request('PATCH', '/system/settings', ['headers' => ['X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))],
         'json' => ['name' => app(InstanceSettings::class)->name, 'servers_enabled' => $on]]);
-    verify($response->getStatusCode() === 302 && $response->getHeader('Location') === ['https://monitor.example.com:8443/settings/instance'], 'Servers switch must save and redirect to the canonical HTTPS settings origin: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
+    verify($response->getStatusCode() === 302 && $response->getHeader('Location') === ['https://monitor.example.com:8443/system/settings'], 'Servers switch must save and redirect to the canonical HTTPS settings origin: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
 };
 // As the agent sends it: a JSON body and the bearer token, no Accept header.
 $serverReport = fn (?string $token): ResponseInterface => $request('POST', '/agent/v1/report', ['headers' => $token === null ? [] : ['Authorization' => 'Bearer '.$token],

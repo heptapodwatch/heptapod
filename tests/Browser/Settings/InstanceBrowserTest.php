@@ -17,7 +17,7 @@ it('discards instance drafts and saves the canonical name across reloads with co
     $this->actingAs($owner);
     $original = app(InstanceSettings::class)->name;
 
-    $page = visit('/settings/profile')->click('General')->assertPathIs('/settings/instance')
+    $page = visit('/settings/profile')->click('General')->assertPathIs('/system/settings')
         ->assertSee('Backup retention')->assertDisabled('button[type="submit"]');
     expect($page->script('document.querySelectorAll("main dl input, main dl select, main dl textarea, main dl button").length'))->toBe(0);
     $page->fill('name', 'Discard draft')->assertSee('Unsaved changes')->click('Discard')->assertValue('name', $original);
@@ -37,7 +37,7 @@ it('retains invalid instance drafts, focuses the enabled field and clears errors
     $this->actingAs($owner);
     $original = app(InstanceSettings::class)->name;
 
-    $page = visit('/settings/instance')->fill('name', str_repeat('x', 121))->click($save)
+    $page = visit('/system/settings')->fill('name', str_repeat('x', 121))->click($save)
         ->assertSee($error)->assertValue('name', str_repeat('x', 121))->assertEnabled('#instance-name');
     expect($page->script('new Promise(resolve => { const deadline = Date.now() + 2000; const check = () => { if (document.activeElement.id === "instance-name" && !document.activeElement.disabled) resolve(true); else if (Date.now() >= deadline) resolve(false); else setTimeout(check, 20); }; check(); })'))->toBeTrue();
     expect(app(InstanceSettings::class)->name)->toBe($original);
@@ -62,7 +62,7 @@ it('rejects an empty instance name from the browser without changing identity', 
     $this->actingAs($owner);
     $original = app(InstanceSettings::class)->name;
 
-    visit('/settings/instance')->fill('name', '')->click('Save')
+    visit('/system/settings')->fill('name', '')->click('Save')
         ->assertSee('The name field is required.')->assertValue('name', '')
         ->click('Discard')->assertValue('name', $original)->assertNoJavaScriptErrors();
     expect(app(InstanceSettings::class)->name)->toBe($original);
@@ -77,7 +77,7 @@ it('keeps read-only configuration and instance drafts usable in the responsive l
     $original = app(InstanceSettings::class)->name;
     $suffix = $locale.'-'.$width.'-'.$theme;
 
-    $page = visit('/settings/instance')->resize($width, $width === 390 ? 844 : 1000)
+    $page = visit('/system/settings')->resize($width, $width === 390 ? 844 : 1000)
         ->assertSee($locale === 'de' ? 'Aufbewahrung der Sicherungen' : 'Backup retention')
         ->assertSee('smtp.example.test')->assertDontSee('private-user')->assertDontSee('private-password')->assertDontSee('private-heartbeat');
     $page->script('document.documentElement.classList.toggle("dark", '.($theme === 'dark' ? 'true' : 'false').'); document.documentElement.style.colorScheme = "'.$theme.'";');

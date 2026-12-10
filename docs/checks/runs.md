@@ -3,13 +3,13 @@ title: Check runs
 description: Monitor queued, running, and late checks, trigger or cancel runs manually, understand request headers, and tune worker queues and retention.
 ---
 
-Every enabled check runs on its schedule across one of Heptapod's three worker queues: fast, crawl, or browser. **Operations → Runs** (`/runs`) gives you a live view of what is queued, running, and recently finished, followed by a searchable history of check attempts. Use it to diagnose slow queues, confirm manual runs, or trace why a check produced an error.
+Every enabled check runs on its schedule across one of Heptapod's three worker queues: fast, crawl, or browser. **System → Runs** (`/system/runs`) gives you a live view of what is queued and running, followed by a searchable history of check attempts. Use it to diagnose slow queues, confirm manual runs, or trace why a check produced an error.
 
 ## Reading the Runs screen
 
-The **Runs** page has two sections: the **Live run board** at the top (queued, running, and recent checks from the last 24 hours) and **Attempt history** below. Attempt history also includes skipped and cancelled runs. Upcoming scheduled due times live on **Upcoming**, not on Runs.
+The **Runs** page has two sections: the **Live run board** at the top, with one lane for **Queued** and one for **Running** checks, and **Attempt history** below. Finished runs are in Attempt history, which also includes skipped and cancelled runs. Upcoming scheduled due times live on **Upcoming**, not on Runs.
 
-In the sidebar under **Operations**, the badge next to **Runs** counts **Late** checks only. A check is marked **Late** when it has not started within `max(60 seconds, 10% of its interval)` after its due time, and shows **Late by** with the delay.
+In the sidebar, the badge next to **System** counts **Late** checks only. A check is marked **Late** when it has not started within `max(60 seconds, 10% of its interval)` after its due time, and shows **Late by** with the delay.
 
 ### States and results
 
@@ -31,7 +31,7 @@ To keep history readable, repeated attempts with the exact same result state as 
 ### Running checks manually
 
 - **Single check:** Select **Run check** on any check page to queue an immediate run. If that check already has a queued or running attempt, Heptapod skips queueing a duplicate. At most **2 manual crawl runs** and **1 manual browser run** can be queued or running at the same time across the instance.
-- **Whole site:** Select **Run all checks…** on a site's **Overview** to queue every enabled check after confirming the list (which shows each check's queue and maximum runtime). Enable **Only fast checks** to skip crawl and browser checks. The result reports each check as queued or skipped (`busy`, `queue full`, `unavailable`, or `fast checks only`); one busy check never blocks the rest.
+- **Whole site:** Select **Run all checks…** on the site page to queue every enabled check after confirming the list (which shows each check's queue and maximum runtime). Enable **Only fast checks** to skip crawl and browser checks. The result reports each check as queued or skipped (`busy`, `queue full`, `unavailable`, or `fast checks only`); one busy check never blocks the rest.
 
 Manual runs never shift a check's regular schedule.
 
@@ -46,7 +46,7 @@ You can cancel long-running **Broken links**, **Mixed content**, and **Lighthous
 
 ## Pausing a site
 
-To pause monitoring for a site without losing its history, open the site's **Overview** and select **Pause site** under **More actions**. Pausing stops scheduled checks and alerts until you select **Resume site**. You can also set a timed resume, such as 1 hour or tomorrow at 08:00 in your time zone.
+To pause monitoring for a site without losing its history, open the site page and select **Pause site** under **More actions**. Pausing stops scheduled checks and alerts until you select **Resume site**. You can also set a timed resume, such as 1 hour or tomorrow at 08:00 in your time zone.
 
 Use **Pause site** when a site is offline indefinitely or parked. For planned work with a scheduled window and maintenance status, use [Maintenance windows](../maintenance.md). If you want checks to keep running while holding alerts, snooze the check or incident instead.
 

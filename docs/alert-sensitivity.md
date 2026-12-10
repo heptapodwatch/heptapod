@@ -86,7 +86,7 @@ When a site is **Down**, failures on [Lighthouse](./checks/lighthouse.md), [Site
 
 ## Snooze a check
 
-To silence alerts for one check without stopping data collection, open the check's page and select **Snooze**. Choose **For 1 hour**, **For 1 day**, **For 7 days**, or **Until a date…**.
+To silence alerts for one check without stopping data collection, open the check's page and select **Snooze** under **More actions**. Choose **For 1 hour**, **For 1 day**, **For 7 days**, or **Until a date…**.
 
 - The check keeps running and recording results, but sends no alerts while snoozed.
 - Problems that start during a snooze do not alert after the snooze expires.

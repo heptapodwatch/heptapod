@@ -167,13 +167,16 @@ function layout(rows: Check[], value = '3') {
     );
 }
 
+/** The rail entries' text: the site row (avatar initial, name, host), the checks, Settings. */
 function railLinks() {
-    return within(
-        screen.getAllByRole('navigation', { name: 'Site sections' })[0]!,
-    )
-        .getAllByRole('link')
-        .map((link) => link.textContent);
+    return [
+        ...screen
+            .getAllByRole('navigation', { name: 'Site sections' })[0]!
+            .querySelectorAll('[data-sidebar="menu-button"]'),
+    ].map((link) => link.textContent);
 }
+
+const siteRow = 'Sshop.acme.exampleshop.acme.example';
 
 beforeEach(async () => {
     await i18n.changeLanguage('en');
@@ -190,7 +193,7 @@ it('groups checks by attention with truthful short states, one announcement per 
 
     // Failed before Warning, then no current data; canonical order inside a severity.
     expect(railLinks()).toEqual([
-        'Overview',
+        siteRow,
         'SitemapFailed',
         'Broken links15 broken',
         'CertificateExpires in 9 days',
@@ -221,9 +224,7 @@ it('groups checks by attention with truthful short states, one announcement per 
         ),
     ).not.toBeNull();
 
-    fireEvent.click(
-        screen.getByRole('button', { name: /Switch site section/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /^Site sections:/ }));
     expect(
         within(screen.getByRole('dialog')).getByRole('navigation', {
             name: 'Site sections',
@@ -236,7 +237,7 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         wrapper: Wrapper,
     });
     const initial = [
-        'Overview',
+        siteRow,
         'Broken links15 broken',
         'CertificateExpires in 9 days',
         'UptimeUp',
@@ -253,7 +254,7 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
     };
     rerender(layout([uptime, certificate, recovered]));
     expect(railLinks()).toEqual([
-        'Overview',
+        siteRow,
         'Broken linksOK',
         'CertificateExpires in 9 days',
         'UptimeUp',
@@ -270,7 +271,7 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
     rerender(layout([failedDns, uptime, certificate, recovered]));
     rerender(layout([failedDns, uptime, certificate, recovered]));
     const withArrival = [
-        'Overview',
+        siteRow,
         'Broken linksOK',
         'CertificateExpires in 9 days',
         'DNSFailed',
@@ -308,7 +309,7 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
     rerender(layout([failedDns, down, off, recovered]));
     emit('success', { visitId: 'off' });
     expect(railLinks()).toEqual([
-        'Overview',
+        siteRow,
         'Broken linksOK',
         'DNSFailed',
         'UptimeDown',
@@ -326,11 +327,22 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
     });
     emit('success', { visitId: 'other' });
     expect(railLinks()).toEqual([
-        'Overview',
+        siteRow,
         'Broken linksOK',
         'DNSFailed',
         'UptimeDown',
         'CertificateOff',
         'Settings',
     ]);
+});
+
+it('makes the site row the entry to the site page, current while it is open', () => {
+    render(layout([uptime], 'site'), { wrapper: Wrapper });
+
+    const row = screen.getAllByRole('link', {
+        name: /shop\.acme\.example/,
+    })[0]!;
+    expect(row.getAttribute('href')).toBe(`/sites/${sites[0]!.id}`);
+    expect(row.getAttribute('aria-current')).toBe('page');
+    expect(railLinks()).toEqual([siteRow, 'UptimeUp', 'Settings']);
 });

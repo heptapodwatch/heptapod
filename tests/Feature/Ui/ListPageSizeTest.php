@@ -57,7 +57,7 @@ it('pages every major list by the chosen size, rejects other sizes and remembers
     'clients' => ['clients', '/clients'],
     'client sites' => ['client_sites', '/clients/{client}'],
     'maintenance' => ['maintenance', '/maintenance'],
-    'runs' => ['runs', '/runs'],
+    'runs' => ['runs', '/system/runs'],
 ]);
 
 it('limits each page to the chosen size and pages through the rest', function (): void {
@@ -91,6 +91,6 @@ it('shows the last page for a page beyond the end, in page loads and JSON alike'
     $this->get('/incidents?page=3')->assertOk()->assertInertia(fn ($page) => $page
         ->where('incidents_pagination.current_page', 1)->where('incidents_pagination.last_page', 1));
     // An in-memory list behind a JSON refresh endpoint answers with its last page too, never a redirect.
-    $this->getJson('/settings/system/data?system_issues_page=9')->assertOk()
+    $this->getJson('/system/data?system_issues_page=9')->assertOk()
         ->assertJsonPath('system_issues_pagination.current_page', 1);
 });

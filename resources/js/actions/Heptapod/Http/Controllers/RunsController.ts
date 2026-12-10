@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 const RunsController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RunsController.url(options),
@@ -11,13 +11,13 @@ const RunsController = (options?: RouteQueryOptions): RouteDefinition<'get'> => 
 
 RunsController.definition = {
     methods: ["get","head"],
-    url: '/runs',
+    url: '/system/runs',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 RunsController.url = (options?: RouteQueryOptions) => {
     return RunsController.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ RunsController.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 RunsController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RunsController.url(options),
@@ -36,7 +36,7 @@ RunsController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 RunsController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: RunsController.url(options),
@@ -46,7 +46,7 @@ RunsController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 const RunsControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: RunsController.url(options),
@@ -56,7 +56,7 @@ const RunsControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'g
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 RunsControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: RunsController.url(options),
@@ -66,7 +66,7 @@ RunsControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get
 /**
 * @see \Heptapod\Http\Controllers\RunsController::__invoke
 * @see app/Http/Controllers/RunsController.php:30
-* @route '/runs'
+* @route '/system/runs'
 */
 RunsControllerForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: RunsController.url({

@@ -132,25 +132,20 @@ function present(
     };
 }
 
-/** Card identities and phases; a change here is a structural board change. */
+/**
+ * Card identities and phases of the two lanes; a change here is a structural board change. A finished run only takes its
+ * card off the board (after its dwell) and shows in the attempt history, so it is no change of its own.
+ */
 function structure(board: LiveRunBoardData): Map<string, string> {
-    return new Map([
-        ...board.current.map(
+    return new Map(
+        board.current.map(
             (row) =>
                 [
                     `check:${row.check_id}`,
                     `${row.run.phase}:${row.run.attempt_id}`,
                 ] as const,
         ),
-        // Run IDs repeat across checks for imported runs: the physical identity tells them apart.
-        ...board.finished.map(
-            (row) =>
-                [
-                    `finished:${row.check_id}:${row.id}:${row.ended_at}`,
-                    row.result,
-                ] as const,
-        ),
-    ]);
+    );
 }
 
 function readingBoard(): boolean {

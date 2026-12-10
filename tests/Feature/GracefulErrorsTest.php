@@ -113,12 +113,12 @@ it('handles 409 conflicts and 422 domain refusals via failure-path flash on Iner
         'requested_by' => $owner->id, 'state' => 'running', 'requested_at' => now(), 'started_at' => now(),
     ]);
     $this->flushHeaders()
-        ->postJson(route('settings.backups.store'))
+        ->postJson(route('system.backups.store'))
         ->assertConflict()
         ->assertJsonPath('code', 'backup_already_running')
         ->assertJsonPath('message', __('errors.backup.already_running'));
 
-    $this->getJson(route('settings.backups.data'))
+    $this->getJson(route('system.backups.data'))
         ->assertOk()
         ->assertJsonPath('cooldown_until', fn (?string $until): bool => $until !== null);
     RateLimiter::clear(md5('backup-now'.$owner->id));
@@ -140,7 +140,7 @@ it('handles 409 conflicts and 422 domain refusals via failure-path flash on Iner
         ->assertJsonPath('errors._refusal.0', __('notifications.account_channel_kept'));
 
     config()->set('heptapod.updates.enabled_by_server', false);
-    $this->patchJson(route('settings.updates.update'), ['enabled' => true])
+    $this->patchJson(route('system.updates.update'), ['enabled' => true])
         ->assertUnprocessable()
         ->assertJsonPath('code', 'updates_disabled_by_server')
         ->assertJsonPath('message', __('errors.updates.disabled_by_server'))
@@ -196,7 +196,7 @@ it('renders signed-in navigation dead ends inside AppLayout, resets Inertia sing
 
     // Signed-in 403 → in-shell Inertia error page
     $this->actingAs($member)
-        ->get('/settings/instance')
+        ->get('/system/settings')
         ->assertForbidden()
         ->assertInertia(fn (Assert $page): Assert => $page
             ->component('errors/show')

@@ -301,7 +301,7 @@ it('exposes the recorded stage and diagnostic in both run-history and check-page
     $check = lighthouseCheck();
     runLighthouse($check);
 
-    $this->actingAs($user)->get('/runs?check='.$check->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+    $this->actingAs($user)->get('/system/runs?check='.$check->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('runs.0.presentation.parts.0.key', 'lighthouse.cause.page_hung')
         ->where('runs.0.presentation.details.0.labels.stage_label', 'lighthouse.stage.navigation')
         ->where('runs.0.presentation.details.1.params.message', 'Recorded diagnostic'));
@@ -455,7 +455,7 @@ it('maps only the exact legacy 502 text at display time in UI and API', function
     $run = runLighthouse($check);
     $run->update(['summary' => 'causes.error', 'summary_params' => ['message' => $message], 'error' => json_encode(['class' => UnexpectedValueException::class, 'message' => $message], JSON_THROW_ON_ERROR)]);
 
-    $this->actingAs($user)->get('/runs?check='.$check->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+    $this->actingAs($user)->get('/system/runs?check='.$check->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('runs.0.presentation.parts.0.key', $key));
     $token = $user->createToken('Lighthouse legacy display', ['checks:read', 'incidents:read'])->plainTextToken;
     $attempt = CheckRunAttempt::query()->where('check_id', $check->id)->sole();

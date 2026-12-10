@@ -60,7 +60,7 @@ it('keeps monitoring-health causes out of the band; PageHeader notices own them'
         {
             title_key: 'Email delivery is not configured',
             action_key: 'Configure email delivery',
-            href: '/settings/system',
+            href: '/system',
         },
     ];
     render(

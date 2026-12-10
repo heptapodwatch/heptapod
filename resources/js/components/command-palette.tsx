@@ -128,7 +128,7 @@ export function CommandPaletteTrigger({
             data-command-palette-trigger={compact ? 'mobile' : 'sidebar'}
             onClick={(event) => onClick(event.currentTarget)}
         >
-            <Search />
+            <Search aria-hidden />
             {!iconOnly && (
                 <>
                     <span className="min-w-0 flex-1 truncate text-left text-xs text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/search:text-foreground group-active/search:text-foreground group-active/search:duration-(--motion-press-in)">
@@ -170,14 +170,18 @@ export function CommandPalette({
 }) {
     const { t } = useTranslation();
     const { updateAppearance } = useAppearance();
+    // One command per address: a later entry with the same href (System health under System) adds its title as a
+    // keyword and keeps its G shortcut on the command.
     const goTo = destinations.reduce<
-        { entry: NavigationEntry; keywords: string[] }[]
+        { entry: NavigationEntry; keywords: string[]; shortcut?: string }[]
     >((commands, entry) => {
         const existing = commands.find(
             (command) => command.entry.href === entry.href,
         );
-        if (existing) existing.keywords.push(t(entry.title));
-        else commands.push({ entry, keywords: [] });
+        if (existing) {
+            existing.keywords.push(t(entry.title));
+            existing.shortcut ??= entry.shortcut;
+        } else commands.push({ entry, keywords: [], shortcut: entry.shortcut });
         return commands;
     }, []);
     const themes: { value: Appearance; label: string; icon: typeof Sun }[] = [
@@ -279,18 +283,18 @@ export function CommandPalette({
                     {/* cmdk 1.1 does not reorder groups by score (its group lookup misses the generated id), so
                         destinations come first, as in the sidebar; items still rank within each group. */}
                     <CommandGroup heading={t('Go to')}>
-                        {goTo.map(({ entry, keywords }) => (
+                        {goTo.map(({ entry, keywords, shortcut }) => (
                             <CommandItem
                                 key={entry.href}
                                 value={`${t('Go to')} ${t(entry.title)}`}
                                 keywords={keywords}
                                 onSelect={() => navigate(entry.href)}
                             >
-                                <entry.icon />
+                                <entry.icon aria-hidden />
                                 {t(entry.title)}
-                                {entry.shortcut && (
+                                {shortcut && (
                                     <CommandShortcut>
-                                        G {entry.shortcut.toUpperCase()}
+                                        G {shortcut.toUpperCase()}
                                     </CommandShortcut>
                                 )}
                             </CommandItem>

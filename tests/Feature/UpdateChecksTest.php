@@ -30,9 +30,9 @@ it('does not contact the release source when disabled by server configuration', 
     expect($fake->requests)->toBe([]);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'disabled_by_server');
-    $this->patchJson(route('settings.updates.update'), ['enabled' => true])->assertUnprocessable();
+    $this->patchJson(route('system.updates.update'), ['enabled' => true])->assertUnprocessable();
 });
 
 it('records a 404 with UTC timestamps while preserving the last successful release check', function (): void {
@@ -46,7 +46,7 @@ it('records a 404 with UTC timestamps while preserving the last successful relea
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'unreachable')->assertJsonPath('http_status', 404)
         ->assertJsonPath('last_success_at', null)->assertJsonPath('installed_version', 'unknown')
         ->assertJsonPath('checked_at', '2026-10-05T00:30:00+00:00');
@@ -64,7 +64,7 @@ it('compares a validated release with a configured semantic installed version', 
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $response = $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $response = $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', $expected)->assertJsonPath('latest_version', 'v1.2.3');
     expect($response->getContent())->not->toContain('Ignored content');
 })->with([
@@ -76,14 +76,14 @@ it('preserves Admin read access while restricting validated release-check change
     config(['heptapod.updates.enabled_by_server' => true]);
     $admin = User::factory()->create();
     $admin->assignRole('Admin');
-    $this->actingAs($admin)->getJson(route('settings.updates.status'))->assertOk();
-    $this->patchJson(route('settings.updates.update'), ['enabled' => false])->assertForbidden();
+    $this->actingAs($admin)->getJson(route('system.updates.status'))->assertOk();
+    $this->patchJson(route('system.updates.update'), ['enabled' => false])->assertForbidden();
     expect(app(InstanceSettings::class)->updates_enabled)->toBeTrue();
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $this->actingAs($owner)->patchJson(route('settings.updates.update'), [])->assertUnprocessable()->assertJsonValidationErrors('enabled');
-    $this->patchJson(route('settings.updates.update'), ['enabled' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors('enabled');
-    $this->patchJson(route('settings.updates.update'), ['enabled' => false])->assertOk()->assertJsonPath('update_status', 'disabled_by_user');
+    $this->actingAs($owner)->patchJson(route('system.updates.update'), [])->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->patchJson(route('system.updates.update'), ['enabled' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors('enabled');
+    $this->patchJson(route('system.updates.update'), ['enabled' => false])->assertOk()->assertJsonPath('update_status', 'disabled_by_user');
     expect(app(InstanceSettings::class)->updates_enabled)->toBeFalse();
 });
 
@@ -111,12 +111,12 @@ it('tells only Owners and Admins about a newer release in the shell, and only wh
     expect($response->getContent())->not->toContain('v1.2.3');
 
     $owner = User::factory()->owner()->create();
-    $this->actingAs($owner)->patchJson(route('settings.updates.update'), ['enabled' => false])->assertOk();
+    $this->actingAs($owner)->patchJson(route('system.updates.update'), ['enabled' => false])->assertOk();
     $this->get(route('sites.index'))->assertInertia(fn (Assert $page): Assert => $page
         ->where('appUpdate', null));
 
     // The shell reads only the cache: after an upgrade, or with the cache cleared, it shows no update, never a stale one.
-    $this->patchJson(route('settings.updates.update'), ['enabled' => true])->assertOk();
+    $this->patchJson(route('system.updates.update'), ['enabled' => true])->assertOk();
     config(['heptapod.version' => 'v1.2.3']);
     $this->get(route('sites.index'))->assertInertia(fn (Assert $page): Assert => $page->where('appUpdate', null));
     config(['heptapod.version' => 'v1.2.2']);
@@ -155,7 +155,7 @@ it('explains the skipped releases as capped plain text from the fixed note secti
     ]));
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     $owner = User::factory()->owner()->create();
-    $response = $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $response = $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'available')->assertJsonPath('security', true)->assertJsonPath('releases_truncated', false)
         ->assertJsonPath('releases.*.tag', ['v1.2.3', 'v1.2.2', 'v1.2.1'])
         ->assertJsonPath('releases.0.url', config('heptapod.updates.release_page_url').'/tag/v1.2.3')
@@ -185,7 +185,7 @@ it('renders each skipped release note as safe HTML on the Updates page only, cap
     ]));
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     $owner = User::factory()->owner()->create();
-    $response = $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $response = $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('releases.0.notes_truncated', false)->assertJsonPath('releases.1.notes_truncated', true);
     $html = $response->json('releases.0.notes_html');
     expect($html)->toContain('<h2>Improved</h2>')->toContain('<strong>Bold</strong>')->toContain('<code>code</code>')
@@ -197,12 +197,12 @@ it('renders each skipped release note as safe HTML on the Updates page only, cap
         ->not->toContain('javascript:')->not->toContain('<script')->not->toContain('<iframe')->not->toContain('<img')->not->toContain('x.test');
     // 16 KiB of markdown are stored and rendered; the rest is on GitHub.
     expect(strlen(strip_tags($response->json('releases.1.notes_html'))))->toBeLessThanOrEqual(16384)->toBeGreaterThan(16000);
-    $this->get(route('settings.updates.edit'))->assertInertia(fn (Assert $page): Assert => $page
+    $this->get(route('system.updates.edit'))->assertInertia(fn (Assert $page): Assert => $page
         ->where('updatesPage.updates.releases.0.notes_html', $html));
 
     // The shell prop and System health read the status without any note.
     expect($this->get(route('sites.index'))->getContent())->not->toContain('Headline.')->not->toContain('notes_html')
-        ->and($this->getJson(route('settings.system.data'))->assertOk()->getContent())->not->toContain('notes_html')->not->toContain('tracking pixel');
+        ->and($this->getJson(route('system.health.data'))->assertOk()->getContent())->not->toContain('notes_html')->not->toContain('tracking pixel');
 });
 
 it('records a release whose note holds a NUL, which PostgreSQL jsonb would reject', function (): void {
@@ -211,7 +211,7 @@ it('records a release whose note holds a NUL, which PostgreSQL jsonb would rejec
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     expect(DB::table('update_checks')->value('status'))->toBe('reachable')
         ->and(DB::table('update_checks')->value('releases'))->not->toContain('\u0000')->not->toContain('\u0007');
-    $this->actingAs(User::factory()->owner()->create())->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs(User::factory()->owner()->create())->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('latest_version', 'v1.2.1')->assertJsonPath('releases.0.headline', 'Fixed.');
 });
 
@@ -221,7 +221,7 @@ it('says the count is a lower bound when the fetched page never reaches the inst
     $items = array_map(static fn (int $minor): array => releaseItem('v2.'.$minor.'.0', 'Release.'), range(19, 1));
     app()->instance(OutboundHttp::class, fakeReleaseSource([...$items, releaseItem('v2.0.0-rc.1', 'Pre-release.')]));
     $this->artisan('heptapod:check-updates')->assertSuccessful();
-    $this->actingAs(User::factory()->owner()->create())->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs(User::factory()->owner()->create())->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonCount(19, 'releases')->assertJsonPath('releases_truncated', true);
 });
 
@@ -242,7 +242,7 @@ it('still records the latest release when the list fails, and drops the older no
     });
     $this->artisan('heptapod:check-updates')->assertSuccessful();
     expect($warnings)->toBe(['Release list could not be read; release details are unavailable until the next check.']);
-    $this->actingAs(User::factory()->owner()->create())->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs(User::factory()->owner()->create())->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'available')->assertJsonPath('latest_version', 'v1.2.2')
         ->assertJsonPath('release_url', config('heptapod.updates.release_page_url').'/tag/v1.2.2')
         ->assertJsonPath('releases', null)->assertJsonPath('security', false);
@@ -253,7 +253,7 @@ it('treats a list that cannot explain the latest release as unavailable', functi
     app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => new FetchResult(status: 200,
         body: str_ends_with($request->url, '/latest') ? json_encode(releaseItem('v1.2.2', 'New.'), JSON_THROW_ON_ERROR) : $listBody)));
     $this->artisan('heptapod:check-updates')->assertSuccessful();
-    $this->actingAs(User::factory()->owner()->create())->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs(User::factory()->owner()->create())->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'available')->assertJsonPath('latest_version', 'v1.2.2')
         ->assertJsonPath('release_url', config('heptapod.updates.release_page_url').'/tag/v1.2.2')
         ->assertJsonPath('releases', null);
@@ -275,11 +275,11 @@ it('never offers a release tag that is not a published vX.Y.Z tag', function (st
         'releases' => json_encode(['page_full' => false, 'items' => [['tag' => $tag, 'published_at' => '2026-10-04T18:00:00+00:00',
             'headline' => 'Cached.', 'before' => [], 'security' => []]]], JSON_THROW_ON_ERROR)]);
     $owner = User::factory()->owner()->create();
-    $this->actingAs($owner)->getJson(route('settings.updates.status'))->assertOk()
+    $this->actingAs($owner)->getJson(route('system.updates.status'))->assertOk()
         ->assertJsonPath('update_status', 'invalid_response')->assertJsonPath('latest_version', null)
         ->assertJsonPath('release_url', null)->assertJsonPath('releases', null);
     $this->get(route('sites.index'))->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('appUpdate.latest', null));
-    expect($this->get(route('settings.updates.edit'))->assertOk()->getContent())->not->toContain($marker);
+    expect($this->get(route('system.updates.edit'))->assertOk()->getContent())->not->toContain($marker);
 })->with([
     'shell metacharacters' => ['v1.2.3+pwned;touch', 'pwned'],
     'a major Composer cannot compare' => ['v123456.0.0', 'v123456'],

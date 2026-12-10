@@ -1,0 +1,271 @@
+import { ChevronsUpDown } from 'lucide-react';
+import {
+    createContext,
+    useContext,
+    useRef,
+    useState,
+    type ComponentProps,
+    type PropsWithChildren,
+    type ReactNode,
+} from 'react';
+import { Link } from '@/components/link';
+import { PageContainer } from '@/components/page-container';
+import { Button } from '@/components/ui/button';
+import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
+import {
+    SidebarGroup,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+} from '@/components/ui/sidebar';
+import { cn } from '@/lib/utils';
+
+export type RailEntry = {
+    key: string;
+    href: string;
+    label: ReactNode;
+    /** The leading mark: a status mark for a watched thing (a check), an icon otherwise. */
+    mark: ReactNode;
+    /** A second line under the label (a check's short state). */
+    detail?: ReactNode;
+    active: boolean;
+    muted?: boolean;
+    /** One control beside the entry (the site's external link). */
+    action?: ReactNode;
+};
+
+export type RailGroup = {
+    key: string;
+    label?: ReactNode;
+    entries: RailEntry[];
+};
+
+/** The rail's first entry, set apart from the groups below it (the site row). */
+export type RailHead = {
+    label?: ReactNode;
+    entry: RailEntry;
+    note?: ReactNode;
+};
+
+/** Inside the drawer a rail link closes it, saying whether it navigates away; set by Rail, read by RailLink. */
+const DrawerContext = createContext<((navigates: boolean) => void) | null>(
+    null,
+);
+
+/** The new page's heading takes focus after a drawer visit: the drawer and its trigger belonged to the old page. */
+function focusHeading(): void {
+    requestAnimationFrame(() => {
+        const heading = document.querySelector<HTMLElement>(
+            '[data-page-header] h1',
+        );
+        if (!heading) return;
+        heading.tabIndex = -1;
+        heading.focus({ preventScroll: true });
+    });
+}
+
+/**
+ * A link to a rail entry. In the drawer the current entry only closes it (focus returns to the picker); another entry
+ * closes it and, once that visit has succeeded, focuses the new page's heading.
+ */
+export function RailLink({
+    active,
+    ...props
+}: ComponentProps<typeof Link> & { active: boolean }) {
+    const closeDrawer = useContext(DrawerContext);
+    return (
+        <Link
+            aria-current={active ? 'page' : undefined}
+            {...props}
+            {...(closeDrawer && {
+                onClick: (event: { preventDefault: () => void }) => {
+                    if (active) event.preventDefault();
+                    closeDrawer(!active);
+                },
+                onSuccess: active ? undefined : focusHeading,
+            })}
+        />
+    );
+}
+
+function RailItem({ entry }: { entry: RailEntry }) {
+    return (
+        <SidebarMenuItem>
+            {/* An entry with a second line (a check's short state) is the rail's named height exception. */}
+            <SidebarMenuButton
+                asChild
+                isActive={entry.active}
+                className={cn(
+                    entry.detail !== undefined &&
+                        'h-auto items-start gap-2.5 py-1.5 leading-normal',
+                    entry.muted && 'text-muted-foreground',
+                )}
+            >
+                <RailLink href={entry.href} active={entry.active}>
+                    {entry.mark}
+                    {entry.detail === undefined ? (
+                        <span>{entry.label}</span>
+                    ) : (
+                        <span className="min-w-0 flex-1 space-y-0.5">
+                            <span className="block truncate text-cell leading-tight">
+                                {entry.label}
+                            </span>
+                            <span className="block truncate text-xs leading-tight text-muted-foreground tabular-nums">
+                                {entry.detail}
+                            </span>
+                        </span>
+                    )}
+                </RailLink>
+            </SidebarMenuButton>
+            {entry.action}
+        </SidebarMenuItem>
+    );
+}
+
+/**
+ * The second level of a site, System and Settings (heptapod-ui-rules Rail): one width and one gap to the content, a head
+ * (the site row), named groups and Settings as the last entry. Below lg the same entries open from a section picker
+ * that names the current entry.
+ */
+export function Rail({
+    label,
+    head,
+    groups,
+    settings,
+    phoneHead,
+    pickerBadge,
+    children,
+}: PropsWithChildren<{
+    /** The navigation's name, e.g. "Site sections". */
+    label: string;
+    head?: RailHead;
+    groups: RailGroup[];
+    /** The thing's settings: always the last entry. */
+    settings?: RailEntry;
+    /** Above the picker below lg (the site's identity). */
+    phoneHead?: ReactNode;
+    /** Beside the picker's chevron (the site's attention count). */
+    pickerBadge?: ReactNode;
+}>) {
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
+    // focus back to its trigger; the new page's heading takes it (focusHeading).
+    const navigatingAway = useRef(false);
+    const visibleGroups = groups.filter((group) => group.entries.length > 0);
+    // The picker names the active entry. On the head's own page, or a page outside every entry, it names the rail: the
+    // head already shows above the picker (phoneHead).
+    const current = [
+        ...visibleGroups.flatMap((group) => group.entries),
+        settings,
+    ].find((entry) => entry?.active);
+    const navigation = (
+        <nav aria-label={label} className="space-y-1">
+            {head && (
+                <SidebarGroup className="mb-3 border-b border-border-soft py-0 pb-3">
+                    {head.label !== undefined && (
+                        <SidebarGroupLabel>{head.label}</SidebarGroupLabel>
+                    )}
+                    <SidebarMenu>
+                        <RailItem entry={head.entry} />
+                    </SidebarMenu>
+                    {head.note}
+                </SidebarGroup>
+            )}
+            {visibleGroups.map((group) => (
+                <SidebarGroup key={group.key} className="py-0 pb-3">
+                    {group.label !== undefined && (
+                        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                    )}
+                    <SidebarMenu>
+                        {group.entries.map((entry) => (
+                            <RailItem key={entry.key} entry={entry} />
+                        ))}
+                    </SidebarMenu>
+                </SidebarGroup>
+            ))}
+            {settings && (
+                <SidebarGroup className="border-t border-border-soft py-0 pt-2">
+                    <SidebarMenu>
+                        <RailItem entry={settings} />
+                    </SidebarMenu>
+                </SidebarGroup>
+            )}
+        </nav>
+    );
+
+    return (
+        <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
+            <div className="space-y-3 lg:hidden">
+                {phoneHead}
+                {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
+                <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+                    {/* The trigger gets focus back when the drawer closes without leaving the page. */}
+                    <SheetTrigger asChild>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full justify-between px-3"
+                        >
+                            <span className="flex min-w-0 items-center gap-2">
+                                {current && (
+                                    <span className="sr-only">{label}:</span>
+                                )}
+                                {current?.mark}
+                                <span className="truncate">
+                                    {current?.label ?? label}
+                                </span>
+                                {current?.detail !== undefined && (
+                                    <span className="truncate text-xs text-muted-foreground tabular-nums">
+                                        · {current.detail}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                {pickerBadge}
+                                <ChevronsUpDown
+                                    aria-hidden
+                                    className="size-4"
+                                />
+                            </span>
+                        </Button>
+                    </SheetTrigger>
+                    <SheetContent
+                        side="left"
+                        className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
+                        aria-describedby={undefined}
+                        onCloseAutoFocus={(event) => {
+                            if (!navigatingAway.current) return;
+                            navigatingAway.current = false;
+                            event.preventDefault();
+                        }}
+                    >
+                        <SheetHeader className="sr-only">
+                            <SheetTitle>{label}</SheetTitle>
+                        </SheetHeader>
+                        <DrawerContext.Provider
+                            value={(navigates) => {
+                                navigatingAway.current = navigates;
+                                setDrawerOpen(false);
+                            }}
+                        >
+                            {navigation}
+                        </DrawerContext.Provider>
+                    </SheetContent>
+                </Sheet>
+            </div>
+
+            <aside className="-mx-2 hidden w-[248px] shrink-0 lg:block">
+                {navigation}
+            </aside>
+
+            <div className="min-w-0 flex-1 space-y-6">{children}</div>
+        </PageContainer>
+    );
+}

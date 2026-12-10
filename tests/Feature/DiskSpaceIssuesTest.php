@@ -214,7 +214,7 @@ it('names an unreadable filesystem on System health with a translated reason and
     $reader->samples['/backups'] = new DiskReadException(DiskReadFailure::Missing, '/backups');
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
 
-    $issue = collect($this->actingAs($owner)->get('/settings/system')->assertOk()->viewData('page')['props']['systemPage']['health']['systemIssues'])
+    $issue = collect($this->actingAs($owner)->get('/system')->assertOk()->viewData('page')['props']['systemPage']['health']['systemIssues'])
         ->firstWhere('scope', '/backups');
     expect($issue['details'])->toBe(['path' => '/backups', 'reason' => 'missing', 'severity' => 'unreadable'])
         ->and(__('disk.read_failure.'.$issue['details']['reason'], ['path' => $issue['details']['path']], $locale))->toBe($reason);

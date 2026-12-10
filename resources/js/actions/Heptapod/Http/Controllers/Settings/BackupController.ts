@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
@@ -11,13 +11,13 @@ export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 index.definition = {
     methods: ["get","head"],
-    url: '/settings/backups/data',
+    url: '/system/backups/data',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 index.url = (options?: RouteQueryOptions) => {
     return index.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ index.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: index.url(options),
@@ -36,7 +36,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: index.url(options),
@@ -46,7 +46,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: index.url(options),
@@ -56,7 +56,7 @@ const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: index.url(options),
@@ -66,7 +66,7 @@ indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::index
 * @see app/Http/Controllers/Settings/BackupController.php:16
-* @route '/settings/backups/data'
+* @route '/system/backups/data'
 */
 indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: index.url({
@@ -83,7 +83,7 @@ index.form = indexForm
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::store
 * @see app/Http/Controllers/Settings/BackupController.php:21
-* @route '/settings/backups'
+* @route '/system/backups'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: store.url(options),
@@ -92,13 +92,13 @@ export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => (
 
 store.definition = {
     methods: ["post"],
-    url: '/settings/backups',
+    url: '/system/backups',
 } satisfies RouteDefinition<["post"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::store
 * @see app/Http/Controllers/Settings/BackupController.php:21
-* @route '/settings/backups'
+* @route '/system/backups'
 */
 store.url = (options?: RouteQueryOptions) => {
     return store.definition.url + queryParams(options)
@@ -107,7 +107,7 @@ store.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::store
 * @see app/Http/Controllers/Settings/BackupController.php:21
-* @route '/settings/backups'
+* @route '/system/backups'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: store.url(options),
@@ -117,7 +117,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::store
 * @see app/Http/Controllers/Settings/BackupController.php:21
-* @route '/settings/backups'
+* @route '/system/backups'
 */
 const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: store.url(options),
@@ -127,7 +127,7 @@ const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 /**
 * @see \Heptapod\Http\Controllers\Settings\BackupController::store
 * @see app/Http/Controllers/Settings/BackupController.php:21
-* @route '/settings/backups'
+* @route '/system/backups'
 */
 storeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
     action: store.url(options),

@@ -25,12 +25,12 @@ import { useFormat } from '@/hooks/use-format';
 import { useRunningNow } from '@/hooks/use-running-now';
 import { checkTypes } from '@/lib/check-types';
 import { cn } from '@/lib/utils';
-import { index as runsIndex } from '@/routes/runs';
+import { index as runsIndex } from '@/routes/system/runs';
 import {
     edit as ownNotifications,
     team as teamNotifications,
 } from '@/routes/settings/notifications';
-import { edit as systemHealth } from '@/routes/settings/system';
+import { health as systemHealth } from '@/routes/system';
 
 /** At most three run rows; the rest is one "N more · Runs" row (UI rules, Sidebar footer). */
 const RUN_ROWS = 3;

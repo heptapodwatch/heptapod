@@ -11,10 +11,17 @@ import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 type PageHeaderActionSlots =
-    | { actions?: ReactNode; primaryAction?: never; secondaryActions?: never }
+    | {
+          actions?: ReactNode;
+          primaryAction?: never;
+          gear?: never;
+          secondaryActions?: never;
+      }
     | {
           actions?: never;
           primaryAction?: ReactNode;
+          /** The SettingsGear of a thing without a rail, between the primary action and More. */
+          gear?: ReactNode;
           secondaryActions?: ReactNode;
       };
 
@@ -33,6 +40,7 @@ export function PageHeader({
     meta,
     actions,
     primaryAction,
+    gear,
     secondaryActions,
     overflowSecondary,
     secondaryOpen,
@@ -152,7 +160,10 @@ export function PageHeader({
                         </div>
                     </div>
                 </div>
-                {(primaryAction || secondaryActions || hasActionNoteSlot) &&
+                {(primaryAction ||
+                    gear ||
+                    secondaryActions ||
+                    hasActionNoteSlot) &&
                     (hasActionNoteSlot ? (
                         <div
                             className={
@@ -161,9 +172,10 @@ export function PageHeader({
                                     : 'flex min-w-0 flex-col gap-1.5 md:max-w-[60%] md:min-w-64 md:shrink-0 md:items-end'
                             }
                         >
-                            {(primaryAction || secondaryActions) && (
+                            {(primaryAction || gear || secondaryActions) && (
                                 <PageHeaderActions
                                     primary={primaryAction}
+                                    gear={gear}
                                     secondary={secondaryActions}
                                     fullWidthOnMobile={headingLevel === 2}
                                     overflowSecondary={overflowSecondary}
@@ -190,6 +202,7 @@ export function PageHeader({
                     ) : (
                         <PageHeaderActions
                             primary={primaryAction}
+                            gear={gear}
                             secondary={secondaryActions}
                             fullWidthOnMobile={headingLevel === 2}
                             overflowSecondary={overflowSecondary}

@@ -188,14 +188,14 @@ Subject: [System] Die letzte Sicherung ist fehlgeschlagen
 
 -- PLAIN --
 Die letzte Sicherung ist fehlgeschlagen
-Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter Einstellungen › Updates & Sicherungen.
+Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter System › Updates & Sicherungen.
 
 Details
 Seit: 2026-10-30 09:15 CET
 Sicherungsspeicher: backups
 Fehlgeschlagen am: 2026-10-30 09:15 CET
 
-Systemzustand öffnen: http://monitor.example.test/settings/system
+Systemzustand öffnen: http://monitor.example.test/system
 
 Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.
 Golden Monitor · monitor.example.test
@@ -208,16 +208,16 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 [data-ogsc] body{background:#13171b!important;color:#e6e9ec!important}[data-ogsc] a{color:#8fb4e0!important}[data-ogsc] .muted,[data-ogsc] .muted a{color:#a2abb4!important}
 </style></head>
 <body style="margin:0;padding:0;background:#ffffff;color:#101418;">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter Einstellungen › Updates &amp; Sicherungen.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter System › Updates &amp; Sicherungen.</div>
 <div style="max-width:600px;padding:16px;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;">
 <p style="margin:0 0 12px;"><strong>Die letzte Sicherung ist fehlgeschlagen</strong></p>
-<p style="margin:0 0 12px;">Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter Einstellungen › Updates &amp; Sicherungen.</p>
+<p style="margin:0 0 12px;">Prüfen Sie den Sicherungsspeicher und seine Zugangsdaten und starten Sie dann eine Sicherung unter System › Updates &amp; Sicherungen.</p>
 <div style="margin:0 0 12px;"><p style="margin:0 0 4px;"><strong>Details</strong></p>
 <div>Seit: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 <div>Sicherungsspeicher: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">backups</span></div>
 <div>Fehlgeschlagen am: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
-<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/settings/system">Systemzustand öffnen →</a></p>
+<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Systemzustand öffnen →</a></p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.</p>
 </div>
 </body></html>
@@ -238,7 +238,7 @@ Behoben: 2026-10-30 10:15 CET
 Sicherungsspeicher: backups
 Fehlgeschlagen am: 2026-10-30 09:15 CET
 
-Systemzustand öffnen: http://monitor.example.test/settings/system
+Systemzustand öffnen: http://monitor.example.test/system
 
 Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.
 Golden Monitor · monitor.example.test
@@ -261,7 +261,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Sicherungsspeicher: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">backups</span></div>
 <div>Fehlgeschlagen am: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
-<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/settings/system">Systemzustand öffnen →</a></p>
+<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Systemzustand öffnen →</a></p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.</p>
 </div>
 </body></html>
