@@ -630,3 +630,207 @@ async fn cancellation_and_maintenance_suppression_work_against_postgres() {
 
     fixture.cleanup(&pool).await;
 }
+
+/// An open (or resolved) Check error incident of `check_id`, reported by a maintenance catch-up emitted at
+/// `catch_up_at`, and optionally one earlier run of the check (`run`: started, ended).
+async fn catch_up_fixture(
+    pool: &PgPool,
+    fixture: &TestFixture,
+    check_id: i64,
+    catch_up_at: chrono::DateTime<Utc>,
+    resolved: bool,
+    run: Option<(chrono::DateTime<Utc>, chrono::DateTime<Utc>)>,
+) {
+    let opened_at = catch_up_at - Duration::minutes(30);
+    let incident_id: i64 = sqlx::query_scalar(
+        r#"
+        INSERT INTO incidents (check_id, site_id, cause, opened_at, first_failure_at, evidence, resolved_at, created_at, updated_at)
+        VALUES ($1, $2, 'errored', $3, $3, '{}'::jsonb, $4, NOW(), NOW())
+        RETURNING id
+        "#,
+    )
+    .bind(check_id)
+    .bind(fixture.site_id)
+    .bind(opened_at)
+    .bind(resolved.then_some(catch_up_at - Duration::minutes(1)))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let event_id: i64 = sqlx::query_scalar(
+        r#"
+        INSERT INTO events (occurred_at, type, site_id, check_id, incident_id, cause, payload, suppressed, suppression_evaluated_at,
+            notification_routed_at, site_name, site_url, client_name, client_id)
+        VALUES ($1, 'maintenance.catch_up', $2, $3, $4, 'errored', '{}'::jsonb, false, $1, $1, 'Rust site', 'https://rust.example.test', 'Rust client', $5)
+        RETURNING id
+        "#,
+    )
+    .bind(catch_up_at)
+    .bind(fixture.site_id)
+    .bind(check_id)
+    .bind(incident_id)
+    .bind(fixture.client_id)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO maintenance_catch_up_incidents (event_id, incident_id) VALUES ($1, $2)",
+    )
+    .bind(event_id)
+    .bind(incident_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    if let Some((started_at, ended_at)) = run {
+        sqlx::query(
+            r#"
+            INSERT INTO check_runs (check_id, check_type, result, started_at, ended_at, summary)
+            VALUES ($1, 'uptime', 'failed', $2, $3, 'uptime.status')
+            "#,
+        )
+        .bind(check_id)
+        .bind(started_at)
+        .bind(ended_at)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+struct CatchUpCase(&'static str, bool, bool, Option<(i64, i64)>, bool);
+
+/// The same cases as MaintenanceNotificationsTest "awaits a confirming run for a pending catch-up
+/// exactly when the engine does": an uptime check, so only the catch-up can require the run.
+#[tokio::test]
+async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
+    let db_now = DbClaimService::db_now(&pool).await.unwrap();
+    let catch_up_at = db_now - Duration::minutes(5);
+    let seconds = |s: i64| catch_up_at + Duration::seconds(s);
+    // (case, catch-up, incident resolved, run (started, ended) in seconds from the catch-up, awaits)
+    let cases = [
+        CatchUpCase("no catch-up", false, false, None, false),
+        CatchUpCase("pending catch-up", true, false, None, true),
+        CatchUpCase(
+            "run started in the window",
+            true,
+            false,
+            Some((-60, 60)),
+            true,
+        ),
+        CatchUpCase(
+            "run started after the window",
+            true,
+            false,
+            Some((10, 20)),
+            false,
+        ),
+        CatchUpCase("incident resolved", true, true, None, false),
+    ];
+    let claims = DbClaimService::with_defaults(pool.clone());
+    let enc = test_encrypter();
+    for CatchUpCase(name, catch_up, resolved, run, expected) in cases {
+        let fixture = TestFixture::create(&pool).await;
+        let check_id = fixture
+            .add_check(
+                &pool,
+                CheckKey::Uptime,
+                60,
+                1,
+                db_now - Duration::seconds(1),
+            )
+            .await;
+        if catch_up {
+            let run = run.map(|(started, ended)| (seconds(started), seconds(ended)));
+            catch_up_fixture(&pool, &fixture, check_id, catch_up_at, resolved, run).await;
+        }
+        let claimed = claims
+            .dispatch_due(&[CheckKey::Uptime], 1000, Some(db_now), &NoopFinalizer)
+            .await
+            .unwrap();
+        let mine = claimed
+            .iter()
+            .find(|c| c.check_id == check_id)
+            .expect("our due check must be claimed");
+        let ctx = claims
+            .start_attempt(&enc, check_id, mine.claim_token, db_now)
+            .await
+            .unwrap()
+            .expect("start_attempt should yield CheckContext");
+        assert_eq!(ctx.confirms_alert, expected, "{name}");
+        fixture.cleanup(&pool).await;
+    }
+}
+
+/// A run that started before a pending catch-up cannot confirm it; its recording brings the
+/// confirming rerun forward like an opening's (TransactionalResultRecorder).
+#[tokio::test]
+async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
+    let db_now = DbClaimService::db_now(&pool).await.unwrap();
+    let fixture = TestFixture::create(&pool).await;
+    let check_id = fixture
+        .add_check(
+            &pool,
+            CheckKey::Dns,
+            86_400,
+            1,
+            db_now - Duration::seconds(1),
+        )
+        .await;
+    let catch_up_at = db_now - Duration::seconds(30);
+    catch_up_fixture(&pool, &fixture, check_id, catch_up_at, false, None).await;
+    let claims = DbClaimService::with_defaults(pool.clone());
+    let recorder = DbResultRecorder::with_defaults(pool.clone(), test_encrypter());
+    let claimed = claims
+        .dispatch_due(&[CheckKey::Dns], 1000, Some(db_now), &NoopFinalizer)
+        .await
+        .unwrap();
+    let mine = claimed
+        .iter()
+        .find(|c| c.check_id == check_id)
+        .expect("our due check must be claimed");
+    let started_at = catch_up_at - Duration::seconds(60);
+    claims
+        .start_attempt(&test_encrypter(), check_id, mine.claim_token, started_at)
+        .await
+        .unwrap()
+        .expect("start_attempt should yield CheckContext");
+    let mut outcome = CheckOutcome::new(
+        RunResult::Errored,
+        "checks.engine.errored",
+        BTreeMap::new(),
+        None,
+    );
+    outcome.error = Some(heptapod_core::CheckError::new(
+        "RuntimeException",
+        "Resolver timed out",
+    ));
+    let recorded = recorder
+        .record(
+            &RecordableRun {
+                check_id,
+                claim_token: mine.claim_token,
+                started_at,
+                ended_at: db_now,
+                outcome: Some(RunOutcome::Completed(Box::new(outcome))),
+                acceptance_revision: None,
+            },
+            &NoopFinalizer,
+        )
+        .await
+        .unwrap();
+    assert!(recorded.accepted);
+    let next_run_at: chrono::DateTime<Utc> =
+        sqlx::query_scalar("SELECT next_run_at FROM checks WHERE id = $1")
+            .bind(check_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let slot = heptapod_core::CheckSchedule::next_slot(check_id, 86_400, db_now);
+    assert_eq!(next_run_at, slot.min(db_now + Duration::seconds(600)));
+    fixture.cleanup(&pool).await;
+}

@@ -204,6 +204,15 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                 $openQuery = $check->incidents()->getQuery();
                 $openQuery->getQuery()->whereNull('resolved_at');
                 $incident = $openQuery->first();
+                // A Check error incident this same monitor-side condition opened before it stopped opening incidents (a
+                // Lighthouse audit over its budget) ends quietly when the condition repeats: it never was a site failure.
+                if ($incident !== null && $incident->cause === IncidentCause::Errored && ($incident->evidence['summary'] ?? null) === $stored->summary) {
+                    $incident->update(['resolved_at' => $run->endedAt]);
+                    $this->outbox->record($check, $run->endedAt, 'incident.resolved', $from, $to, ['run_id' => $stored->id,
+                        'run_ended_at' => $run->endedAt->format('Y-m-d\TH:i:s.uP'), 'summary' => $stored->summary, 'summary_params' => $stored->summary_params],
+                        $incident, $incident->cause, suppressionReason: 'monitor_side');
+                    $incident = null;
+                }
                 $check->update([
                     'latest_run_result' => $to, 'latest_run_id' => $stored->id,
                     'latest_run_started_at' => $run->startedAt, 'latest_run_ended_at' => $run->endedAt,
@@ -259,10 +268,11 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
             }
             // The stored result sends state.changed below, so a cleared mark needs no signal of its own.
             $this->clearSlot($check, $run->endedAt);
-            // A run that opened an incident or changed its cause gets its confirming re-run soon, not a full hourly or daily interval later.
+            // A run that opened an incident or changed its cause gets its confirming re-run soon, not a full hourly or daily interval later;
+            // so does a run that started before a catch-up it cannot confirm (still in flight when the window ended).
             $rerunAfter = AlertConfirmation::rerunAfterSeconds($check);
-            if (($incident?->wasRecentlyCreated === true || $incident?->wasChanged('cause') === true) && $incident->resolved_at === null
-                && $rerunAfter < $check->interval_seconds && AlertConfirmation::required($check, $site)) {
+            if ($rerunAfter < $check->interval_seconds && ((($incident?->wasRecentlyCreated === true || $incident?->wasChanged('cause') === true)
+                && $incident->resolved_at === null && AlertConfirmation::required($check, $site)) || AlertConfirmation::awaitsCatchUpRun($check))) {
                 $check->update(['next_run_at' => min($check->next_run_at, $run->endedAt->addSeconds($rerunAfter))]);
             }
             $runOutcome = in_array($outcome->result, [RunResult::Failed, RunResult::Errored], true) ? RunPhase::Failed : RunPhase::Done;

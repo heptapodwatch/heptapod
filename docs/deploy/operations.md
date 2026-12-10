@@ -723,8 +723,8 @@ Switch types on with one line in `.env.prod`, for example
 run the next upgrade (`sudo ./scripts/upgrade.sh`) or apply it now with
 `sudo docker compose --env-file .env.prod up -d --wait`. Compose recreates every app role with the new list; the worker
 drains its running jobs first (up to 1275 s while a crawl runs). Valid types are `uptime`, `performance`,
-`certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `lighthouse`, `cron`, `application_health` and
-`sitemap`; keep `lighthouse` on PHP, it is not proven on the engine yet. An unknown type stops every PHP role at boot and
+`certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `cron`, `application_health` and `sitemap`.
+`lighthouse` and `mail_delivery` always run on PHP; listing `lighthouse` is refused like an unknown type. An unknown type stops every PHP role at boot and
 the engine at start; an upgrade refuses it in the candidate check, before maintenance. Switch off by emptying the list
 and running the same command: PHP takes the types back as soon as its roles run with the empty list.
 

@@ -30,12 +30,12 @@ The **Maintenance** list defaults to 50 windows per page (you can switch between
 
 ## Catch-up alerts
 
-When **Alert if still failing at the end** is on, any incident that opened during a muted window and is still open when the window ends triggers a catch-up alert. Catch-up alerts follow each channel's normal categories, site exceptions, quiet hours, and digests.
+With **Alert if still failing at the end** on, an incident that opened during a muted window and is still open at the window's end triggers a catch-up alert. The alert, immediate or in a digest, goes out only if the check's first run that starts after the window still fails. Checks that run hourly or less often run again within 10 minutes of the window's end, so their catch-up does not wait a full interval. Catch-up alerts follow each channel's normal categories, site exceptions, quiet hours, and digests.
 
 - **Uptime outages:** Each open uptime outage sends its normal opening alert per channel with the note "Maintenance has ended. This interruption is still ongoing." Any check grouped under that outage is covered by the uptime alert.
 - **Other failing checks:** All other failing checks on the same site combine into one message per channel titled `[After maintenance] <site> is still failing`. Each channel includes only the categories it subscribes to.
-- **No false catch-ups:** Incidents that recovered before the window ended do not trigger a catch-up. Active check snoozes still suppress their incidents.
-- **Overlapping or shared windows:** If another muted window still covers the site, the catch-up waits until that window ends too. When overlapping muted windows cover an incident, the earliest-ending window with catch-up enabled owns it. A site leaving a shared window early gets its catch-up immediately while remaining sites wait for the window to finish.
+- **No false catch-ups:** Incidents that recovered before the window ended, or that recover in the first run after it, do not trigger a catch-up. They stay in the incident history. Active check snoozes still suppress their incidents.
+- **Overlapping or shared windows:** If another muted window still covers the site, the catch-up waits until that window ends too. When overlapping muted windows cover an incident, the earliest-ending window with catch-up enabled owns it. A site leaving a shared window early gets its catch-up without waiting for the remaining sites, which wait for the window to finish.
 - **Follow-up alerts:** The catch-up counts as the opening alert, so later reminders and the recovery alert follow from it.
 
 If **Alert if still failing at the end** is off, a still-open uptime outage sends its opening alert at the window end or its alert-sensitivity deadline, whichever is later, and reminders follow the site's [reminder schedule](./alert-sensitivity.md#reminders).

@@ -307,8 +307,11 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
             $summary = $exception->failureCode === LighthouseFailureCode::AuditIncomplete
                 ? 'causes.engine.lighthouse_incomplete' : 'lighthouse.cause.'.$exception->failureCode->value;
 
+            // An audit that outruns its budget (typically a page that never settles) hit our limit, not a site failure: a Check
+            // error without an incident or alert. Every other code (a page that fails to load, hangs or crashes) opens an incident.
             return new CheckOutcome(RunResult::Errored, $summary, $params, null,
-                error: new CheckError($exception::class, $exception->getMessage()));
+                error: new CheckError($exception::class, $exception->getMessage()),
+                monitorOutage: $exception->failureCode === LighthouseFailureCode::AuditBudgetExceeded);
         } catch (LighthouseServiceUnavailable|LighthouseScopeReleaseFailed $exception) {
             $summary = $exception instanceof LighthouseScopeReleaseFailed ? 'lighthouse.cause.scope_release_failed' : 'lighthouse.cause.service_unavailable';
 

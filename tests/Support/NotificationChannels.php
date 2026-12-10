@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Heptapod\Actions\EnsureAccountChannel;
 use Heptapod\Actions\RequestRoutingReconciliation;
+use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Jobs\DispatchNotifications;
@@ -108,6 +110,21 @@ function notificationRecoveryEvent(Event $opened, array $attributes = []): Event
         'incident_id' => $opened->incident_id, 'type' => 'incident.resolved', 'cause' => 'failed',
         'from_result' => CheckResult::Failed, 'to_result' => CheckResult::Succeeded,
         'payload' => ['run_id' => $run->id, 'run_ended_at' => $run->ended_at->format('Y-m-d\TH:i:s.uP')], ...$attributes]);
+}
+
+/** The first run after the window still fails for each check (or only the $only one) a catch-up reports, which confirms it (AlertConfirmation). */
+function catchUpStillFailing(Event $catchUp, ?CheckKey $only = null): void
+{
+    $incidents = Incident::query()->with('check');
+    $incidents->getQuery()->whereIn('id', DB::table('maintenance_catch_up_incidents')->where('event_id', $catchUp->id)->select('incident_id'));
+    foreach ($incidents->get() as $incident) {
+        if ($only instanceof CheckKey && $incident->check?->type !== $only) {
+            continue;
+        }
+        $check = $incident->check ?? throw new LogicException('A catch-up fixture needs its check.');
+        CheckRun::factory()->for($check)->create(['result' => RunResult::Failed, 'started_at' => $catchUp->occurred_at,
+            'ended_at' => $catchUp->occurred_at->addSecond(), 'summary' => $check->type->value.'.failed']);
+    }
 }
 
 function notificationIncidentEvent(array $attributes = []): Event

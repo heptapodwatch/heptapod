@@ -31,7 +31,10 @@ final class CheckOutcome extends Data
         public readonly ?AvailabilityFailure $availabilityFailure = null,
         /** No site observation was verified; incomplete success cannot recover an incident. */
         public readonly bool $verifiedNothing = false,
-        /** Monitor-side outage confirmed by control probes: record as Check error without opening or changing a site incident. */
+        /**
+         * Monitor-side, not a site observation (an outage confirmed by control probes, a Lighthouse audit over its budget): record
+         * as Check error without opening or changing a site incident.
+         */
         public readonly bool $monitorOutage = false,
         /** The run stopped at its own run-time budget: an incomplete observation that never recovers an incident. */
         public readonly bool $timeBudgetReached = false,

@@ -197,8 +197,11 @@ it('masks the site URL query secret in a maintenance catch-up alert', function (
         'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => 'failed', 'suppressed' => true, 'suppression_reason' => 'maintenance']);
 
     dispatchNotifications();
-
     $catchUp = Event::query()->where('type', 'maintenance.catch_up')->sole();
+    catchUpStillFailing($catchUp);
+    $this->travel(1)->minute();
+    dispatchNotifications();
+
     expect($catchUp->payload['uptime_episode'] ?? false)->toBeFalse();
     $sent = Http::recorded()->map(static fn (array $pair): array => json_decode($pair[0]->body(), true, flags: JSON_THROW_ON_ERROR))
         ->firstWhere('event_id', $catchUp->id);

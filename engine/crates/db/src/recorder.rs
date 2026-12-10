@@ -17,7 +17,7 @@ use crate::incidents::{
     IncidentApplyContext, apply_incident_transitions, dependent_check_ids, incident_is_grouped,
 };
 use crate::internal::{
-    EffectiveAlertSensitivity, SiteAlertOverrides, collect_http_url_leaves,
+    EffectiveAlertSensitivity, SiteAlertOverrides, awaits_catch_up_run, collect_http_url_leaves,
     decrypt_execution_secrets, load_instance_alert_settings, release_claim_tx, site_display_name,
 };
 use crate::live::{LiveRunPayload, LiveSignal, LiveSignalPublisher, format_iso_micros};
@@ -948,11 +948,14 @@ impl DbResultRecorder {
             .incident
             .as_ref()
             .is_some_and(|i| i.resolved_at.is_none());
-        if (incident_outcome.opened || incident_outcome.cause_changed)
+        // A run that started before a catch-up it cannot confirm (in flight at the window's end) also
+        // gets its confirming rerun soon (`TransactionalResultRecorder`).
+        let opened_or_changed = (incident_outcome.opened || incident_outcome.cause_changed)
             && inc_open
-            && rerun_after < check.interval_seconds
             && check_key != CheckKey::Uptime
-            && sensitivity.confirms_other_checks
+            && sensitivity.confirms_other_checks;
+        if rerun_after < check.interval_seconds
+            && (opened_or_changed || awaits_catch_up_run(&mut tx, check.id).await?)
         {
             let fast_at = run.ended_at + Duration::seconds(i64::from(rerun_after));
             let base_next = next_run_at.unwrap_or(check.next_run_at);

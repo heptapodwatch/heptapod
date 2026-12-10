@@ -11,6 +11,7 @@ use Heptapod\Contracts\CertificateFetchResult;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckHeadline;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\Http\FetchFailure;
@@ -94,6 +95,52 @@ it('records each audit ending as a named check error with bounded redacted diagn
     ['report_too_large', 'lighthouse.cause.report_too_large'],
     ['audit_incomplete', 'causes.engine.lighthouse_incomplete'],
 ]);
+
+it('records an audit over its budget as a Check error without an incident, while a page that fails to load still opens one', function (): void {
+    $check = lighthouseCheck();
+    $overrun = ['auditFailure' => ['code' => 'audit_budget_exceeded', 'stage' => 'gathering', 'message' => null, 'budgetSeconds' => 150]];
+    foreach ([1, 2] as $day) {
+        lighthouseFailureHttp($overrun);
+        $this->travel(1)->day();
+        expect(runLighthouse($check)->result)->toBe(RunResult::Errored);
+    }
+
+    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Errored)
+        ->and($check->summary)->toBe('lighthouse.cause.audit_budget_exceeded')
+        ->and(Incident::query()->where('check_id', $check->id)->exists())->toBeFalse()
+        ->and(Event::query()->where('check_id', $check->id)->where('type', 'like', 'incident.%')->exists())->toBeFalse();
+
+    lighthouseFailureHttp(['auditFailure' => ['code' => 'page_load_failed', 'stage' => 'navigation', 'message' => null]]);
+    $this->travel(1)->day();
+    runLighthouse($check);
+    $incident = Incident::query()->where('check_id', $check->id)->sole();
+    expect($incident->resolved_at)->toBeNull()
+        ->and(Event::query()->where('incident_id', $incident->id)->where('type', 'incident.opened')->sole()->suppressed)->toBeFalse();
+
+    // A later overrun says nothing about the page: the real failure's incident stays open.
+    lighthouseFailureHttp($overrun);
+    $this->travel(1)->day();
+    runLighthouse($check);
+    expect($incident->refresh()->resolved_at)->toBeNull();
+});
+
+it('quietly ends an incident an audit over its budget opened before overruns stopped opening incidents', function (): void {
+    $check = lighthouseCheck();
+    lighthouseFailureHttp(['auditFailure' => ['code' => 'page_hung', 'stage' => 'navigation', 'message' => null]]);
+    runLighthouse($check);
+    // The opening snapshot as the recorder stored it when an overrun still opened an incident (reef incident 422).
+    $incident = Incident::query()->where('check_id', $check->id)->sole();
+    $incident->update(['evidence' => [...$incident->evidence, 'summary' => 'lighthouse.cause.audit_budget_exceeded', 'summary_params' => ['seconds' => 150]]]);
+    $this->travel(1)->day();
+    lighthouseFailureHttp(['auditFailure' => ['code' => 'audit_budget_exceeded', 'stage' => 'gathering', 'message' => null, 'budgetSeconds' => 150]]);
+
+    runLighthouse($check);
+
+    $resolved = Event::query()->where('incident_id', $incident->id)->where('type', 'incident.resolved')->sole();
+    expect($incident->refresh()->resolved_at)->not->toBeNull()
+        ->and($resolved->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'monitor_side'])
+        ->and($check->refresh()->latest_run_result)->toBe(CheckResult::Errored);
+});
 
 it('persists diagnostics without overlapping or transformed header secrets', function (array $secrets, string $diagnostic, string $expected = '[redacted]'): void {
     lighthouseFailureHttp(['auditFailure' => ['code' => 'page_hung', 'message' => 'Before '.$diagnostic.' | '.$diagnostic.' after']]);
