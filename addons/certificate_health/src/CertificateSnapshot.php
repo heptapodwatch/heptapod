@@ -12,7 +12,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class CertificateSnapshot extends CheckDetailData
 {
     /**
-     * @param  array{fingerprint: string, issuer: string, domain: string, additional_domains: list<string>, valid_from: string, valid_until: string, signature_algorithm: string, is_valid: bool}|null  $certificate_details
+     * @param  array{fingerprint: string, issuer: string, issuer_organization: ?string, domain: string, additional_domains: list<string>, valid_from: string, valid_until: string, signature_algorithm: string, is_valid: bool}|null  $certificate_details
      * @param  list<array{type: string, passed: bool, label: string}>  $certificate_checks
      * @param  list<string>  $certificate_chain_issuers
      */

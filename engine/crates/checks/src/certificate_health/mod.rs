@@ -317,15 +317,11 @@ impl CertificateHealthCheck {
             .await;
         }
 
-        let previous_issuer = store
-            .latest_certificate(context.check_id)
-            .await?
-            .map(|b| b.certificate.issuer);
-        let current_issuer = snapshot
-            .certificate_details
+        let previous = store.latest_certificate(context.check_id).await?;
+        if previous
             .as_ref()
-            .map(|d| d.issuer.as_str());
-        if previous_issuer.is_some() && previous_issuer.as_deref() != current_issuer {
+            .is_some_and(|prev| issuer_changed(prev, snapshot.certificate_details.as_ref()))
+        {
             return build_outcome(
                 store,
                 context,
@@ -351,6 +347,19 @@ impl CertificateHealthCheck {
         )
         .await
     }
+}
+
+/// A CA rotates between its intermediates (Let's Encrypt R10/R11, E5/E6, YE1/YE2), so with an issuing
+/// organization on both sides only that organization counts; without one the issuer name decides. The
+/// intermediate change stays visible through certificate_changed and the timeline.
+fn issuer_changed(previous: &CertificateBaseline, details: Option<&CertificateDetails>) -> bool {
+    if let (Some(old), Some(new)) = (
+        previous.issuer_organization.as_deref(),
+        details.and_then(|d| d.issuer_organization.as_deref()),
+    ) {
+        return old != new;
+    }
+    Some(previous.certificate.issuer.as_str()) != details.map(|d| d.issuer.as_str())
 }
 
 pub async fn execute_certificate_health(

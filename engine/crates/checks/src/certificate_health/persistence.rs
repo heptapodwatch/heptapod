@@ -79,6 +79,7 @@ impl CertificateStore for PgCertificateStore {
                     issuer: details.issuer,
                     valid_to: details.valid_until,
                 },
+                issuer_organization: details.issuer_organization,
             }))
         })
     }

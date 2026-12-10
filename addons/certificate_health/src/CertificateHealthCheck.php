@@ -219,6 +219,7 @@ final readonly class CertificateHealthCheck implements CheckDetailProvider, Chec
         $details = $leaf instanceof SslCertificate ? [
             'fingerprint' => $leaf->getFingerprintSha256(),
             'issuer' => $leaf->getIssuer(),
+            'issuer_organization' => $this->issuerOrganization($leaf),
             'domain' => $leaf->getDomain(),
             'additional_domains' => $additionalDomains,
             'valid_from' => $leaf->validFromDate()->toIso8601String(),
@@ -239,12 +240,42 @@ final readonly class CertificateHealthCheck implements CheckDetailProvider, Chec
         if ($leaf instanceof SslCertificate && $leaf->expirationDate()->lte($context->startedAt->addDays($threshold))) {
             return $this->outcome($context, RunResult::Warning, 'causes.certificate_expiry', $snapshot, $valid);
         }
-        $previousIssuer = $this->store->latestCertificate($context->checkId)['certificate']['issuer'] ?? null;
-        if ($previousIssuer !== null && $previousIssuer !== ($details['issuer'] ?? null)) {
+        $previous = $this->store->latestCertificate($context->checkId);
+        if ($previous !== null && $this->issuerChanged($previous, $details)) {
             return $this->outcome($context, RunResult::Warning, 'certificate_health.issuer_changed', $snapshot, $valid);
         }
 
         return $this->outcome($context, RunResult::Succeeded, 'certificate_health.valid', $snapshot, $valid);
+    }
+
+    /**
+     * A CA rotates between its intermediates (Let's Encrypt R10/R11, E5/E6, YE1/YE2), so with an issuing organization
+     * on both sides only that organization counts; without one the issuer name decides. The intermediate change
+     * stays visible through certificate_changed and the timeline.
+     *
+     * @param  array{certificate: array{issuer: string}, issuer_organization: ?string}  $previous
+     * @param  array{issuer: string, issuer_organization: ?string}|null  $details
+     */
+    private function issuerChanged(array $previous, ?array $details): bool
+    {
+        $organization = $details['issuer_organization'] ?? null;
+        if ($previous['issuer_organization'] !== null && $organization !== null) {
+            return $previous['issuer_organization'] !== $organization;
+        }
+
+        return $previous['certificate']['issuer'] !== ($details['issuer'] ?? null);
+    }
+
+    /** The first issuer O, like the engine; OpenSSL returns a list for an issuer with several, which getOrganization() cannot type. */
+    private function issuerOrganization(SslCertificate $leaf): ?string
+    {
+        $issuer = $leaf->getRawCertificateFields()['issuer'] ?? null;
+        $organization = is_array($issuer) ? $issuer['O'] ?? null : null;
+        if (is_array($organization)) {
+            $organization = $organization[0] ?? null;
+        }
+
+        return is_string($organization) && $organization !== '' ? $organization : null;
     }
 
     /** @param array<string, string> $failureParams */

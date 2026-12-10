@@ -22,9 +22,10 @@ final class CertificatePersistence implements RunPersistence
             throw new \InvalidArgumentException('Certificate persistence requires one snapshot row.');
         }
         $snapshot = Validator::make($rows[0], [
-            'certificate_details' => ['present', 'nullable', 'array:fingerprint,issuer,domain,additional_domains,valid_from,valid_until,signature_algorithm,is_valid', 'required_array_keys:fingerprint,issuer,domain,additional_domains,valid_from,valid_until,signature_algorithm,is_valid'],
+            'certificate_details' => ['present', 'nullable', 'array:fingerprint,issuer,issuer_organization,domain,additional_domains,valid_from,valid_until,signature_algorithm,is_valid', 'required_array_keys:fingerprint,issuer,domain,additional_domains,valid_from,valid_until,signature_algorithm,is_valid'],
             'certificate_details.fingerprint' => ['required_with:certificate_details', 'string', 'size:64'],
             'certificate_details.issuer' => ['sometimes', 'string'],
+            'certificate_details.issuer_organization' => ['sometimes', 'nullable', 'string'],
             'certificate_details.domain' => ['sometimes', 'string'],
             'certificate_details.additional_domains' => ['sometimes', 'array', 'list'],
             'certificate_details.additional_domains.*' => ['string'],
@@ -58,6 +59,7 @@ final class CertificatePersistence implements RunPersistence
             $details = $snapshot['certificate_details'];
             if ($details !== null) {
                 $details['additional_domains'] = json_encode($details['additional_domains'], JSON_THROW_ON_ERROR);
+                unset($details['issuer_organization']);
                 DB::table('detected_certificates')->upsert([
                     [...$details, 'site_id' => $row->site_id, 'created_at' => $endedAt, 'updated_at' => $endedAt],
                 ], ['site_id', 'fingerprint'], ['issuer', 'domain', 'additional_domains', 'valid_from', 'valid_until', 'signature_algorithm', 'is_valid', 'updated_at']);
@@ -114,7 +116,11 @@ final class CertificatePersistence implements RunPersistence
         return new CertificateTimelineData($groups);
     }
 
-    /** @return array{run_id: int, certificate: array{fingerprint: string, issuer: string, valid_to: string}}|null */
+    /**
+     * Snapshots from before the issuer organization was retained have none; the issuer name decides then.
+     *
+     * @return array{run_id: int, certificate: array{fingerprint: string, issuer: string, valid_to: string}, issuer_organization: ?string}|null
+     */
     public function latestCertificate(int $checkId): ?array
     {
         $row = DB::table('certificate_health_snapshots')
@@ -127,13 +133,13 @@ final class CertificatePersistence implements RunPersistence
             return null;
         }
         /** @var \stdClass&object{run_id: int, snapshot: string} $row */
-        /** @var array{certificate_details: array{fingerprint: string, issuer: string, valid_until: string}} $snapshot */
+        /** @var array{certificate_details: array{fingerprint: string, issuer: string, issuer_organization?: ?string, valid_until: string}} $snapshot */
         $snapshot = json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR);
         $details = $snapshot['certificate_details'];
 
         return ['run_id' => $row->run_id, 'certificate' => [
             'fingerprint' => $details['fingerprint'], 'issuer' => $details['issuer'], 'valid_to' => $details['valid_until'],
-        ]];
+        ], 'issuer_organization' => $details['issuer_organization'] ?? null];
     }
 
     public function purgeCheck(int $checkId, int $limit): int

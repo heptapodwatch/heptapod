@@ -70,6 +70,7 @@ export type CertificateSnapshot = {
 readonly certificate_details: {
 fingerprint: string,
 issuer: string,
+issuer_organization: string | null,
 domain: string,
 additional_domains: string[],
 valid_from: string,

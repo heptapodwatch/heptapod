@@ -1846,6 +1846,7 @@ mod tests {
                     pem: String::new(),
                     subject_cn: Some("fixtures.test".to_owned()),
                     issuer_cn: Some("Test CA".to_owned()),
+                    issuer_organization: None,
                     subject_raw: "CN=fixtures.test".to_owned(),
                     issuer_raw: "CN=Test CA".to_owned(),
                     subject_alt_names: vec!["fixtures.test".to_owned()],

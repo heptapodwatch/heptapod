@@ -389,6 +389,7 @@ async fn issuer_change_warns_and_emits_certificate_changed_event() {
             issuer: prior.issuer.clone(),
             valid_to: format_iso8601_utc(prior.parsed.valid_to),
         },
+        issuer_organization: None,
     };
     let store = MemoryCertificateStore::with_baseline(baseline.clone());
     let fetcher = StubTlsFetcher::ok(CertificateFetchResult {
@@ -441,6 +442,86 @@ async fn issuer_change_warns_and_emits_certificate_changed_event() {
     );
 }
 
+const ISSUER_R1_CRT: &str =
+    include_str!("../../../../../addons/certificate_health/tests/Fixtures/issuer-r1.crt");
+const ISSUER_R2_CRT: &str =
+    include_str!("../../../../../addons/certificate_health/tests/Fixtures/issuer-r2.crt");
+const ISSUER_OTHER_CRT: &str =
+    include_str!("../../../../../addons/certificate_health/tests/Fixtures/issuer-other.crt");
+const ISSUER_MULTI_O_CRT: &str =
+    include_str!("../../../../../addons/certificate_health/tests/Fixtures/issuer-multi-o.crt");
+
+#[tokio::test]
+async fn issuer_change_follows_the_issuing_organization_not_the_intermediate() {
+    assert_eq!(
+        ParsedDisplayCertificate::from_pem(ISSUER_MULTI_O_CRT)
+            .unwrap()
+            .parsed
+            .issuer_organization
+            .as_deref(),
+        Some("Example Trust")
+    );
+    // (baseline, current, expected): one CA's intermediates rotate; another CA with the same CN is a change.
+    for (baseline_pem, current_pem, expected) in [
+        (ISSUER_R1_CRT, ISSUER_R2_CRT, "certificate_health.valid"),
+        // Several O values: the first counts, as in PHP.
+        (
+            ISSUER_R1_CRT,
+            ISSUER_MULTI_O_CRT,
+            "certificate_health.valid",
+        ),
+        (
+            ISSUER_R1_CRT,
+            ISSUER_OTHER_CRT,
+            "certificate_health.issuer_changed",
+        ),
+    ] {
+        let prior = ParsedDisplayCertificate::from_pem(baseline_pem).unwrap();
+        let details = prior.to_details(true);
+        let store = MemoryCertificateStore::with_baseline(CertificateBaseline {
+            run_id: 5,
+            certificate: CertificateBaselineRecord {
+                fingerprint: details.fingerprint,
+                issuer: details.issuer,
+                valid_to: details.valid_until,
+            },
+            issuer_organization: details.issuer_organization,
+        });
+        let fetcher = StubTlsFetcher::ok(CertificateFetchResult {
+            chain_pem: vec![current_pem.to_owned()],
+            parsed_chain: Vec::new(),
+            hostname: "fixtures.test".to_owned(),
+            port: 443,
+            verified: true,
+            failure_reason: None,
+            explains_only: false,
+        });
+        let now = ts("2026-10-05T12:00:00Z");
+        let ctx = make_context("https://fixtures.test", json!({}), now);
+
+        let outcome = CertificateHealthCheck
+            .execute_with(&fetcher, &store, &ctx, &FrozenClock::new(now))
+            .await
+            .unwrap();
+
+        assert_eq!(outcome.summary, expected);
+        assert_eq!(outcome.events.len(), 1);
+        assert_eq!(
+            outcome.events[0].event_type,
+            "certificate_health.certificate_changed"
+        );
+        assert_eq!(
+            outcome.evidence.unwrap()["certificate_details"]["issuer_organization"],
+            json!(
+                ParsedDisplayCertificate::from_pem(current_pem)
+                    .unwrap()
+                    .parsed
+                    .issuer_organization
+            )
+        );
+    }
+}
+
 #[tokio::test]
 async fn same_issuer_new_fingerprint_succeeds_and_still_emits_certificate_changed() {
     let valid = ParsedDisplayCertificate::from_pem(VALID_CRT).unwrap();
@@ -452,6 +533,7 @@ async fn same_issuer_new_fingerprint_succeeds_and_still_emits_certificate_change
             issuer: replacement.issuer.clone(),
             valid_to: format_iso8601_utc(valid.parsed.valid_to),
         },
+        issuer_organization: None,
     };
     let store = MemoryCertificateStore::with_baseline(baseline);
     let fetcher = StubTlsFetcher::ok(CertificateFetchResult {
@@ -491,6 +573,7 @@ async fn unverified_explains_only_shapes_summary_without_recording_details_or_ev
             issuer: valid.issuer,
             valid_to: format_iso8601_utc(valid.parsed.valid_to),
         },
+        issuer_organization: None,
     };
     let store = MemoryCertificateStore::with_baseline(baseline);
     let fetcher = StubTlsFetcher::ok(CertificateFetchResult {

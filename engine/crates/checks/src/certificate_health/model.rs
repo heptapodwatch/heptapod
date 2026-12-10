@@ -7,6 +7,9 @@ use serde_json::{Value, json};
 pub struct CertificateDetails {
     pub fingerprint: String,
     pub issuer: String,
+    /// Absent in snapshots from before the issuer organization was retained.
+    #[serde(default)]
+    pub issuer_organization: Option<String>,
     pub domain: String,
     pub additional_domains: Vec<String>,
     pub valid_from: String,
@@ -65,6 +68,7 @@ pub struct CertificateBaselineRecord {
 pub struct CertificateBaseline {
     pub run_id: i64,
     pub certificate: CertificateBaselineRecord,
+    pub issuer_organization: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,6 +106,7 @@ impl ParsedDisplayCertificate {
         CertificateDetails {
             fingerprint: self.parsed.sha256_fingerprint.clone(),
             issuer: self.issuer.clone(),
+            issuer_organization: self.parsed.issuer_organization.clone(),
             domain: self.domain.clone(),
             additional_domains: self.parsed.subject_alt_names.clone(),
             valid_from: format_iso8601_utc(self.parsed.valid_from),

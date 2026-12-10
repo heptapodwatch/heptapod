@@ -102,6 +102,7 @@ pub struct ParsedCertificate {
     pub pem: String,
     pub subject_cn: Option<String>,
     pub issuer_cn: Option<String>,
+    pub issuer_organization: Option<String>,
     pub subject_raw: String,
     pub issuer_raw: String,
     pub subject_alt_names: Vec<String>,
@@ -131,6 +132,13 @@ impl ParsedCertificate {
             .next()
             .and_then(|attr| attr.as_str().ok())
             .map(ToOwned::to_owned);
+        let issuer_organization = cert
+            .issuer()
+            .iter_organization()
+            .next()
+            .and_then(|attr| attr.as_str().ok())
+            .filter(|organization| !organization.is_empty())
+            .map(ToOwned::to_owned);
         let valid_from =
             DateTime::<Utc>::from_timestamp(cert.validity().not_before.timestamp(), 0)?;
         let valid_to = DateTime::<Utc>::from_timestamp(cert.validity().not_after.timestamp(), 0)?;
@@ -143,6 +151,7 @@ impl ParsedCertificate {
             pem,
             subject_cn,
             issuer_cn,
+            issuer_organization,
             subject_raw: cert.subject().to_string(),
             issuer_raw: cert.issuer().to_string(),
             subject_alt_names,
