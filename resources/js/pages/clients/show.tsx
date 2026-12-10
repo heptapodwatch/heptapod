@@ -3,9 +3,10 @@ import { ListTable } from '@/components/list-table';
 import { TextLink } from '@/components/text-link';
 import { SiteAvatar } from '@/components/site-avatar';
 import { PageHeader } from '@/components/page-header';
+import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
 import { PageContainer } from '@/components/page-container';
-import { Head, usePage } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import { isCoalescedStateChange, useLiveReload } from '@/hooks/use-live';
 import {
@@ -40,12 +41,7 @@ export default function ClientDetail({
 }: Heptapod.Data.Ui.ClientDetailPageData) {
     const { t } = useTranslation();
     const format = useFormat();
-    const { url } = usePage();
-    const requestedTab = new URLSearchParams(url.split('?')[1]).get('tab');
-    const tab =
-        requestedTab === 'incidents' || requestedTab === 'messages'
-            ? requestedTab
-            : 'sites';
+
     useLiveReload(
         ['state.changed'],
         ['client', 'summary', 'sites', 'sites_pagination', 'incidents'],
@@ -81,206 +77,194 @@ export default function ClientDetail({
             <PageContainer>
                 <ClientHeader
                     client={client}
-                    section={tab}
+                    section="sites"
                     canManage={can_manage}
                 />
-                {tab === 'sites' && (
-                    <>
-                        <PageHeader
-                            headingLevel={2}
-                            title={t('Sites')}
-                            description={t('pages.client.description')}
-                            actions={
-                                <>
-                                    {can_manage && (
-                                        <div className="flex gap-2">
-                                            {!client.archived_at && (
-                                                <Button asChild>
-                                                    <Link
-                                                        href={siteCreate.url({
-                                                            query: {
-                                                                client_id:
-                                                                    client.id,
-                                                            },
-                                                        })}
-                                                    >
-                                                        {t('Add site')}
-                                                    </Link>
-                                                </Button>
-                                            )}
-                                        </div>
-                                    )}
-                                </>
-                            }
-                        />
-                        <Card>
-                            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                {(
-                                    [
-                                        ['Sites monitored', summary.sites],
-                                        ['Currently down', summary.down],
-                                        [
-                                            'Open incidents',
-                                            summary.open_incidents,
-                                        ],
-                                    ] as const
-                                ).map(([label, count]) => (
-                                    <StatTile
-                                        key={label}
-                                        label={t(label)}
-                                        value={format.number(count)}
-                                    />
-                                ))}
+                <>
+                    <PageHeader
+                        headingLevel={2}
+                        title={t('Sites')}
+                        description={t('pages.client.description')}
+                        actions={
+                            <>
+                                {can_manage && (
+                                    <div className="flex gap-2">
+                                        {!client.archived_at && (
+                                            <Button asChild>
+                                                <Link
+                                                    href={siteCreate.url({
+                                                        query: {
+                                                            client_id:
+                                                                client.id,
+                                                        },
+                                                    })}
+                                                >
+                                                    {t('Add site')}
+                                                </Link>
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
+                            </>
+                        }
+                    />
+                    <Card>
+                        <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            {(
+                                [
+                                    ['Sites monitored', summary.sites],
+                                    ['Currently down', summary.down],
+                                    ['Open incidents', summary.open_incidents],
+                                ] as const
+                            ).map(([label, count]) => (
                                 <StatTile
-                                    label={t('30-day uptime')}
-                                    value={
-                                        summary.uptime === null
-                                            ? '—'
-                                            : format.uptimePercentage(
-                                                  summary.uptime,
-                                              )
-                                    }
+                                    key={label}
+                                    label={t(label)}
+                                    value={format.number(count)}
                                 />
-                            </CardContent>
-                        </Card>
-                    </>
-                )}
-                {tab === 'sites' && (
-                    <div className="space-y-3">
-                        <PendingChanges
-                            count={bufferedSites.pendingCount}
-                            apply={bufferedSites.apply}
-                        />
-                        <SitesTable
-                            sites={bufferedSites.rows}
-                            clients={[client]}
-                            showClient={false}
-                            empty={
-                                <ContentState
-                                    state="empty"
-                                    title={
-                                        client.archived_at
-                                            ? 'No sites for this client.'
-                                            : 'Start monitoring your first site'
-                                    }
-                                    description={
-                                        client.archived_at
-                                            ? 'Archived clients keep site history.'
-                                            : 'Add a URL to begin collecting results.'
-                                    }
-                                />
-                            }
-                            count={t('{{count}} sites', {
-                                count: sites_pagination.total,
-                                formattedCount: format.number(
-                                    sites_pagination.total,
+                            ))}
+                            <StatTile
+                                label={t('30-day uptime')}
+                                value={
+                                    summary.uptime === null
+                                        ? '—'
+                                        : format.uptimePercentage(
+                                              summary.uptime,
+                                          )
+                                }
+                            />
+                        </CardContent>
+                    </Card>
+                </>
+                <div className="space-y-3">
+                    <PendingChanges
+                        count={bufferedSites.pendingCount}
+                        apply={bufferedSites.apply}
+                    />
+                    <SitesTable
+                        sites={bufferedSites.rows}
+                        clients={[client]}
+                        showClient={false}
+                        attention
+                        empty={
+                            <ContentState
+                                state="empty"
+                                title={
+                                    client.archived_at
+                                        ? 'No sites for this client.'
+                                        : 'Start monitoring your first site'
+                                }
+                                description={
+                                    client.archived_at
+                                        ? 'Archived clients keep site history.'
+                                        : 'Add a URL to begin collecting results.'
+                                }
+                            />
+                        }
+                        count={t('{{count}} sites', {
+                            count: sites_pagination.total,
+                            formattedCount: format.number(
+                                sites_pagination.total,
+                            ),
+                        })}
+                        pagination={sites_pagination}
+                    />
+                </div>
+                <div className="space-y-3">
+                    <SectionHeading>{t('Incidents')}</SectionHeading>
+                    <PendingChanges
+                        count={bufferedIncidents.pendingCount}
+                        apply={bufferedIncidents.apply}
+                    />
+                    <ListTable
+                        rows={bufferedIncidents.rows}
+                        rowKey={(incident) => incident.id}
+                        rowHref={(incident) => incidentShow.url(incident.id)}
+                        columns={[
+                            {
+                                id: 'incident',
+                                header: t('Incident detail'),
+                                cell: (incident) => (
+                                    <TextLink
+                                        href={incidentShow.url(incident.id)}
+                                        className="font-mono text-xs"
+                                    >
+                                        INC-{format.number(incident.id)}
+                                    </TextLink>
                                 ),
-                            })}
-                            pagination={sites_pagination}
-                        />
-                    </div>
-                )}
-                {tab === 'incidents' && (
-                    <div className="space-y-3">
-                        <h2 className="sr-only">{t('Incidents')}</h2>
-                        <PendingChanges
-                            count={bufferedIncidents.pendingCount}
-                            apply={bufferedIncidents.apply}
-                        />
-                        <ListTable
-                            rows={bufferedIncidents.rows}
-                            rowKey={(incident) => incident.id}
-                            rowHref={(incident) =>
-                                incidentShow.url(incident.id)
-                            }
-                            columns={[
-                                {
-                                    id: 'incident',
-                                    header: t('Incident detail'),
-                                    cell: (incident) => (
-                                        <TextLink
-                                            href={incidentShow.url(incident.id)}
-                                            className="font-mono text-xs"
-                                        >
-                                            INC-{format.number(incident.id)}
-                                        </TextLink>
-                                    ),
-                                },
-                                {
-                                    id: 'site',
-                                    header: t('Site'),
-                                    className: 'max-w-48',
-                                    cell: (incident) => (
-                                        <EntityLink
-                                            name={incident.site_name}
-                                            className="font-normal"
-                                            icon={incidentSiteAvatar(incident)}
-                                        />
-                                    ),
-                                },
-                                {
-                                    id: 'check',
-                                    header: t('Check'),
-                                    cell: (incident) =>
-                                        t(checkTypes[incident.check].label),
-                                },
-                                {
-                                    id: 'status',
-                                    header: t('Status'),
-                                    cell: incidentStatus,
-                                },
-                            ]}
-                            card={(incident) => (
-                                <span className="flex items-center justify-between gap-2">
-                                    <span className="flex min-w-0 items-center gap-2 text-sm">
-                                        <EntityLink
-                                            name={incident.site_name}
-                                            insideLink
-                                            className="font-normal"
-                                            icon={incidentSiteAvatar(incident)}
-                                        />
-                                        <span className="shrink-0 font-mono text-xs">
-                                            INC-{format.number(incident.id)}
-                                        </span>
+                            },
+                            {
+                                id: 'site',
+                                header: t('Site'),
+                                className: 'max-w-48',
+                                cell: (incident) => (
+                                    <EntityLink
+                                        name={incident.site_name}
+                                        className="font-normal"
+                                        icon={incidentSiteAvatar(incident)}
+                                    />
+                                ),
+                            },
+                            {
+                                id: 'check',
+                                header: t('Check'),
+                                cell: (incident) =>
+                                    t(checkTypes[incident.check].label),
+                            },
+                            {
+                                id: 'status',
+                                header: t('Status'),
+                                cell: incidentStatus,
+                            },
+                        ]}
+                        card={(incident) => (
+                            <span className="flex items-center justify-between gap-2">
+                                <span className="flex min-w-0 items-center gap-2 text-sm">
+                                    <EntityLink
+                                        name={incident.site_name}
+                                        insideLink
+                                        className="font-normal"
+                                        icon={incidentSiteAvatar(incident)}
+                                    />
+                                    <span className="shrink-0 font-mono text-xs">
+                                        INC-{format.number(incident.id)}
                                     </span>
-                                    {incidentStatus(incident)}
                                 </span>
-                            )}
-                            empty={
-                                <ContentState
-                                    state="empty"
-                                    title="No incidents for this client."
-                                    description="Incident activity will appear here when a check fails."
-                                />
-                            }
-                            count={t('preview.latest_incidents', {
-                                count: bufferedIncidents.rows.length,
-                                formattedCount: format.number(
-                                    bufferedIncidents.rows.length,
-                                ),
-                            })}
-                            footerExtra={
-                                <TextLink
-                                    href={incidentsIndex.url({
-                                        query: {
-                                            'filter[client_id]': client.id,
-                                            'filter[status]': 'all',
-                                            'filter[period]': 'all',
-                                        },
-                                    })}
-                                >
-                                    {t('preview.all_client_incidents')}
-                                </TextLink>
-                            }
-                        />
-                    </div>
-                )}
-                {tab === 'messages' && (
-                    <div className="space-y-3">
-                        <h2 className="sr-only">{t('client_messages.tab')}</h2>
-                        <ClientMessagesList client={client} />
-                    </div>
-                )}
+                                {incidentStatus(incident)}
+                            </span>
+                        )}
+                        empty={
+                            <ContentState
+                                state="empty"
+                                title="No incidents for this client."
+                                description="Incident activity will appear here when a check fails."
+                            />
+                        }
+                        count={t('preview.latest_incidents', {
+                            count: bufferedIncidents.rows.length,
+                            formattedCount: format.number(
+                                bufferedIncidents.rows.length,
+                            ),
+                        })}
+                        footerExtra={
+                            <TextLink
+                                href={incidentsIndex.url({
+                                    query: {
+                                        'filter[client_id]': client.id,
+                                        'filter[status]': 'all',
+                                        'filter[period]': 'all',
+                                    },
+                                })}
+                            >
+                                {t('preview.all_client_incidents')}
+                            </TextLink>
+                        }
+                    />
+                </div>
+                <div id="messages" className="scroll-mt-6 space-y-3">
+                    <SectionHeading>{t('client_messages.tab')}</SectionHeading>
+                    <ClientMessagesList client={client} />
+                </div>
             </PageContainer>
         </>
     );

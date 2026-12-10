@@ -1,8 +1,10 @@
+import { Settings } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from '@/components/link';
+import { Button } from '@/components/ui/button';
 import { ClientMark } from '@/components/client-mark';
 import { PageHeader } from '@/components/page-header';
 import { SectionTabs } from '@/components/section-tabs';
-import { SettingsGear } from '@/components/settings-gear';
 import {
     notifications as clientNotifications,
     settings as clientSettings,
@@ -26,19 +28,22 @@ export function ClientHeader({
     canManage: boolean;
 }) {
     const { t } = useTranslation();
+    const onClient = section !== 'settings' && section !== 'notifications';
     return (
         <>
             <PageHeader
                 title={client.name}
                 description={t('pages.client.header_description')}
                 leading={<ClientMark client={client} />}
-                gear={
-                    canManage && (
-                        <SettingsGear
-                            label={t('Client settings')}
-                            href={clientSettings.url(client.id)}
-                            current={section === 'settings'}
-                        />
+                actions={
+                    canManage &&
+                    onClient && (
+                        <Button variant="outline" asChild>
+                            <Link href={clientSettings.url(client.id)}>
+                                <Settings aria-hidden />
+                                {t('Client settings')}
+                            </Link>
+                        </Button>
                     )
                 }
                 meta={
@@ -51,40 +56,30 @@ export function ClientHeader({
                     ) : undefined
                 }
             />
-            <SectionTabs
-                label={t('Client navigation')}
-                value={section}
-                items={[
-                    {
-                        value: 'sites',
-                        label: t('Sites'),
-                        href: clientShow.url(client.id),
-                    },
-                    {
-                        value: 'incidents',
-                        label: t('Incidents'),
-                        href: clientShow.url(client.id, {
-                            query: { tab: 'incidents' },
-                        }),
-                    },
-                    {
-                        value: 'messages',
-                        label: t('client_messages.tab'),
-                        href: clientShow.url(client.id, {
-                            query: { tab: 'messages' },
-                        }),
-                    },
-                    ...(canManage
-                        ? [
-                              {
-                                  value: 'notifications',
-                                  label: t('Notifications'),
-                                  href: clientNotifications.url(client.id),
-                              },
-                          ]
-                        : []),
-                ]}
-            />
+            {/* The client page is one page. Its settings area has two pages; the client's name leads back from them. */}
+            {!onClient && (
+                <SectionTabs
+                    label={t('Client settings')}
+                    value={section}
+                    items={[
+                        {
+                            value: 'client',
+                            label: client.name,
+                            href: clientShow.url(client.id),
+                        },
+                        {
+                            value: 'settings',
+                            label: t('Settings'),
+                            href: clientSettings.url(client.id),
+                        },
+                        {
+                            value: 'notifications',
+                            label: t('Notifications'),
+                            href: clientNotifications.url(client.id),
+                        },
+                    ]}
+                />
+            )}
         </>
     );
 }
