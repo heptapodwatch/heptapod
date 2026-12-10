@@ -897,15 +897,11 @@ async fn run_hourly_maintenance_loop(
 }
 
 fn resolve_owned_types(cli_types: &[CheckKey], env: &EngineEnv) -> Vec<CheckKey> {
-    let mut types = if !cli_types.is_empty() {
+    if !cli_types.is_empty() {
         cli_types.to_vec()
     } else {
         env.rust_engine_check_types.clone()
-    };
-    if !env.browser_enabled {
-        types.retain(|k| *k != CheckKey::Lighthouse);
     }
-    types
 }
 
 fn read_hostname() -> String {

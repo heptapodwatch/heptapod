@@ -484,6 +484,13 @@ pub fn parse_check_types(raw: Option<String>) -> Result<Vec<CheckKey>, DbError> 
                 "unknown check type in HEPTAPOD_RUST_ENGINE_CHECK_TYPES: {part}"
             ))
         })?;
+        // The engine does not record a Lighthouse audit over its budget as monitor-side (no incident), as PHP does.
+        if key == CheckKey::Lighthouse {
+            return Err(DbError::Config(
+                "lighthouse runs on PHP only; remove it from HEPTAPOD_RUST_ENGINE_CHECK_TYPES"
+                    .to_owned(),
+            ));
+        }
         if !out.contains(&key) {
             out.push(key);
         }
@@ -590,5 +597,13 @@ mod tests {
     fn rejects_unknown_check_type() {
         let res = parse_check_types(Some("uptime,nonexistent".to_owned()));
         assert!(matches!(res, Err(DbError::Config(_))));
+    }
+
+    #[test]
+    fn rejects_lighthouse_which_runs_on_php_only() {
+        let res = parse_check_types(Some("uptime,lighthouse".to_owned()));
+        assert!(
+            matches!(res, Err(DbError::Config(message)) if message.contains("lighthouse runs on PHP only"))
+        );
     }
 }
