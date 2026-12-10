@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../wayfinder'
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 const ViewController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ ViewController.definition = {
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 ViewController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ ViewController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 ViewController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ ViewController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 ViewController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ ViewController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 const ViewControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const ViewControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'g
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 ViewControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ ViewControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get
 
 /**
 * @see \Illuminate\Routing\ViewController::__invoke
-* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:32
+* @see vendor/laravel/framework/src/Illuminate/Routing/ViewController.php:30
 * @route '/dev-login'
 */
 ViewControllerForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
