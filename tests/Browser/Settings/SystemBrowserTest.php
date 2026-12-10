@@ -18,7 +18,7 @@ it('lets Admins navigate to read-only system health and refresh real observation
     $admin->assignRole('Admin');
     $this->actingAs($admin);
     $heartbeat = DispatcherHeartbeat::factory()->create(['last_seen_at' => now()->subSeconds(300)]);
-    $page = visit('/settings/profile')->assertDontSee('General')->click('System health')->assertPathIs('/system')
+    $page = visit('/settings/profile')->assertDontSee('General')->click('System')->assertPathIs('/system')
         ->assertSee('Stale heartbeat at sample time')->assertSee('Not running');
     expect($page->script('document.querySelectorAll("main input, main select, main textarea, main form").length'))->toBe(0);
     $page->script('window.__systemPendingLocked = false; new MutationObserver(() => { const page = document.querySelector("[aria-busy=true]"); if (page && Array.from(page.querySelectorAll("button")).some(button => button.disabled)) window.__systemPendingLocked = true; }).observe(document.querySelector("main"), { attributes: true, subtree: true });');
