@@ -128,7 +128,7 @@ function SitePauseAction({
 }
 
 /**
- * The site Overview header, the one home of the site-wide actions: the site state as h1, Run all checks… as primary,
+ * The site page header, the one home of the site-wide actions: the site state as h1, Run all checks… as primary,
  * Maintenance and Pause site / Resume site in More actions, the freshness warning as its notice.
  */
 export function SiteOverviewHeader({
@@ -216,9 +216,6 @@ export function SiteOverviewHeader({
             description=""
             metadata={
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span className="text-xs font-medium text-muted-foreground">
-                        {t('Overview')}
-                    </span>
                     <StatusBadge
                         state={site.identity.state}
                         label={siteStateLabel(site)}

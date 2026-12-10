@@ -310,7 +310,7 @@ export default function SiteShow(page: SitePage) {
                 site={site}
                 client={client}
                 checks={listedChecks}
-                value={isCheck ? String(page.check.id) : 'overview'}
+                value={isCheck ? String(page.check.id) : 'site'}
                 canOpenSettings={canManage || page.can_move}
                 maintenance={page.maintenance}
             >
