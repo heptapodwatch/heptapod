@@ -77,17 +77,18 @@ Every primary view answers one question; ordering, density and liveness follow f
 | View | Question |
 |---|---|
 | Sites | Is everything OK, and what needs me? |
-| Site overview | Is this site OK? |
+| Site | Is this site OK? |
 | Check detail | What does this check see now, and what can I do about it? |
 | Incidents | What broke, when, for how long, is it still going? |
 | Incident detail | Everything about this episode, on one page. |
 | Upcoming | What expires or happens in the coming weeks? |
 | Activity | What changed? |
+| System health | Is Heptapod itself OK? |
 | Runs | What is the system doing right now? |
 
-- Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. Upcoming and the site Overview apply changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
+- Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. Upcoming and the site page apply changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
 - The PageHeader description is one useful line, not boilerplate. Client and site context is plain text above the title; status and facts never repeat the title.
-- At most one primary header action, and never a lone More menu without it.
+- Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More. Never a lone More menu without a primary. Snooze, Pause and Maintenance live in More; settings never do.
 
 ### Sites header
 
@@ -154,6 +155,7 @@ One `ExportButton` per surface, never inside a menu. Every format comes from the
 - A run is queued, running or just-finished work (check run, import, backup). Only `resources/js/components/run-family.tsx` draws one.
 - Words: Queued / Running / Finished. "Late", "Done" and "Requested" are not run states. "Running now" is manual work, never scheduled runs.
 - `YouMarker` marks who started a run, nothing more: no owner, assignee or acknowledgement.
+- System › Runs shows two live lanes, Queued and Running, each as tall as its cards, then the attempt history; no Finished lane.
 - A disabled Run check always names why. Unreported progress draws no bar, never a guessed fraction.
 
 ## Motion
@@ -173,6 +175,24 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 - `SectionTabs` is navigation between pages; `SegmentedControl` switches a filter or mode on one page.
 - A `SegmentedControl` option that is unavailable stays visible and says why in its tooltip (`disabledReason`).
 
+### Rail
+
+The second level of a site, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
+- Every rail entry has a leading mark: a status mark when the entry is a watched thing (a check), an icon otherwise.
+- Below `lg` every rail is the same section picker: a button naming the current entry that opens the entries in a drawer.
+
+### Settings of a thing
+
+- A thing with a rail (site, System) has Settings as its last rail entry.
+- A thing without a rail (check, client, server) has the gear in its header cluster.
+- Settings never sit inside a More menu.
+
+## Icons
+
+- Main nav and rail entries have a leading mark (see Rail).
+- The gear means "settings of what you look at": icon-only, with a tooltip. Global Settings is the labelled nav entry.
+- Every icon-only control has an accessible name and a tooltip; every decorative icon is hidden from screen readers.
+
 ### Navigation feels instant
 
 A navigation shows the page's final above-the-fold content in one step: no skeleton, no data or plot popping in after it.
@@ -186,11 +206,11 @@ Status rows appear only while they are true; with nothing to report the group do
 
 ## Site frame
 
-Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail. Site-wide actions live only in the Overview header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
+Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N", "Other checks" and Settings. The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
 
 ## Site overview
 
-The Overview answers "Is this site OK?": the header states the site state, the rail lists every check, and the body adds only numbers worth a glance and the alert line. Events, upcoming items and check tables live on their own pages.
+The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body adds only numbers worth a glance and the alert line. Events, upcoming items and check tables live on their own pages.
 
 ### Who gets this
 
