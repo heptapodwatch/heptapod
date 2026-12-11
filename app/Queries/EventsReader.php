@@ -256,7 +256,7 @@ final readonly class EventsReader
             $earlier = $next === null ? null : $byId[$next->latest_id];
             $recovery = $models->get($row->latest_id) ?? throw new \LogicException('Activity head event missing.');
             $failure = $next === null ? null : ($models->get($next->latest_id) ?? throw new \LogicException('Activity head event missing.'));
-            $paired = $next !== null && $earlier !== null && $failure !== null && $row->event_count === 1 && $next->event_count === 1
+            $paired = $next !== null && $row->event_count === 1 && $next->event_count === 1
                 && $this->recovers($recovery, $failure)
                 && $latest->severity === AlertSeverity::Recovered && ($latest->message_params['administrative_resolution'] ?? false) !== true
                 && ! in_array($earlier->severity, [AlertSeverity::Recovered, AlertSeverity::Info], true);

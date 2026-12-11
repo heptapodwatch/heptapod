@@ -11,6 +11,7 @@ use Illuminate\Database\Migrations\Migration;
  * ntfy servers and Teams URLs now need HTTPS unless HEPTAPOD_DELIVERY_PRIVATE_HOSTS lists their host. Saved plain-HTTP
  * channels that are on are paused and flagged, never rewritten; saving settings that pass resumes them. A channel the
  * operator already turned off stays off and unflagged: its deliveries are refused at send time if it is turned on again.
+ * No down(): the flag records that the stored address is refused; rolling back the code does not make it safe again.
  */
 return new class extends Migration
 {
@@ -26,7 +27,4 @@ return new class extends Migration
             }
         }
     }
-
-    /** The flag records that the stored address is refused; rolling back the code does not make it safe again. */
-    public function down(): void {}
 };

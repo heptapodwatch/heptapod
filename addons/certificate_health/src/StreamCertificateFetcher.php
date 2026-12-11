@@ -104,7 +104,7 @@ final readonly class StreamCertificateFetcher implements CertificateFetcher
         /** @var array<string, mixed>|false $leaf */
         $leaf = isset($chain[0]) ? openssl_x509_parse($chain[0]) : false;
         if (! $verified && is_array($leaf) && $chain !== []) {
-            $failureReason = TlsFailureReason::forRejectedCertificate($leaf, $failureReason ?? TlsFailureReason::Handshake,
+            $failureReason = TlsFailureReason::forRejectedCertificate($leaf, $failureReason,
                 $this->chainTrusted($chain, $ssl), time());
         }
 

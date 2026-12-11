@@ -16,6 +16,4 @@ return new class extends Migration
         });
         DB::statement('CREATE INDEX IF NOT EXISTS incidents_routing_reconcile_requested ON incidents (id) WHERE routing_reconcile_requested_at IS NOT NULL');
     }
-
-    public function down(): void {}
 };

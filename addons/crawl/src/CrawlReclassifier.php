@@ -113,7 +113,7 @@ final class CrawlReclassifier implements FindingReclassifier
         $metrics = [...$metrics, 'broken_internal' => $brokenInternal, 'broken_external' => count($remainingFindings) - $brokenInternal];
 
         return new FindingReclassificationPlan($checkId, $snapshot['id'], $snapshot['run'], LinkClassificationPolicy::VERSION, $relabeled, $remaining, $labels, $nothingRemains,
-            $before, $after, $after !== $before && $run?->summary === 'broken_links.'.$before?->value ? 'broken_links.'.$after?->value : null, $metrics, $evidencePatch, $complete);
+            $before, $after, $after !== $before && $run?->summary === 'broken_links.'.$before?->value ? 'broken_links.'.$after->value : null, $metrics, $evidencePatch, $complete);
     }
 
     public function apply(FindingReclassificationPlan $plan): void

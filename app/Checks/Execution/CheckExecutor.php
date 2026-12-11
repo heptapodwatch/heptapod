@@ -240,7 +240,7 @@ final readonly class CheckExecutor
             FetchFailureKind::Tls => $failure->tlsSummary ?? ($failure->tlsReason ?? TlsFailureReason::Handshake)->summary(''),
             FetchFailureKind::PrivateTarget, FetchFailureKind::RedirectBlocked => $failure->policySummary(),
             default => match (true) {
-                $exception instanceof TargetAvailabilityException && $failure?->kind === FetchFailureKind::HttpStatus => ['key' => 'causes.http', 'params' => ['status' => $failure->status]],
+                $exception instanceof TargetAvailabilityException && $failure->kind === FetchFailureKind::HttpStatus => ['key' => 'causes.http', 'params' => ['status' => $failure->status]],
                 $failure instanceof FetchFailure => $failure->summary(),
                 $exception instanceof TimeoutExceededException => ['key' => EngineMessage::Classes[$exception::class], 'params' => [
                     'seconds' => $jobTimeout]],

@@ -33,6 +33,4 @@ return new class extends Migration
         DB::statement('ALTER TABLE sites DROP CONSTRAINT sites_alert_sensitivity_pair');
         DB::statement("ALTER TABLE sites ADD CONSTRAINT sites_alert_sensitivity_override CHECK ((alert_after_minutes IS NULL AND alert_recovery_checks IS NULL AND alert_confirms_other_checks IS NULL AND alert_reminders IS NULL) OR (alert_after_minutes IS NOT NULL AND alert_recovery_checks IS NOT NULL AND alert_confirms_other_checks IS NOT NULL AND alert_reminders IN ('standard', 'daily') AND alert_after_minutes BETWEEN {$min} AND {$max} AND alert_recovery_checks BETWEEN {$recoveryMin} AND {$recoveryMax}))");
     }
-
-    public function down(): void {}
 };

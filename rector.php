@@ -2,6 +2,7 @@
 
 use Rector\CodingStyle\Rector\ArrowFunction\ArrowFunctionDelegatingCallToFirstClassCallableRector;
 use Rector\Config\RectorConfig;
+use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
 use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 
 return RectorConfig::configure()
@@ -26,6 +27,11 @@ return RectorConfig::configure()
         // These strings are stored data, not references to the current classes; they must survive class renames.
         StringClassNameToClassConstantRector::class => [
             __DIR__.'/database/migrations/2026_10_16_150000_replace_class_names_with_morph_aliases.php',
+        ],
+        // The brand guard freezes these historical files by hash (scripts/brand-name-exceptions.json).
+        RemoveEmptyClassMethodRector::class => [
+            __DIR__.'/database/migrations/2026_10_16_150000_replace_class_names_with_morph_aliases.php',
+            __DIR__.'/database/settings/2026_10_16_090000_rename_default_instance_name_to_heptapod.php',
         ],
     ])
     // Rector sizes its worker pool from the host core count, not the container's CPU quota. The dev app container has

@@ -22,7 +22,12 @@ final class CheckSummaryController extends Controller
         $query = $monitor->checks()->getQuery();
         $query->getQuery()->where('type', $checkType);
         $check = $query->firstOrFail();
+        $summary = __('checks.pending');
+        if ($check->summary !== null) {
+            ['key' => $key, 'params' => $params] = EngineMessage::normalize($check->summary, $check->summary_params ?? []);
+            $summary = __($key, $params);
+        }
 
-        return response()->json(new CheckSummaryData($check->latest_run_result === CheckResult::Pending ? null : $check->latest_run_result, $check->summary === null ? __('checks.pending') : __(...array_values(EngineMessage::normalize($check->summary, $check->summary_params ?? [])))));
+        return response()->json(new CheckSummaryData($check->latest_run_result === CheckResult::Pending ? null : $check->latest_run_result, $summary));
     }
 }

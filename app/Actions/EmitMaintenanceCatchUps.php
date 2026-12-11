@@ -110,7 +110,7 @@ final readonly class EmitMaintenanceCatchUps
 
                         continue;
                     }
-                    /** @var array<string, array{destination_id: int, incidents: array<int, Incident>, opening: Event, route: array{due: CarbonImmutable, digest: bool}}> $recipients */
+                    /** @var array<array-key, array{destination_id: int, incidents: array<int, Incident>, opening: Event, route: array{due: CarbonImmutable, digest: bool}}> $recipients */
                     $recipients = [];
                     foreach ($siteIncidents as $incident) {
                         // A grouped dependent is covered by its uptime parent's catch-up item; a check whose type cannot run now
@@ -139,7 +139,7 @@ final readonly class EmitMaintenanceCatchUps
                             $recipients[$key]['destination_id'] = $destinationId;
                             $recipients[$key]['incidents'][$incident->id] = $incident;
                             if (! isset($recipients[$key]['route']) || $route['due']->greaterThan($recipients[$key]['route']['due'])) {
-                                $recipients[$key]['route'] = $route;
+                                $recipients[$key]['route'] = ['due' => $route['due'], 'digest' => $route['digest']];
                                 $recipients[$key]['opening'] = $opening;
                             }
                         }

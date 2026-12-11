@@ -32,6 +32,4 @@ return new class extends SettingsMigration
         $this->migrator->add('instance.alert_confirms_other_checks', $confirms);
         $this->migrator->add('instance.alert_reminders', $reminders);
     }
-
-    public function down(): void {}
 };

@@ -28,7 +28,7 @@ final readonly class CheckRunsReader
         $due = $attempt === null ? $check->next_run_at : $attempt->due_at;
         $late = $check->isActive() && in_array($check->type, $this->registry->keys(), true)
             && $attempt === null
-            && $due !== null && $due->addSeconds(max(60, (int) ceil($check->interval_seconds * 0.1)))->lessThan($now);
+            && $due->addSeconds(max(60, (int) ceil($check->interval_seconds * 0.1)))->lessThan($now);
         $phase = $late ? RunPhase::Late : ($attempt->phase ?? RunPhase::Scheduled);
         $position = $withQueuePosition && $attempt?->phase === RunPhase::Queued ? ($positions[$attempt->id] ?? CheckRunAttempt::query()
             ->where('queue', $attempt->queue)->where('phase', RunPhase::Queued)->where('id', '<=', $attempt->id)->getQuery()->count()) : null;

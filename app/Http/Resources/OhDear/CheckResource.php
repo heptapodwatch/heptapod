@@ -48,13 +48,18 @@ final class CheckResource extends JsonResource
         }
         $unavailable = app(CheckRegistry::class)->availability($check->type)->reason;
         $freshness = app(CheckFreshness::class);
+        $summary = null;
+        if ($check->summary !== null) {
+            ['key' => $key, 'params' => $params] = EngineMessage::normalize($check->summary, $check->summary_params ?? []);
+            $summary = __($key, $params);
+        }
         $now = $this->freshness->at ?? CarbonImmutable::now('UTC');
         $suppression = app(NoResultFreshness::class)->suppression($check, $now, $this->freshness);
         $performanceUnavailable = app(PerformanceAvailability::class)->forCheck($check, $suppression, $this->freshness?->uptime);
         $data = ['freshness_suppressed_by' => $suppression?->reason->value, 'freshness_suppressed_since' => $suppression?->sinceAt()?->toIso8601String(), 'freshness_latest_error_at' => $suppression?->latestErrorAt()?->toIso8601String(), 'display_result' => $suppression === null ? $check->latest_run_result->value : 'no_current_data', 'performance_unavailable' => $performanceUnavailable === null ? null : ['key' => $performanceUnavailable->key, 'params' => (object) $performanceUnavailable->params], 'freshness' => $freshness->state($check, $now)->toArray(),
             'last_attempt_loss' => $freshness->lastLoss($check), 'unavailable_reason' => $unavailable === null ? null : __($unavailable), 'id' => $check->id, 'type' => $check->type->value, 'label' => __(in_array($check->type, app(CheckRegistry::class)->keys(), true) ? $check->type->value.'.label' : 'checks.'.$check->type->value.'.label'), 'enabled' => $check->enabled,
             'latest_run_ended_at' => $check->latest_run_ended_at?->utc()->format('Y-m-d H:i:s'), 'latest_run_result' => $check->latest_run_result->value,
-            'summary' => $check->summary === null ? null : __(...array_values(EngineMessage::normalize($check->summary, $check->summary_params ?? []))), 'settings' => (object) [$check->type->value.'_check_settings' => (object) $settings],
+            'summary' => $summary, 'settings' => (object) [$check->type->value.'_check_settings' => (object) $settings],
             'active_snooze' => $snooze === null ? null : ['id' => $snooze->id, 'starts_at' => $snooze->starts_at->utc()->format('Y-m-d H:i:s'), 'ends_at' => $snooze->ends_at->utc()->format('Y-m-d H:i:s'), 'snoozed_by' => $snooze->snoozed_by, 'unsnoozed_by' => $snooze->unsnoozed_by, 'source' => $snooze->source, 'created_at' => $snooze->created_at?->utc()->format('Y-m-d H:i:s')]];
         if ($check->type === CheckKey::Performance) {
             $times = $this->responseTimes ?? MonitorResource::responseTimes(collect([($check->site ?? throw new \LogicException('Check has no site'))->loadMissing('checks')]));

@@ -76,13 +76,13 @@ final class SitemapFindingsQuery implements FindingsQueryProvider
             ->where('unknown.snapshot_id', (int) substr($baseline->snapshot_ref, 8))->whereIn('unknown.status', [FindingStatus::NotVerifiable->value, FindingStatus::Unchecked->value])
             ->whereColumn('unknown.url', 'finding.url') : null;
         if ($filter->only_new_since) {
-            $query->where('finding.status', FindingStatus::Broken->value)->whereNotExists($old ?? throw new \LogicException('Missing baseline query.'))
-                ->whereNotExists($unknown ?? throw new \LogicException('Missing baseline verification query.'));
+            $query->where('finding.status', FindingStatus::Broken->value)->whereNotExists($old)
+                ->whereNotExists($unknown);
         }
         $query->select('finding.*');
         if ($old !== null) {
             $query->selectSub((clone $old)->select(DB::raw('true'))->limit(1), 'baseline_seen')
-                ->selectSub((clone ($unknown ?? throw new \LogicException('Missing baseline verification query.')))->select(DB::raw('true'))->limit(1), 'baseline_unverified');
+                ->selectSub((clone $unknown)->select(DB::raw('true'))->limit(1), 'baseline_unverified');
         } else {
             $query->selectRaw('NULL::boolean AS baseline_seen, NULL::boolean AS baseline_unverified');
         }

@@ -125,7 +125,7 @@ final readonly class NotificationMessage
             if ($severity === AlertSeverity::Recovered && $recovered instanceof CarbonImmutable) {
                 $downtime = (int) $since->diffInSeconds($recovered);
             }
-        } elseif ($lateFold && $recovered instanceof CarbonImmutable) {
+        } elseif ($lateFold) {
             $downtime = (int) $since->diffInSeconds($recovered);
         }
         $label = $site->displayName();
@@ -195,6 +195,6 @@ final readonly class NotificationMessage
             presentation: $this->presentations->forEvent($event),
             maintenanceEnded: ($event->payload['uptime_episode'] ?? false) === true || ($event->payload['maintenance_first_alert'] ?? false) === true,
             repositories: $this->repositories($site, $destination),
-            recoveredAt: $lateFold && $recovered instanceof CarbonImmutable ? $recovered->utc() : null);
+            recoveredAt: $lateFold ? $recovered->utc() : null);
     }
 }

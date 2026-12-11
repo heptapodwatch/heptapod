@@ -211,7 +211,7 @@ final class PerformanceCheck implements CheckRunPresenter, CheckType, MailEviden
         if (! is_int($minimumIncrease) || $minimumIncrease < 0) {
             throw new \LogicException('Performance minimum increase must be a nonnegative integer.');
         }
-        $relativeThreshold = $baseline !== null && $p90 !== null
+        $relativeThreshold = $baseline !== null
             ? max($p90, $baseline * (1 + $minimumIncrease / 100)) : null;
         $changed = $relativeThreshold !== null && $change !== null && $median > $relativeThreshold && $median - $baseline >= $minimumIncreaseInMs;
         $slowLimit = $context->config['slow_response_limit_in_ms'] ?? $defaults['slow_response_limit_in_ms'];
