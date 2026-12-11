@@ -41,6 +41,4 @@ return new class extends Migration
         DB::statement("CREATE INDEX IF NOT EXISTS events_admin_recovery_incident ON events (incident_id) WHERE type = 'incident.resolved' AND suppression_reason = 'monitoring_stopped'");
         DB::statement("CREATE INDEX IF NOT EXISTS deliveries_recovery_waiting_event ON deliveries (event_id, id) WHERE last_reason IN ('recovery_checks_pending', 'recovery_checks_ready') AND state = 'pending' AND NOT suppressed");
     }
-
-    public function down(): void {}
 };

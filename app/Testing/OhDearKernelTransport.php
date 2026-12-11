@@ -26,7 +26,9 @@ final class OhDearKernelTransport
             $request->headers->replace($wire->getHeaders());
             $response = $kernel->handle($request);
             app(ApiSpec::class)->validate($wire->getMethod(), $uri, $response);
-            $mock = MockResponse::make($response->getContent(), $response->getStatusCode(), array_map(fn (array $values): string => implode(', ', $values), $response->headers->all()));
+            /** @var array<string, list<string|null>> $headers */
+            $headers = $response->headers->all();
+            $mock = MockResponse::make($response->getContent(), $response->getStatusCode(), array_map(fn (array $values): string => implode(', ', $values), $headers));
             $kernel->terminate($request, $response);
 
             return $mock;

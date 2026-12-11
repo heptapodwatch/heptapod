@@ -80,7 +80,7 @@ final class CompleteNotificationDelivery
             $rejected = $destination->channel === 'mail' && $result->recipientRejected();
             $failed = $result->status === DeliveryState::Failed;
             $firstFailedAt = $failed ? ($delivery->first_failed_at ?? $at) : $delivery->first_failed_at;
-            $givenUp = $failed && ! $rejected && $firstFailedAt !== null && $delivery->category !== NotificationCategory::System
+            $givenUp = $failed && ! $rejected && $delivery->category !== NotificationCategory::System
                 && $firstFailedAt->diffInSeconds($at) >= self::GiveUpAfterSeconds;
             $delivery->update(['state' => $result->status, 'claim_token' => null, 'lease_until' => null, 'first_failed_at' => $firstFailedAt,
                 'suppressed' => $rejected || $givenUp, 'suppression_reason' => $rejected ? 'smtp_recipient_rejected' : ($givenUp ? self::GivenUpReason : null),

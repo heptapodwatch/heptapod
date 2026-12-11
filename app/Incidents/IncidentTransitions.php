@@ -105,7 +105,8 @@ final readonly class IncidentTransitions
                     && $incident->opened_at->lessThan(CarbonImmutable::parse(app(InstanceSettings::class)->check_error_reclassified_at));
                 $reclassified = $preActivation && $this->reclassifiedOnUpgrade($run, $incident->cause, $cause);
                 $incident->update(['cause' => $cause, 'evidence' => [...$incident->evidence,
-                    'requires_complete_recovery' => $requiresCompleteRecovery || $incident->cause === IncidentCause::Failed || $cause === IncidentCause::Failed,
+                    // A cause change always involves Failed on one side.
+                    'requires_complete_recovery' => true,
                     ...($preActivation ? ['upgrade_reclassification_consumed' => $run->id] : [])]]);
                 $this->outbox->record($check, $run->ended_at, 'incident.cause_changed', $from, $to, $payload, $incident, $cause,
                     suppressionReason: $reclassified ? 'policy_reclassified' : null);

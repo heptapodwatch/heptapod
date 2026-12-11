@@ -189,7 +189,7 @@ return new class extends Migration
                 }
             }
             $label = 'Channel #'.$id.' ('.$this->string($destination, 'label').')';
-            $cells = [];
+            $cells = array_fill_keys(array_keys(self::CategoryKeys), NotificationMode::Off->value);
             $usedKeys = [];
             foreach (self::CategoryKeys as $category => $keys) {
                 $allowsDigest = NotificationCategory::from($category)->allowsDigest();
