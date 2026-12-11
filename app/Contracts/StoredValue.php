@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Validate on write, tolerate on read: the previous release must read every value this one stores. A read path
- * maps an unknown stored value to a fallback instead of failing, and says so once per process in the log.
+ * maps an unknown stored value to a fallback instead of failing, and says so in the log once a day per value.
  */
 final class StoredValue
 {
-    /** @var array<string, true> process-wide on purpose: the same unknown value repeats on every read */
-    private static array $logged = [];
-
     /**
      * @template T of \BackedEnum
      *
@@ -32,13 +30,11 @@ final class StoredValue
         return $fallback;
     }
 
-    /** Logs a stored value (enum case, config key) this release does not know, once per process. */
+    /** Logs a stored value (enum case, config key) this release does not know; every read repeats it, so once a day. */
     public static function unknown(string $kind, string $value): void
     {
-        if (isset(self::$logged[$kind."\0".$value])) {
-            return;
+        if (Cache::add('stored-value-unknown:'.hash('sha256', $kind."\0".$value), true, 86400)) {
+            Log::warning('A stored value is unknown to this release; a newer release probably wrote it.', ['kind' => $kind, 'value' => $value]);
         }
-        self::$logged[$kind."\0".$value] = true;
-        Log::warning('A stored value is unknown to this release; a newer release probably wrote it.', ['kind' => $kind, 'value' => $value]);
     }
 }

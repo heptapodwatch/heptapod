@@ -961,8 +961,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn steady_failure_without_new_revision_emits_no_duplicate_event_and_ignores_newer_config_keys()
-    {
+    async fn steady_failure_emits_no_duplicate_event_and_ignores_newer_config_keys() {
         let now = at(2026, 10, 1, 12, 0, 0);
         let mut task = base_task(10, "Hourly", at(2026, 10, 1, 10, 0, 0));
         task.evaluated_result = Some(CheckResult::Failed);

@@ -63,7 +63,7 @@ it('shows notification settings when a channel default holds an unknown mode', f
     $channel = NotificationDestination::factory()->create();
     DB::table('notification_destinations')->where('id', $channel->id)->update(['default_preferences' => json_encode(['outage' => 'future_mode'])]);
 
-    $this->actingAs($owner)->get(route('settings.notifications.edit'))->assertOk();
+    $this->actingAs($owner)->getJson(route('settings.notifications.team.data'))->assertOk();
 });
 
 it('constrains attempt phases and origins to exactly the cases this release decodes', function (string $constraint, string $enum): void {
