@@ -165,7 +165,7 @@ maintenance catch-up
 =====
 digest
 {
-    "body": "{\"event_id\":{event_id},\"destination_id\":{destination_id},\"severity\":\"info\",\"cause\":null,\"title\":\"Daily summary\",\"summary\":\"3 open items; and 1 more sites.\\nGolden shop, Other shop\\nSite: https:\\/\\/monitor.example.test\\nSince: 2026-10-30T09:15:00+00:00\",\"headline\":\"3 open items; and 1 more sites.\\nGolden shop, Other shop\",\"changes\":[],\"details\":[],\"site_id\":0,\"site_label\":\"Heptapod\",\"site_url\":\"https:\\/\\/monitor.example.test\",\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-30T09:15:00+00:00\",\"downtime_seconds\":null,\"link\":\"http:\\/\\/monitor.example.test\\/sites\",\"is_test\":false,\"repositories\":[]}",
+    "body": "{\"event_id\":{event_id},\"destination_id\":{destination_id},\"severity\":\"info\",\"cause\":null,\"title\":\"Daily summary\",\"summary\":\"3 open items; and 1 more sites.\\nGolden shop, Other shop\\nSite: https:\\/\\/monitor.example.test\\nSince: 2026-10-30T09:15:00+00:00\",\"headline\":\"3 open items; and 1 more sites.\\nGolden shop, Other shop\",\"changes\":[],\"details\":[],\"site_id\":0,\"site_label\":\"Heptapod\",\"site_url\":\"https:\\/\\/monitor.example.test\",\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-30T09:15:00+00:00\",\"downtime_seconds\":null,\"link\":\"http:\\/\\/monitor.example.test\\/status\",\"is_test\":false,\"repositories\":[]}",
     "headers": {
         "Content-Length": "{body length}",
         "Content-Type": "application/json",
@@ -180,7 +180,7 @@ digest
 =====
 test send
 {
-    "body": "{\"event_id\":0,\"destination_id\":{destination_id},\"severity\":\"info\",\"cause\":null,\"title\":\"[Test] Heptapod test notification\",\"summary\":\"Your channel is working.\\nSite: https:\\/\\/monitor.example.test\\nSince: 2026-10-30T09:15:00+00:00\",\"headline\":\"Your channel is working.\",\"changes\":[],\"details\":[],\"site_id\":0,\"site_label\":\"Heptapod\",\"site_url\":\"https:\\/\\/monitor.example.test\",\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-30T09:15:00+00:00\",\"downtime_seconds\":null,\"link\":\"http:\\/\\/monitor.example.test\\/sites\",\"is_test\":true,\"repositories\":[]}",
+    "body": "{\"event_id\":0,\"destination_id\":{destination_id},\"severity\":\"info\",\"cause\":null,\"title\":\"[Test] Heptapod test notification\",\"summary\":\"Your channel is working.\\nSite: https:\\/\\/monitor.example.test\\nSince: 2026-10-30T09:15:00+00:00\",\"headline\":\"Your channel is working.\",\"changes\":[],\"details\":[],\"site_id\":0,\"site_label\":\"Heptapod\",\"site_url\":\"https:\\/\\/monitor.example.test\",\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-30T09:15:00+00:00\",\"downtime_seconds\":null,\"link\":\"http:\\/\\/monitor.example.test\\/status\",\"is_test\":true,\"repositories\":[]}",
     "headers": {
         "Content-Length": "{body length}",
         "Content-Type": "application/json",

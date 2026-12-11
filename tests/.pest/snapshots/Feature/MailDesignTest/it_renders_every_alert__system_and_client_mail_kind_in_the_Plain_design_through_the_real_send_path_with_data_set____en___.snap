@@ -197,7 +197,7 @@ Failed at: 2026-10-30 09:15 CET
 
 Open System health: http://monitor.example.test/system
 
-This channel receives this because System alerts are turned on for it in the team notification settings.
+This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -218,7 +218,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Failed at: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Open System health →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it in the team notification settings.</p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.</p>
 </div>
 </body></html>
 
@@ -240,7 +240,7 @@ Failed at: 2026-10-30 09:15 CET
 
 Open System health: http://monitor.example.test/system
 
-This channel receives this because System alerts are turned on for it in the team notification settings.
+This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -262,7 +262,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Failed at: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Open System health →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it in the team notification settings.</p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.</p>
 </div>
 </body></html>
 
