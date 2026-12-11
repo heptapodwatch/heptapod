@@ -148,8 +148,11 @@ export function IncidentBlock({
         incident.snoozed_until && Date.parse(incident.snoozed_until) > now
             ? incident.snoozed_until
             : null;
-    const canSnooze = block.can_snooze && snoozedUntil === null;
-    const canUnsnooze = block.can_unsnooze && snoozedUntil !== null;
+    // An archived client's incidents stay readable but take no note or snooze (their write routes refuse them).
+    const readOnly = client.archived_at !== null;
+    const canSnooze = !readOnly && block.can_snooze && snoozedUntil === null;
+    const canUnsnooze =
+        !readOnly && block.can_unsnooze && snoozedUntil !== null;
     // No client holds the sites without a customer: there is no one to write to.
     const canSend = auth.canManageChannels && !client.is_internal;
     useEffect(() => {
@@ -610,9 +613,11 @@ export function IncidentBlock({
             <EpisodeSection
                 title={t('Internal note')}
                 aside={
-                    <FormSecondaryAction onClick={() => setNoteOpen(true)}>
-                        {t(block.internal_note ? 'Edit note' : 'Add note')}
-                    </FormSecondaryAction>
+                    !readOnly && (
+                        <FormSecondaryAction onClick={() => setNoteOpen(true)}>
+                            {t(block.internal_note ? 'Edit note' : 'Add note')}
+                        </FormSecondaryAction>
+                    )
                 }
             >
                 {block.internal_note ? (

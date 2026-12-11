@@ -30,6 +30,7 @@ use Heptapod\Exceptions\ImportAccessRevoked;
 use Heptapod\Exceptions\InvalidOhDearResponse;
 use Heptapod\Exceptions\OwnerAlreadyExists;
 use Heptapod\Exceptions\UndeclaredImportNotice;
+use Heptapod\Exceptions\UnknownCheckIncident;
 use Heptapod\Support\Api\ApiProblem;
 use Heptapod\SystemHealth\DiskReadException;
 
@@ -92,6 +93,7 @@ $notEngineText = [
     InvalidOhDearResponse::class => 'Oh Dear import boundary, not a run',
     OhDearIdentityConflict::class => 'Oh Dear import conflict for one site, not a run',
     OwnerAlreadyExists::class => 'console command error, not a run',
+    UnknownCheckIncident::class => 'check page control flow (an unknown ?incident=), caught in CheckTabController; not a run',
     UndeclaredImportNotice::class => 'Oh Dear import developer error (an undeclared notice code), not a run',
     ImportAccessRevoked::class => 'Oh Dear import control flow (its starter lost access), caught in RunOhDearImport; not a run',
     ApiProblem::class => 'HTTP problem response, not a run',

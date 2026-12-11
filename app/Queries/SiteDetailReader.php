@@ -68,6 +68,7 @@ use Heptapod\Enums\FreshnessSuppression;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\ResponseTimeRange;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
+use Heptapod\Exceptions\UnknownCheckIncident;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
@@ -300,16 +301,21 @@ final readonly class SiteDetailReader
     }
 
     /**
-     * @param  ?Incident  $incident  An incident of this check (`?incident=`); without it the block shows the check's open incident.
+     * @param  ?int  $incidentId  An incident of this check (`?incident=`); without it the block shows the check's open incident.
      * @param  array{group: string, cursor: ?string, required: bool}|null  $notifications  The expanded notification group of the block's timeline.
+     *
+     * @throws UnknownCheckIncident when `$incidentId` names no incident of this check
      */
-    public function checkPage(User $user, int $siteId, int $checkId, ResponseTimeRange $responseRange = ResponseTimeRange::Hours24, DailyMetricRange $metricRange = DailyMetricRange::Days30, FindingsView $findingsView = FindingsView::Current, ?Incident $incident = null, ?array $notifications = null): CheckTabPageData
+    public function checkPage(User $user, int $siteId, int $checkId, ResponseTimeRange $responseRange = ResponseTimeRange::Hours24, DailyMetricRange $metricRange = DailyMetricRange::Days30, FindingsView $findingsView = FindingsView::Current, ?int $incidentId = null, ?array $notifications = null): CheckTabPageData
     {
         $storedSite = $this->storedSite($user, $siteId);
-        $site = $this->sites->rows(collect([$storedSite]), includePresentations: true)[0];
         $checkQuery = Check::query();
         $checkQuery->getQuery()->where('site_id', $siteId)->where('id', $checkId);
         $check = $checkQuery->firstOrFail();
+        // Only after the site and check are authorized: an unknown incident must not tell a hidden site from a missing one.
+        $incident = $incidentId === null ? null
+            : Incident::query()->where('site_id', $siteId)->where('check_id', $checkId)->whereKey($incidentId)->first() ?? throw new UnknownCheckIncident;
+        $site = $this->sites->rows(collect([$storedSite]), includePresentations: true)[0];
         $blockIncident = $incident ?? array_find($site->checks, static fn (CheckStripData $item): bool => $item->id === $checkId)?->open_incident_id;
         // Performance is derived from uptime observations, so its percentile must use that same source.
         $p95CheckId = $check->type === CheckKey::Performance

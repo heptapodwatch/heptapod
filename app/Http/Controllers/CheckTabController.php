@@ -7,7 +7,7 @@ namespace Heptapod\Http\Controllers;
 use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Enums\DailyMetricRange;
 use Heptapod\Enums\ResponseTimeRange;
-use Heptapod\Models\Incident;
+use Heptapod\Exceptions\UnknownCheckIncident;
 use Heptapod\Models\User;
 use Heptapod\Queries\SiteDetailReader;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -38,18 +38,9 @@ final class CheckTabController extends Controller
             return to_route('sites.checks.show', ['site' => $site, 'check' => $check]);
         }
 
-        $incident = null;
-        if ($request->query->has('incident')) {
-            $requestedIncident = filter_var($request->query('incident'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            $incident = $requestedIncident === false ? null
-                : Incident::query()->where('site_id', $site)->where('check_id', $check)->whereKey($requestedIncident)->first();
-            // An edited link or an incident of another check: open the check itself and say so.
-            if ($incident === null) {
-                Inertia::flash('toast', ['type' => 'warning', 'message' => __('history.unknown_incident')]);
-
-                return to_route('sites.checks.show', ['site' => $site, 'check' => $check]);
-            }
-        }
+        // An unreadable id becomes 0, which names no incident; the reader resolves it only after it has authorized the site.
+        $incident = $request->query->has('incident')
+            ? filter_var($request->query('incident'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'default' => 0]]) : null;
 
         Validator::make($request->query(), [
             'notification_group' => ['nullable', 'string', 'regex:/^(delivery|event):[1-9][0-9]*$/D', 'required_with:notification_before'],
@@ -65,6 +56,13 @@ final class CheckTabController extends Controller
 
         $view = $request->query('findings_view') === 'ignored' ? FindingsView::Ignored : FindingsView::Current;
 
-        return Inertia::render('sites/show', $reader->checkPage($user, $site, $check, $range, $metricRange, $view, $incident, $notifications));
+        try {
+            return Inertia::render('sites/show', $reader->checkPage($user, $site, $check, $range, $metricRange, $view, $incident, $notifications));
+        } catch (UnknownCheckIncident) {
+            // An edited link or an incident of another check: open the check itself and say so.
+            Inertia::flash('toast', ['type' => 'warning', 'message' => __('history.unknown_incident')]);
+
+            return to_route('sites.checks.show', ['site' => $site, 'check' => $check]);
+        }
     }
 }

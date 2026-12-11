@@ -110,15 +110,31 @@ it('opens the check itself with a warning for an address naming no incident of t
 it('redirects the permalink of an incident of an archived client to its check page, and refuses an unknown or invisible one', function (): void {
     $owner = User::factory()->owner()->create();
     $check = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
-    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5)]);
+    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5), 'evidence' => [
+        'summary' => 'causes.http', 'summary_params' => ['status' => 503], 'evidence' => [], 'metrics' => null, 'run_ended_at' => now()->subMinutes(5)->toIso8601String()]]);
+    $opened = Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened', 'cause' => 'failed', 'occurred_at' => $incident->opened_at, 'to_result' => CheckResult::Failed]);
+    Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => NotificationDestination::factory()->create()->id, 'state' => 'sent',
+        'sent_at' => $opened->occurred_at, 'next_attempt_at' => $opened->occurred_at, 'suppression_evaluated_at' => $opened->occurred_at]);
     $check->site->client->update(['archived_at' => now()]);
     $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
 
     $this->actingAs($owner)->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('incident_block.incident.id', $incident->id));
+        ->where('incident_block.incident.id', $incident->id)->where('incident_block.alert_preview_available', true));
+    // The block offers the alert preview of an archived client's incident, so the preview answers it.
+    $this->get('/incidents/'.$incident->id.'/alerts/'.$opened->id)->assertOk()->assertJsonStructure(['subject', 'html']);
     $this->get('/incidents/'.($incident->id + 1000))->assertNotFound();
     $this->actingAs($member)->get('/incidents/'.$incident->id)->assertNotFound();
 });
+
+it('refuses the check page of a site the viewer cannot see alike for a real and an unknown incident', function (string $incident): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
+    $check = Check::factory()->create(['type' => CheckKey::Uptime]);
+    $hidden = Incident::factory()->for($check)->create();
+    $checkPath = '/sites/'.$check->site_id.'/checks/'.$check->id;
+
+    // A redirect for an unknown incident next to a 404 for a real one would tell a hidden client's incidents apart.
+    $this->actingAs($member)->get($checkPath.'?incident='.str_replace('{hidden}', (string) $hidden->id, $incident))->assertNotFound();
+})->with(['real incident' => ['{hidden}'], 'unknown incident' => ['999999'], 'not a number' => ['abc']]);
 
 it('lists mail of incident events outside the timeline once, with the event named and the preview for Owners only', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::Cron, 'latest_run_result' => CheckResult::Failed]);

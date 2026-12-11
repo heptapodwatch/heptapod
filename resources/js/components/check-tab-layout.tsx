@@ -184,19 +184,22 @@ export function CheckTabLayout({
                             </span>
                         )}
                         <CheckScheduleSummary page={page} />
-                        {page.check.open_incident_id !== null && (
-                            <span className="text-xs">
-                                <TextLink
-                                    variant="secondary"
-                                    href={incidentUrl(page.site.id, {
-                                        id: page.check.open_incident_id,
-                                        check_id: page.check.id,
-                                    })}
-                                >
-                                    {t('Open incident')}
-                                </TextLink>
-                            </span>
-                        )}
+                        {/* The block below already shows the open incident: a link would only lead to this page. */}
+                        {page.check.open_incident_id !== null &&
+                            page.incident_block?.incident.id !==
+                                page.check.open_incident_id && (
+                                <span className="text-xs">
+                                    <TextLink
+                                        variant="secondary"
+                                        href={incidentUrl(page.site.id, {
+                                            id: page.check.open_incident_id,
+                                            check_id: page.check.id,
+                                        })}
+                                    >
+                                        {t('Open incident')}
+                                    </TextLink>
+                                </span>
+                            )}
                     </div>
                 }
                 meta={presentationDetails}

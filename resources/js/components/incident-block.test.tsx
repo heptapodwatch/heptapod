@@ -119,14 +119,21 @@ function resolvedFixture() {
 
 function renderBlock(
     fixture: ReturnType<typeof openFixture>,
-    { isInternal = false } = {},
+    {
+        isInternal = false,
+        archivedAt = null,
+    }: { isInternal?: boolean; archivedAt?: string | null } = {},
 ) {
     render(
         <TooltipProvider>
             <IncidentBlock
                 block={fixture.block}
                 site={fixture.site}
-                client={{ ...fixture.client, is_internal: isInternal }}
+                client={{
+                    ...fixture.client,
+                    is_internal: isInternal,
+                    archived_at: archivedAt,
+                }}
                 mailDesign="branded"
                 maintenance={null}
                 ownRun={null}
@@ -188,4 +195,16 @@ it('offers Send incident to client for a client site and not for a No client sit
     expect(
         screen.queryAllByText('client_messages.send_incident_action'),
     ).toEqual([]);
+});
+
+it('keeps the incident of an archived client readable without note or reminder snooze', () => {
+    const fixture = openFixture();
+    renderBlock(
+        { ...fixture, block: { ...fixture.block, can_snooze: true } },
+        { archivedAt: '2026-10-21T12:00:00Z' },
+    );
+
+    expect(screen.getByText('Internal note')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
+    expect(screen.queryByText('Snooze reminders')).toBeNull();
 });
