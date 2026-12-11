@@ -61,7 +61,7 @@ impl DbHistoryReader {
         windows.extend_from_slice(extra_windows);
 
         let check_type_str = check_type.as_str();
-        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "SELECT id, result, started_at, ended_at, metrics, evidence, summary, summary_params, history_window FROM (",
         );
 

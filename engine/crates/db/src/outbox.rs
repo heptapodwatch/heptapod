@@ -4,7 +4,7 @@ use heptapod_core::{
     SuppressionSubject,
 };
 use serde_json::{Map, Value};
-use sqlx::{Postgres, Transaction};
+use sqlx::{AssertSqlSafe, Postgres, Transaction};
 
 use crate::error::DbError;
 use crate::internal::find_active_muting_maintenance_window;
@@ -447,7 +447,7 @@ async fn project_flap_groups(
     let visible_sql = format!(
         "SELECT EXISTS (SELECT 1 FROM events WHERE events.id = $1 AND {FEED_VISIBLE_WHERE})"
     );
-    let is_visible: bool = sqlx::query_scalar(&visible_sql)
+    let is_visible: bool = sqlx::query_scalar(AssertSqlSafe(visible_sql.as_str()))
         .bind(event_id)
         .fetch_one(&mut **tx)
         .await?;
@@ -532,7 +532,7 @@ async fn project_flap_groups(
     );
 
     for group_id in affected_groups {
-        let latest: Option<(i64, DateTime<Utc>)> = sqlx::query_as(&head_sql)
+        let latest: Option<(i64, DateTime<Utc>)> = sqlx::query_as(AssertSqlSafe(head_sql.as_str()))
             .bind(group_id)
             .bind(since)
             .bind(occurred_at)

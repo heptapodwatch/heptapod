@@ -3,7 +3,7 @@ use std::time::{Duration as StdDuration, Instant};
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use redis::AsyncCommands;
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 
 use crate::config::{EngineEnv, RedisConfig};
 use crate::error::DbError;
@@ -389,9 +389,10 @@ impl CheckDataMaintenance {
                 "SELECT DISTINCT check_id FROM {} ORDER BY check_id",
                 partition.qualified_name
             );
-            let affected_checks: Vec<i64> = sqlx::query_scalar(&affected_sql)
-                .fetch_all(&self.pool)
-                .await?;
+            let affected_checks: Vec<i64> =
+                sqlx::query_scalar(AssertSqlSafe(affected_sql.as_str()))
+                    .fetch_all(&self.pool)
+                    .await?;
 
             match self
                 .drop_partition_and_repair(partition, &affected_checks)
@@ -533,12 +534,12 @@ impl CheckDataMaintenance {
 
     async fn exec_with_partition_lock(&self, ddl: &str) -> Result<Option<()>, DbError> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query(&format!(
+        sqlx::query(AssertSqlSafe(format!(
             "SET LOCAL lock_timeout = '{PARTITION_LOCK_TIMEOUT}'"
-        ))
+        )))
         .execute(&mut *tx)
         .await?;
-        match sqlx::query(ddl).execute(&mut *tx).await {
+        match sqlx::query(AssertSqlSafe(ddl)).execute(&mut *tx).await {
             Ok(_) => {
                 tx.commit().await?;
                 Ok(Some(()))
@@ -557,9 +558,9 @@ impl CheckDataMaintenance {
         affected_checks: &[i64],
     ) -> Result<Option<()>, DbError> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query(&format!(
+        sqlx::query(AssertSqlSafe(format!(
             "SET LOCAL lock_timeout = '{PARTITION_LOCK_TIMEOUT}'"
-        ))
+        )))
         .execute(&mut *tx)
         .await?;
 
@@ -576,7 +577,9 @@ impl CheckDataMaintenance {
         }
 
         let drop_sql = format!("DROP TABLE {}", partition.qualified_name);
-        sqlx::query(&drop_sql).execute(&mut *tx).await?;
+        sqlx::query(AssertSqlSafe(drop_sql.as_str()))
+            .execute(&mut *tx)
+            .await?;
 
         sqlx::query(
             r#"
@@ -841,7 +844,7 @@ impl CheckDataMaintenance {
             "#
         );
 
-        sqlx::query(&sql)
+        sqlx::query(AssertSqlSafe(sql.as_str()))
             .bind(check_ids)
             .bind(from)
             .bind(until)
@@ -859,7 +862,7 @@ impl CheckDataMaintenance {
                 "SELECT EXISTS(SELECT 1 FROM {} WHERE {} < $1)",
                 spec.table, spec.ended_column
             );
-            let has_old: bool = sqlx::query_scalar(&exists_sql)
+            let has_old: bool = sqlx::query_scalar(AssertSqlSafe(exists_sql.as_str()))
                 .bind(before)
                 .fetch_one(&self.pool)
                 .await?;
@@ -875,7 +878,9 @@ impl CheckDataMaintenance {
                         id_col = spec.id_column,
                         table = spec.table,
                     );
-                    let ids: Vec<i64> = sqlx::query_scalar(&sql).fetch_all(&self.pool).await?;
+                    let ids: Vec<i64> = sqlx::query_scalar(AssertSqlSafe(sql.as_str()))
+                        .fetch_all(&self.pool)
+                        .await?;
                     baselines.extend(ids);
                 }
             }
@@ -894,15 +899,16 @@ impl CheckDataMaintenance {
             );
 
             loop {
-                let remaining: bool = sqlx::query_scalar(&exists_eligible_sql)
-                    .bind(before)
-                    .bind(&baselines)
-                    .fetch_one(&self.pool)
-                    .await?;
+                let remaining: bool =
+                    sqlx::query_scalar(AssertSqlSafe(exists_eligible_sql.as_str()))
+                        .bind(before)
+                        .bind(&baselines)
+                        .fetch_one(&self.pool)
+                        .await?;
                 if !remaining {
                     break;
                 }
-                sqlx::query(&delete_batch_sql)
+                sqlx::query(AssertSqlSafe(delete_batch_sql.as_str()))
                     .bind(before)
                     .bind(&baselines)
                     .bind(ADDON_DELETE_BATCH)

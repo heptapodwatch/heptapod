@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, Utc};
 use heptapod_core::{CheckKey, CheckResult, RedactionContext, RunResult, SuppressionSubject};
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgRow;
-use sqlx::{FromRow, Postgres, Row, Transaction};
+use sqlx::{AssertSqlSafe, FromRow, Postgres, Row, Transaction};
 
 use crate::error::DbError;
 use crate::internal::{
@@ -702,7 +702,7 @@ async fn uptime_recovery_confirmed(
         )
         "#
     );
-    let confirmed: bool = sqlx::query_scalar(&sql)
+    let confirmed: bool = sqlx::query_scalar(AssertSqlSafe(sql.as_str()))
         .bind(check_id)
         .bind(from)
         .bind(until)
