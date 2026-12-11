@@ -146,44 +146,52 @@ export default function SitesIndex({
                     notices={<MonitoringHealthNotices />}
                     actions={addSiteAction}
                 />
-                <div className="flex flex-col gap-6">
-                    <ListFilterBar
-                        filters={draftFilters}
-                        sources={{
-                            clients: {
-                                kind: 'clients',
-                                scope: { browse: true },
-                            },
-                            tags: tagOptions,
-                            advisories: [
-                                { value: 'any:1', label: t('With advisories') },
-                                ...packageOptions,
-                            ],
-                        }}
-                        optionNotices={
-                            more_advisory_packages
-                                ? {
-                                      advisories: t(
-                                          'Showing the 100 most severe packages',
-                                      ),
-                                  }
-                                : undefined
-                        }
-                        onChange={(changes) =>
-                            Object.hasOwn(changes, 'search')
-                                ? changeSearch(changes.search ?? '')
-                                : visit(changes)
-                        }
-                        onClearFilters={() => visit(filterDefaults(filters))}
-                        sort={
-                            <ListSortSelect
-                                columns={Object.values(sortColumns)}
-                                sort={currentSort}
-                                onSort={(sort) => visit({}, sort)}
-                            />
-                        }
-                    />
-                </div>
+                {/* A truly empty inventory shows only its EmptyState; with a filter set the bar stays so it can be cleared. */}
+                {(tiles.sites > 0 || hasFilters) && (
+                    <div className="flex flex-col gap-6">
+                        <ListFilterBar
+                            filters={draftFilters}
+                            sources={{
+                                clients: {
+                                    kind: 'clients',
+                                    scope: { browse: true },
+                                },
+                                tags: tagOptions,
+                                advisories: [
+                                    {
+                                        value: 'any:1',
+                                        label: t('With advisories'),
+                                    },
+                                    ...packageOptions,
+                                ],
+                            }}
+                            optionNotices={
+                                more_advisory_packages
+                                    ? {
+                                          advisories: t(
+                                              'Showing the 100 most severe packages',
+                                          ),
+                                      }
+                                    : undefined
+                            }
+                            onChange={(changes) =>
+                                Object.hasOwn(changes, 'search')
+                                    ? changeSearch(changes.search ?? '')
+                                    : visit(changes)
+                            }
+                            onClearFilters={() =>
+                                visit(filterDefaults(filters))
+                            }
+                            sort={
+                                <ListSortSelect
+                                    columns={Object.values(sortColumns)}
+                                    sort={currentSort}
+                                    onSort={(sort) => visit({}, sort)}
+                                />
+                            }
+                        />
+                    </div>
+                )}
                 <SitesList
                     sites={sites}
                     history={sites_history}

@@ -75,6 +75,7 @@ $sheetContentOwners = [
     'resources/js/components/ui/sidebar.tsx' => 'The mobile sidebar drawer, not a form.',
     // Its own Sheet, not the sidebar's: a second SidebarProvider would shadow the app sidebar and register a second ⌘B.
     'resources/js/components/rail.tsx' => 'The rail drawer below lg: navigation, not a form.',
+    'resources/js/components/filter-bar.tsx' => 'The Filters menu on the phone: live list filters, not a record form.',
     'resources/js/pages/dev/components.tsx' => 'Design-preview sheet on /dev/components, not routed.',
 ];
 /** Raw <button> elements outside components/ui/: each is a shared primitive or a row target that draws the shared ring itself. Every other button is Button. */

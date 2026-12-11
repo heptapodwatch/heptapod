@@ -6,6 +6,7 @@ namespace Heptapod\Http\Controllers;
 
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\FilterKind;
+use Heptapod\Contracts\FilterSlot;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Data\Ui\DashboardTilesData;
@@ -49,7 +50,7 @@ final class SitesIndexController extends Controller
                     $checks->where('type', $value)->where('enabled', true);
                 });
             }),
-                'kind' => FilterKind::Select, 'label' => 'Check', 'empty_label' => 'All checks', 'rules' => ['nullable'], 'enum' => CheckKey::class, 'options' => ListFilters::checkOptions()],
+                'kind' => FilterKind::Select, 'label' => 'Check', 'empty_label' => 'All checks', 'slot' => FilterSlot::Menu, 'rules' => ['nullable'], 'enum' => CheckKey::class, 'options' => ListFilters::checkOptions()],
             'tag' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value): void {
                 if (! is_string($value)) {
                     throw new \LogicException('Tag filter must be validated as a string.');
@@ -58,21 +59,21 @@ final class SitesIndexController extends Controller
                     $tags->getQuery()->where('name->en', $value);
                 });
             }),
-                'kind' => FilterKind::Combobox, 'label' => 'Tag', 'empty_label' => 'All tags', 'source' => 'tags', 'prefix' => 'tag:', 'rules' => ['nullable', 'string', 'max:255']],
+                'kind' => FilterKind::Combobox, 'label' => 'Tag', 'empty_label' => 'All tags', 'slot' => FilterSlot::Menu, 'source' => 'tags', 'prefix' => 'tag:', 'rules' => ['nullable', 'string', 'max:255']],
             'advisory' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value) use ($reader): void {
                 $reader->advisoryFilter($query, advisoryId: is_string($value) ? $value : throw new \LogicException('Advisory filter must be validated as a string.'));
             })->delimiter(''),
-                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'empty_label' => 'All advisories', 'source' => 'advisories', 'group' => 'advisories', 'prefix' => 'advisory:', 'rules' => ['nullable', 'string', 'max:2048']],
+                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'empty_label' => 'All advisories', 'slot' => FilterSlot::Menu, 'source' => 'advisories', 'group' => 'advisories', 'prefix' => 'advisory:', 'rules' => ['nullable', 'string', 'max:2048']],
             'package' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value) use ($reader): void {
                 $reader->advisoryFilter($query, package: is_string($value) ? $value : throw new \LogicException('Package filter must be validated as a string.'));
             })->delimiter(''),
-                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'group' => 'advisories', 'prefix' => 'package:', 'rules' => ['nullable', 'string', 'max:255']],
+                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'slot' => FilterSlot::Menu, 'group' => 'advisories', 'prefix' => 'package:', 'rules' => ['nullable', 'string', 'max:255']],
             'advisories' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value) use ($reader): void {
                 if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
                     $reader->advisoryFilter($query);
                 }
             }),
-                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'group' => 'advisories', 'prefix' => 'any:', 'rules' => ['boolean']],
+                'kind' => FilterKind::Combobox, 'label' => 'Security advisories', 'slot' => FilterSlot::Menu, 'group' => 'advisories', 'prefix' => 'any:', 'rules' => ['boolean']],
             'attention' => ['predicate' => static fn (string $key): AllowedFilter => AllowedFilter::callback($key, static function (Builder $query, mixed $value): void {
                 if (filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
                     $query->getQuery()->whereIn('state', SiteStatus::attention());

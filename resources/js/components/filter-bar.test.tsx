@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
     FilterBar,
     FilterChip,
@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select';
 import i18n from '@/lib/i18n';
 
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 beforeEach(() => i18n.changeLanguage('en'));
 afterEach(cleanup);
 
@@ -156,5 +157,54 @@ it('Clear filters resets every filter and then disappears', async () => {
     expect(screen.queryByRole('button', { name: /^Clear/ })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Check' }).textContent).toBe(
         'All checks',
+    );
+});
+
+/** A bar whose secondary filters sit behind the Filters menu and show as chips while active. */
+function MenuToolbar() {
+    const [active, setActive] = useState(['Check', 'Tag']);
+    return (
+        <I18nextProvider i18n={i18n}>
+            <FilterBar
+                activeCount={0}
+                filtersActive={active.length > 0}
+                onClearFilters={() => setActive([])}
+                menu={{
+                    controls: null,
+                    activeCount: active.length,
+                    chips: active.map((label) => (
+                        <FilterChip
+                            key={label}
+                            label={label}
+                            onClear={() =>
+                                setActive((current) =>
+                                    current.filter((item) => item !== label),
+                                )
+                            }
+                        />
+                    )),
+                }}
+            />
+        </I18nextProvider>
+    );
+}
+
+it('moves focus to the next chip, then to the Filters button, as chips are cleared', async () => {
+    render(<MenuToolbar />);
+    const clearCheck = screen.getByRole('button', {
+        name: 'Clear Check filter',
+    });
+    clearCheck.focus();
+    await act(async () => {
+        fireEvent.click(clearCheck);
+    });
+    const clearTag = screen.getByRole('button', { name: 'Clear Tag filter' });
+    expect(document.activeElement).toBe(clearTag);
+
+    await act(async () => {
+        fireEvent.click(clearTag);
+    });
+    expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Filters' }),
     );
 });

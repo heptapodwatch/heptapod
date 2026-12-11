@@ -835,7 +835,7 @@ readonly client_name: string | null,
 };
 export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
-export type FilterSlot = 'bar' | 'history-range' | 'history';
+export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
 export type InstanceFeature = 'servers' | 'mail_delivery';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,

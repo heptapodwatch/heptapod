@@ -8,6 +8,7 @@ import {
     FilterChip,
     FilterCombobox,
     FilterSelectTrigger,
+    useFilterStacked,
 } from '@/components/filter-bar';
 import type { SearchedSource } from '@/components/search-combobox';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -29,6 +30,7 @@ type Placement = FilterSlot | 'search' | 'segmented';
 const placeFilter = {
     bar: (kind: FilterKind) =>
         kind === 'search' || kind === 'segmented' ? kind : 'bar',
+    menu: () => 'menu',
     'history-range': () => 'history-range',
     history: () => 'history',
 } satisfies Record<FilterSlot, (kind: FilterKind) => Placement>;
@@ -222,8 +224,14 @@ function FilterControls({
     count,
     optionNotices,
     slot,
-}: Controls & { slot: Placement }) {
+    chips = false,
+}: Controls & {
+    slot: Placement;
+    /** The slot's active filters as removable chips instead of their controls (the bar's view of the menu). */
+    chips?: boolean;
+}) {
     const { t } = useTranslation();
+    const stacked = useFilterStacked();
     const entries = Object.entries(filters);
     return entries.map(([key, definition]) => {
         const group = definition.group;
@@ -244,6 +252,7 @@ function FilterControls({
                 : filters[filter.disabled_by];
         const disabled = dependency !== undefined && isActive(dependency);
         if (disabled && !isActive(filter)) return null;
+        if (chips && !isActive(filter)) return null;
         const source =
             filter.option_source === null
                 ? []
@@ -275,38 +284,60 @@ function FilterControls({
                 ? [{ value: filter.value, label: selected.value }]
                 : []),
         ];
-        return (
-            <Fragment key={key}>
-                {renderControl[filter.kind]({
-                    filter,
-                    name: key,
-                    label: t(filter.label),
-                    options,
-                    fixedOptions,
-                    search,
-                    disabled,
-                    describedBy: disabled ? disabledReason?.id : undefined,
-                    notice:
-                        filter.option_source === null
-                            ? undefined
-                            : optionNotices?.[filter.option_source],
-                    set: (value) =>
-                        onChange(
-                            Object.fromEntries(
-                                members.map(([memberKey, member]) => {
-                                    const prefix = member.prefix ?? '';
-                                    return [
-                                        memberKey,
-                                        value !== null &&
-                                        value.startsWith(prefix)
-                                            ? value.slice(prefix.length)
-                                            : member.default,
-                                    ];
-                                }),
-                            ),
-                        ),
-                })}
-            </Fragment>
+        const label = t(filter.label);
+        const set = (value: string | null) =>
+            onChange(
+                Object.fromEntries(
+                    members.map(([memberKey, member]) => {
+                        const prefix = member.prefix ?? '';
+                        return [
+                            memberKey,
+                            value !== null && value.startsWith(prefix)
+                                ? value.slice(prefix.length)
+                                : member.default,
+                        ];
+                    }),
+                ),
+            );
+        if (chips) {
+            return (
+                <FilterChip
+                    key={key}
+                    label={label}
+                    value={`${label}: ${options.find(({ value }) => value === filter.value)?.label ?? filter.display ?? filter.value}`}
+                    onClear={() => set(filter.default)}
+                />
+            );
+        }
+        const control = renderControl[filter.kind]({
+            filter,
+            name: key,
+            label,
+            options,
+            fixedOptions,
+            search,
+            disabled,
+            describedBy: disabled ? disabledReason?.id : undefined,
+            notice:
+                filter.option_source === null
+                    ? undefined
+                    : optionNotices?.[filter.option_source],
+            set,
+        });
+        // In the Filters menu a select shows its value, not its name: the label stands above it.
+        return stacked &&
+            (filter.kind === 'select' || filter.kind === 'combobox') ? (
+            <div key={key} className="flex flex-col gap-1.5">
+                <span
+                    aria-hidden="true"
+                    className="text-xs text-muted-foreground"
+                >
+                    {label}
+                </span>
+                {control}
+            </div>
+        ) : (
+            <Fragment key={key}>{control}</Fragment>
         );
     });
 }
@@ -337,22 +368,39 @@ export function ListFilterBar({
     };
     const kinds = Object.values(filters);
     const { t } = useTranslation();
+    const activeIn = (slot: FilterSlot) =>
+        new Set(
+            Object.entries(filters)
+                .filter(
+                    ([, filter]) =>
+                        filter.slot === slot &&
+                        filter.kind !== 'search' &&
+                        !filter.widens &&
+                        isActive(filter),
+                )
+                .map(([key, filter]) => filter.group ?? key),
+        ).size;
     // A fragment, not a wrapper: the bar keeps its place in the tree, so the search field keeps focus when the notice appears.
     return (
         <>
             <FilterBar
-                activeCount={
-                    new Set(
-                        Object.entries(filters)
-                            .filter(
-                                ([, filter]) =>
-                                    filter.slot === 'bar' &&
-                                    filter.kind !== 'search' &&
-                                    !filter.widens &&
-                                    isActive(filter),
-                            )
-                            .map(([key, filter]) => filter.group ?? key),
-                    ).size
+                activeCount={activeIn('bar')}
+                menu={
+                    kinds.some(({ slot }) => slot === 'menu')
+                        ? {
+                              controls: (
+                                  <FilterControls {...props} slot="menu" />
+                              ),
+                              chips: (
+                                  <FilterControls
+                                      {...props}
+                                      slot="menu"
+                                      chips
+                                  />
+                              ),
+                              activeCount: activeIn('menu'),
+                          }
+                        : undefined
                 }
                 filtersActive={filtersActive(filters)}
                 onClearFilters={onClearFilters}

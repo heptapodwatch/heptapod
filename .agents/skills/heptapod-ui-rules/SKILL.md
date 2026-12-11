@@ -248,6 +248,7 @@ Admin-curated configuration lists (members, tokens, channels) show in full. Neve
 
 - Declare list filters once on the server; `ListFilterBar` renders the resulting controls. Keep paging and sorting in their existing helpers.
 - `FilterBar`: search first, then selects, then the segmented control. Its `actions` slot holds filter actions only, never page actions.
+- A list with more filters than its primary cuts keeps the search and those cuts in the bar and declares the rest in the `menu` slot: one Filters button opens them (a popover from md, a bottom sheet on the phone that holds every filter but the search), and each active one shows in the bar as a `FilterChip`. Adopting it is more than tagging filters: a segmented filter still stays outside the sheet, a chip for a server-searched combobox (Client) needs its label, not the ID, and a page that keys anything on the `bar` slot (Runs' live scope) must include `menu`.
 - Filters apply live (no submit button), push to browser history and survive Back.
 - An active select or combobox filter shows that it is active and has its own clear button; a search or segmented control shows its value.
 - Use `FilterChip` for an active filter that can be cleared but is not changed from the bar.

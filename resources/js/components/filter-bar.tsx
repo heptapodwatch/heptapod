@@ -1,13 +1,29 @@
 import { Link } from '@/components/link';
 import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
-import { Collapsible as CollapsiblePrimitive } from 'radix-ui';
-import type { ComponentProps, ReactNode } from 'react';
+import { Collapsible as CollapsiblePrimitive, Popover } from 'radix-ui';
+import {
+    createContext,
+    useContext,
+    useLayoutEffect,
+    useRef,
+    type RefObject,
+    type ComponentProps,
+    type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     SearchCombobox,
     type SearchedSource,
 } from '@/components/search-combobox';
 import { Button } from '@/components/ui/button';
+import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetTrigger,
+} from '@/components/ui/sheet';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { SelectTrigger } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -16,7 +32,8 @@ import { cn } from '@/lib/utils';
  * The list toolbar. It owns the screen's one Clear filters, shown while any filter (search included) differs from its
  * default; `activeCount` counts only the active controls hidden in the mobile collapse. `sort` is the list's Sort
  * (ListSortSelect), beside the Filters button; it shows only while the list is cards, so the bar is a `list` container
- * of the list's width.
+ * of the list's width. `menu` holds the filters behind the Filters button (FilterMenu) and their active chips; on the phone
+ * that button's sheet takes the bar's filters (`children`) too, in place of the collapse.
  */
 export function FilterBar({
     search,
@@ -29,6 +46,7 @@ export function FilterBar({
     activeCount,
     filtersActive,
     onClearFilters,
+    menu,
 }: {
     search?: ReactNode;
     children?: ReactNode;
@@ -40,19 +58,109 @@ export function FilterBar({
     activeCount: number;
     filtersActive: boolean;
     onClearFilters: () => void;
+    menu?: { controls: ReactNode; chips: ReactNode; activeCount: number };
 }) {
     const { t } = useTranslation();
+    const mobile = useIsMobile();
+    const chipsRef = useRef<HTMLDivElement>(null);
+    const menuTriggerRef = useRef<HTMLButtonElement>(null);
+    // The chip whose × was used, by position, and how many chips there were: once it is gone, focus moves on.
+    const clearedChip = useRef<{ index: number; count: number } | null>(null);
+    const chipControls = () =>
+        Array.from(
+            chipsRef.current?.querySelectorAll<HTMLElement>('button, a') ?? [],
+        );
+    useLayoutEffect(() => {
+        const cleared = clearedChip.current;
+        const remaining = chipControls();
+        if (cleared === null || remaining.length >= cleared.count) return;
+        clearedChip.current = null;
+        if (document.activeElement !== document.body) return;
+        (
+            remaining[Math.min(cleared.index, remaining.length - 1)] ??
+            menuTriggerRef.current
+        )?.focus();
+    });
     // Clear filters and the pending-changes prompt stay outside the mobile collapse, beside the Filters button.
     const outside = filtersActive || Boolean(status) || Boolean(sort);
     const layout =
         'flex min-w-0 flex-col flex-wrap gap-2 md:flex-row md:items-center';
-    const controls = (
+    const clear = filtersActive && (
+        <Button
+            type="button"
+            variant="ghost"
+            className="order-2 md:order-none"
+            onClick={onClearFilters}
+        >
+            {t('Clear filters')}
+        </Button>
+    );
+    const statusSlot = status && (
+        <div className="order-2 flex min-w-0 items-center gap-2 md:order-none">
+            {status}
+        </div>
+    );
+    const searchSlot = search && (
+        <div className="w-full md:max-w-xs md:min-w-64 md:flex-1 md:basis-64">
+            {search}
+        </div>
+    );
+    // In DOM order where it shows (after the row on the phone), so Tab follows the eye; kept while empty for the focus move.
+    const chips = menu && (
+        <div
+            ref={chipsRef}
+            className={
+                menu.activeCount > 0
+                    ? 'flex w-full flex-wrap gap-2 md:contents'
+                    : 'hidden'
+            }
+            onClickCapture={(event) => {
+                const control = (event.target as Element).closest('button, a');
+                const controls = chipControls();
+                const index = controls.indexOf(control as HTMLElement);
+                if (index >= 0) {
+                    clearedChip.current = { index, count: controls.length };
+                }
+            }}
+        >
+            {menu.chips}
+        </div>
+    );
+    const controls = menu ? (
         <>
-            {search && (
-                <div className="w-full md:max-w-xs md:min-w-64 md:flex-1 md:basis-64">
-                    {search}
-                </div>
-            )}
+            {searchSlot}
+            {!mobile && children}
+            <div className="flex flex-wrap items-center gap-2 md:contents">
+                <FilterMenu
+                    triggerRef={menuTriggerRef}
+                    sheet={mobile}
+                    activeCount={
+                        mobile
+                            ? activeCount + menu.activeCount
+                            : menu.activeCount
+                    }
+                >
+                    {mobile && children}
+                    {menu.controls}
+                </FilterMenu>
+                {!mobile && chips}
+                {segmented && (
+                    <div className="min-w-0 md:shrink-0">{segmented}</div>
+                )}
+                {actions && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {actions}
+                    </div>
+                )}
+                {sort}
+                {clear}
+                {statusSlot}
+            </div>
+            {mobile && chips}
+        </>
+    ) : (
+        <>
+            {searchSlot}
             <div
                 className={
                     outside
@@ -100,21 +208,8 @@ export function FilterBar({
                     </CollapsiblePrimitive.Content>
                 </CollapsiblePrimitive.Root>
                 {sort}
-                {filtersActive && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        className="order-2 md:order-none"
-                        onClick={onClearFilters}
-                    >
-                        {t('Clear filters')}
-                    </Button>
-                )}
-                {status && (
-                    <div className="order-2 flex min-w-0 items-center gap-2 md:order-none">
-                        {status}
-                    </div>
-                )}
+                {clear}
+                {statusSlot}
             </div>
         </>
     );
@@ -131,10 +226,78 @@ export function FilterBar({
     );
 }
 
+/** Inside FilterMenu the controls stack at full width, each under its visible label. */
+const FilterStack = createContext(false);
+
+export function useFilterStacked() {
+    return useContext(FilterStack);
+}
+
+/** The Filters button with the list's secondary filters: a popover from md, a bottom sheet on the phone. */
+function FilterMenu({
+    triggerRef,
+    sheet,
+    activeCount,
+    children,
+}: {
+    triggerRef: RefObject<HTMLButtonElement | null>;
+    sheet: boolean;
+    activeCount: number;
+    children: ReactNode;
+}) {
+    const { t } = useTranslation();
+    const label = t('Filters');
+    const trigger = (
+        <Button ref={triggerRef} type="button" variant="outline">
+            <SlidersHorizontal aria-hidden="true" />
+            {activeCount > 0
+                ? t('Filter · :count', { count: activeCount })
+                : label}
+        </Button>
+    );
+    const body = (
+        <FilterStack.Provider value={true}>
+            <div className="flex flex-col gap-3">{children}</div>
+        </FilterStack.Provider>
+    );
+    return sheet ? (
+        <Sheet>
+            <SheetTrigger asChild>{trigger}</SheetTrigger>
+            {/* Live filters, not a record form: no SheetForm, nothing to save (named in check-ui-primitives). */}
+            <SheetContent
+                side="bottom"
+                aria-describedby={undefined}
+                className="max-h-dvh"
+            >
+                <SheetHeader>
+                    <SheetTitle>{label}</SheetTitle>
+                </SheetHeader>
+                {/* Only the filters scroll; the title and Close stay in view on a short screen. */}
+                <div className="min-h-0 overflow-y-auto px-4 pb-6">{body}</div>
+            </SheetContent>
+        </Sheet>
+    ) : (
+        <Popover.Root>
+            <Popover.Trigger asChild>{trigger}</Popover.Trigger>
+            <Popover.Portal>
+                <Popover.Content
+                    aria-label={label}
+                    align="start"
+                    sideOffset={4}
+                    collisionPadding={8}
+                    className="z-50 w-72 max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) motion-pop rounded-lg border bg-popover p-3 text-popover-foreground shadow-overlay"
+                >
+                    {body}
+                </Popover.Content>
+            </Popover.Portal>
+        </Popover.Root>
+    );
+}
+
 /** Trigger look of a filter control: muted at its default; foreground on the filled secondary surface while it filters. */
-function filterTriggerClass(active: boolean) {
+function filterTriggerClass(active: boolean, stacked: boolean) {
     return cn(
-        'w-full md:w-40',
+        stacked ? 'w-full' : 'w-full md:w-40',
         active
             ? 'border-border-strong bg-secondary pr-10 text-foreground sm:pr-8 [&>svg:last-child]:hidden'
             : 'text-muted-foreground',
@@ -212,11 +375,12 @@ export function FilterCombobox({
     onClear: (() => void) | null;
     notice?: string;
 }) {
+    const stacked = useFilterStacked();
     const shared = {
         id,
         value,
         onValueChange,
-        triggerClassName: filterTriggerClass(onClear !== null),
+        triggerClassName: filterTriggerClass(onClear !== null, stacked),
         ariaLabel,
         notice,
         disabled,
@@ -224,7 +388,7 @@ export function FilterCombobox({
     };
     return (
         <div
-            className="relative w-full md:w-40 md:shrink-0"
+            className={cn('relative w-full', !stacked && 'md:w-40 md:shrink-0')}
             role="group"
             aria-label={ariaLabel}
         >
@@ -253,11 +417,14 @@ export function FilterSelectTrigger({
     'aria-label': string;
     onClear: (() => void) | null;
 }) {
+    const stacked = useFilterStacked();
     return (
-        <div className="relative w-full md:w-40 md:shrink-0">
+        <div
+            className={cn('relative w-full', !stacked && 'md:w-40 md:shrink-0')}
+        >
             <SelectTrigger
                 {...props}
-                className={filterTriggerClass(onClear !== null)}
+                className={filterTriggerClass(onClear !== null, stacked)}
             />
             {onClear && (
                 <FilterClearButton
