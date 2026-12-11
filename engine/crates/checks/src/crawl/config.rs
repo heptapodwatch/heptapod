@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::env;
 
 use heptapod_core::HeaderPair;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
