@@ -9,6 +9,7 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\FilterKind;
 use Heptapod\Contracts\FilterSlot;
 use Heptapod\Contracts\ListFilters;
+use Heptapod\Contracts\ServerIssues;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\IncidentType;
@@ -85,6 +86,9 @@ final class IncidentsFilterRequest extends FormRequest
             ...(count($types) > 1 && (count($offered) > 1 || $active !== null) ? ['type' => ['kind' => FilterKind::Select, 'label' => 'Type', 'empty_label' => 'All types', 'slot' => FilterSlot::Menu, 'rules' => ['nullable'],
                 'options' => array_intersect_key($typeLabels, array_flip($offered))]] : []),
             'check' => ['kind' => FilterKind::Select, 'label' => 'Check', 'empty_label' => 'All checks', 'slot' => FilterSlot::Menu, 'rules' => ['nullable'], 'enum' => CheckKey::class, 'options' => ListFilters::checkOptions()],
+            ...(in_array(IncidentType::Server, $types, true) ? ['server_id' => ['kind' => FilterKind::Chip, 'label' => 'Server', 'rules' => ['nullable', 'integer', 'min:1'],
+                'display' => static fn (string $value, array $remaining): array => ['display' => app(ServerIssues::class)->serverName((int) $value) ?? __('servers.issue.removed_server'),
+                    'clear_url' => $clearUrl($remaining)]]] : []),
             'cause' => ['kind' => FilterKind::Chip, 'label' => 'Cause', 'rules' => ['nullable'], 'enum' => IncidentCause::class,
                 'options' => $labels, 'display' => static fn (string $value, array $remaining): array => ['display' => __($labels[$value]), 'clear_url' => $clearUrl($remaining)]],
             'started_after' => ['kind' => FilterKind::Date, 'label' => 'Started on or after', 'rules' => ['nullable', 'date'], 'display' => $date],

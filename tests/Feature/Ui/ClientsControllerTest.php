@@ -45,7 +45,7 @@ it('scopes client list and detail summaries, sites and incidents without secrets
         ->where('clients.0.summary.check_errors', 0)->where('clients.0.summary.uptime', null));
     $detail = $this->get('/clients/'.$allowed->id)->assertInertia(fn (Assert $page): Assert => $page->component('clients/show')
         ->where('client.id', $allowed->id)->where('summary.down', 1)->has('sites', 1)->where('sites.0.id', $site->id)
-        ->has('incidents', 1)->where('incidents.0.id', $incident->id));
+        ->has('incidents', 1)->where('incidents.0.incident.id', $incident->id));
     foreach ([$list, $detail] as $response) {
         expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
     }

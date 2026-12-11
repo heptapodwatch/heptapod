@@ -1,7 +1,5 @@
-import { EntityLink } from '@/components/entity-link';
-import { ListTable } from '@/components/list-table';
+import { IncidentsTable } from '@/components/incidents-table';
 import { TextLink } from '@/components/text-link';
-import { SiteAvatar } from '@/components/site-avatar';
 import { PageHeader } from '@/components/page-header';
 import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
@@ -17,18 +15,13 @@ import { PendingChanges } from '@/components/pending-changes';
 import { useTranslation } from 'react-i18next';
 import { SitesTable } from '@/components/sites-table';
 import { ClientHeader } from '@/components/client-header';
-import { ContentState, StatusBadge } from '@/components/monitoring';
+import { ContentState } from '@/components/monitoring';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ClientMessagesList } from '@/components/client-messages-list';
-import { checkTypes } from '@/lib/check-types';
-import { incidentCauseState } from '@/lib/status';
 import { useFormat } from '@/hooks/use-format';
 import { create as siteCreate } from '@/routes/sites';
-import {
-    index as incidentsIndex,
-    show as incidentShow,
-} from '@/routes/incidents';
+import { index as incidentsIndex } from '@/routes/incidents';
 import 'virtual:page-catalog/client-messages';
 
 export default function ClientDetail({
@@ -54,23 +47,7 @@ export default function ClientDetail({
         (site) => site.id,
     );
     const sites_pagination = bufferedSites.pagination;
-    const bufferedIncidents = useBufferedChanges(
-        incidents,
-        (incident) => incident.id,
-    );
-    const incidentSiteAvatar = (incident: Heptapod.Data.Ui.IncidentData) => (
-        <SiteAvatar
-            name={incident.site_name}
-            iconUrl={incident.icon_url}
-            iconBacking={incident.icon_backing}
-        />
-    );
-    const incidentStatus = (incident: Heptapod.Data.Ui.IncidentData) =>
-        incident.resolved_at ? (
-            <StatusBadge state="ok" label="Resolved" />
-        ) : (
-            <StatusBadge state={incidentCauseState(incident)} />
-        );
+    const bufferedIncidents = useBufferedChanges(incidents, (row) => row.key);
     return (
         <>
             <Head title={client.name} />
@@ -172,63 +149,10 @@ export default function ClientDetail({
                         count={bufferedIncidents.pendingCount}
                         apply={bufferedIncidents.apply}
                     />
-                    <ListTable
+                    <IncidentsTable
                         rows={bufferedIncidents.rows}
-                        rowKey={(incident) => incident.id}
-                        rowHref={(incident) => incidentShow.url(incident.id)}
-                        columns={[
-                            {
-                                id: 'incident',
-                                header: t('Incident detail'),
-                                cell: (incident) => (
-                                    <TextLink
-                                        href={incidentShow.url(incident.id)}
-                                        className="font-mono text-xs"
-                                    >
-                                        INC-{format.number(incident.id)}
-                                    </TextLink>
-                                ),
-                            },
-                            {
-                                id: 'site',
-                                header: t('Site'),
-                                className: 'max-w-48',
-                                cell: (incident) => (
-                                    <EntityLink
-                                        name={incident.site_name}
-                                        className="font-normal"
-                                        icon={incidentSiteAvatar(incident)}
-                                    />
-                                ),
-                            },
-                            {
-                                id: 'check',
-                                header: t('Check'),
-                                cell: (incident) =>
-                                    t(checkTypes[incident.check].label),
-                            },
-                            {
-                                id: 'status',
-                                header: t('Status'),
-                                cell: incidentStatus,
-                            },
-                        ]}
-                        card={(incident) => (
-                            <span className="flex items-center justify-between gap-2">
-                                <span className="flex min-w-0 items-center gap-2 text-sm">
-                                    <EntityLink
-                                        name={incident.site_name}
-                                        insideLink
-                                        className="font-normal"
-                                        icon={incidentSiteAvatar(incident)}
-                                    />
-                                    <span className="shrink-0 font-mono text-xs">
-                                        INC-{format.number(incident.id)}
-                                    </span>
-                                </span>
-                                {incidentStatus(incident)}
-                            </span>
-                        )}
+                        scope="client"
+                        siteOnly
                         empty={
                             <ContentState
                                 state="empty"

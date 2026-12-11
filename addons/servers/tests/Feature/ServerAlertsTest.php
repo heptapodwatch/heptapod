@@ -359,6 +359,12 @@ it('lists server issues in Incidents for Owners and Admins only, and keeps a rem
         ->where('incidents.0.started_at', $issue->opened_at->toIso8601String())->where('incidents.0.resolved_at', $issue->resolved_at?->toIso8601String()));
     $this->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page->where('types', ['site', 'server', 'system'])
         ->where('filters.type.options.1.value', 'server'));
+    // The server page's "Past incidents" link: one server's issues, shown as a removable chip.
+    $this->get('/incidents?filter[server_id]='.$server->id.'&filter[period]=all')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('types', ['server'])->has('incidents', 1)->where('filters.server_id.display', 'web-1')
+        ->where('filters.server_id.clear_url', '/incidents?filter%5Bperiod%5D=all'));
+    $this->get('/incidents?filter[server_id]='.($server->id + 1))->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->has('incidents', 0)->where('filters.server_id.display', 'Removed server'));
     // Client, Check or Cause narrow the list to site incidents; the server branch is not read.
     expect($serverReads(fn () => $this->get('/incidents?filter[cause]=failed')->assertInertia(fn (Assert $page): AssertableInertia => $page
         ->where('types', ['site'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');

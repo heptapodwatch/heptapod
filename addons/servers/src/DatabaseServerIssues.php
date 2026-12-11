@@ -140,6 +140,13 @@ final class DatabaseServerIssues implements ServerIssues
             $closedReason);
     }
 
+    public function serverName(int $serverId): ?string
+    {
+        $name = DB::table('servers')->where('id', $serverId)->value('name');
+
+        return is_string($name) ? $name : null;
+    }
+
     public function serverCount(): int
     {
         return count($this->serverIds());

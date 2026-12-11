@@ -160,7 +160,7 @@ final readonly class IncidentsReader
 
     /**
      * The types the viewer may see that can match the other filters: only site incidents while a filter only they have
-     * (client, check, cause) is set. The Type filter offers these.
+     * (client, check, cause) is set, only server issues while one server is chosen. The Type filter offers these.
      *
      * @param  list<string>  $set  the keys of the filters the request sets
      * @return list<IncidentType>
@@ -168,8 +168,10 @@ final readonly class IncidentsReader
     public function reachableTypes(User $user, array $set): array
     {
         $siteOnly = array_intersect(['client_id', 'check', 'cause'], $set) !== [];
+        $serverOnly = in_array('server_id', $set, true);
 
-        return array_values(array_filter($this->visibleTypes($user), static fn (IncidentType $type): bool => ! $siteOnly || $type === IncidentType::Site));
+        return array_values(array_filter($this->visibleTypes($user), static fn (IncidentType $type): bool => (! $siteOnly || $type === IncidentType::Site)
+            && (! $serverOnly || $type === IncidentType::Server)));
     }
 
     /**
@@ -181,7 +183,7 @@ final readonly class IncidentsReader
     public function types(User $user, ListFilters $filters): array
     {
         $chosen = $filters->hasValue('type') ? IncidentType::from((string) $filters->value('type')) : null;
-        $set = array_values(array_filter(['client_id', 'check', 'cause'], $filters->hasValue(...)));
+        $set = array_values(array_filter(['client_id', 'check', 'cause', 'server_id'], $filters->hasValue(...)));
 
         return array_values(array_filter($this->reachableTypes($user, $set), static fn (IncidentType $type): bool => $chosen === null || $type === $chosen));
     }
@@ -199,7 +201,7 @@ final readonly class IncidentsReader
         foreach ($this->types($user, $filters) as $type) {
             $branches[] = match ($type) {
                 IncidentType::Site => $this->siteKeys($user, $filters),
-                IncidentType::Server => DB::query()->fromSub(app(ServerIssues::class)->history(), 'server_issue')
+                IncidentType::Server => DB::query()->fromSub(app(ServerIssues::class)->history($filters->hasValue('server_id') ? $filters->integer('server_id') : null), 'server_issue')
                     ->selectRaw("'server' AS type, id, opened_at AS started_at, resolved_at"),
                 IncidentType::System => DB::table('system_issues')->selectRaw("'system' AS type, id, opened_at AS started_at, resolved_at"),
             };

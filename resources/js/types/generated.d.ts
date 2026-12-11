@@ -1444,7 +1444,7 @@ readonly client: Heptapod.Data.Ui.ClientData,
 readonly summary: Heptapod.Data.Ui.DashboardTilesData,
 readonly sites: Heptapod.Data.Ui.SiteRowData[],
 readonly sites_pagination: Heptapod.Contracts.PaginationData,
-readonly incidents: Heptapod.Data.Ui.IncidentData[],
+readonly incidents: Heptapod.Data.Ui.IncidentListRowData[],
 readonly can_manage: boolean,
 };
 export type ClientMemberData = {

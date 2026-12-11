@@ -46,6 +46,9 @@ interface ServerIssues
      */
     public function rows(array $ids, string $locale, string $timezone): array;
 
+    /** The server's name; null once it is removed. */
+    public function serverName(int $serverId): ?string;
+
     /** How many servers there are. */
     public function serverCount(): int;
 
