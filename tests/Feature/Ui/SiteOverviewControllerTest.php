@@ -75,9 +75,9 @@ it('serves scoped overview history and incident links without secrets', function
     $response = $this->actingAs($user)->get('/sites/'.$site->id)->assertInertia(fn (Assert $page): Assert => $page
         ->component('sites/show')->where('header.id', $site->id)->where('header.name', $site->displayName())
         ->where('site.identity.id', $site->id)->where('client.id', $client->id)->where('client.name', $client->name)->where('site.checks.0.open_incident_id', $incident->id)
-        ->where('site.state', 'check-error')->where('can_manage', false)->has('history', 90)->where('open_uptime_incident.id', $incident->id)
+        ->where('site.state', 'check-error')->where('can_manage', false)->has('history', 90)->where('incidents.rows.0.id', $incident->id)
         // 388acc030 removes check-only charts from the site overview.
-        ->where('open_uptime_incident.cause', 'errored')->missing('response_time')->missing('phase_series')
+        ->where('incidents.rows.0.cause', 'errored')->missing('response_time')->missing('phase_series')
         // The rail lists the checks; events live in Activity, what is coming in Upcoming.
         ->missing('events')->missing('upcoming'));
     expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
@@ -219,7 +219,7 @@ it('holds site, check, and incident detail query budgets as related history grow
     // The alert line and the launchpad numbers are part of the page response (no deferred request); they reuse the loaded
     // site and checks, and the overview's 24 h/7 d/90 d uptime share one snapshot: 60 on the overview, 65 on the check page, 76 on the incident page.
     [$path, $budget, $rendered] = match ($page) {
-        'site' => ['/sites/'.$site->id, 60, static fn (array $props): int => $props['open_uptime_incident']['id'] === $incident->id ? 1 : 0],
+        'site' => ['/sites/'.$site->id, 60, static fn (array $props): int => $props['incidents']['rows'][0]['id'] === $incident->id ? 1 : 0],
         'check' => ['/sites/'.$site->id.'/checks/'.$check->id, 65, static fn (array $props): int => count($props['runs'])],
         'incident' => ['/incidents/'.$incident->id, 76, static fn (array $props): int => collect($props['timeline'])->where('event.type', 'incident.cause_changed')->count()],
     };
@@ -239,7 +239,7 @@ it('holds site, check, and incident detail query budgets as related history grow
     $addHistory($count);
     [$many, $manyRows] = $measure();
 
-    // The overview shows the open uptime incident however many newer ones were resolved, the check runs preview the newest 20;
+    // The overview lists the open uptime incident first however many newer ones were resolved, the check runs preview the newest 20;
     // the incident timeline shows every cause change of the episode.
     expect($fewRows)->toBe($page === 'site' ? 1 : 2)->and($manyRows)->toBe(match ($page) {
         'site' => 1, 'incident' => 2 + $count, 'check' => 20,
@@ -247,26 +247,6 @@ it('holds site, check, and incident detail query budgets as related history grow
     expect($many)->toBeLessThanOrEqual($few, $path.' grew from '.$few.' to '.$many.' queries as rendered rows grew from '.$fewRows.' to '.$manyRows)
         ->and($few)->toBeLessThanOrEqual($budget, $path.' used '.$few.' queries, over its budget of '.$budget);
 })->with(['site', 'check', 'incident'])->with([30, 300]);
-
-it('keeps an uptime incident resolved after the site row was read out of the Down banner', function (): void {
-    $this->withoutVite();
-    $user = User::factory()->create();
-    $user->assignRole('Owner');
-    $check = Check::factory()->create(['latest_run_result' => CheckResult::Failed]);
-    $incident = Incident::factory()->for($check)->create();
-    // The recovery lands between the check strip's open-incident read and the banner's own read.
-    $resolved = false;
-    DB::listen(static function ($query) use ($incident, &$resolved): void {
-        if (! $resolved && str_contains($query->sql, 'from "incidents" where "incidents"."check_id" in')) {
-            $resolved = true;
-            DB::table('incidents')->where('id', $incident->id)->update(['resolved_at' => now()]);
-        }
-    });
-
-    $this->actingAs($user)->get('/sites/'.$check->site_id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('site.checks.0.open_incident_id', $incident->id)->where('open_uptime_incident', null));
-    expect($resolved)->toBeTrue();
-});
 
 it('requires authentication for overview and check tabs', function (): void {
     $check = Check::factory()->create();
@@ -335,18 +315,18 @@ it('serves the scheduled resume time for the Overview\'s Resume site action', fu
     $this->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page->missing('resume_at')->missing('run_all_checks'));
 });
 
-it('gives the site page and each check page their newest incidents and says when there are more', function (): void {
+it('gives the site page and each check page their open incidents first, then the newest, and says when there are more', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $site = Site::factory()->create();
     $uptime = Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
     $certificate = Check::factory()->for($site)->create(['type' => CheckKey::CertificateHealth]);
-    // Seven resolved uptime incidents, oldest first, then one open certificate incident.
+    // Seven resolved uptime incidents, and one certificate incident that is older than all of them and still open.
     foreach (range(7, 1) as $daysAgo) {
         Incident::factory()->for($uptime)->create(['opened_at' => now()->subDays($daysAgo), 'first_failure_at' => now()->subDays($daysAgo),
             'resolved_at' => now()->subDays($daysAgo)->addMinutes(5)]);
     }
-    $open = Incident::factory()->for($certificate)->create(['opened_at' => now()->subHour(), 'first_failure_at' => now()->subHour()]);
+    $open = Incident::factory()->for($certificate)->create(['opened_at' => now()->subDays(10), 'first_failure_at' => now()->subDays(10)]);
     // Another site's incident never shows here.
     Incident::factory()->for(Check::factory()->for(Site::factory()->create())->create())->create();
 
@@ -354,8 +334,8 @@ it('gives the site page and each check page their newest incidents and says when
     $onSite = sitePageProps('/sites/'.$site->id)['incidents'];
     expect($onSite['more'])->toBeTrue()->and($onSite['rows'])->toHaveCount(5)
         ->and($onSite['rows'][0]['id'])->toBe($open->id)->and($onSite['rows'][0]['resolved_at'])->toBeNull()
-        ->and($onSite['rows'][0]['check'])->toBe('certificate_health')->and($onSite['rows'][0]['duration_seconds'])->toBe(3600)
-        // Newest first: after the open one, the uptime incidents of the last four days.
+        ->and($onSite['rows'][0]['check'])->toBe('certificate_health')->and($onSite['rows'][0]['duration_seconds'])->toBe(10 * 86400)
+        // After the open one, newest first: the uptime incidents of the last four days.
         ->and($onSite['rows'][1]['check'])->toBe('uptime')->and($onSite['rows'][1]['duration_seconds'])->toBe(300);
     $onCheck = sitePageProps('/sites/'.$site->id.'/checks/'.$certificate->id)['incidents'];
     expect($onCheck['more'])->toBeFalse()->and(array_column($onCheck['rows'], 'id'))->toBe([$open->id]);

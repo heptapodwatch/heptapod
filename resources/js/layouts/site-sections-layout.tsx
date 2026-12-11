@@ -111,13 +111,25 @@ function writtenCheckId(siteId: number, url: URL): number | null {
         : Number(match[2]);
 }
 
-/** The status shape of one rail item: a check without current data shows the check-error ring. */
-function railDotState(check: Check, snoozed: boolean): SiteState {
+/**
+ * The status shape of one check in the rail and in the Needs attention card: a check without current data shows the
+ * check-error ring, never OK.
+ */
+export function attentionState(check: Check, snoozed: boolean): SiteState {
     if (snoozed) return check.state;
     const state = checkState(check);
     return check.not_fresh && !check.freshness_suppressed_by && state === 'ok'
         ? 'check-error'
         : state;
+}
+
+/** The word beside that shape: a check without current data says so; any other check says its state. */
+export function attentionLabel(check: Check, state: SiteState): string {
+    return check.freshness_suppressed_by
+        ? 'No current data'
+        : check.not_fresh
+          ? 'freshness.not_fresh'
+          : statusLabels[state];
 }
 
 /** The check's status shape; hidden from screen readers when the short state beside it already says the same word. */
@@ -135,18 +147,12 @@ function RailDot({
     const { t } = useTranslation();
     const format = useFormat();
     const snoozed = isSnoozed(check, now);
-    const state = railDotState(check, snoozed);
+    const state = attentionState(check, snoozed);
     const label = snoozed
         ? t('Snoozed until {{time}}', {
               time: format.timestamp(check.snoozed_until!),
           })
-        : t(
-              check.freshness_suppressed_by
-                  ? 'No current data'
-                  : check.not_fresh
-                    ? 'freshness.not_fresh'
-                    : statusLabels[state],
-          );
+        : t(attentionLabel(check, state));
     return (
         <span
             className={cn('inline-flex shrink-0', className)}

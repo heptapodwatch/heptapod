@@ -29,7 +29,6 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
-use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 
@@ -429,8 +428,8 @@ it('keeps the pre-existing-rule no-catch-up policy for an outage opened during c
 
     expect(Delivery::query()->count())->toBe(0);
     $owner = User::factory()->owner()->create();
-    $this->actingAs($owner)->get(route('incidents.show', $check->incidents()->sole()->id))
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('opening_delivery_explanation', 'notifications.opening_snoozed_no_catch_up'));
+    $this->actingAs($owner);
+    expect(app(IncidentsReader::class)->openingDeliveryExplanation($check->incidents()->sole()))->toBe('notifications.opening_snoozed_no_catch_up');
     Mail::assertNothingSent();
 })->with(['pre-existing rule' => false, 'late rule' => true]);
 
@@ -462,8 +461,7 @@ it('uses the eligible episode opening instead of a muted cause change', function
     dispatchNotifications();
     Mail::assertNothingSent();
     $incident = $check->incidents()->sole();
-    $this->get(route('incidents.show', $incident->id))
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('opening_delivery_explanation', null));
+    expect(app(IncidentsReader::class)->openingDeliveryExplanation($incident->refresh()))->toBeNull();
     if (! $late) {
         expect(app(IncidentsReader::class)->deliveries($owner, $incident)['rows'][0]->state)->toBe(DeliveryOutcome::Pending);
     }
@@ -480,8 +478,7 @@ it('uses the eligible episode opening instead of a muted cause change', function
     expect(Delivery::query()->where('state', 'sent')->count())->toBe(1);
     expect(Event::query()->where('type', 'incident.cause_changed')->where('suppressed', true)->where('suppression_reason', $mute)->count())->toBe(2);
     expect(Delivery::query()->where('state', 'sent')->sole()->event->type)->not->toBe('incident.cause_changed');
-    $this->get(route('incidents.show', $incident->id))
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('opening_delivery_explanation', null));
+    expect(app(IncidentsReader::class)->openingDeliveryExplanation($incident->refresh()))->toBeNull();
     expect(app(IncidentsReader::class)->deliveries($owner, $incident)['rows'][0]->state)->toBe(DeliveryOutcome::Accepted);
     Mail::assertSentCount(1);
 })->with(['maintenance early' => [false, 'maintenance'], 'maintenance late' => [true, 'maintenance'],

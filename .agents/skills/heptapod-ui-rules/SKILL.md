@@ -185,10 +185,10 @@ The second level of a site, a client's settings, System and Settings is the one 
 
 ### Settings of a thing
 
-- The gear in the header cluster opens the settings of the thing you look at (site, check). On a site the rail stays beside the settings, so one click leads back, and the gear shows as current.
+- The gear in the header cluster opens the settings of the thing you look at (site, check). On a site the rail stays beside the settings, so one click on the site row leads back.
 - A client's settings open from the labelled **Client settings** button on its page. The settings area has a rail like a site's: the client row (avatar and name) on top leads back to the client, then Settings and Notifications.
 - Instance settings are pages of Settings (group Instance), not of System.
-- Settings never sit inside a More menu.
+- Settings never sit inside a More menu. Known exception: a server page still has **Settings…** under More actions.
 
 ## Icons
 

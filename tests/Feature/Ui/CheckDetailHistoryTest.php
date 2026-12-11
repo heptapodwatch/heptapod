@@ -47,9 +47,6 @@ it('projects only scoped, bounded and redacted uptime observations', function ()
 
     $response = $this->actingAs($user)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk();
     expect($response->inertiaProps()['history']['check_type'])->toBe('uptime')
-        ->and($response->inertiaProps()['history']['runs'])->toHaveCount(20)
-        ->and($response->inertiaProps()['history']['runs'][0]['status_code'])->toBe(503)
-        ->and($response->inertiaProps()['history']['runs'][0]['total_time_ms'])->toEqual(420)
         ->and($response->inertiaProps()['history']['recent_failures'])->toHaveCount(1)
         ->and($response->inertiaProps()['history']['recent_failures'][0]['run_id'])->toBe($failure->id)
         ->and($response->inertiaProps()['response_time']['key'])->toBe('24h')

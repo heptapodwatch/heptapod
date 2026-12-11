@@ -77,7 +77,7 @@ export function AppSidebar({
     const { props } = usePage();
     const health = props.overallHealth;
     const collapsed = !isMobile && state === 'collapsed';
-    // One red number, on Status: what is broken now (open incidents and open system issues). Server issues are on the
+    // One number, on Status: what is broken now (open incidents and open system issues). Server issues are on the
     // Status page but not in this number: the shell may not add a query per page for them.
     const broken =
         (health?.open_incident_count ?? 0) + (health?.system_issue_count ?? 0);

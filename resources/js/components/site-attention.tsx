@@ -5,13 +5,19 @@ import { SummaryList, SummaryRow } from '@/components/summary-row';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCheckHeadline } from '@/hooks/use-check-headline';
 import { useFormat } from '@/hooks/use-format';
-import { byAttention, needsAttention } from '@/layouts/site-sections-layout';
-import { checkState, isSnoozed } from '@/lib/status';
+import {
+    attentionLabel,
+    attentionState,
+    byAttention,
+    needsAttention,
+} from '@/layouts/site-sections-layout';
+import { isSnoozed } from '@/lib/status';
 import { show as checkShow } from '@/routes/sites/checks';
 
 /**
  * What needs attention on a site, in words: one row per check with its state, its headline and since when. The rail
- * lists the same checks with their short state; this says what is wrong. Nothing renders while every check is fine.
+ * lists the same checks with their short state; this says what is wrong. Nothing renders while every check is fine,
+ * or while the site is paused or in maintenance: a silenced site needs nobody, as on Status and Sites.
  */
 export function SiteAttention({
     site,
@@ -22,10 +28,25 @@ export function SiteAttention({
     const format = useFormat();
     const headline = useCheckHeadline();
     const now = Date.now();
-    const checks = site.checks
-        .filter((check) => check.enabled && needsAttention(check))
-        .toSorted(byAttention);
+    const silenced = site.state === 'paused' || site.state === 'maintenance';
+    const checks = silenced
+        ? []
+        : site.checks
+              .filter((check) => check.enabled && needsAttention(check))
+              .toSorted(byAttention);
     if (checks.length === 0) return null;
+    // The same shape and word as the check's rail entry: a check without current data is never "OK".
+    const badge = (check: (typeof checks)[number]) => {
+        const snoozed = isSnoozed(check, now);
+        const state = attentionState(check, snoozed);
+        return (
+            <StatusBadge
+                state={state}
+                snoozed={snoozed}
+                label={attentionLabel(check, state)}
+            />
+        );
+    };
     return (
         <Card className="overflow-hidden" data-site-attention>
             <CardHeader>
@@ -41,12 +62,7 @@ export function SiteAttention({
                     <SummaryRow
                         key={check.id}
                         href={checkShow.url({ site: site.id, check: check.id })}
-                        badge={
-                            <StatusBadge
-                                state={checkState(check)}
-                                snoozed={isSnoozed(check, now)}
-                            />
-                        }
+                        badge={badge(check)}
                     >
                         <span className="block font-medium break-words">
                             {headline(check)}

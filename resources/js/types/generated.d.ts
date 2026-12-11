@@ -694,15 +694,6 @@ failure_kind: string | null,
 } | null,
 };
 export type UptimeHistoryData = {
-readonly runs: {
-run_id: number,
-ended_at: string,
-result: string,
-status_code: number | null,
-status_text: string | null,
-reasons: string[],
-total_time_ms: number | null,
-}[],
 readonly recent_failures: {
 run_id: number,
 ended_at: string,
@@ -1705,12 +1696,10 @@ readonly current_presentation: Heptapod.Contracts.CheckRunPresentationData | nul
 readonly current_evidence: Heptapod.Contracts.CheckDetailData | null,
 readonly current_findings: Heptapod.Contracts.CheckHistoryData | null,
 readonly timeline: Heptapod.Data.Ui.IncidentTimelineEntryData[],
-readonly related_incidents: Heptapod.Data.Ui.IncidentData[],
 readonly expanded_notifications: Heptapod.Data.Ui.IncidentNotificationPageData | null,
 readonly can_run: boolean,
 readonly can_snooze: boolean,
 readonly can_unsnooze: boolean,
-readonly opening_delivery_explanation: string | null,
 readonly mail_design: Heptapod.Contracts.Mail.MailDesign,
 };
 export type IncidentEvidenceData = {
@@ -2241,7 +2230,6 @@ export type SiteOverviewPageData = {
 readonly site: Heptapod.Data.Ui.SiteRowData,
 readonly header: Heptapod.Data.Ui.SiteIdentityData,
 readonly history: Heptapod.Data.Ui.UptimeBucketData[],
-readonly open_uptime_incident: Heptapod.Data.Ui.IncidentData | null,
 readonly client: Heptapod.Data.Ui.ClientData,
 readonly run_all_checks: Heptapod.Data.Ui.RunAllCheckData[],
 readonly can_manage: boolean,

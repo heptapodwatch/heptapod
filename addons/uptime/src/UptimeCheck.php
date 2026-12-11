@@ -146,7 +146,6 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
     public function history(int $checkId, bool $canViewCapabilities = false): UptimeHistoryData
     {
         $query = DB::table('check_runs')->where('check_id', $checkId);
-        $runs = (clone $query)->orderByDesc('ended_at')->orderByDesc('id')->limit(20)->get();
         // While an incident is open, its own failed attempts; otherwise the last 90 days. Preserve microsecond UTC precision.
         $openSince = DB::table('incidents')->where('check_id', $checkId)->whereNull('resolved_at')->min('first_failure_at');
         $since = is_string($openSince) ? max(CarbonImmutable::parse($openSince)->utc(), now()->subDays(90)->toImmutable()->utc()) : now()->subDays(90)->toImmutable()->utc();
@@ -178,17 +177,13 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
             ];
         };
 
-        $recent = [];
-        foreach ($runs as $run) {
-            $recent[] = $row($run);
-        }
         $recentFailures = [];
         foreach ($failures->items() as $run) {
             /** @var \stdClass $run */
             $recentFailures[] = $row($run);
         }
 
-        return new UptimeHistoryData($recent, $recentFailures, PaginationData::fromPaginator($failures));
+        return new UptimeHistoryData($recentFailures, PaginationData::fromPaginator($failures));
     }
 
     /**

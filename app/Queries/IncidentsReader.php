@@ -160,15 +160,16 @@ final readonly class IncidentsReader
     }
 
     /**
-     * The newest incidents of one site, or of one of its checks, and whether there are more: the history block of the
-     * site and check pages. One query; the caller has already authorized the site.
+     * The open incidents of one site, or of one of its checks, then the newest resolved ones, and whether there are
+     * more: the history block of the site and check pages. An open incident is never pushed out by newer resolved ones.
+     * One query; the caller has already authorized the site.
      *
      * @return array{rows: list<IncidentBriefData>, more: bool}
      */
     public function recent(int $siteId, ?int $checkId = null, int $limit = 5): array
     {
         $query = DB::table('incidents')->join('checks', 'checks.id', '=', 'incidents.check_id')->where('incidents.site_id', $siteId)
-            ->orderByDesc('incidents.opened_at')->orderByDesc('incidents.id')->limit($limit + 1);
+            ->orderByRaw('incidents.resolved_at IS NULL DESC')->orderByDesc('incidents.opened_at')->orderByDesc('incidents.id')->limit($limit + 1);
         if ($checkId !== null) {
             $query->where('incidents.check_id', $checkId);
         }
@@ -230,17 +231,6 @@ final readonly class IncidentsReader
 
         return new IncidentSummaryData((int) $result->incident_count, (int) $result->duration_total,
             $result->duration_median === null ? null : (int) round((float) $result->duration_median));
-    }
-
-    /** @return list<IncidentData> */
-    public function relatedIncidents(User $user, Incident $incident): array
-    {
-        $site = $incident->site ?? throw new \LogicException('Incident site missing.');
-        $query = $this->scoped($user)->whereHas('site', static fn (Builder $sites): Builder => $sites->where('client_id', $site->client_id));
-        $query->getQuery()->whereNull('resolved_at')->where('incidents.id', '<>', $incident->id)
-            ->orderByRaw('site_id = ? DESC', [$incident->site_id])->orderByDesc('opened_at')->orderByDesc('id')->limit(10);
-
-        return $this->presentedRows($query->get());
     }
 
     /**

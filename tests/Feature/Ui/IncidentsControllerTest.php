@@ -315,8 +315,7 @@ it('shows actual recovery facts and only open incidents in the incident client',
     $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('evidence.recovery_summary', 'checks.uptime.succeeded')
         ->where('evidence.retained_good_results_since_recovery', 2)
-        ->where('evidence.good_results_capped', false)
-        ->where('related_incidents.0.id', $sibling->id)->has('related_incidents', 1));
+        ->where('evidence.good_results_capped', false)->missing('related_incidents'));
 });
 
 it('uses bounded query plans for recovery, summary and retained good runs', function (): void {

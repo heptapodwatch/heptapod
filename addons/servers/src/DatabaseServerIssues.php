@@ -96,11 +96,9 @@ final class DatabaseServerIssues implements ServerIssues
         return $rows;
     }
 
-    public function counts(): array
+    public function serverCount(): int
     {
-        $open = DB::table('server_issues')->whereNull('resolved_at');
-
-        return ['servers' => DB::table('servers')->count(), 'with_issues' => (clone $open)->distinct()->count('server_id'), 'issues' => $open->count()];
+        return count($this->serverIds());
     }
 
     public function snoozedUntil(int $serverId): ?CarbonImmutable
@@ -113,13 +111,19 @@ final class DatabaseServerIssues implements ServerIssues
     /** Bounded by the servers table, which holds one row per monitored server. */
     private function exists(int $serverId): bool
     {
+        return isset($this->serverIds()[$serverId]);
+    }
+
+    /** @return array<int, true> */
+    private function serverIds(): array
+    {
         if ($this->servers === null) {
             /** @var list<int> $ids */
             $ids = DB::table('servers')->pluck('id')->all();
             $this->servers = array_fill_keys($ids, true);
         }
 
-        return isset($this->servers[$serverId]);
+        return $this->servers;
     }
 
     /** @param array<string, mixed> $row */

@@ -254,7 +254,10 @@ export function Rail({
                                         className="w-full justify-between px-3"
                                     >
                                         <span className="flex min-w-0 items-center gap-2">
-                                            {current && (
+                                            {/* The picker names the rail for screen readers whatever it shows: an entry or the site. */}
+                                            {(current ||
+                                                pickerFallback !==
+                                                    undefined) && (
                                                 <span className="sr-only">
                                                     {label}:
                                                 </span>

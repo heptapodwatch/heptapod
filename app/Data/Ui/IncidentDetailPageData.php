@@ -21,7 +21,6 @@ final class IncidentDetailPageData extends Data
      * @param  ClosureLazy|list<CheckRunData>  $runs
      * @param  ClosureLazy|list<IncidentDeliveryData>  $other_deliveries  Mail of incident events outside the timeline, e.g. missed scheduled tasks.
      * @param  ClosureLazy|list<IncidentTimelineEntryData>  $timeline
-     * @param  ClosureLazy|list<IncidentData>  $related_incidents
      */
     public function __construct(
         public readonly ClosureLazy|SiteRowData $site,
@@ -45,12 +44,10 @@ final class IncidentDetailPageData extends Data
         public readonly ClosureLazy|CheckDetailData|null $current_evidence,
         public readonly ClosureLazy|CheckHistoryData|null $current_findings,
         public readonly ClosureLazy|array $timeline,
-        public readonly ClosureLazy|array $related_incidents,
         public readonly ClosureLazy|IncidentNotificationPageData|null $expanded_notifications,
         public readonly ClosureLazy|bool $can_run,
         public readonly ClosureLazy|bool $can_snooze,
         public readonly ClosureLazy|bool $can_unsnooze,
-        public readonly ClosureLazy|string|null $opening_delivery_explanation,
         /** The instance mail design: the preset of a new message in Send to client. */
         public readonly ClosureLazy|MailDesign $mail_design,
     ) {}

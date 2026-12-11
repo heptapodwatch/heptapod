@@ -119,10 +119,13 @@ export default function Status({
             )
             .map((issue) => issue.server_id),
     ).size;
-    const count = (total: number, attention: number) =>
-        attention > 0
-            ? t('status.need_attention', { count: attention, total })
-            : t('status.all_ok', { count: total });
+    // `none`: what the box says while there is nothing of its kind yet.
+    const count = (total: number, attention: number, none: string) =>
+        total === 0
+            ? t(none)
+            : attention > 0
+              ? t('status.need_attention', { count: attention, total })
+              : t('status.all_ok', { count: total });
     return (
         <>
             <Head title={t('Status')} />
@@ -145,7 +148,11 @@ export default function Status({
                         title={t('Sites')}
                         href={sitesIndex.url()}
                         tiles={tiles}
-                        sentence={count(tiles.sites, attention_total)}
+                        sentence={count(
+                            tiles.sites,
+                            attention_total,
+                            'status.no_sites',
+                        )}
                         detail={stateCountOrder
                             .filter(
                                 (state) =>
@@ -169,7 +176,14 @@ export default function Status({
                                 failed: servers.with_issues - unreported,
                                 ok: servers.total - servers.with_issues,
                             }}
-                            sentence={count(servers.total, servers.with_issues)}
+                            sentence={count(
+                                servers.total,
+                                servers.with_issues,
+                                'status.no_servers',
+                            )}
+                            totalFact={t('status.servers_count', {
+                                count: servers.total,
+                            })}
                             detail={[
                                 ...new Set(
                                     serverIssues.map((issue) => issue.name),
@@ -187,6 +201,7 @@ export default function Status({
                                 check_errors: system.length,
                                 ok: system.length > 0 ? 0 : 1,
                             }}
+                            totalFact={null}
                             sentence={
                                 system[0]
                                     ? t(system[0].title_key, system[0].details)
@@ -334,12 +349,15 @@ function SummaryBox({
     tiles,
     sentence,
     detail,
+    totalFact,
 }: {
     title: string;
     href: string;
     tiles: Tiles;
     sentence: string;
     detail: string;
+    /** See SitesStateRing. */
+    totalFact?: string | null;
 }) {
     const { t } = useTranslation();
     return (
@@ -358,7 +376,11 @@ function SummaryBox({
                 </CardAction>
             </CardHeader>
             <CardContent className="flex items-center gap-4">
-                <SitesStateRing tiles={tiles} label={title} />
+                <SitesStateRing
+                    tiles={tiles}
+                    label={title}
+                    totalFact={totalFact}
+                />
                 <div className="min-w-0 space-y-0.5">
                     <p className="font-medium break-words">{sentence}</p>
                     {detail && (

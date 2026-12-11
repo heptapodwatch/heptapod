@@ -24,12 +24,8 @@ interface ServerIssues
      */
     public function open(string $locale, string $timezone): array;
 
-    /**
-     * How many servers there are, how many of them have an open issue, and how many issues are open.
-     *
-     * @return array{servers: int, with_issues: int, issues: int}
-     */
-    public function counts(): array;
+    /** How many servers there are. */
+    public function serverCount(): int;
 
     /** Until when the server's alerts are snoozed; null when they are not, or the server is gone. Read live, never cached. */
     public function snoozedUntil(int $serverId): ?CarbonImmutable;

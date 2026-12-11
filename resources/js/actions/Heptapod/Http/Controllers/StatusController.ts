@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 const StatusController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ StatusController.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 StatusController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ StatusController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 StatusController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ StatusController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => 
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 StatusController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ StatusController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 const StatusControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const StatusControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 StatusControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ StatusControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'g
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:33
+* @see app/Http/Controllers/StatusController.php:34
 * @route '/status'
 */
 StatusControllerForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

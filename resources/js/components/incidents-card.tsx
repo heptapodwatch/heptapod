@@ -16,7 +16,7 @@ import {
 
 /**
  * The newest incidents of a site (with the check each belongs to) or of one check: what broke here before, without
- * leaving the site. The open one comes first. When there are more, the footer says so and leads to the client's full list.
+ * leaving the site. Open incidents come first, then the newest. When there are more, the footer says so and leads to the client's full list.
  */
 export function IncidentsCard({
     incidents,

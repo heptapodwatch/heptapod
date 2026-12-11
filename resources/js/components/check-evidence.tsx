@@ -428,7 +428,7 @@ export function CheckEvidence({
     if (type === 'uptime' && history?.check_type === 'uptime') {
         // The server scopes failures to the open incident (else 90 days) and pages them.
         const failures = history.recent_failures;
-        const note = (row: (typeof history.runs)[number]) =>
+        const note = (row: (typeof failures)[number]) =>
             row.reasons.map((reason) => t(reason)).join(' · ');
         return (
             <div className="space-y-4">

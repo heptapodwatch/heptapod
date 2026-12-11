@@ -193,15 +193,8 @@ export function IncidentEpisode({
                 current_evidence: page.current_evidence,
                 current_findings: page.current_findings,
                 current_presentation: page.current_presentation,
-                opening_delivery_explanation: page.opening_delivery_explanation,
                 latest_run: page.runs[0],
                 current_checked_at: check?.checked_at ?? null,
-                related_incidents: page.related_incidents.map((related) => ({
-                    id: related.id,
-                    site_name: related.site_name,
-                    check: related.check,
-                    cause: related.cause,
-                })),
                 held_after_recovery: page.incident.held_after_recovery,
                 next_run_at: page.incident.next_run_at,
                 uptime_parent_incident_id:

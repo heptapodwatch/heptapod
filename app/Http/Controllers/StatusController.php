@@ -6,6 +6,7 @@ namespace Heptapod\Http\Controllers;
 
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\PaginationData;
+use Heptapod\Contracts\ServerIssueRowData;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Data\Ui\DashboardTilesData;
@@ -59,9 +60,10 @@ final class StatusController extends Controller
                     return null;
                 }
                 $issues = app(ServerIssues::class);
-                $counts = $issues->counts();
+                $open = $issues->open(app()->getLocale(), User::viewerTimezone($user));
+                $withIssues = count(array_unique(array_map(static fn (ServerIssueRowData $issue): int => $issue->server_id, $open)));
 
-                return new StatusServersData($counts['servers'], $counts['with_issues'], $issues->open(app()->getLocale(), User::viewerTimezone($user)));
+                return new StatusServersData($issues->serverCount(), $withIssues, $open);
             }),
             system: Lazy::closure(static fn (): ?array => Capability::Manage->allows($user) ? SystemIssueData::open() : null),
         ));

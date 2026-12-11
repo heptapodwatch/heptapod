@@ -84,12 +84,10 @@ final class IncidentDetailController extends Controller
             current_evidence: Lazy::closure(static fn (): ?CheckDetailData => $open ? $details->detail($check) : null),
             current_findings: Lazy::closure(static fn (): ?CheckHistoryData => $open ? $details->checkHistory($user, $check) : null),
             timeline: Lazy::closure(static fn (): array => $reader->timeline($user, $row)),
-            related_incidents: Lazy::closure(static fn (): array => $reader->relatedIncidents($user, $row)),
             expanded_notifications: Lazy::closure(static fn (): ?IncidentNotificationPageData => $groupId !== null ? $reader->expandedNotifications($user, $row, $groupId, $cursor, requireGroup: $explicitExpansion) : null),
             can_run: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('update', $check)),
             can_snooze: Lazy::closure(static fn (): bool => $open && $check->type === CheckKey::Uptime && $row->cause === IncidentCause::Failed && $check->latest_run_result === CheckResult::Failed && $check->isActive() && config('notifications.renotify_intervals_seconds') !== null && Gate::forUser($user)->allows('snooze', $check)),
             can_unsnooze: Lazy::closure(static fn (): bool => $open && $row->snoozed_until !== null && $row->snoozed_until->isFuture() && Gate::forUser($user)->allows('snooze', $check)),
-            opening_delivery_explanation: Lazy::closure(static fn (): ?string => $reader->openingDeliveryExplanation($getIncident())),
             mail_design: Lazy::closure(static fn (): MailDesign => app(InstanceSettings::class)->mail_design),
         ));
     }
