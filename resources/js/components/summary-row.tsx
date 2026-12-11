@@ -19,7 +19,6 @@ export function SummaryRow({
     badge,
     children,
     meta,
-    wideBadge = false,
     dense = false,
 }: {
     href: string;
@@ -28,8 +27,6 @@ export function SummaryRow({
     children: ReactNode;
     /** When, or for how long. */
     meta?: ReactNode;
-    /** Badges with a free label (a server issue's name) need a wider column than state words. */
-    wideBadge?: boolean;
     /** One-line rows (incidents) are lower than two-line rows. */
     dense?: boolean;
 }) {
@@ -41,10 +38,8 @@ export function SummaryRow({
                 prefetch={false}
                 className={cn(
                     rowTargetClass,
-                    'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4',
-                    wideBadge
-                        ? 'sm:grid-cols-[9rem_minmax(0,1fr)_auto_auto]'
-                        : 'sm:grid-cols-[7rem_minmax(0,1fr)_auto_auto]',
+                    // The badge column holds the longest state word in German ("Fehlgeschlagen") and a server issue's name.
+                    'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto_auto]',
                     dense ? 'py-2.5' : 'py-3',
                 )}
             >

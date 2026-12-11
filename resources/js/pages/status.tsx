@@ -424,7 +424,6 @@ function IssueRow({
         <SummaryRow
             href={href}
             badge={badge}
-            wideBadge
             meta={<AbsoluteTime value={since} mode="listTime" />}
         >
             <span className="block font-medium break-words">{title}</span>

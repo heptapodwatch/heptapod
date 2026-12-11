@@ -91,9 +91,9 @@ Every primary view answers one question; ordering, density and liveness follow f
 - The PageHeader description is one useful line, not boilerplate. Client and site context is plain text above the title; status and facts never repeat the title.
 - Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More (or, without a primary, the secondary buttons). A check also has Snooze, as a visible button before the primary: Snooze · Run check · gear · More. Never a lone More menu without a primary. Settings never sit in More.
 
-### Sites header
+### Status
 
-One summary: the state ring, the health headline and one meta line. While monitoring is current, the meta line shows every non-OK state with its count, so no site is ever silent; stale monitoring shows the staleness instead.
+Status answers "does anything need me?" for everything Heptapod watches: one box per kind (Sites, Servers, System) with a state ring, a sentence and one meta line, then one list per kind that holds only what needs attention; a kind with nothing to report takes one quiet line. Warnings about monitoring or alerting itself (no alert route, nothing checked, a channel that needs attention, a stopped dispatcher) are notices on Status, each shown once. Sites is the inventory: a plain header and every site.
 
 ## Forms
 
@@ -228,6 +228,7 @@ One incident page for open and resolved incidents. A resolved incident shows onl
 
 ## Lists
 
+- A short summary list inside a card (what needs attention, open issues, the newest incidents) is `SummaryList` with `SummaryRow`: state badge, text, time, and the whole row opens the thing. Never hand-build such a row.
 - `Table` for aligned columns, `ListHeader` / `ListRow` for responsive rows with rich actions. A data table never scrolls sideways: fold a short value into the primary cell or switch to cards by container width.
 - `EmptyState`: first-run copy says what the list holds and offers the create action; the filtered variant points to Clear filters. A control that only widens the list is not a filter.
 - Row emphasis is only for rows that need action now; never for Warning.
