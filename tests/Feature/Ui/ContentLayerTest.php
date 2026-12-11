@@ -157,6 +157,8 @@ it('shows one incident opening across threshold failures and labels only inciden
 });
 
 it('uses the same concrete redacted run cause in UI, mail and chat', function (array $config, FetchResult $response, string $expected): void {
+    // The uptime retry sizes its timeout from the time left before the next run; a moving clock makes "after 10 s" read 9.
+    $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $site = Site::factory()->create(['url' => 'https://cause.example?token=query-private-secret']);
