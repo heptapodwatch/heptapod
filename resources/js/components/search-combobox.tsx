@@ -193,6 +193,7 @@ function usePickerSearch<K extends PickerKind>(
     return {
         query,
         known: named.known,
+        absent: named.absent,
         entities: [
             ...named.entities.filter((entity) => !matchIds.has(entity.id)),
             ...matches,
@@ -303,9 +304,10 @@ export function SearchCombobox<K extends PickerKind>({
 export function SearchMultiCombobox<K extends PickerKind>({
     kind,
     scope = {},
-    leadingOptions,
+    leadingOptions = [],
     omit,
     decorate,
+    absentLabel,
     onValuesChange,
     ...props
 }: PickerShared<K> &
@@ -317,6 +319,8 @@ export function SearchMultiCombobox<K extends PickerKind>({
         | 'notice'
         | 'onOpenChange'
     > & {
+        /** Names a chosen id the server did not return (gone or hidden), so it stays listed and removable. */
+        absentLabel?: (id: number) => string;
         /** `entities` are the chosen sites or clients this picker has read. */
         onValuesChange: (
             values: string[],
@@ -325,11 +329,21 @@ export function SearchMultiCombobox<K extends PickerKind>({
     }) {
     const chosen = props.values.map(entityId).filter((id) => id !== null);
     const search = usePickerSearch(kind, scope, chosen);
+    const absentOptions = absentLabel
+        ? chosen
+              .filter((id) => search.absent.has(id))
+              .map((id) => ({ value: String(id), label: absentLabel(id) }))
+        : [];
     return (
         <MultiCombobox
             {...props}
             options={pickerChoices(
-                { kind, leadingOptions, omit, decorate },
+                {
+                    kind,
+                    leadingOptions: [...leadingOptions, ...absentOptions],
+                    omit,
+                    decorate,
+                },
                 search.entities,
             )}
             notice={search.notice}

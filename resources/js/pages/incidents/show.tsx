@@ -205,7 +205,8 @@ export default function IncidentDetail(
                     ownRun={ownRun}
                     onPreview={(eventId) => void showPreview(eventId)}
                     clientAction={
-                        auth.canManageChannels ? (
+                        // No client holds the sites without a customer: there is no one to write to.
+                        auth.canManageChannels && !page.client.is_internal ? (
                             <PageHeaderAction
                                 variant="outline"
                                 onClick={() => setSendOpen(true)}

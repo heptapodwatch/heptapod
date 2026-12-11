@@ -257,10 +257,15 @@ export default function ClientDetail({
                         }
                     />
                 </div>
-                <div id="messages" className="scroll-mt-6 space-y-3">
-                    <SectionHeading>{t('client_messages.tab')}</SectionHeading>
-                    <ClientMessagesList client={client} />
-                </div>
+                {/* No client holds the sites without a customer: there is no one to write to. */}
+                {!client.is_internal && (
+                    <div id="messages" className="scroll-mt-6 space-y-3">
+                        <SectionHeading>
+                            {t('client_messages.tab')}
+                        </SectionHeading>
+                        <ClientMessagesList client={client} />
+                    </div>
+                )}
             </PageContainer>
         </>
     );

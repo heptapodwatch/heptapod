@@ -112,6 +112,10 @@ docker compose exec app npm audit --audit-level=high
 - Composer ignores only the abandoned status of `symplify/rule-doc-generator-contracts`, a transitive development dependency of `driftingly/rector-laravel`. Security advisories still fail the audit. Remove `config.audit.ignore-abandoned` when rector-laravel drops this dependency.
 - Composer also ignores only the abandoned status of `dragon-code/support` and `dragon-code/contracts`, production dependencies of `laravel-lang/locales`, `laravel-lang/native-country-names` and `laravel-lang/routes` whose newest releases still require them. Remove both entries when laravel-lang drops `dragon-code/support`.
 
+## Translations
+
+Add each new key to exactly one matching area in `lang/en/<area>.json` and `lang/de/<area>.json`. Choose the feature that owns the text; use `common.json` for shared labels. Keep area names identical across locales. Laravel loads all areas; the browser loads all except `mail.json`, which holds text that only the server renders: emails and server-built alert messages. The areas listed in `scripts/page-catalogs.json` load only with the pages that import `virtual:page-catalog/<area>`, so text that other pages or shared components show belongs in a shared area such as `common.json`. The translation parity test rejects missing or duplicate keys, and `scripts/check-translations.php` rejects frontend use of a `mail.json` key and use of a page-local key where its area is not imported.
+
 ## CI
 
 - CI runs formatting, spelling, lint, TypeScript, static analysis, type coverage, generated-file comparison and dependency audits. Production image, deployment OPS and security gates are active.

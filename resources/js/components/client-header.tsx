@@ -19,7 +19,11 @@ export function ClientHeader({
         <>
             <PageHeader
                 title={client.name}
-                description={t('pages.client.header_description')}
+                description={t(
+                    client.is_internal
+                        ? 'pages.client.internal_header_description'
+                        : 'pages.client.header_description',
+                )}
                 leading={<ClientMark client={client} />}
                 actions={
                     canManage && (

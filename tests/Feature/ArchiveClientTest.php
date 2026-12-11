@@ -87,7 +87,7 @@ it('reports up front which sites cannot move yet, not those with an open inciden
     $this->actingAs($owner)->getJson('/clients/'.$client->id.'/move-blockers')->assertOk()->assertExactJson(['sites' => [
         ['id' => $sending->site_id, 'name' => 'Sending site'],
     ]]);
-    $this->actingAs(User::factory()->member()->create())->getJson('/clients/'.$client->id.'/move-blockers')->assertNotFound();
+    $this->actingAs(User::factory()->member()->create())->getJson('/clients/'.$client->id.'/move-blockers')->assertForbidden();
 });
 
 it('names the blocked site and completed moves and converges on retry after pending alerts finish', function (string $locale, string $message): void {
@@ -131,9 +131,9 @@ it('refuses an archived move target and an internal archive without writing', fu
 it('refuses Members for archive and restore', function (): void {
     $member = User::factory()->member()->create();
     $client = Client::factory()->create();
-    $this->actingAs($member)->postJson('/clients/'.$client->id.'/archive')->assertNotFound();
+    $this->actingAs($member)->postJson('/clients/'.$client->id.'/archive')->assertForbidden();
     $client->update(['archived_at' => now()]);
-    $this->postJson('/clients/'.$client->id.'/restore')->assertNotFound();
+    $this->postJson('/clients/'.$client->id.'/restore')->assertForbidden();
     expect($client->fresh()->archived_at)->not->toBeNull();
 });
 

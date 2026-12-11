@@ -7,6 +7,7 @@
     "pages.client_settings.description": "Kundendaten und Einstellungen verwalten.",
     "pages.client.description": "Websites dieses Kunden.",
     "pages.client.header_description": "Monitoring und Kommunikation für diesen Kunden.",
+    "pages.client.internal_header_description": "Monitoring der Websites, die keinem Kunden zugeordnet sind.",
     "pages.incidents.description": "Störungen vom Beginn bis zur Behebung verfolgen.",
     "pages.maintenance.description": "Wartungen und deren Alarmverhalten planen.",
     "pages.runs.description": "Welche Prüfungen warten oder laufen gerade, und was lief zuvor?",
