@@ -223,7 +223,7 @@ final readonly class ServerReader
     }
 
     /**
-     * Heptapod's own host with its 24-hour figures (System → Server), like serverWithMetrics(); null until it is recorded
+     * The own host with its 24-hour figures (System → Server), like serverWithMetrics(); null until it is recorded
      * (ProvisionHostAgent).
      *
      * @return array{ServerRowData, ServerMetricsData|null}|null

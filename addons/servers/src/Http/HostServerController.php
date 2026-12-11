@@ -25,7 +25,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\LaravelData\Lazy;
 
-/** System → Server: Heptapod's own host on the server page's views, for the users who may see System health. */
+/** System → Server: the host Heptapod runs on, in the server page's views, for the users who may see System health. */
 final class HostServerController
 {
     public function show(#[CurrentUser] Authenticatable $user, Request $request, ServersAccess $access, HostServer $host, ServerReader $reader, ServerMetrics $metrics): Response

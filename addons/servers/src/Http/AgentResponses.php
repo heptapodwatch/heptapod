@@ -15,8 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Global middleware for /agent, a namespace reserved for agent traffic: switched off, every method answers 404 before
- * routing, except the reports of Heptapod's own host (HostServer), which is monitored whatever the switch; switched on, every refusal (from the controller, the throttle or the web fallback route for a wrong method)
- * gets one small JSON word as its body and no-store, never a page. The framework's other headers (Retry-After) stay;
+ * routing, except the reports of the own host (HostServer), which is monitored whatever the switch. Switched on, every
+ * refusal (from the controller, the throttle or the web fallback route for a wrong method) gets one small JSON word as
+ * its body and no-store, never a page. The framework's other headers (Retry-After) stay;
  * a 503 without one (maintenance mode, `artisan down` without --retry) gets MaintenanceRetryAfterSeconds.
  */
 final readonly class AgentResponses
@@ -34,7 +35,7 @@ final readonly class AgentResponses
         if (! $request->is('agent', 'agent/*')) {
             return $next($request);
         }
-        if (! InstanceFeature::Servers->enabled() && ! self::fromOwnHost($request)) {
+        if (! InstanceFeature::Servers->enabled() && ! $this->fromOwnHost($request)) {
             return self::error(404);
         }
         $response = $next($request);
@@ -54,7 +55,7 @@ final readonly class AgentResponses
     }
 
     /** The bearer names the own host; the controller still checks the token itself. */
-    private static function fromOwnHost(Request $request): bool
+    private function fromOwnHost(Request $request): bool
     {
         $token = ServerToken::parse($request->bearerToken());
 

@@ -9,7 +9,7 @@ use Heptapod\Addons\Servers\ServerToken;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Gives the bundled agent (the host-agent service) its endpoint and token, and Heptapod's own host its server row, without
+ * Gives the bundled agent (the host-agent service) its endpoint and token, and the own host its server row, without
  * any step by the operator. The token file in the host_agent volume is the source of truth: the agent reads it once at
  * start, so the row follows the file (a restored or reseeded database converges on it) and a new token is issued only
  * when the file is missing or unreadable as one. Idempotent: every run converges on the same file and row.
@@ -29,13 +29,13 @@ final readonly class ProvisionHostAgent
             if (! $token instanceof ServerToken) {
                 $token = ServerToken::issue($server->public_id);
                 // Before the row: a failure in between leaves a file the next run adopts.
-                self::write($tokenFile, $token->plainText()."\n");
+                $this->write($tokenFile, $token->plainText()."\n");
             }
             $server->forceFill(['public_id' => $token->publicId, 'token_hash' => $token->hash()])->save();
         });
         $endpoint = config()->string('servers.host_agent.endpoint')."\n";
         if (! is_file($directory.'/endpoint') || file_get_contents($directory.'/endpoint') !== $endpoint) {
-            self::write($directory.'/endpoint', $endpoint);
+            $this->write($directory.'/endpoint', $endpoint);
         }
     }
 
@@ -43,7 +43,7 @@ final readonly class ProvisionHostAgent
      * Replaces the file at once, so the agent never reads half of it. Readable by the agent's user (nobody) too: only the
      * app and the host-agent service mount the volume.
      */
-    private static function write(string $path, string $content): void
+    private function write(string $path, string $content): void
     {
         $temporary = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
         if (file_put_contents($temporary, $content) === false || ! chmod($temporary, 0644) || ! rename($temporary, $path)) {

@@ -9,7 +9,7 @@ use Spatie\LaravelData\Support\Lazy\ClosureLazy;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
- * Props of GET /system/server: Heptapod's own host as the server page shows a server (ServerPageData), without what does
+ * Props of GET /system/server: the host Heptapod runs on, as the server page shows a server (ServerPageData), without what does
  * not apply to it: no install command or token, no linked sites. Closures, so the page's polls evaluate only what they ask for.
  */
 #[TypeScript]

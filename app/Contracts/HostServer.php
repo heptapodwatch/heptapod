@@ -7,7 +7,7 @@ namespace Heptapod\Contracts;
 use Carbon\CarbonImmutable;
 
 /**
- * Heptapod's own host, from the servers addon: the agent bundled with every install reports it (the host-agent service),
+ * The host Heptapod runs on (the own host), from the servers addon: the agent bundled with every install reports it (the host-agent service),
  * System → Server shows it, and its problems are system issues. It is never one of the servers of the Servers pages, the
  * API, search, site linking or the server counts.
  */

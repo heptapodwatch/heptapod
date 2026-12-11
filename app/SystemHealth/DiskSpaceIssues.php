@@ -67,7 +67,7 @@ final readonly class DiskSpaceIssues
             return ['path' => $path, 'severity' => 'unreadable', 'reason' => $reason->value];
         }
         $percent = 100 * $space['free'] / $space['total'];
-        if ($percent >= 20 || self::onHostFilesystem($space, $hostFilesystems ?? [])) {
+        if ($percent >= 20 || $this->onHostFilesystem($space, $hostFilesystems ?? [])) {
             return null;
         }
 
@@ -76,13 +76,13 @@ final readonly class DiskSpaceIssues
     }
 
     /**
-     * The container sees no device ids the agent could match, and btrfs gives each subvolume its own: a filesystem is the
+     * The container sees no device ids the agent could match, and some filesystems give each part of themselves its own: one is the
      * same when it has exactly the same size and, a few minutes apart, nearly the same free space (within 1 % of its size).
      *
      * @param  array{free: int, total: int}  $space
      * @param  list<array{mount: string, total_bytes: int, free_bytes: int}>  $hostFilesystems
      */
-    private static function onHostFilesystem(array $space, array $hostFilesystems): bool
+    private function onHostFilesystem(array $space, array $hostFilesystems): bool
     {
         return array_any($hostFilesystems, static fn (array $filesystem): bool => $filesystem['total_bytes'] === $space['total']
             && abs($filesystem['free_bytes'] - $space['free']) <= $space['total'] / 100);

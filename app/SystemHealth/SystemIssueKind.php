@@ -110,7 +110,7 @@ enum SystemIssueKind: string
         };
     }
 
-    /** An issue of Heptapod's own host, mirrored from its server issues (HostServer). */
+    /** An issue of the own host (the one Heptapod runs on), mirrored from its server issues (HostServer). */
     public function onHost(): bool
     {
         return in_array($this, [self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh], true);
