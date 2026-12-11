@@ -3,13 +3,16 @@ import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import { Collapsible as CollapsiblePrimitive, Popover } from 'radix-ui';
 import {
     createContext,
+    useCallback,
     useContext,
     useLayoutEffect,
     useRef,
+    useState,
     type RefObject,
     type ComponentProps,
     type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
     SearchCombobox,
@@ -35,10 +38,13 @@ import { cn } from '@/lib/utils';
 
 /**
  * The list toolbar. It owns the screen's one Clear filters, shown while any filter (search included) differs from its
- * default; `activeCount` counts only the active controls hidden in the mobile collapse. `sort` is the list's Sort
+ * default; `activeCount` counts only the active controls hidden in the folded bar. `sort` is the list's Sort
  * (ListSortSelect), beside the Filters button; it shows only while the list is cards, so the bar is a `list` container
- * of the list's width. `menu` holds the filters behind the Filters button (FilterMenu) and their active chips; on the phone
- * that button's sheet takes the bar's filters (`children`) too, in place of the collapse.
+ * of the list's width. `menu` holds the filters behind the Filters button (FilterMenu) and their active chips.
+ *
+ * The bar lays its controls out in one row while they fit at the bar's own width (useFitsInRow), never by the viewport.
+ * When they do not, it folds: the bar's filters (`children`) move behind the Filters button (into the menu, or into the
+ * collapse of a list without one). The Filters menu is a popover, and a bottom sheet on the phone.
  */
 export function FilterBar({
     search,
@@ -67,6 +73,7 @@ export function FilterBar({
 }) {
     const { t } = useTranslation();
     const mobile = useIsMobile();
+    const [barRef, inRow] = useFitsInRow();
     const chipsRef = useRef<HTMLDivElement>(null);
     const menuTriggerRef = useRef<HTMLButtonElement>(null);
     // The chip whose × was used, by position, and how many chips there were: once it is gone, focus moves on.
@@ -86,38 +93,51 @@ export function FilterBar({
             menuTriggerRef.current
         )?.focus();
     });
-    // Clear filters and the pending-changes prompt stay outside the mobile collapse, beside the Filters button.
+    // Clear filters and the pending-changes prompt stay outside the folded collapse, beside the Filters button.
     const outside = filtersActive || Boolean(status) || Boolean(sort);
-    const layout =
-        'flex min-w-0 flex-col flex-wrap gap-2 md:flex-row md:items-center';
+    const column = 'flex min-w-0 flex-col flex-wrap gap-2';
+    const layout = inRow
+        ? 'flex min-w-0 flex-row flex-wrap items-center gap-2'
+        : column;
     const clear = filtersActive && (
         <Button
             type="button"
             variant="ghost"
-            className="order-2 md:order-none"
+            className={cn(!inRow && 'order-2')}
             onClick={onClearFilters}
         >
             {t('Clear filters')}
         </Button>
     );
     const statusSlot = status && (
-        <div className="order-2 flex min-w-0 items-center gap-2 md:order-none">
+        <div
+            className={cn(
+                'flex min-w-0 items-center gap-2',
+                !inRow && 'order-2',
+            )}
+        >
             {status}
         </div>
     );
     const searchSlot = search && (
-        <div className="w-full md:max-w-xs md:min-w-64 md:flex-1 md:basis-64">
+        <div className={inRow ? 'max-w-xs min-w-64 flex-1 basis-64' : 'w-full'}>
             {search}
         </div>
     );
-    // In DOM order where it shows (after the row on the phone), so Tab follows the eye; kept while empty for the focus move.
+    const segmentedSlot = segmented && (
+        <div className={cn('min-w-0', inRow && 'shrink-0')}>{segmented}</div>
+    );
+    // In DOM order where it shows (after the row while folded), so Tab follows the eye; kept while empty for the focus move.
     const chips = menu && (
         <div
             ref={chipsRef}
+            data-filter-chips
             className={
-                menu.activeCount > 0
-                    ? 'flex w-full flex-wrap gap-2 md:contents'
-                    : 'hidden'
+                menu.activeCount === 0
+                    ? 'hidden'
+                    : inRow
+                      ? 'contents'
+                      : 'flex w-full flex-wrap gap-2'
             }
             onClickCapture={(event) => {
                 const control = (event.target as Element).closest('button, a');
@@ -134,24 +154,26 @@ export function FilterBar({
     const controls = menu ? (
         <>
             {searchSlot}
-            {!mobile && children}
-            <div className="flex flex-wrap items-center gap-2 md:contents">
+            {inRow && children}
+            <div
+                className={
+                    inRow ? 'contents' : 'flex flex-wrap items-center gap-2'
+                }
+            >
                 <FilterMenu
                     triggerRef={menuTriggerRef}
                     sheet={mobile}
                     activeCount={
-                        mobile
-                            ? activeCount + menu.activeCount
-                            : menu.activeCount
+                        inRow
+                            ? menu.activeCount
+                            : activeCount + menu.activeCount
                     }
                 >
-                    {mobile && children}
+                    {!inRow && children}
                     {menu.controls}
                 </FilterMenu>
-                {!mobile && chips}
-                {segmented && (
-                    <div className="min-w-0 md:shrink-0">{segmented}</div>
-                )}
+                {inRow && chips}
+                {segmentedSlot}
                 {actions && (
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         {actions}
@@ -161,27 +183,30 @@ export function FilterBar({
                 {clear}
                 {statusSlot}
             </div>
-            {mobile && chips}
+            {!inRow && chips}
         </>
     ) : (
         <>
             {searchSlot}
             <div
                 className={
-                    outside
-                        ? 'flex flex-wrap items-center gap-2 md:contents'
+                    !inRow && outside
+                        ? 'flex flex-wrap items-center gap-2'
                         : 'contents'
                 }
             >
                 <CollapsiblePrimitive.Root
                     data-slot="collapsible"
-                    className={outside ? 'contents' : 'min-w-0 md:contents'}
+                    className={inRow || outside ? 'contents' : 'min-w-0'}
                 >
                     <CollapsiblePrimitive.Trigger
                         data-slot="collapsible-trigger"
                         asChild
                     >
-                        <Button variant="outline" className="group md:hidden">
+                        <Button
+                            variant="outline"
+                            className={cn('group', inRow && 'hidden')}
+                        >
                             <SlidersHorizontal aria-hidden="true" />
                             {activeCount > 0
                                 ? t('Filter · :count', { count: activeCount })
@@ -195,15 +220,18 @@ export function FilterBar({
                     <CollapsiblePrimitive.Content
                         data-slot="collapsible-content"
                         forceMount
-                        className={`${outside ? 'order-3 w-full md:order-none ' : ''}pt-2 data-[state=closed]:hidden md:contents md:pt-0 md:data-[state=closed]:contents`}
+                        className={
+                            inRow
+                                ? 'contents data-[state=closed]:contents'
+                                : cn(
+                                      outside && 'order-3 w-full',
+                                      'pt-2 data-[state=closed]:hidden',
+                                  )
+                        }
                     >
-                        <div className={`${layout} md:contents`}>
+                        <div className={inRow ? 'contents' : column}>
                             {children}
-                            {segmented && (
-                                <div className="min-w-0 md:shrink-0">
-                                    {segmented}
-                                </div>
-                            )}
+                            {segmentedSlot}
                             {actions && (
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                     {actions}
@@ -218,17 +246,90 @@ export function FilterBar({
             </div>
         </>
     );
-    return onSubmit ? (
-        <form
-            noValidate
-            onSubmit={onSubmit}
-            className={cn(layout, '@container/list')}
-        >
-            {controls}
-        </form>
-    ) : (
-        <div className={cn(layout, '@container/list')}>{controls}</div>
+    return (
+        <FilterRow.Provider value={inRow}>
+            {onSubmit ? (
+                <form
+                    ref={barRef}
+                    noValidate
+                    onSubmit={onSubmit}
+                    className={cn(layout, '@container/list')}
+                >
+                    {controls}
+                </form>
+            ) : (
+                <div ref={barRef} className={cn(layout, '@container/list')}>
+                    {controls}
+                </div>
+            )}
+        </FilterRow.Provider>
     );
+}
+
+/** The flex items of a row, through `display: contents` wrappers; the active chips may wrap and never fold the bar. */
+function rowItems(element: Element): Element[] {
+    return Array.from(element.children).flatMap((child) => {
+        if (child instanceof HTMLElement && 'filterChips' in child.dataset)
+            return [];
+        return getComputedStyle(child).display === 'contents'
+            ? rowItems(child)
+            : [child];
+    });
+}
+
+function wraps(bar: HTMLElement): boolean {
+    const boxes = rowItems(bar)
+        .map((item) => item.getBoundingClientRect())
+        .filter((box) => box.width > 0);
+    const first = boxes[0];
+    return first !== undefined && boxes.some((box) => box.top >= first.bottom);
+}
+
+/**
+ * Whether the bar's controls fit in one row at its own width. It lays them out in a row, and folds when they wrap; once
+ * the bar is wider than where it folded, it tries the row again. Both run before paint (layout effect, flushed resize),
+ * so a wrapped row never shows. Unmeasured (tests, server: no layout) the bar stays in its row.
+ */
+function useFitsInRow(): [(element: HTMLElement | null) => void, boolean] {
+    const [element, setElement] = useState<HTMLElement | null>(null);
+    const [fits, setFits] = useState(true);
+    const fitsNow = useRef(fits);
+    const foldedAt = useRef(0);
+    const check = useCallback(() => {
+        if (!element || element.clientWidth === 0) return;
+        if (!fitsNow.current) {
+            if (element.clientWidth > foldedAt.current) setFits(true);
+        } else if (wraps(element)) {
+            foldedAt.current = element.clientWidth;
+            setFits(false);
+        }
+    }, [element]);
+    // After every render: changed controls (an active filter's ×, a new select) may no longer fit.
+    useLayoutEffect(() => {
+        fitsNow.current = fits;
+        check();
+    });
+    useLayoutEffect(() => {
+        if (!element || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => flushSync(check));
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [element, check]);
+    return [setElement, fits];
+}
+
+/** Whether the bar shows its controls in one row (FilterBar); outside a bar, controls take the full width. */
+const FilterRow = createContext(false);
+
+/** A bar control's width: a fixed 10rem in the bar's row, the full width when folded or stacked in the menu. */
+function useFilterControlInRow() {
+    const inRow = useContext(FilterRow);
+    const stacked = useContext(FilterStack);
+    return inRow && !stacked;
+}
+
+export function useFilterInRow() {
+    return useContext(FilterRow);
 }
 
 /** Inside FilterMenu the controls stack at full width, each under its visible label. */
@@ -238,7 +339,7 @@ export function useFilterStacked() {
     return useContext(FilterStack);
 }
 
-/** The Filters button with the list's secondary filters: a popover from md, a bottom sheet on the phone. */
+/** The Filters button with the list's secondary filters (and the bar's, while folded): a popover, a bottom sheet on the phone. */
 function FilterMenu({
     triggerRef,
     sheet,
@@ -300,9 +401,9 @@ function FilterMenu({
 }
 
 /** Trigger look of a filter control: muted at its default; foreground on the filled secondary surface while it filters. */
-function filterTriggerClass(active: boolean, stacked: boolean) {
+function filterTriggerClass(active: boolean, inRow: boolean) {
     return cn(
-        stacked ? 'w-full' : 'w-full md:w-40',
+        inRow ? 'w-40' : 'w-full',
         active
             ? 'border-border-strong bg-secondary pr-10 text-foreground sm:pr-8 [&>svg:last-child]:hidden'
             : 'text-muted-foreground',
@@ -393,12 +494,12 @@ export function FilterCombobox({
     onClear: (() => void) | null;
     notice?: string;
 }) {
-    const stacked = useFilterStacked();
+    const inRow = useFilterControlInRow();
     const shared = {
         id,
         value,
         onValueChange,
-        triggerClassName: filterTriggerClass(onClear !== null, stacked),
+        triggerClassName: filterTriggerClass(onClear !== null, inRow),
         ariaLabel,
         notice,
         disabled,
@@ -406,7 +507,7 @@ export function FilterCombobox({
     };
     return (
         <div
-            className={cn('relative w-full', !stacked && 'md:w-40 md:shrink-0')}
+            className={cn('relative', inRow ? 'w-40 shrink-0' : 'w-full')}
             role="group"
             aria-label={ariaLabel}
         >
@@ -435,14 +536,12 @@ export function FilterSelectTrigger({
     'aria-label': string;
     onClear: (() => void) | null;
 }) {
-    const stacked = useFilterStacked();
+    const inRow = useFilterControlInRow();
     return (
-        <div
-            className={cn('relative w-full', !stacked && 'md:w-40 md:shrink-0')}
-        >
+        <div className={cn('relative', inRow ? 'w-40 shrink-0' : 'w-full')}>
             <SelectTrigger
                 {...props}
-                className={filterTriggerClass(onClear !== null, stacked)}
+                className={filterTriggerClass(onClear !== null, inRow)}
             />
             {onClear && (
                 <FilterClearButton
