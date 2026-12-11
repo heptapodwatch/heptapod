@@ -65,6 +65,16 @@ enum SiteStatus: string
         return [self::Down, self::Failed, self::CheckError, self::Warning];
     }
 
+    /**
+     * The attention states without Warning: what is broken now. The Heptapod mark counts the sites in these states.
+     *
+     * @return list<self>
+     */
+    public static function broken(): array
+    {
+        return array_values(array_filter(self::attention(), static fn (self $status): bool => $status !== self::Warning));
+    }
+
     /** The worst rank outside the attention set: attention states rank below it. */
     public static function quietRank(): int
     {

@@ -63,8 +63,18 @@
     opacity: 1;
 }
 
-.hp-mark:is([data-state='down'], [data-state='over']) .hp-seg {
-    fill: var(--status-down);
+/* The digit counts what is broken now (ShellMarkData). Down or Failed among it lights the digit red; Check errors alone
+   leave it in the ink, the colour of the Check error shape. */
+.hp-mark {
+    --hp-tone: currentColor;
+}
+
+.hp-mark[data-tone='failed'] {
+    --hp-tone: var(--status-down);
+}
+
+.hp-mark:is([data-state='count'], [data-state='over']) .hp-seg {
+    fill: var(--hp-tone);
 }
 
 /* Ten or more: the 9 alternates with the top bar ("over"), as the mark library defines it. */
@@ -86,7 +96,7 @@
     animation-play-state: paused !important;
 }
 
-/* Recovered, once: green washes through left to right, holds, and gives the H back. */
+/* Recovered, once: green washes through left to right from the digit's last tone, holds, and gives the H back. */
 .hp-mark[data-state='recovered'] .hp-seg {
     animation: hp-recovered 2.02s both;
 }
@@ -101,7 +111,7 @@
 
 @keyframes hp-recovered {
     0% {
-        fill: var(--status-down);
+        fill: var(--hp-tone);
         animation-timing-function: ease-out;
     }
     19%,
@@ -224,7 +234,7 @@
     transform: translate(3px, 1.5px);
 }
 
-/* Reduced motion: the still mark. The Down count stays visible because it carries information. */
+/* Reduced motion: the still mark. The count stays visible because it carries information. */
 @media (prefers-reduced-motion: reduce) {
     .hp-mark .hp-seg {
         animation: none !important;

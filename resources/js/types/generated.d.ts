@@ -2198,15 +2198,24 @@ readonly check_errors: number,
 readonly active_checks: number,
 readonly site_count: number,
 readonly open_incident_count: number,
-readonly down_site_count: number,
 readonly notifications_covered: boolean,
 readonly system_issue_status: Heptapod.Enums.HealthStatus | null,
-readonly system_issue_count: number,
+readonly mark: Heptapod.Data.Ui.ShellMarkData,
 readonly causes: {
 title_key: string,
 action_key: string,
 href: string,
 }[],
+};
+export type ShellMarkData = {
+readonly count: number,
+readonly state: Heptapod.Enums.SiteStatus,
+readonly sites_down: number,
+readonly sites_failed: number,
+readonly sites_check_error: number,
+readonly servers_failed: number,
+readonly servers_check_error: number,
+readonly system_issues: number,
 };
 export type SiteHistoryData = {
 readonly site_id: number,
@@ -2350,10 +2359,11 @@ readonly tiles: Heptapod.Data.Ui.DashboardTilesData,
 readonly attention_total: number,
 readonly servers: Heptapod.Data.Ui.StatusServersData | null,
 readonly system: Heptapod.SystemHealth.SystemIssueData[] | null,
+readonly can_create: boolean,
 };
 export type StatusServersData = {
 readonly total: number,
-readonly with_issues: number,
+readonly awaiting: number,
 readonly issues: Heptapod.Contracts.ServerIssueRowData[],
 };
 export type SystemHealthPageData = {

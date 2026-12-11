@@ -112,7 +112,7 @@ Offen, Stand 30. Okt 2026, 10:15 CET
 - Golden shop (Golden client · shop.golden.example/digest-a) · Leistung · Warnung
 - Golden shop (Golden client · shop.golden.example/digest-b) · Leistung · Warnung
 
-Websites öffnen: http://monitor.example.test/sites
+Status öffnen: http://monitor.example.test/status
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält.
 Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
@@ -134,7 +134,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="overflow-wrap:anywhere;word-break:break-word;">Golden shop (Golden client · shop.golden.example/digest-a) · Leistung · Warnung</div>
 <div style="overflow-wrap:anywhere;word-break:break-word;">Golden shop (Golden client · shop.golden.example/digest-b) · Leistung · Warnung</div>
 </div>
-<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/sites">Websites öffnen →</a></p>
+<p style="margin:16px 0 12px;"><a href="http://monitor.example.test/status">Status öffnen →</a></p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
 </div>
 </body></html>
@@ -274,7 +274,7 @@ Subject: Test-E-Mail von Heptapod
 
 -- PLAIN --
 Diese Adresse erhält Heptapod-Alarme.
-Golden Owner hat diesen Test unter Einstellungen › Kanäle gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.
+Golden Owner hat diesen Test aus Heptapod gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.
 
 
 Sie erhalten diese E-Mail, weil jemand diese Adresse als Alarmkanal eingetragen hat.
@@ -291,7 +291,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Diese Adresse erhält Heptapod-Alarme.</div>
 <div style="max-width:600px;padding:16px;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;">
 <p style="margin:0 0 12px;"><strong>Diese Adresse erhält Heptapod-Alarme.</strong></p>
-<p style="margin:0 0 12px;">Golden Owner hat diesen Test unter Einstellungen › Kanäle gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.</p>
+<p style="margin:0 0 12px;">Golden Owner hat diesen Test aus Heptapod gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.</p>
 <p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil jemand diese Adresse als Alarmkanal eingetragen hat.</p>
 </div>
 </body></html>

@@ -193,7 +193,6 @@
     "Mail delivery": "E-Mail-Versand",
     "never": "nie",
     "Email me system alerts": "Systemwarnungen per E-Mail erhalten",
-    "Cannot measure disk space": "Speicherplatz nicht messbar",
     "Free space: :percent%": "Freier Speicherplatz: :percent %",
     "Last successful send :time": "Letzter erfolgreicher Versand :time",
     ":count failing": ":count fehlgeschlagen",

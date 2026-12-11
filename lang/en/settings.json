@@ -192,7 +192,6 @@
     "Mail delivery": "Mail delivery",
     "never": "never",
     "Email me system alerts": "Email me system alerts",
-    "Cannot measure disk space": "Cannot measure disk space",
     "Free space: :percent%": "Free space: :percent%",
     "Last successful send :time": "Last successful send :time",
     ":count failing": ":count failing",

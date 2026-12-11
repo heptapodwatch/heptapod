@@ -75,19 +75,11 @@ export function AppSidebar({
     const { t } = useTranslation();
     const { setOpenMobile, state, isMobile } = useSidebar();
     const { props } = usePage();
-    const health = props.overallHealth;
     const collapsed = !isMobile && state === 'collapsed';
-    // One number, on Status: what is broken now (open incidents and open system issues). Server issues are on the
-    // Status page but not in this number: the shell may not add a query per page for them.
-    const broken =
-        (health?.open_incident_count ?? 0) + (health?.system_issue_count ?? 0);
+    // No entry has a number: the Heptapod mark is the one live marker (BrandLink).
     const items = visibleNavigation(props.auth)
         .filter((item) => appSidebarNavigation.includes(item))
-        .map((item) => ({
-            ...item,
-            title: t(item.title),
-            count: item.group === 'Status' ? broken || undefined : undefined,
-        }));
+        .map((item) => ({ ...item, title: t(item.title) }));
     const groups = sidebarGroups
         .map((group) => items.filter((item) => item.group === group))
         .filter((group) => group.length > 0);

@@ -7,7 +7,9 @@ namespace Heptapod\Queries;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
+use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
+use Heptapod\SystemHealth\SystemIssueKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Spatie\Backup\BackupDestination\Backup;
@@ -25,7 +27,13 @@ final readonly class BackupHistoryReader
         $disk = config()->string('backup.backup.destination.disks.0');
         $name = config()->string('backup.backup.name');
         $destination = BackupDestination::create($disk, $name);
-        $reachable = $destination->isReachable();
+        // A local archive disk is measured by the scheduler, which also runs the backups: while its "cannot measure" system
+        // issue is open the disk is unreachable, without a web probe (that would create the missing root). Otherwise the
+        // web process still probes, so a disk it cannot read reads unreachable instead of failing the listing.
+        $root = config('filesystems.disks.'.$disk.'.driver') === 'local' ? config()->string('filesystems.disks.'.$disk.'.root') : null;
+        $unreadable = $root !== null && SystemIssue::open()->where('kind', SystemIssueKind::DiskSpaceLow->value)->where('scope', $root)->get()
+            ->contains(static fn (SystemIssue $issue): bool => ($issue->details['severity'] ?? null) === 'unreadable');
+        $reachable = ! $unreadable && $destination->isReachable();
         $path = route('system.updates.edit');
 
         $allArchives = $reachable ? array_values(BackupCollection::createFromFiles(

@@ -20,11 +20,10 @@ final class ShellHealthData extends Data
         public readonly int $active_checks,
         public readonly int $site_count,
         public readonly int $open_incident_count,
-        public readonly int $down_site_count,
         public readonly bool $notifications_covered,
         /** Worst severity of open system issues; null when there are none or the user cannot open System health. */
         public readonly ?HealthStatus $system_issue_status,
-        public readonly int $system_issue_count,
+        public readonly ShellMarkData $mark,
         public readonly array $causes = [],
     ) {}
 }

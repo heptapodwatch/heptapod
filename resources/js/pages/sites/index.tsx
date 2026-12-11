@@ -10,7 +10,6 @@ import {
     type LiveSearchVisitOptions,
 } from '@/hooks/use-live-search';
 import { PageHeader } from '@/components/page-header';
-import { MonitoringHealthNotices } from '@/components/monitoring-health-notices';
 import { PageContainer } from '@/components/page-container';
 import { Head, router } from '@inertiajs/react';
 import { Link } from '@/components/link';
@@ -143,7 +142,6 @@ export default function SitesIndex({
                                   }),
                               })
                     }
-                    notices={<MonitoringHealthNotices />}
                     actions={addSiteAction}
                 />
                 {/* A truly empty inventory shows only its EmptyState; with a filter set the bar stays so it can be cleared. */}

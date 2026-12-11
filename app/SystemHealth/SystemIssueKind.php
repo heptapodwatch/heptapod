@@ -33,7 +33,7 @@ enum SystemIssueKind: string
     {
         return match ($this) {
             self::CheckNotFresh => 'system_issue.check_not_fresh.title',
-            self::DiskSpaceLow => 'Disk space is low or cannot be measured',
+            self::DiskSpaceLow => ($details['severity'] ?? null) === 'unreadable' ? 'system_issue.disk_space.unreadable.title' : 'system_issue.disk_space.low.title',
             self::MaintenanceFailed => 'Check history maintenance is failing or stuck',
             self::BackupFailed => 'The last backup failed',
             self::BackupStale => 'No successful backup for more than 26 hours',
@@ -56,7 +56,10 @@ enum SystemIssueKind: string
     {
         return match ($this) {
             self::CheckNotFresh => 'system_issue.check_not_fresh.action',
-            self::DiskSpaceLow => 'Check the path and its free space. Warning below 20%; critical below 10%.',
+            // An unreadable path names its typed reason (DiskReadFailure), the same sentence System health shows.
+            self::DiskSpaceLow => ($details['severity'] ?? null) === 'unreadable'
+                ? 'disk.read_failure.'.(is_string($details['reason'] ?? null) ? $details['reason'] : DiskReadFailure::ReadFailed->value)
+                : 'Check the path and its free space. Warning below 20%; critical below 10%.',
             self::MaintenanceFailed => 'Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.',
             self::BackupFailed => 'Check the backup disk and its credentials, then start a backup in System › Updates & backups.',
             self::BackupStale => 'Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.',

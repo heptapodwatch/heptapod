@@ -152,10 +152,14 @@ const dns = check(6, {
     freshness_suppressed_by: 'uptime_error',
 });
 
-function layout(rows: Check[], value = '3') {
+function layout(
+    rows: Check[],
+    value = '3',
+    state: Check['state'] = sites[0]!.state,
+) {
     return (
         <SiteSectionsLayout
-            site={{ ...sites[0]!, checks: rows }}
+            site={{ ...sites[0]!, state, checks: rows }}
             client={clients[0]!}
             checks={rows}
             value={value}
@@ -351,6 +355,38 @@ it('moves only the check this tab wrote to and never moves foreign changes or ne
         'DNSFailed',
         'UptimeDown',
         'CertificateOff',
+    ]);
+});
+
+it('lists every check of a paused site in its canonical order, and regroups them when this tab resumes it', () => {
+    const { rerender } = render(
+        layout([uptime, certificate, brokenLinks], '3', 'paused'),
+        { wrapper: Wrapper },
+    );
+    // Silenced: nothing needs attention, as on the site page and Status.
+    expect(screen.queryByText(/Needs attention/)).toBeNull();
+    expect(railLinks()).toEqual([
+        siteRow,
+        'UptimeUp',
+        'CertificateExpires in 9 days',
+        'Broken links15 broken',
+    ]);
+
+    emit('before', {
+        visit: {
+            id: 'resume',
+            method: 'post',
+            url: new URL('http://h/sites/1/resume'),
+        },
+    });
+    rerender(layout([uptime, certificate, brokenLinks], '3', 'failed'));
+    emit('success', { visitId: 'resume' });
+    expect(screen.getByText(/Needs attention/)).not.toBeNull();
+    expect(railLinks()).toEqual([
+        siteRow,
+        'Broken links15 broken',
+        'CertificateExpires in 9 days',
+        'UptimeUp',
     ]);
 });
 

@@ -41,10 +41,18 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
                 canViewUpdates: true,
             },
             notificationAttention: [],
-            // Two open incidents and one open system issue: the one count, on Status.
+            // One site failed and one system issue: the mark counts 2, red for the failure.
             overallHealth: {
-                open_incident_count: 2,
-                system_issue_count: 1,
+                mark: {
+                    count: 2,
+                    state: 'failed',
+                    sites_down: 0,
+                    sites_failed: 1,
+                    sites_check_error: 0,
+                    servers_failed: 0,
+                    servers_check_error: 0,
+                    system_issues: 1,
+                },
             },
         },
     }),
@@ -61,7 +69,7 @@ const links = (nav: HTMLElement) =>
         .getAllByRole('link')
         .map((link) => link.textContent);
 
-it('orders the main navigation by its four questions, without group titles, and marks only Status with a count', () => {
+it('orders the main navigation by its four questions, without group titles or counts; the mark is the one live marker and leads to Status', () => {
     render(
         <SidebarProvider>
             <AppSidebar onOpenSearch={vi.fn()} onOpenShortcuts={vi.fn()} />
@@ -72,7 +80,7 @@ it('orders the main navigation by its four questions, without group titles, and 
     expect(screen.getAllByRole('navigation')).toEqual([main]);
     // Does anything need me, what do I watch, for whom, when; then Settings.
     expect(links(main)).toEqual([
-        'Status3',
+        'Status',
         'Sites',
         'System',
         'Clients',
@@ -84,6 +92,13 @@ it('orders the main navigation by its four questions, without group titles, and 
     expect(
         within(main).getByRole('link', { name: 'System' }).getAttribute('href'),
     ).toBe('/system');
+    const brand = screen.getByRole('link', { name: 'Heptapod · brand.broken' });
+    expect(brand.getAttribute('href')).toBe('/status');
+    const mark = brand.querySelector('.hp-mark');
+    expect(mark?.getAttribute('data-state')).toBe('count');
+    expect(mark?.getAttribute('data-tone')).toBe('failed');
+    // The digit 2 lights a, b, g, e and d.
+    expect(mark?.querySelectorAll('[data-lit]')).toHaveLength(5);
 });
 
 function SidebarWithShortcuts() {

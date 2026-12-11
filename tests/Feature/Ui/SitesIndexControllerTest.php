@@ -319,7 +319,8 @@ it('reads a full visit and a live reload within a fixed query budget', function 
     foreach ([$visit, $reload] as $props) {
         expect($props['sites'])->toHaveCount(8)
             ->and($props['summary']['attention'])->toBe(3)->and($props['tiles']['down'])->toBe(3)
-            ->and($props['sites'][0]['checks'][0])->not->toHaveKey('presentation');
+            // Only a site that needs attention presents its failing checks (its Why); a quiet row carries none.
+            ->and($props['sites'][7]['checks'][0]['presentation'])->toBeNull();
     }
 });
 

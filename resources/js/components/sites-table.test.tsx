@@ -30,7 +30,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it('shows the worst active check, preferring an open incident then its ID, with a wrapping unbroken hostname', async () => {
+it("names the first check of the site page's Needs attention, in its headline, with a wrapping unbroken hostname", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-25T12:00:00Z'));
     await i18n.changeLanguage('en');
@@ -68,9 +68,31 @@ it('shows the worst active check, preferring an open incident then its ID, with 
             check(1, 'warning', true, 'A warning'),
             check(2, 'check-error', true, 'A check error'),
             check(3, 'failed', true, 'A failed check'),
-            check(4, 'down', false, 'Down without an incident'),
+            check(8, 'down', false, 'Down without an incident'),
             check(7, 'down', true, 'Later open incident'),
-            check(6, 'down', true, `Cannot reach ${hostname}`),
+            check(6, 'down', true, 'Down without its headline', {
+                presentation: {
+                    parts: [
+                        {
+                            key: `Cannot reach ${hostname}`,
+                            params: {},
+                            labels: {},
+                            shortKey: null,
+                            trusted: [],
+                            lists: {},
+                            untrusted: {},
+                        },
+                    ],
+                    changes: [],
+                    details: [],
+                    explanation: null,
+                    history_label: null,
+                    names_check: false,
+                    headline_limit: 2,
+                    headline_count: 1,
+                    more_reasons: 0,
+                },
+            }),
             check(5, 'down', true, 'Disabled check', { enabled: false }),
             check(0, 'down', true, 'Suppressed check', {
                 freshness_suppressed_by: 'maintenance',
@@ -93,10 +115,91 @@ it('shows the worst active check, preferring an open incident then its ID, with 
     const summary = container.querySelector('[data-site-card-check]');
     if (!(summary instanceof HTMLElement))
         throw new Error('Mobile check summary missing');
+    // One line: the site page's headline (the presentation, not the stored summary), the check it does not name, since when.
     expect(summary.textContent).toBe(
-        `Uptime · Cannot reach ${hostname} · Since 11:00`,
+        `Cannot reach ${hostname} · Uptime · Since 11:00`,
     );
     expect(summary.classList.contains('break-words')).toBe(true);
+});
+
+it('names the check when its headline is not the presentation that names it (held after recovery)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-25T12:00:00Z'));
+    await i18n.changeLanguage('en');
+    const site = sites[0];
+    const base = site?.checks[0];
+    if (!site || !base) throw new Error('Site/check fixture missing');
+    const held = (heldAfterRecovery: boolean): SiteDto => ({
+        ...site,
+        state: 'down',
+        checks: [
+            {
+                ...base,
+                id: 1,
+                key: 'uptime',
+                label_key: 'checks.uptime.label',
+                state: 'down',
+                enabled: true,
+                unavailable_reason: null,
+                pending_recheck: false,
+                freshness_suppressed_by: null,
+                held_after_recovery: heldAfterRecovery,
+                next_run_at: heldAfterRecovery ? '2026-10-25T12:05:00Z' : null,
+                summary: 'Down',
+                summary_params: {},
+                open_incident_id: 1,
+                open_incident_started_at: '2026-10-25T11:00:00Z',
+                presentation: {
+                    parts: [
+                        {
+                            key: 'Uptime returned HTTP 503',
+                            params: {},
+                            labels: {},
+                            shortKey: null,
+                            trusted: [],
+                            lists: {},
+                            untrusted: {},
+                        },
+                    ],
+                    changes: [],
+                    details: [],
+                    explanation: null,
+                    history_label: null,
+                    names_check: true,
+                    headline_limit: 2,
+                    headline_count: 1,
+                    more_reasons: 0,
+                },
+            },
+        ],
+    });
+    const why = (data: SiteDto) => {
+        const { container, unmount } = render(
+            <I18nextProvider i18n={i18n}>
+                <TooltipProvider>
+                    <SitesTable
+                        sites={[data]}
+                        clients={clients}
+                        empty={null}
+                        count="1 site"
+                        pagination={clientPagination(1, 50, 1)}
+                    />
+                </TooltipProvider>
+            </I18nextProvider>,
+        );
+        const text = container.querySelector(
+            '[data-site-card-check]',
+        )?.textContent;
+        unmount();
+        return text;
+    };
+
+    // The presentation names the check, so the name is not repeated.
+    expect(why(held(false))).toBe('Uptime returned HTTP 503 · Since 11:00');
+    // Held after recovery the headline is the re-check line, which does not name the check.
+    expect(why(held(true))).toMatch(
+        /^Re-checking after recovery .* · Uptime · Since 11:00$/,
+    );
 });
 
 it('keeps the column gear in its own header cell when every hideable column is hidden', async () => {

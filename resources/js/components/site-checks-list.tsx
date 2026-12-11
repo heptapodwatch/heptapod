@@ -8,23 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { addSiteFieldViews } from '@/components/schema-fields';
 import { checkIcon, checkSettingLabels } from '@/lib/check-types';
+import { siteCheckOrder } from '@/lib/attention';
 import { eligibleSiteCheck } from '@/lib/site-create-draft';
 import type { CheckKey, FieldValue } from '@/types/monitoring';
-
-export const siteCheckOrder: CheckKey[] = [
-    'uptime',
-    'performance',
-    'certificate_health',
-    'domain',
-    'dns',
-    'sitemap',
-    'broken_links',
-    'mixed_content',
-    'lighthouse',
-    'application_health',
-    'cron',
-    'mail_delivery',
-];
 
 /** Whether a new check of this type still lacks a required setting in the draft (`<type>.<field>` keys). */
 export function checkNeedsSetup(

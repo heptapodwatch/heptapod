@@ -14,13 +14,8 @@ import {
     statusColor,
 } from '@/components/monitoring';
 import { Sparkline } from '@/components/sparkline';
-import {
-    bySeverity,
-    isAttentionState,
-    isSnoozed,
-    siteStateLabel,
-    statusLabels,
-} from '@/lib/status';
+import { siteStateLabel, statusLabels } from '@/lib/status';
+import { attentionChecks } from '@/lib/attention';
 import { EntityLink } from '@/components/entity-link';
 import {
     ListTable,
@@ -287,30 +282,37 @@ export function SitesTable({
             : site.uptime === null
               ? t(statusLabels[site.state])
               : format.uptimePercentage(site.uptime);
+    /**
+     * A site's Why, on one line: the headline of the first check under Needs attention on its site page, that check's
+     * name unless the headline already says it, and since when. A silenced or turned-off site says its state.
+     */
     const why = (site: SiteDto): string | null => {
         if (site.state === 'ok' || site.state === 'pending') return null;
         if (['maintenance', 'paused', 'disabled'].includes(site.state))
             return t(siteStateLabel(site));
-        const relevant = site.checks.filter(
-            (check) =>
-                check.state === site.state ||
-                (site.state === 'failed' && check.state === 'down'),
-        );
-        const check =
-            (site.state === 'down'
-                ? site.checks.find((item) => item.key === 'uptime')
-                : undefined) ??
-            relevant.find((item) => item.open_incident_id !== null) ??
-            relevant[0];
-        if (check?.summary) {
-            const summary = format.summary(check.summary, check.summary_params);
-            return check.open_incident_started_at === null
-                ? summary
-                : `${summary} · ${t('Since {{time}}', { time: format.monitorTime(check.open_incident_started_at, 'since').label })}`;
-        }
-        return check?.unavailable_reason
-            ? t(check.unavailable_reason)
-            : t('No reason recorded');
+        const check = attentionChecks(site, site.checks)[0];
+        if (!check) return t('No reason recorded');
+        return [
+            headline(check).replace(/\.$/, ''),
+            // The headline names the check only when it is the presentation (useCheckHeadline), not a held or unavailable line.
+            !(
+                check.presentation?.names_check &&
+                check.enabled &&
+                !check.unavailable_reason &&
+                !check.pending_recheck &&
+                !check.freshness_suppressed_by &&
+                !check.held_after_recovery
+            ) && t(check.label_key),
+            check.open_incident_started_at !== null &&
+                t('Since {{time}}', {
+                    time: format.monitorTime(
+                        check.open_incident_started_at,
+                        'since',
+                    ).label,
+                }),
+        ]
+            .filter(Boolean)
+            .join(' · ');
     };
     const clientFor = (site: SiteDto) => {
         const client = clients.find((option) => option.id === site.client_id);
@@ -361,7 +363,7 @@ export function SitesTable({
                     label={t('Why')}
                     content={why(site) ?? undefined}
                 >
-                    <span className="line-clamp-2 text-xs leading-4 whitespace-normal">
+                    <span className="block truncate text-xs">
                         {why(site) ?? '—'}
                     </span>
                 </TruncatedText>
@@ -434,100 +436,71 @@ export function SitesTable({
                 .filter((name) => !/(^|:)(max-)?w-\[/.test(name))
                 .join(' ');
     }
-    const card = (site: SiteDto) => {
-        const worstCheck = isAttentionState(site.state)
-            ? site.checks
-                  .filter(
-                      (check) =>
-                          check.enabled &&
-                          !check.freshness_suppressed_by &&
-                          isAttentionState(check.state),
-                  )
-                  .sort(
-                      (a, b) =>
-                          bySeverity(a.state, b.state) ||
-                          Number(b.open_incident_id !== null) -
-                              Number(a.open_incident_id !== null) ||
-                          a.id - b.id,
-                  )[0]
-            : undefined;
-        return (
-            <>
-                <div className="flex w-full min-w-0 items-start justify-between gap-3">
-                    <EntityLink
-                        name={site.name}
-                        insideLink
-                        icon={
-                            <SiteAvatar
-                                name={site.name}
-                                iconUrl={site.identity.icon_url}
-                                iconBacking={site.identity.icon_backing}
-                            />
-                        }
-                    />
-                    <StatusBadge
-                        state={site.state}
-                        label={siteStateLabel(site)}
-                    />
-                </div>
-                <TruncatedText label={t('URL')} content={site.url}>
-                    <span className="w-full truncate font-mono text-xs text-muted-foreground">
-                        {site.url}
-                    </span>
-                </TruncatedText>
-                {showClient && shows('client_id') && (
-                    <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                        <span className="truncate">{clientFor(site).name}</span>
-                    </span>
-                )}
-                {!shows('why') ? null : worstCheck ? (
-                    <span
-                        className="text-xs break-words text-muted-foreground"
-                        data-site-card-check
-                    >
-                        {t(worstCheck.label_key)} · {headline(worstCheck)}
-                        {worstCheck.open_incident_started_at !== null &&
-                            ` · ${t('Since {{time}}', { time: format.monitorTime(worstCheck.open_incident_started_at, 'since').label })}`}
-                        {isSnoozed(worstCheck, Date.now()) &&
-                            ` · ${t('Snoozed until {{time}}', { time: format.timestamp(worstCheck.snoozed_until!) })}`}
-                    </span>
-                ) : why(site) ? (
-                    <span className="line-clamp-2 text-xs text-muted-foreground">
-                        {why(site)}
-                    </span>
-                ) : null}
-                <span
-                    className={cn(
-                        'flex w-full items-center justify-between gap-2 border-t pt-2 text-xs',
-                        !shows('uptime') && 'hidden',
-                    )}
-                >
-                    <span className="text-muted-foreground">
-                        {t('30-day uptime')}
-                    </span>
-                    <span
-                        className={
-                            !hasUptimeCheck(site)
-                                ? 'text-muted-foreground'
-                                : site.uptime === null
-                                  ? ''
-                                  : 'font-mono tabular-nums'
-                        }
-                    >
-                        {percentage(site)}
-                    </span>
+    const card = (site: SiteDto) => (
+        <>
+            <div className="flex w-full min-w-0 items-start justify-between gap-3">
+                <EntityLink
+                    name={site.name}
+                    insideLink
+                    icon={
+                        <SiteAvatar
+                            name={site.name}
+                            iconUrl={site.identity.icon_url}
+                            iconBacking={site.identity.icon_backing}
+                        />
+                    }
+                />
+                <StatusBadge state={site.state} label={siteStateLabel(site)} />
+            </div>
+            <TruncatedText label={t('URL')} content={site.url}>
+                <span className="w-full truncate font-mono text-xs text-muted-foreground">
+                    {site.url}
                 </span>
-                {shows('list_scores') && hasListScoreCheck(site) && (
-                    <span className="flex w-full items-center justify-between gap-2 text-xs">
-                        <span className="text-muted-foreground">
-                            {t('checks.lighthouse.label')}
-                        </span>
-                        <ListScoresCell site={site} />
-                    </span>
+            </TruncatedText>
+            {showClient && shows('client_id') && (
+                <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                    <span className="truncate">{clientFor(site).name}</span>
+                </span>
+            )}
+            {shows('why') && why(site) && (
+                <span
+                    className="text-xs break-words text-muted-foreground"
+                    data-site-card-check
+                >
+                    {why(site)}
+                </span>
+            )}
+            <span
+                className={cn(
+                    'flex w-full items-center justify-between gap-2 border-t pt-2 text-xs',
+                    !shows('uptime') && 'hidden',
                 )}
-            </>
-        );
-    };
+            >
+                <span className="text-muted-foreground">
+                    {t('30-day uptime')}
+                </span>
+                <span
+                    className={
+                        !hasUptimeCheck(site)
+                            ? 'text-muted-foreground'
+                            : site.uptime === null
+                              ? ''
+                              : 'font-mono tabular-nums'
+                    }
+                >
+                    {percentage(site)}
+                </span>
+            </span>
+            {shows('list_scores') && hasListScoreCheck(site) && (
+                <span className="flex w-full items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                        {t('checks.lighthouse.label')}
+                    </span>
+                    <ListScoresCell site={site} />
+                </span>
+            )}
+        </>
+    );
     return (
         <ListTable
             ref={ref}

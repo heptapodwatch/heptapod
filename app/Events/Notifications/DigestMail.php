@@ -89,7 +89,7 @@ final readonly class DigestMail
         return new MailModel(locale: $locale, subject: __('notifications.digest_title', locale: $locale), preheader: $lead,
             headline: __('notifications.digest_title', locale: $locale), footerWhy: $footer['why'],
             instance: $this->settings->name.' · '.parse_url(config()->string('app.url'), PHP_URL_HOST), lead: $lead, blocks: $blocks,
-            primary: ['label' => __('emails.open_sites', locale: $locale), 'url' => route('sites.index')],
+            primary: ['label' => __('emails.open_status', locale: $locale), 'url' => route('status')],
             routingLabel: __($footer['labelKey'], locale: $locale), routingUrl: $footer['url'], design: $this->settings->mail_design);
     }
 }

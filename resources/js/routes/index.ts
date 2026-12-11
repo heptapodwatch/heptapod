@@ -907,7 +907,7 @@ pickers.form = pickersForm
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -922,7 +922,7 @@ status.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 status.url = (options?: RouteQueryOptions) => {
@@ -931,7 +931,7 @@ status.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -941,7 +941,7 @@ status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -951,7 +951,7 @@ status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 const statusForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -961,7 +961,7 @@ const statusForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 statusForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -971,7 +971,7 @@ statusForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\StatusController::__invoke
-* @see app/Http/Controllers/StatusController.php:34
+* @see app/Http/Controllers/StatusController.php:33
 * @route '/status'
 */
 statusForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

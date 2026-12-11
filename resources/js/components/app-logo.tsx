@@ -9,17 +9,27 @@ import {
     TooltipDetails,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useFormat } from '@/hooks/use-format';
+import { statusLabels } from '@/lib/status';
 import { cn } from '@/lib/utils';
+import type { SiteState } from '@/types/monitoring';
 
 /** Matches the longest recovered keyframe run in heptapod-mark.css (2020 ms + the 180 ms wash delay). */
 const recoveredMs = 2200;
 
 export type BrandState = {
-    downCount: number;
+    /** What is broken now across sites, servers and Heptapod itself (ShellMarkData). */
+    count: number;
+    /** Down or Failed among it: the digit is red. During the recovered one-shot, the tone it recovered from. */
+    failing: boolean;
     recovered: boolean;
     /** Null during the recovered one-shot: it only confirms, there is nothing to open. */
     href: string | null;
     label: string;
+    /** The worst state among the count, for the tooltip's status line. */
+    state: SiteState;
+    /** One line per kind with a count by state, in the words of the Status rings. */
+    kinds: string[];
     /** Owners and Admins only: a newer release is out. `label` is the full sentence for screen readers; the tooltip
      * shows `headline` under its "Heptapod" title. */
     update: { mark: MarkUpdate; label: string; headline: string } | null;
@@ -36,7 +46,8 @@ export default function AppLogo({
     return (
         <span className="hp-brand" role="img" aria-label="Heptapod">
             <HeptapodMark
-                downCount={brand?.downCount ?? 0}
+                count={brand?.count ?? 0}
+                failing={brand?.failing ?? false}
                 recovered={brand?.recovered ?? false}
                 update={brand?.update?.mark}
             />
@@ -104,41 +115,29 @@ export function BrandLink({
                             )}
                         </>
                     }
-                    facts={
-                        brand.update
+                    facts={[
+                        ...(brand.update
                             ? [<UpdateNotice key="update" {...brand.update} />]
-                            : undefined
-                    }
-                    status={{
-                        state: brand.downCount > 0 ? 'down' : 'ok',
-                        label:
-                            brand.downCount > 0
-                                ? t('brand.down_sites', {
-                                      count: brand.downCount,
-                                  })
-                                : t('All sites reachable'),
-                    }}
-                    hint={
-                        brand.href === null
-                            ? undefined
-                            : t(
-                                  brand.downCount > 0
-                                      ? 'View sites'
-                                      : 'View status',
-                              )
-                    }
+                            : []),
+                        ...brand.kinds,
+                    ]}
+                    status={{ state: brand.state, label: brand.label }}
+                    hint={brand.href === null ? undefined : t('View status')}
                 />
             </TooltipContent>
         </Tooltip>
     );
 }
 
-/** The shell brand: the Down count from the shared health prop, the recovered one-shot and the link target. */
+/** The shell brand: the mark's count from the shared health prop, the recovered one-shot and the link to Status. */
 export function useBrandState(): BrandState {
     const { t } = useTranslation();
+    const format = useFormat();
     const { overallHealth, appUpdate } = usePage().props;
-    const downCount = overallHealth?.down_site_count ?? 0;
-    const recovered = useRecovered(downCount);
+    const mark = overallHealth?.mark;
+    const count = mark?.count ?? 0;
+    const state = mark?.state ?? 'ok';
+    const tone = useRecovered(count, state === 'down' || state === 'failed');
     const available =
         appUpdate?.status === 'available' && appUpdate.latest !== null;
     const update: BrandState['update'] = available
@@ -158,47 +157,84 @@ export function useBrandState(): BrandState {
               ),
           }
         : null;
-    if (downCount > 0) {
-        return {
-            update,
-            downCount,
-            recovered,
-            href: '/sites?filter[state]=down',
-            label: t('{{count}} sites down: show them', { count: downCount }),
-        };
-    }
+    const states = (counts: [SiteState, number][]) =>
+        counts
+            .filter(([, n]) => n > 0)
+            .map(([word, n]) => `${format.number(n)} ${t(statusLabels[word])}`)
+            .join(' · ');
+    const kinds = mark
+        ? (
+              [
+                  [
+                      'brand.sites',
+                      states([
+                          ['down', mark.sites_down],
+                          ['failed', mark.sites_failed],
+                          ['check-error', mark.sites_check_error],
+                      ]),
+                  ],
+                  [
+                      'brand.servers',
+                      states([
+                          ['failed', mark.servers_failed],
+                          ['check-error', mark.servers_check_error],
+                      ]),
+                  ],
+                  [
+                      'brand.system',
+                      states([['check-error', mark.system_issues]]),
+                  ],
+              ] as const
+          )
+              .filter(([, line]) => line !== '')
+              .map(([key, line]) => t(key, { states: line }))
+        : [];
     return {
         update,
-        downCount,
-        recovered,
-        href: recovered ? null : '/status',
-        label: t('All sites reachable'),
+        count,
+        failing: tone.failing,
+        recovered: tone.recovered,
+        href: tone.recovered ? null : '/status',
+        label:
+            count > 0
+                ? t('brand.broken', {
+                      count,
+                      formattedCount: format.number(count),
+                  })
+                : t('brand.all_clear'),
+        state,
+        kinds,
     };
 }
 
 /**
- * True for one recovered one-shot after the Down count falls to zero; never on first render.
- * Skipped under reduced motion and in a hidden tab; hiding the tab mid-shot applies the final state at once.
+ * The recovered one-shot after the count falls to zero, never on first render, in the tone the digit had: otherwise the
+ * current tone. Skipped under reduced motion and in a hidden tab; hiding the tab mid-shot applies the final state at once.
  */
-function useRecovered(downCount: number): boolean {
-    const previous = useRef(downCount);
-    const [recovered, setRecovered] = useState(false);
+function useRecovered(
+    count: number,
+    failing: boolean,
+): { recovered: boolean; failing: boolean } {
+    const previous = useRef({ count, failing });
+    const [recoveredFrom, setRecoveredFrom] = useState<{
+        failing: boolean;
+    } | null>(null);
     useEffect(() => {
-        const wasDown = previous.current > 0;
-        previous.current = downCount;
-        if (downCount > 0) {
-            setRecovered(false);
+        const was = previous.current;
+        previous.current = { count, failing };
+        if (count > 0) {
+            setRecoveredFrom(null);
             return;
         }
         if (
-            !wasDown ||
+            was.count === 0 ||
             document.hidden ||
             window.matchMedia('(prefers-reduced-motion: reduce)').matches
         ) {
             return;
         }
-        setRecovered(true);
-        const finish = () => setRecovered(false);
+        setRecoveredFrom({ failing: was.failing });
+        const finish = () => setRecoveredFrom(null);
         const timer = window.setTimeout(finish, recoveredMs);
         const onHidden = () => {
             if (document.hidden) {
@@ -211,8 +247,10 @@ function useRecovered(downCount: number): boolean {
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', onHidden);
         };
-    }, [downCount]);
-    return recovered;
+    }, [count, failing]);
+    return recoveredFrom
+        ? { recovered: true, failing: recoveredFrom.failing }
+        : { recovered: false, failing };
 }
 
 /**
