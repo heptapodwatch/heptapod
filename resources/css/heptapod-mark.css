@@ -63,14 +63,18 @@
     opacity: 1;
 }
 
-/* The digit counts what is broken now (ShellMarkData). Down or Failed among it lights the digit red; Check errors alone
-   leave it in the ink, the colour of the Check error shape. */
+/* The digit counts what is broken now (ShellMarkData). Down among it lights the digit red, Failed amber; Check errors
+   alone leave it in the ink, the colour of the Check error shape. */
 .hp-mark {
     --hp-tone: currentColor;
 }
 
-.hp-mark[data-tone='failed'] {
+.hp-mark[data-tone='down'] {
     --hp-tone: var(--status-down);
+}
+
+.hp-mark[data-tone='failed'] {
+    --hp-tone: var(--status-warn);
 }
 
 .hp-mark:is([data-state='count'], [data-state='over']) .hp-seg {
