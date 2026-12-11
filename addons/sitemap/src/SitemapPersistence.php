@@ -25,6 +25,7 @@ use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\StagedSnapshots;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
@@ -125,7 +126,7 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             'issues' => ['present', 'array', 'list'],
             'issues.*' => $issueRules,
             'issues.*.url' => ['required', 'string'],
-            'issues.*.type' => ['required', 'string'],
+            'issues.*.type' => ['required', 'string', Rule::in(SitemapIssueCounts::Types)],
             'comparisonIssues' => ['present', 'nullable', 'array', 'list'],
             'notes' => ['present', 'array', 'list'],
             'notes.*' => [Rule::in(['sitemap.note.comparison_limit', 'sitemap.not_published'])],
@@ -151,7 +152,7 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             'sitemapIndexes.*.issues' => ['present', 'array', 'list'],
             'sitemapIndexes.*.issues.*' => $issueRules,
             'sitemapIndexes.*.issues.*.url' => ['required', 'string'],
-            'sitemapIndexes.*.issues.*.type' => ['required', 'string'],
+            'sitemapIndexes.*.issues.*.type' => ['required', 'string', Rule::in(SitemapIssueCounts::Types)],
             'sitemaps' => ['present', 'array', 'list'],
             'sitemaps.*' => ['array:url,urlCount,checkedReachabilityOfAllUrls,issuesCount,issues'],
             'sitemaps.*.url' => ['required', 'string'],
@@ -161,13 +162,14 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             'sitemaps.*.issues' => ['present', 'array', 'list'],
             'sitemaps.*.issues.*' => $issueRules,
             'sitemaps.*.issues.*.url' => ['required', 'string'],
-            'sitemaps.*.issues.*.type' => ['required', 'string'],
+            'sitemaps.*.issues.*.type' => ['required', 'string', Rule::in(SitemapIssueCounts::Types)],
         ];
         foreach (['issues.*', 'comparisonIssues.*', 'sitemapIndexes.*.issues.*', 'sitemaps.*.issues.*'] as $prefix) {
             $rules[$prefix.'.xml_reason'] = ['required_with:'.$prefix.'.xml_line,'.$prefix.'.xml_element', 'prohibited_unless:'.$prefix.'.type,sitemap.issue.invalid', Rule::enum(SitemapXmlReason::class)];
             $rules[$prefix.'.xml_line'] = ['required_with:'.$prefix.'.xml_reason', 'integer:strict', 'min:1'];
             $rules[$prefix.'.xml_element'] = ['required_if:'.$prefix.'.xml_reason,root,child', 'prohibited_unless:'.$prefix.'.xml_reason,root,child', 'string', 'max:40', 'regex:/^[a-zA-Z0-9:_-]+$/D'];
-            $rules[$prefix.'.kind'] = ['sometimes', Rule::enum(FetchFailureKind::class)];
+            // Comparison issues come from the stored baseline, which a newer release may have written; this run's own are strict.
+            $rules[$prefix.'.kind'] = ['sometimes', $prefix === 'comparisonIssues.*' ? 'string' : Rule::enum(FetchFailureKind::class)];
             $rules[$prefix.'.status'] = ['sometimes', 'nullable', 'integer:strict', 'min:100', 'max:999'];
         }
         /** @var array{checkUrl: string, rotation_next?: int, totalIssuesCount: int, totalUrlCount: int, hasIssues: bool, issues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>, comparisonIssues: list<array{url: string, type: string, kind?: string, status?: int|null, xml_reason?: string, xml_line?: int, xml_element?: string}>|null, not_verifiable?: list<array{url: string, reason: string, status: int|null}>, unchecked?: list<string>, findings_coverage?: array<string, mixed>, comparison_key?: string, issue_counts?: array<string, int>|null} $snapshot */
@@ -285,7 +287,13 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
                     /** @var \stdClass&object{id: int, status: string, issue_code: string|null, identity: string, carried_forward: bool|null} $row */
                     $lastId = $row->id;
                     $streamed = true;
-                    $findingStatus = FindingStatus::from($row->status);
+                    // A status only a newer release writes (no CHECK constraint) leaves its row out of the export.
+                    $findingStatus = FindingStatus::tryFrom($row->status);
+                    if ($findingStatus === null) {
+                        StoredValue::unknown('sitemap_findings.status', $row->status);
+
+                        continue;
+                    }
                     if ($findingStatus === FindingStatus::NotVerifiable) {
                         /** @var array{url: string, reason: string} $finding */
                         $finding = json_decode($row->identity, true, flags: JSON_THROW_ON_ERROR);

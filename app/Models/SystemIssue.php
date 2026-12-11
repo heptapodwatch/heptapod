@@ -37,6 +37,14 @@ final class SystemIssue extends Model
         return $query;
     }
 
+    /** Rows of a kind only a newer release knows stay invisible here: their cast would fail every page for Owners. */
+    protected static function booted(): void
+    {
+        self::addGlobalScope('known_kind', static function (Builder $query): void {
+            $query->getQuery()->whereIn('kind', array_column(SystemIssueKind::cases(), 'value'));
+        });
+    }
+
     public function severity(): HealthStatus
     {
         return $this->kind === SystemIssueKind::DiskSpaceLow

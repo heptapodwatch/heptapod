@@ -12,6 +12,7 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldType;
+use Heptapod\Contracts\Schema\ValidatedConfig;
 use Heptapod\Enums\AlertSensitivity;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
 use Heptapod\Events\Notifications\NotificationLocks;
@@ -81,7 +82,11 @@ final readonly class UpdateCheckConfig
             if (isset($config['location'])) {
                 throw ValidationException::withMessages(['location' => __('api.unsupported_location')]);
             }
-            $validated = $schema->validateConfig($config);
+            /** @var array<string, mixed> $incoming */
+            // An existing check validates only what this request sets; untouched stored fields pass through (keepingStored).
+            // A target change below refuses kept stored secrets too: they are in config_secrets and cannot be entered again.
+            $validated = $check->exists ? $schema->keepingStored($incoming, new ValidatedConfig($check->config, $check->config_secrets ?? []))
+                : $schema->validateConfig($config);
             if ($brokenLinks instanceof BrokenLinkSettings) {
                 $validated = $brokenLinks->foldExcludedUrls($validated);
             }

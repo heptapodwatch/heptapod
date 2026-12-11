@@ -39,6 +39,7 @@ use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Validator;
 use Pdp\Domain;
 use Spatie\Dns\Support\Types;
@@ -136,9 +137,6 @@ final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvid
                 $types = $changedTypes;
             }
             if ($added > 0 || $removed > 0) {
-                if (array_any($types, static fn (string $type): bool => ! in_array($type, self::Types, true))) {
-                    throw new \LogicException('Retained changed DNS record types must be known DNS types.');
-                }
                 sort($types);
                 $key = match (true) {
                     $added === 0 => 'dns.presentation.removed',
@@ -180,19 +178,22 @@ final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvid
         foreach ($issues as $type => $group) {
             $lists = [];
             if ($type === 'dns.issue.records_missing') {
-                $types = array_values(array_unique(array_column($group, 'record_type')));
-                if (array_any($types, static fn (?string $type): bool => ! in_array($type, self::Types, true))) {
-                    throw new \LogicException('Retained missing DNS record types must be known DNS types.');
-                }
-                /** @var list<string> $types */
+                /** @var list<string> $types record types a newer release adds are named as stored */
+                $types = array_values(array_unique(array_filter(array_column($group, 'record_type'), is_string(...))));
                 sort($types);
                 $lists = ['types' => $types];
             }
             $key = match ($type) {
                 'dns.issue.records_missing', 'dns.issue.nameservers_out_of_sync', 'dns.issue.nameserver_unreachable',
                 'dns.issue.nameservers_unreachable', 'dns.issue.nameservers_missing', 'dns.issue.resolves_to_nothing' => $type,
-                default => throw new \LogicException('Unknown retained DNS issue type.'),
+                // An issue type only a newer release records has no wording here; the stored summary stays the fallback.
+                default => null,
             };
+            if ($key === null) {
+                StoredValue::unknown('dns.retained_issue_type', $type);
+
+                continue;
+            }
             $parts[] = new CheckRunPresentationPartData($key, lists: $lists);
         }
 

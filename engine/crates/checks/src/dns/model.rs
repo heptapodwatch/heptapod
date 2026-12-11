@@ -10,7 +10,7 @@ use crate::domain::psl::normalize_host_ascii;
 pub const DNS_TYPES: &[&str] = &["A", "AAAA", "CNAME", "MX", "TXT", "NS", "CAA"];
 
 pub const IGNORED_RECORD_TYPE_ALLOWLIST: &[&str] = &[
-    "A", "AAAA", "CNAME", "NS", "SOA", "MX", "SRV", "TXT", "CAA", "NAPTR", "PTR",
+    "A", "AAAA", "CNAME", "NS", "SOA", "MX", "SRV", "TXT", "CAA", "PTR",
 ];
 
 /// Real DNS zones have 2-8 authoritative nameservers; 16 prevents NS fan-out amplification.
@@ -67,21 +67,7 @@ impl DnsConfig {
             Value::Array(items) if items.is_empty() => None,
             _ => return Err("DNS config must be an object.".to_owned()),
         };
-
-        if let Some(map) = obj {
-            for key in map.keys() {
-                if !matches!(
-                    key.as_str(),
-                    "extra_cnames"
-                        | "monitor_main_domain"
-                        | "ignored_record_types"
-                        | "check_nameservers_in_sync"
-                        | "accept_changes_automatically"
-                ) {
-                    return Err(format!("Unknown DNS configuration field: {key}."));
-                }
-            }
-        }
+        // Keys only a newer release stores are ignored, like Schema::knownValues in PHP: validate on write, tolerate on read.
 
         let extra_cnames = match obj.and_then(|m| m.get("extra_cnames")) {
             None => Vec::new(),
@@ -111,9 +97,6 @@ impl DnsConfig {
         let ignored_record_types = match obj.and_then(|m| m.get("ignored_record_types")) {
             None => Vec::new(),
             Some(Value::Array(items)) => {
-                if items.len() > IGNORED_RECORD_TYPE_ALLOWLIST.len() {
-                    return Err("Too many ignored_record_types entries.".to_owned());
-                }
                 let mut seen = HashSet::with_capacity(items.len());
                 let mut out = Vec::with_capacity(items.len());
                 for item in items {
@@ -121,8 +104,9 @@ impl DnsConfig {
                         return Err("ignored_record_types entries must be strings.".to_owned());
                     };
                     let upper = raw.to_ascii_uppercase();
+                    // A type only a newer release offers is skipped, like Schema::knownValues in PHP.
                     if !IGNORED_RECORD_TYPE_ALLOWLIST.contains(&upper.as_str()) {
-                        return Err(format!("Unknown ignored DNS record type: {raw}."));
+                        continue;
                     }
                     if !seen.insert(upper.clone()) {
                         return Err(format!("Duplicate ignored DNS record type: {upper}."));

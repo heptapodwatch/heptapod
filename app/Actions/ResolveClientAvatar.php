@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Heptapod\Contracts\PublicSuffixList;
+use Heptapod\Contracts\StoredValue;
 use Heptapod\Data\Ui\ClientAvatarData;
 use Heptapod\Enums\ClientAvatarSource;
 use Heptapod\Enums\SiteIconBacking;
@@ -29,7 +30,7 @@ final readonly class ResolveClientAvatar
                 throw new \LogicException('Client logo requires the avatar conversion and backing backfill.');
             }
 
-            return new ClientAvatarData(route('clients.logo', ['client' => $client->id, 'hash' => $hash], false), SiteIconBacking::from($backing), ClientAvatarSource::Uploaded);
+            return new ClientAvatarData(route('clients.logo', ['client' => $client->id, 'hash' => $hash], false), StoredValue::enum('media.avatar_backing', $backing, SiteIconBacking::None), ClientAvatarSource::Uploaded);
         }
         $chosen = $client->sites->first(static fn (Site $site): bool => $site->id === $client->avatar_site_id && $site->icon_hash !== null);
         $site = $chosen ?? $this->automaticSite($client);

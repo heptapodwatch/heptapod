@@ -47,14 +47,6 @@ const AUDITS: [(&str, &str); 6] = [
     ("cumulative_layout_shift", "cumulative-layout-shift"),
 ];
 
-const ALLOWED_CONFIG_KEYS: [&str; 5] = [
-    "continent",
-    "device_emulation",
-    "cpu_slowdown_modifier",
-    "notification_settings",
-    "http_client_headers",
-];
-
 const MAX_HEADERS: usize = 20;
 const MAX_HEADER_NAME_CHARS: usize = 255;
 const MAX_HEADER_VALUE_CHARS: usize = 4096;
@@ -170,14 +162,7 @@ impl LighthouseConfig {
         let Some(obj) = obj else {
             return Ok(Self::default());
         };
-
-        for key in obj.keys() {
-            if !ALLOWED_CONFIG_KEYS.contains(&key.as_str()) {
-                return Err(LighthouseError::InvalidConfig(format!(
-                    "Unrecognized Lighthouse configuration key: {key}."
-                )));
-            }
-        }
+        // Keys only a newer release stores are ignored, like Schema::knownValues in PHP: validate on write, tolerate on read.
 
         let continent = match obj.get("continent") {
             None | Some(Value::Null) => None,
@@ -201,11 +186,8 @@ impl LighthouseConfig {
             Some(Value::String(s)) => match s.as_str() {
                 "mobile" => DeviceEmulation::Mobile,
                 "desktop" => DeviceEmulation::Desktop,
-                _ => {
-                    return Err(LighthouseError::InvalidConfig(
-                        "Invalid Lighthouse device_emulation.".to_owned(),
-                    ));
-                }
+                // An option only a newer release offers falls back to the default, like Schema::knownValues in PHP.
+                _ => DeviceEmulation::Mobile,
             },
             Some(_) => {
                 return Err(LighthouseError::InvalidConfig(
@@ -1328,19 +1310,30 @@ mod tests {
         );
 
         for invalid in [
-            json!({ "device_emulation": "tablet" }),
             json!({ "cpu_slowdown_modifier": 0 }),
             json!({ "cpu_slowdown_modifier": 21 }),
             json!({ "notification_settings": { "performance": 101 } }),
             json!({ "notification_settings": { "seo": "90" } }),
             json!({ "http_client_headers": [{ "name": "X-Bad", "value": "bad\r\nheader" }] }),
-            json!({ "unrecognized": true }),
         ] {
             assert!(
                 LighthouseConfig::from_value(&invalid).is_err(),
                 "expected invalid config to fail: {invalid}"
             );
         }
+        // An option only a newer release offers falls back to the default, as Schema::knownValues drops it in PHP.
+        assert_eq!(
+            LighthouseConfig::from_value(&json!({ "device_emulation": "tablet" })).unwrap(),
+            default
+        );
+        // A key only a newer release stores is ignored, as Schema::knownValues drops it in PHP.
+        assert_eq!(
+            LighthouseConfig::from_value(
+                &json!({ "newer_release_key": true, "device_emulation": "desktop" })
+            )
+            .unwrap(),
+            desktop
+        );
     }
 
     #[test]

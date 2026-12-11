@@ -38,6 +38,19 @@ function findingsExportCheck(Client $client): Check
     return $check;
 }
 
+it('exports findings when the stored crawl note carries a list only a newer release writes', function (): void {
+    $check = findingsExportCheck(Client::factory()->create());
+    DB::table('check_runs')->where('id', $check->latest_run_id)->update([
+        'metrics' => json_encode(['total' => 4, 'internal' => 4, 'external' => 0, 'broken_internal' => 3, 'broken_external' => 0, 'mixed_content' => 0]),
+        'evidence' => json_encode(['finding_ids' => [], 'truncated' => false, 'unchecked_count' => 0, 'discovery_complete' => true, 'crawl_truncated' => false,
+            'page_cap' => 500, 'observed_pages' => 1, 'observed_urls' => 4, 'discovered_urls' => 4,
+            'notes' => [['key' => 'crawl.not_crawlable.bot_protection', 'params' => [], 'labels' => [], 'lists' => ['newer_list' => ['first', 'second']]]]]),
+    ]);
+    $this->actingAs(User::factory()->owner()->create());
+
+    $this->get(findingsExportUrl($check, 'md'))->assertOk();
+});
+
 /** @param array<string, int> $query */
 function findingsExportUrl(Check $check, string $format, array $query = []): string
 {

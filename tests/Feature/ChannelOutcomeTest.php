@@ -210,6 +210,15 @@ it('records incoming webhook acceptance and refusal in the delivery ledger', fun
     'Google Chat refuses' => ['googleChat', 'https://chat.googleapis.com/v1/spaces/AAA/messages?key=sample-key&token=sample-token', 403, 'failed', 'HTTP 403 — RequestException'],
 ]);
 
+it('sends to a channel whose stored config carries a key only a newer release writes', function (): void {
+    Http::fake(['https://hooks.example.test/sample-token' => Http::response('', 200)]);
+    $destination = channelOutcomeChannel('slackWebhook', ['url' => 'https://hooks.example.test/sample-token']);
+    $config = json_decode(DB::table('notification_destinations')->where('id', $destination->id)->value('config'), true, flags: JSON_THROW_ON_ERROR);
+    DB::table('notification_destinations')->where('id', $destination->id)->update(['config' => json_encode([...$config, 'newer_release_key' => true])]);
+
+    expect(channelOutcomeSend($destination->refresh())->state->value)->toBe('sent');
+});
+
 it('records accepted, logged, rejected and failed mail outcomes with retry only for failures', function (string $case, string $state, ?string $outcome, bool $suppressed, ?string $diagnosis): void {
     match ($case) {
         'accepted' => Mail::mailer()->setSymfonyTransport($transport = new ArrayTransport),

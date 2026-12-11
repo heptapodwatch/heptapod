@@ -49,6 +49,16 @@ it('records real mobile and desktop reports through a seam swap after registry r
     expect(DB::table('lighthouse_baselines')->where('check_id', $check->id)->value('run_id'))->toBe($run->id);
 })->with(['mobile' => ['mobile', 787.2195000000002], 'desktop' => ['desktop', 300.0]]);
 
+it('runs a stored device option only a newer release offers on the default mobile device, as the engine does', function (): void {
+    $check = lighthouseCheck();
+    DB::table('checks')->where('id', $check->id)->update(['config' => json_encode(['device_emulation' => 'tablet'])]);
+    $fake = new FakeChromiumRenderer;
+    lighthouseReply($fake, lighthouseFixture());
+    app()->instance(ChromiumRenderer::class, $fake);
+
+    expect(runLighthouse($check)->result)->toBe(RunResult::Succeeded);
+});
+
 it('compares only accepted scores and records each below and above crossing once even at unchanged warning severity', function (): void {
     $check = lighthouseCheck(['notification_settings' => ['performance' => 90, 'seo' => 90]]);
     $fake = new FakeChromiumRenderer;

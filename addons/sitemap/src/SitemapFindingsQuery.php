@@ -18,6 +18,7 @@ use Heptapod\Contracts\Findings\FindingsUnavailableStatus;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 use Heptapod\Contracts\FindingsQueryProvider;
 use Heptapod\Contracts\RunReference;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\DB;
 
 final class SitemapFindingsQuery implements FindingsQueryProvider
@@ -93,12 +94,18 @@ final class SitemapFindingsQuery implements FindingsQueryProvider
         $position = null;
         foreach ($found as $row) {
             /** @var \stdClass&object{id: int, identity_hash: string, status: string, issue_code: string|null, http_status: int|null, kind: string|null, url: string, reason: string|null, carried_forward: bool|null, baseline_seen: bool|null, baseline_unverified: bool|null} $row */
-            $status = FindingStatus::from($row->status);
+            $position = new FindingsPosition(FindingsSourceGroup::Rows, $row->id);
+            // A status only a newer release writes (no CHECK constraint) skips the row instead of failing the findings tab.
+            $status = FindingStatus::tryFrom($row->status);
+            if ($status === null) {
+                StoredValue::unknown('sitemap_findings.status', $row->status);
+
+                continue;
+            }
             $rows[] = new FindingsRow('sitemap:'.$id.':'.$row->id, $row->identity_hash, $status, $row->issue_code, $row->http_status, $row->kind, null,
                 $row->url, null, null, $row->reason, null, null, null, $status === FindingStatus::Broken && $baseline instanceof AvailableFindingsSnapshot
                     ? ($row->baseline_seen !== null ? false : ($row->baseline_unverified !== null ? null : true)) : null,
                 $row->carried_forward, $row->carried_forward === false ? $source->observed_at : null, null);
-            $position = new FindingsPosition(FindingsSourceGroup::Rows, $row->id);
         }
 
         return new FindingsPage($source, $baseline, $baseline instanceof AvailableFindingsSnapshot ? 'available' : 'not_requested', $rows,

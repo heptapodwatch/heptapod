@@ -191,7 +191,7 @@ final readonly class CheckExecutor
             $attempt->update(['phase' => RunPhase::Running, 'started_at' => $at]);
             LiveSignal::forRun('run.started', $site, $check->id, $attempt->origin, $at, $attempt->actor?->name, attemptId: $attempt->id);
 
-            $config = $check->executionConfig();
+            $config = $this->registry->get($check->type)->definition()->configSchema->knownValues($check->executionConfig());
             if ($check->run_headers !== null) {
                 $config['http_client_headers'] = $check->run_headers;
             }

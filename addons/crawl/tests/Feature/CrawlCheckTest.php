@@ -82,7 +82,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Psr\Http\Message\RequestInterface;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Crawler\CrawlResponse;
-use Spatie\LaravelData\Exceptions\CannotCastEnum;
 use Symfony\Component\Process\Process;
 use Tests\Support\ClosedGuardedHttp;
 use Uri\WhatWg\Url;
@@ -1365,7 +1364,7 @@ it('loads legacy stored reason strings without changing their evaluation', funct
     ['rate_limited', NotCrawlableReason::RateLimited],
 ]);
 
-it('rejects an unknown stored not-crawlable reason instead of treating it as crawlable', function (): void {
+it('collects afresh instead of reusing a stored collection whose not-crawlable reason only a newer release knows', function (): void {
     $check = crawlCheck(config: ['respect_robots' => false]);
     app()->instance(OutboundHttp::class, $fake = (new FakeOutboundHttp)->respondWith(crawlHttpRequest($check->site->url), new FetchResult(200, 'OK', ['Content-Type' => ['text/html']])));
     $context = crawlContext($check);
@@ -1373,9 +1372,10 @@ it('rejects an unknown stored not-crawlable reason instead of treating it as cra
     $artifact['not_crawlable_reason'] = 'unknown_reason';
     DB::table('crawl_collections')->where('site_id', $check->site_id)->update(['artifact' => json_encode($artifact, JSON_THROW_ON_ERROR)]);
 
-    expect(fn () => app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->execute($context))->toThrow(CannotCastEnum::class);
-    expect($fake->requests)->toHaveCount(1);
-    $this->assertDatabaseMissing('crawl_snapshots', ['check_id' => $check->id]);
+    app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->execute($context);
+
+    expect($fake->requests)->toHaveCount(2)
+        ->and(json_decode(DB::table('crawl_collections')->where('site_id', $check->site_id)->value('artifact'), true, flags: JSON_THROW_ON_ERROR)['not_crawlable_reason'])->toBeNull();
 });
 
 it('reports robots before exclusion when both block the start URL', function (): void {
@@ -1411,6 +1411,21 @@ it('reports root failure before the deadline and forced exclusion', function ():
         ->and($outcome->error->class)->toBe(CrawlTargetUnavailable::class);
     expect($fake->requests)->toHaveCount(2);
     $this->assertDatabaseMissing('crawl_collections', ['site_id' => $check->site_id]);
+});
+
+it('runs with five known resource kinds and one only a newer release offers, as the engine does', function (): void {
+    $this->travelTo(CarbonImmutable::createFromTimestamp(microtime(true), 'UTC'));
+    Queue::fake();
+    $check = crawlCheck(config: ['respect_robots' => false, 'max_depth' => 0]);
+    $config = json_decode(DB::table('checks')->where('id', $check->id)->value('config'), true, flags: JSON_THROW_ON_ERROR);
+    DB::table('checks')->where('id', $check->id)->update(['config' => json_encode([...$config, 'types' => ['link', 'image', 'script', 'stylesheet', 'og:image', 'newer_kind']])]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondWith(crawlHttpRequest($check->site->url), new FetchResult(200, 'OK', ['Content-Type' => ['text/html']])));
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+
+    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, 300, 'checks-crawl')->handle(...));
+
+    expect($check->refresh()->summary)->not->toBe('causes.engine.config_invalid')
+        ->and($check->latest_run_result)->not->toBe(CheckResult::Errored);
 });
 
 it('runs a manual claim through a fresh crawl despite a matching cached snapshot', function (): void {

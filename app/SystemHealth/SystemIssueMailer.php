@@ -15,6 +15,7 @@ use Heptapod\Contracts\Notifications\AlertMessage;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\Notifications\SystemIssueNotification;
+use Heptapod\Contracts\StoredValue;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
@@ -43,6 +44,8 @@ final readonly class SystemIssueMailer implements AlertRule
     public const int RecheckSeconds = 300;
 
     public const string LogOnlyReason = 'mail_log_only';
+
+    public const string UnknownKindReason = 'unknown_issue_kind';
 
     /**
      * System sends per evaluation pass. Each synchronous send is bounded by its transport timeout, so a batch keeps the
@@ -254,6 +257,12 @@ final readonly class SystemIssueMailer implements AlertRule
         $ineligible = self::ineligibility($channel);
         if ($ineligible !== null) {
             return DeliveryDecision::suppress($ineligible);
+        }
+        // An issue of a kind only a newer release knows (the model skips it) waits for that release instead of failing here.
+        if (! SystemIssue::query()->whereKey($event->system_issue_id)->toBase()->exists()) {
+            StoredValue::unknown('system_issues.kind', (string) $event->system_issue_id);
+
+            return DeliveryDecision::hold($at->addSeconds(self::RecheckSeconds), self::UnknownKindReason, setReason: true);
         }
         if ($channel->channel === 'mail' && ! self::canDeliver()) {
             return DeliveryDecision::hold($at->addSeconds(self::RecheckSeconds), self::LogOnlyReason, setReason: true);

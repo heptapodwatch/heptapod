@@ -417,11 +417,11 @@ pub async fn execute_cron_in_tx<'t>(
 
 fn validate_cron_config(config: &Value) -> Result<(), CronError> {
     match config {
-        Value::Null => Ok(()),
+        // Cron has no settings; keys only a newer release stores are ignored, like Schema::knownValues in PHP.
+        Value::Null | Value::Object(_) => Ok(()),
         Value::Array(items) if items.is_empty() => Ok(()),
-        Value::Object(map) if map.is_empty() => Ok(()),
         _ => Err(CronError::InvalidConfig(
-            "Cron check does not accept configuration keys.".to_owned(),
+            "Cron check config must be an object.".to_owned(),
         )),
     }
 }
@@ -961,8 +961,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn steady_failure_without_new_revision_emits_no_duplicate_event_and_rejects_extra_config()
-    {
+    async fn steady_failure_emits_no_duplicate_event_and_ignores_newer_config_keys() {
         let now = at(2026, 10, 1, 12, 0, 0);
         let mut task = base_task(10, "Hourly", at(2026, 10, 1, 10, 0, 0));
         task.evaluated_result = Some(CheckResult::Failed);
@@ -989,11 +988,12 @@ mod tests {
         );
 
         let mut bad_ctx = test_context(now);
-        bad_ctx.config = json!({ "unexpected": true });
+        bad_ctx.config = json!("not an object");
         let err = CronCheck::new()
             .execute_with(&store, &bad_ctx)
             .await
             .unwrap_err();
         assert!(matches!(err, CronError::InvalidConfig(_)));
+        assert!(validate_cron_config(&json!({ "newer_release_key": true })).is_ok());
     }
 }

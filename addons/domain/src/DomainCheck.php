@@ -74,7 +74,6 @@ final readonly class DomainCheck implements CheckDetailProvider, CheckRunPresent
             return in_array($run->result, [RunResult::Warning, RunResult::Failed], true) && $changes !== []
                 ? new CheckRunPresentationData([new CheckRunPresentationPartData($run->summary, $run->summaryParams)], changes: $changes) : null;
         }
-        $this->definition()->metricSchema->validateValues($run->metrics);
         $metrics = DomainMetrics::from($run->metrics);
         $key = match ($run->summary) {
             'domain.valid' => 'checks.presentation.domain_valid_until',

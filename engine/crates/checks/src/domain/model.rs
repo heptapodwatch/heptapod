@@ -43,14 +43,7 @@ impl DomainConfig {
             Value::Array(items) if items.is_empty() => None,
             _ => return Err("Domain config must be an object.".to_owned()),
         };
-
-        if let Some(map) = obj {
-            for key in map.keys() {
-                if key != "expires_soon_threshold_in_days" {
-                    return Err(format!("Unknown domain configuration field: {key}."));
-                }
-            }
-        }
+        // Keys only a newer release stores are ignored, like Schema::knownValues in PHP: validate on write, tolerate on read.
 
         let threshold = match obj.and_then(|m| m.get("expires_soon_threshold_in_days")) {
             None => DEFAULT_EXPIRES_SOON_THRESHOLD_DAYS,

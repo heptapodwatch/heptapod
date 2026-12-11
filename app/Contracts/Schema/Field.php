@@ -43,6 +43,18 @@ final class Field extends Data
         }
     }
 
+    /** @return list<string>|null the values an `in:` rule allows */
+    public function options(): ?array
+    {
+        foreach ($this->rules as $rule) {
+            if (str_starts_with($rule, 'in:')) {
+                return explode(',', substr($rule, 3));
+            }
+        }
+
+        return null;
+    }
+
     public function normalize(#[\SensitiveParameter] mixed $value): mixed
     {
         if ($this->uppercase && is_string($value)) {

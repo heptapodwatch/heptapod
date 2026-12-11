@@ -2,6 +2,7 @@
 
 namespace Heptapod\Contracts\Schema;
 
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Validator;
 use Spatie\LaravelData\Data;
@@ -36,6 +37,76 @@ final class Schema extends Data
         }
 
         return $rules;
+    }
+
+    /**
+     * Stored values read at send or run time: what only a newer release writes is dropped (and logged), so validateConfig
+     * judges only what this release knows and a dropped field falls back to its default. That is a root key this schema
+     * lacks, an option an `in:` rule does not list, and such list items (a list left empty is dropped whole). Never for
+     * input from a request or an import; a save does not read through it (keepingStored).
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function knownValues(#[\SensitiveParameter] array $values): array
+    {
+        $known = [];
+        foreach ($values as $key => $value) {
+            $field = $this->fields[$key] ?? null;
+            if ($field === null) {
+                StoredValue::unknown('config key', $key);
+
+                continue;
+            }
+            $options = $field->options();
+            if ($options !== null && is_string($value) && ! in_array($value, $options, true)) {
+                StoredValue::unknown('config.'.$key, $value);
+
+                continue;
+            }
+            $items = $field->items;
+            $itemOptions = $items?->options();
+            if ($items instanceof Field && $itemOptions !== null && is_array($value) && array_is_list($value)) {
+                $listed = array_values(array_filter($value, static fn (mixed $item): bool => ! is_string($item) || in_array($items->normalize($item), $itemOptions, true)));
+                if (count($listed) !== count($value)) {
+                    StoredValue::unknown('config.'.$key, json_encode($value, JSON_THROW_ON_ERROR));
+                    if ($listed === []) {
+                        continue;
+                    }
+                    $value = $listed;
+                }
+            }
+            $known[$key] = $value;
+        }
+
+        return $known;
+    }
+
+    /**
+     * The config a save writes: only the fields the request sets are validated, strictly, and replace their stored
+     * counterparts whole; every stored field the request does not set passes through raw, without validation, public or
+     * encrypted. A save on this release never rejects, rewrites or deletes what a newer release stored and the user did
+     * not edit here.
+     *
+     * @param  array<string, mixed>  $incoming  the request's config fields, stored secrets already merged in (SecretMerge)
+     * @param  ValidatedConfig  $stored  the persisted config: public part and decrypted secrets
+     */
+    public function keepingStored(#[\SensitiveParameter] array $incoming, ValidatedConfig $stored): ValidatedConfig
+    {
+        $validated = $this->validateSet($incoming);
+
+        return new ValidatedConfig([...array_diff_key($stored->public, $incoming), ...$validated->public],
+            [...array_diff_key($stored->secrets(), $incoming), ...$validated->secrets()]);
+    }
+
+    /**
+     * Validates only the fields a request sets, strictly: an unknown root field is rejected, an absent one is not required.
+     *
+     * @param  array<string, mixed>  $incoming
+     */
+    public function validateSet(#[\SensitiveParameter] array $incoming): ValidatedConfig
+    {
+        return new self(array_intersect_key($this->fields, $incoming))->validateConfig($incoming);
     }
 
     /**

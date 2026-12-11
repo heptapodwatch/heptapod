@@ -63,7 +63,6 @@ final class SitemapSnapshot extends CheckDetailData
         }
         $retainedCounts = SitemapIssueCounts::fromIssues(array_filter($issues, static fn (array $issue): bool => ! ($issue['carried_forward'] ?? false)));
         if ($issue_counts !== null) {
-            SitemapIssueCounts::validate($issue_counts, $totalIssuesCount);
             foreach ($retainedCounts as $kind => $count) {
                 if (($issue_counts[$kind] ?? 0) < $count) {
                     throw new \LogicException('Sitemap reason counts contradict the retained issues.');

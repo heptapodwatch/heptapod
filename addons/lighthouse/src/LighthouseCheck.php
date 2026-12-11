@@ -37,8 +37,8 @@ use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Spatie\Lighthouse\LighthouseResult;
 
 final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistoryProvider, CheckRunPresenter, CheckType, DailyMetricHistoryProvider, ListScoresProvider, MailEvidenceProvider, ReportsAvailability
@@ -86,11 +86,11 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         if ($run->result === RunResult::Errored && (str_starts_with($run->summary, 'lighthouse.cause.') || $run->summary === 'causes.engine.lighthouse_incomplete')) {
             $details = [];
             $stage = $run->summaryParams['stage'] ?? null;
-            if ($stage !== null) {
-                if (! is_string($stage) || ! in_array($stage, ['browser_launch', 'navigation', 'gathering', 'auditing', 'reporting', 'unknown'], true)) {
-                    throw new \LogicException('Invalid retained Lighthouse failure stage.');
-                }
+            // A stage only a newer release reports has no label here and is left out.
+            if (in_array($stage, ['browser_launch', 'navigation', 'gathering', 'auditing', 'reporting', 'unknown'], true)) {
                 $details[] = new CheckRunPresentationPartData('lighthouse.stopped_during', labels: ['stage_label' => 'lighthouse.stage.'.$stage]);
+            } elseif ($stage !== null) {
+                StoredValue::unknown('lighthouse.failure_stage', (string) $stage);
             }
             $headlineParams = $run->summaryParams;
             foreach (['browser_launch', 'navigation', 'gathering', 'auditing', 'reporting', 'unknown'] as $reachedStage) {
@@ -116,12 +116,19 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         }
         $rules = ['issues' => ['present', 'array', 'list'], 'score_drops' => ['present', 'array', 'list']];
         foreach (['issues' => 'notificationThreshold', 'score_drops' => 'previousScore'] as $field => $extra) {
-            $rules[$field.'.*.category'] = ['required', Rule::in(array_keys(self::Categories))];
+            // A category only a newer release scores is read but not presented (the loop below names known ones).
+            $rules[$field.'.*.category'] = ['required', 'string'];
             $rules[$field.'.*.actualScore'] = ['required', 'integer:strict', 'min:0', 'max:100'];
             $rules[$field.'.*.'.$extra] = ['required', 'integer:strict', 'min:0', 'max:100'];
         }
         Validator::make($observation, $rules)->validate();
         $evidence = LighthouseEvidence::from($observation);
+        // Warned from the stored string, before it becomes an array key (PHP turns "7" into the integer 7).
+        foreach ([...$evidence->issues, ...$evidence->score_drops] as $fact) {
+            if (! array_key_exists($fact['category'], self::Categories)) {
+                StoredValue::unknown('lighthouse.category', $fact['category']);
+            }
+        }
         $categories = [];
         foreach ($evidence->issues as $issue) {
             $category = $issue['category'];
