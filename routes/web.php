@@ -2,7 +2,6 @@
 
 use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\AcceptDnsSnapshotController;
-use Heptapod\Http\Controllers\ActivityController;
 use Heptapod\Http\Controllers\AddSiteController;
 use Heptapod\Http\Controllers\ArchiveClientController;
 use Heptapod\Http\Controllers\CancelCheckRunController;
@@ -90,7 +89,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::redirect('dashboard', '/status')->name('dashboard');
     // Upcoming was cut (planned windows live in Maintenance); old links land there, without their filters.
     Route::permanentRedirect('upcoming', '/maintenance');
-    Route::get('activity', ActivityController::class)->name('activity.index');
+    // Activity was cut (Incidents is the history; GET /api/activity keeps the feed); old links land there, without their filters.
+    Route::permanentRedirect('activity', '/incidents');
     Route::get('live/changes', LiveChangesController::class)->name('live.changes');
     Route::get('search', SearchController::class)->name('search');
     Route::get('pickers/{kind}', PickerController::class)->whereIn('kind', ['sites', 'clients'])->middleware('throttle:pickers')->name('pickers');

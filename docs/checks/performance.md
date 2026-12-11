@@ -74,7 +74,7 @@ A value between the warning limit and the recovery limit keeps the **Warning** o
 
 ### Faster responses
 
-A sustained speed-up logs one event in Activity and check history (for example `Got faster: 2.1 s → 0.31 s (-85%)`) without changing the check state or opening an incident.
+A sustained speed-up logs one event in the check history (for example `Got faster: 2.1 s → 0.31 s (-85%)`) without changing the check state or opening an incident.
 
 - It requires the same baseline readiness as the usual-level rule.
 - Outside a **Warning**, the median must sit below `baseline median × (1 - Minimum change from normal / 100)` and at least `200` ms below the baseline median for 3 evaluations in a row.

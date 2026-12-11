@@ -1192,29 +1192,6 @@ readonly cron_definitions: number | null,
 };
 }
 namespace Ui {
-export type ActivityBatchData = {
-readonly data: Heptapod.Data.Ui.ActivityGroupData[],
-};
-export type ActivityGroupData = {
-readonly id: number,
-readonly latest: Heptapod.Data.Ui.EventData,
-readonly event_count: number,
-readonly started_at: string,
-readonly ended_at: string,
-readonly first_state: Heptapod.Contracts.CheckResult | null,
-readonly second_state: Heptapod.Contracts.CheckResult | null,
-readonly current_state: Heptapod.Contracts.CheckResult | null,
-readonly earlier: Heptapod.Data.Ui.EventData | null,
-};
-export type ActivityPageData = {
-readonly events: Heptapod.Data.Ui.ActivityBatchData,
-readonly head: Heptapod.Data.Ui.ActivityBatchData | undefined,
-readonly retention_days: number,
-readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
-readonly expanded_id: number | null,
-readonly expanded_events: Heptapod.Data.Ui.EventData[],
-readonly expanded_events_pagination: Heptapod.Contracts.PaginationData | null,
-};
 export type AddSitePageData = {
 readonly checks: Heptapod.Data.Ui.CheckOptionData[],
 readonly can_create_site: boolean,
@@ -1567,7 +1544,6 @@ readonly client_id: number | null,
 readonly changes: Heptapod.Contracts.CheckRunPresentationPartData[],
 readonly run_id: number | null,
 readonly check_id: number | null,
-readonly server_id: number | null,
 };
 export type FinishedRunData = {
 readonly id: number,

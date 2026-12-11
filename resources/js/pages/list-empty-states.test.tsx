@@ -9,7 +9,6 @@ import {
 } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ActivityIndex from '@/pages/activity/index';
 import IncidentsIndex from '@/pages/incidents/index';
 import MaintenanceIndex from '@/pages/maintenance/index';
 import RunsIndex from '@/pages/system/runs';
@@ -300,48 +299,6 @@ it('Sites: a filter behind the Filters menu shows as a chip in the bar that clea
         expect.anything(),
     );
 });
-
-function activity(values: { q?: string; check?: string; period?: string }) {
-    render(
-        <ActivityIndex
-            events={{ data: [] }}
-            head={undefined}
-            retention_days={90}
-            filters={{
-                q: listFilter('search', 'Filter by site or client', {
-                    value: values.q ?? null,
-                }),
-                check: listFilter('select', 'Check type', {
-                    value: values.check ?? null,
-                }),
-                period: listFilter('select', 'Time range', {
-                    default: '24h',
-                    value: values.period ?? '24h',
-                }),
-            }}
-            expanded_id={null}
-            expanded_events={[]}
-            expanded_events_pagination={null}
-        />,
-    );
-}
-
-it('Activity: first run names what appears here, without Clear filters', () => {
-    activity({});
-    expectFirstRun('No changes in the last 24 hours.');
-});
-
-it.each([
-    ['a search', { q: 'api' }],
-    ['a check', { check: 'uptime' as const }],
-    ['the 7-day period', { period: '7d' }],
-])(
-    'Activity: %s shows the filtered state with Clear filters in the toolbar',
-    (_, filters) => {
-        activity(filters);
-        expectFiltered('No changes in this range.');
-    },
-);
 
 function runs(values: Record<string, string | null>) {
     render(

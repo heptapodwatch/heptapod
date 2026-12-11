@@ -349,29 +349,6 @@ it('refuses a client channel mute once its site has moved to another client', fu
 });
 
 /*
- * The web feed shows the client of each row's site. The request pauses after its head events query, the site moves, and the
- * eager-loaded site would show the new client: the row is left out instead.
- */
-it('leaves out a web activity row whose site moved while its relations were loaded', function (): void {
-    $fixture = siteWriteRaceFixture();
-    $member = User::factory()->create(['client_scope' => ClientScope::Restricted, 'last_active_at' => now()]);
-    $member->assignRole('Member');
-    $member->clients()->sync([$fixture['from']->id]);
-    $fixture['site']->update(['friendly_name' => 'raced-site-'.$fixture['site']->id]);
-    $check = Check::factory()->create(['site_id' => $fixture['site']->id, 'type' => CheckKey::Uptime]);
-    Event::factory()->create(['check_id' => $check->id, 'client_id' => $fixture['from']->id, 'from_result' => CheckResult::Failed,
-        'to_result' => CheckResult::Succeeded, 'occurred_at' => now()->subHour(), 'notification_routed_at' => now()->subHour()]);
-    $this->actingAs($member)->get('/activity')->assertOk()->assertSee('raced-site-'.$fixture['site']->id);
-    app('auth')->forgetGuards();
-
-    $response = siteWriteRace(siteWriteRaceMove($fixture), 'GET', '/activity', webUser: $member, pauseAfter: 'select * from "events" where "type" <>');
-
-    expect($response['status'])->toBe(200)
-        ->and($response['body'])->toBeString()->not->toContain($fixture['to']->name)->not->toContain('raced-site-'.$fixture['site']->id)
-        ->and($response['waited'])->toBeTrue();
-});
-
-/*
  * Two admins on one window: a lifecycle change commits while the other's edit or deletion waits for the window. The
  * waiting request decides on the window as it is now.
  */

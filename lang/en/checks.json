@@ -64,8 +64,6 @@
     "Check timed out": "Check timed out",
     "Checks": "Checks",
     "Select at least one check.": "Select at least one check.",
-    "Certificate renewed": "Certificate renewed",
-    "DNS records verified": "DNS records verified",
     "Check could not run": "Check could not run",
     "Check nameserver sync": "Check nameserver sync",
     "Domain expiry changed": "Domain expiry changed",

@@ -34,12 +34,13 @@ use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 
-/** @return list<array<string, mixed>> Activity's event rows, newest first: each row's event, then the failure a paired recovery ends. */
+require_once __DIR__.'/../../Support/ActivityFeed.php';
+
+/** @return list<array{id: int, type: string, message: string, site_ref: string|null}> the cross-site event feed (GET /api/activity), newest first */
 function activityEvents(): array
 {
-    $groups = test()->get('/activity?period=all')->assertOk()->inertiaProps()['events']['data'];
-
-    return array_merge(...array_map(static fn (array $group): array => array_values(array_filter([$group['latest'], $group['earlier']])), $groups));
+    return array_map(static fn (array $row): array => ['id' => $row['event_id'], 'type' => $row['event_type'], 'message' => $row['display_headline'],
+        'site_ref' => $row['site_ref']], activityFeed());
 }
 
 beforeEach(function (): void {
@@ -62,7 +63,7 @@ it('shows meaningful transitions once with site identity and operator vocabulary
     $events = activityEvents();
     expect($events)->toHaveCount(2)->and($events[0]['id'])->toBe($recovered->id)
         ->and($events[0]['message'])->toBe('Recovered after 3m 12s')->and($events[1]['message'])->toBe('Down')
-        ->and($events[1]['site_name'])->toBe($check->site->displayName());
+        ->and($events[1]['site_ref'])->toBe('site:'.$check->site_id);
     $timeline = collect($this->get('/incidents/'.$incident->id)->inertiaProps()['timeline'])->pluck('event')->filter()->values();
     expect($timeline->pluck('id')->all())->toBe([$opened->id, $recovered->id])
         ->and($timeline->pluck('message')->all())->toBe(['Down', 'Recovered after 3m 12s']);
@@ -238,7 +239,7 @@ it('presents historical check facts rather than the latest result', function (Ch
     expect(activityEvents()[0]['message'])->toBe($message);
 })->with([
     'performance warning' => [CheckKey::Performance, 'causes.response_time', ['seconds' => 2.8, 'threshold' => 2.5], ['average_response_time_in_ms' => 2800], [], 'Warning: response time 2.8 s > 2.5 s'],
-    'certificate expiry' => [CheckKey::CertificateHealth, 'causes.certificate_expiry', ['days' => 9, 'presentation' => 'direct'], [], ['certificate_details' => ['valid_until' => '2026-10-12T11:59:00Z']], 'Certificate expires in 9 days'],
+    'certificate expiry' => [CheckKey::CertificateHealth, 'causes.certificate_expiry', ['days' => 9, 'presentation' => 'direct'], [], ['certificate_details' => ['valid_until' => '2026-10-12T11:59:00Z'], 'certificate_checks' => [], 'certificate_chain_issuers' => []], 'Certificate expires in 9 days'],
     'DNS changes' => [CheckKey::Dns, 'dns.changed', [], [], [], 'A records changed: 1 removed, 1 added.'],
 ]);
 
@@ -272,7 +273,7 @@ it('shows recovery even when a transient failure did not reach the incident thre
     $check = Check::factory()->create();
     Event::factory()->for($check)->create(['from_result' => CheckResult::Errored, 'to_result' => CheckResult::Succeeded]);
     $this->actingAs($owner);
-    expect(activityEvents()[0])->toMatchArray(['message' => 'Recovered', 'severity' => 'recovered', 'incident_id' => null]);
+    expect(activityEvents()[0]['message'])->toBe('Recovered');
 });
 
 it('localizes the retained component identifier when its name is missing', function (string $locale, string $name, array $payload): void {
@@ -283,7 +284,7 @@ it('localizes the retained component identifier when its name is missing', funct
         'component_id' => 17, 'payload' => $payload, 'to_result' => CheckResult::Failed]);
 
     $this->actingAs($owner);
-    expect(activityEvents()[0]['message_params']['component'])->toBe($name);
+    expect(activityEvents()[0]['message'])->toStartWith($name.':');
 })->with([
     ['en', 'Component #17', ['result' => 'failed']],
     ['de', 'Komponente #17', ['result' => 'failed']],
@@ -314,10 +315,9 @@ it('keeps component names and recovery facts distinct in a shared timeline', fun
     $this->actingAs($owner);
     $rows = collect(activityEvents())->keyBy('id');
     expect($rows[$events[0]->id]['message'])->toBe('Backup [redacted]: '.$failed);
-    expect($rows[$events[1]->id]['message'])->toBe('Backup [redacted]: '.$backupRecovery)
-        ->and($rows[$events[1]->id]['duration_seconds'])->toBe(192)->and($rows[$events[1]->id]['time'])->toBe($at->toIso8601String());
+    expect($rows[$events[1]->id]['message'])->toBe('Backup [redacted]: '.$backupRecovery);
     expect($rows[$events[2]->id]['message'])->toBe('Cleanup: '.$failed);
-    expect($rows[$events[3]->id]['message'])->toBe('Cleanup: '.$cleanupRecovery)->and($rows[$events[3]->id]['duration_seconds'])->toBe(120);
+    expect($rows[$events[3]->id]['message'])->toBe('Cleanup: '.$cleanupRecovery);
     expect(json_encode($rows, JSON_THROW_ON_ERROR))->not->toContain('task-private-secret');
 })->with([
     ['en', 'Failed', 'Recovered after 3m 12s', 'Recovered after 2m'],

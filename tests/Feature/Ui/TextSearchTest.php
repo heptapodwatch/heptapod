@@ -11,14 +11,12 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Illuminate\Support\Facades\DB;
-use Tests\Support\QueryPlanWork;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-30T12:00:00Z'));
 });
 
-/** A site with an open incident and one activity event, so every search surface can list it. */
+/** A site with an open incident, so every search surface can list it. */
 function searchableSite(Client $client, string $url, ?string $name = null, CheckResult $result = CheckResult::Failed): Site
 {
     $site = Site::factory()->for($client)->create(['url' => $url, 'friendly_name' => $name]);
@@ -32,14 +30,13 @@ function searchableSite(Client $client, string $url, ?string $name = null, Check
 /**
  * The site ids each surface lists for $search, in its order, and whether the list fell back to similar matches.
  *
- * @return array{list: list<int>, similar: bool, picker: list<int>, palette: list<int>, incidents: list<int>, activity: list<int>, activity_similar: bool}
+ * @return array{list: list<int>, similar: bool, picker: list<int>, palette: list<int>, incidents: list<int>}
  */
 function sitesFoundEverywhere(string $search): array
 {
     $list = test()->get('/sites?'.http_build_query(['filter' => ['search' => $search]]),
         ['X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'sites,filters'])->assertOk()->inertiaProps();
     $palette = test()->getJson('/search?'.http_build_query(['q' => $search]))->assertOk();
-    $activity = test()->get('/activity?'.http_build_query(['q' => $search]))->assertOk()->inertiaProps();
 
     return [
         'list' => array_column($list['sites'], 'id'),
@@ -47,8 +44,6 @@ function sitesFoundEverywhere(string $search): array
         'picker' => array_column(test()->getJson('/pickers/sites?'.http_build_query(['q' => $search]))->assertOk()->json('options'), 'id'),
         'palette' => array_column($palette->json('sites'), 'id'),
         'incidents' => array_values(array_unique(array_column($palette->json('incidents'), 'site_id'))),
-        'activity' => array_values(array_unique(array_column(array_column($activity['events']['data'], 'latest'), 'site_id'))),
-        'activity_similar' => $activity['filters']['q']['similar'],
     ];
 }
 
@@ -59,7 +54,7 @@ it('finds the same site the same way on every surface', function (string $search
     $this->actingAs($owner);
 
     expect(sitesFoundEverywhere($search))->toBe(['list' => [$markt->id], 'similar' => false, 'picker' => [$markt->id], 'palette' => [$markt->id],
-        'incidents' => [$markt->id], 'activity' => [$markt->id], 'activity_similar' => false]);
+        'incidents' => [$markt->id]]);
 })->with([
     'host without scheme' => 'dermarktladen.de',
     'full URL with www' => 'https://www.dermarktladen.de/',
@@ -87,11 +82,10 @@ it('ranks typos after better matches in the palette and the picker, and lists th
 
     $typo = sitesFoundEverywhere('marktladn');
     expect($typo['list'])->toEqualCanonicalizing([$exact->id, $prefix->id, $substring->id, $similar->id])->and($typo['similar'])->toBeTrue()
-        ->and($typo['activity_similar'])->toBeTrue()->and($typo['activity'])->toEqualCanonicalizing($typo['list'])
         ->and($typo['palette'])->toEqualCanonicalizing($typo['list']);
 
     $nothing = sitesFoundEverywhere('zahnarzt');
-    expect($nothing)->toMatchArray(['list' => [], 'similar' => false, 'picker' => [], 'palette' => [], 'activity' => [], 'activity_similar' => false]);
+    expect($nothing)->toMatchArray(['list' => [], 'similar' => false, 'picker' => [], 'palette' => []]);
 });
 
 it('lists clients similar to a search only when none matched', function (): void {
@@ -119,7 +113,7 @@ it('never finds what the user cannot see, similar matches included', function ()
 
     foreach (['dermarktladen', 'dermarkltaden', 'marktladen süd'] as $search) {
         $found = sitesFoundEverywhere($search);
-        expect(array_merge($found['list'], $found['picker'], $found['palette'], $found['incidents'], $found['activity']))->not->toContain($hidden->id);
+        expect(array_merge($found['list'], $found['picker'], $found['palette'], $found['incidents']))->not->toContain($hidden->id);
         $palette = $this->getJson('/search?'.http_build_query(['q' => $search]))->assertOk();
         expect($palette->json('clients.*.id'))->not->toContain($hiddenClient->id)->and($palette->json('servers'))->toBe([]);
         $clients = $this->get('/clients?'.http_build_query(['filter' => ['search' => $search]]))->assertOk()->inertiaProps();
@@ -164,7 +158,7 @@ it('ranks a whole-field match first and searches a site address without its quer
 
     $found = sitesFoundEverywhere('der marktladen');
     expect($found['palette'])->toBe([$whole->id, $acrossFields->id])->and($found['picker'])->toBe([$whole->id, $acrossFields->id]);
-    expect(sitesFoundEverywhere('newsletter'))->toMatchArray(['list' => [], 'picker' => [], 'palette' => [], 'activity' => []])
+    expect(sitesFoundEverywhere('newsletter'))->toMatchArray(['list' => [], 'picker' => [], 'palette' => []])
         ->and(sitesFoundEverywhere('shop.example/catalog')['palette'])->toHaveCount(1);
 });
 
@@ -198,54 +192,4 @@ it('keeps %, _ and \\ literal in similar matches and drops words that are only a
             ->and(sitesFoundEverywhere($search)['list'])->toEqualCanonicalizing([$fenwick->id, $other->id]);
     }
     expect(sitesFoundEverywhere('https:// fenwick')['palette'])->toBe([$fenwick->id]);
-});
-
-it('reads Activity through the matching sites, never through every event of the period', function (): void {
-    $owner = User::factory()->owner()->create();
-    $client = Client::factory()->create(['name' => 'Acme']);
-    $quiet = searchableSite($client, 'https://quiet.example', 'Quiet');
-    $loud = Site::factory()->for($client)->create(['url' => 'https://loud.example', 'friendly_name' => 'Loud']);
-    $check = Check::factory()->for($loud)->create();
-    $rows = [];
-    foreach (range(1, 3000) as $n) {
-        $rows[] = ['check_id' => $check->id, 'site_id' => $loud->id, 'type' => 'check.result_changed', 'occurred_at' => now()->subSeconds($n * 60)->format('Y-m-d H:i:s.uP'),
-            'from_result' => 'succeeded', 'to_result' => 'warning', 'payload_version' => 1, 'payload' => '{}', 'suppressed' => false,
-            'site_name' => 'Loud', 'site_url' => $loud->url, 'client_name' => 'Acme', 'client_id' => $client->id, 'suppression_evaluated_at' => now()->format('Y-m-d H:i:s.uP')];
-    }
-    foreach (array_chunk($rows, 1000) as $chunk) {
-        DB::table('events')->insert($chunk);
-    }
-    DB::statement('ANALYZE events');
-    $this->actingAs($owner);
-
-    foreach (['quiet' => 1, 'quiett' => 1, 'zzqxv' => 0] as $search => $groups) {
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $props = $this->get('/activity?'.http_build_query(['q' => $search, 'period' => '30d']))->assertOk()->inertiaProps();
-        $queries = DB::getQueryLog();
-        DB::disableQueryLog();
-        expect($props['events']['data'])->toHaveCount($groups);
-        foreach ($queries as $query) {
-            if (str_contains($query['query'], '"events"')) {
-                expect(QueryPlanWork::scannedRows($query['query'], $query['bindings']))->toBeLessThan(300, "$search: ".$query['query']);
-            }
-        }
-    }
-});
-
-it('restarts the Activity timeline when a scroll cursor was read in another match mode', function (): void {
-    $owner = User::factory()->owner()->create();
-    $client = Client::factory()->create(['name' => 'Acme']);
-    $site = searchableSite($client, 'https://dermarktladen.de', 'Laden');
-    $event = Event::query()->where('site_id', $site->id)->sole();
-    $this->actingAs($owner);
-    $version = $this->get('/activity')->assertOk()->inertiaPage()['version'];
-    $scroll = fn (string $before) => $this->get('/activity?'.http_build_query(['q' => 'dermarkltaden', 'before' => $before]),
-        ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'activity/index', 'X-Inertia-Partial-Data' => 'events']);
-
-    expect($this->get('/activity?q=dermarkltaden')->assertOk()->inertiaProps()['filters']['q']['similar'])->toBeTrue();
-    $scroll('s'.$event->id)->assertOk()->assertJsonCount(0, 'props.events.data');
-    // Now a site matches the typo itself: the strict chain starts over instead of failing on the similar cursor.
-    searchableSite($client, 'https://dermarkltaden.example', 'Typo');
-    $scroll('s'.$event->id)->assertStatus(409)->assertHeader('X-Inertia-Location', url('/activity?q=dermarkltaden'));
 });

@@ -37,7 +37,7 @@ The check's page shows the expiry date; within **Expiry warning** days of it the
 | **Failed**      | The domain has expired, or the registry reports an at-risk status (`pending_delete`, `redemption_period`, `client_hold`, or `server_hold`).                                 | Sign in to your registrar right away to renew the domain or clear the hold.             |
 | **Check error** | The RDAP or WHOIS lookup timed out, returned unreadable data, was blocked by outbound policy, or the registry only offers web-based HTTP WHOIS.                             | Wait for the next scheduled run or verify RDAP and WHOIS connectivity from your server. |
 
-Domain emits `domain.expiry_changed` (when expiry shifts by more than 1 day) and `domain.registration_changed` (when the registrar or status flags change). Both appear in Activity and follow the **Changes** category in [Notifications](../notifications.md).
+Domain emits `domain.expiry_changed` (when expiry shifts by more than 1 day) and `domain.registration_changed` (when the registrar or status flags change). Both appear in the check history and follow the **Changes** category in [Notifications](../notifications.md).
 
 ## DNS
 
@@ -53,7 +53,7 @@ When a record changes, open the **DNS** tab to inspect the diff. If the change w
 | **Additional hostnames**           | `extra_cnames`                 | None          | Up to 20 extra hostnames to watch in the same check, such as a `www` alias or API host.                                                                                                          |
 | **Skip record types**              | `ignored_record_types`         | None          | Record types to skip when they rotate often.                                                                                                                                                     |
 | **Check nameserver sync**          | `check_nameservers_in_sync`    | Off (`false`) | Verify that every authoritative nameserver reports the same SOA serial and monitored non-`A`/`AAAA` records (`A` and `AAAA` are excluded because geo-DNS and anycast answers legitimately vary). |
-| **Accept changes automatically**   | `accept_changes_automatically` | Off (`false`) | Save record changes as the new baseline automatically while still logging change events in history and Activity.                                                                                 |
+| **Accept changes automatically**   | `accept_changes_automatically` | Off (`false`) | Save record changes as the new baseline automatically while still logging change events in history.                                                                                              |
 
 ### DNS results
 

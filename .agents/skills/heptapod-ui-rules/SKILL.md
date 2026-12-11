@@ -82,7 +82,6 @@ Every primary view answers one question; ordering, density and liveness follow f
 | Check detail | What does this check see now, and what can I do about it? |
 | Incidents | What broke (a site check, a server, Heptapod itself), when, for how long, is it still going? |
 | Incident detail | Everything about this episode, on one page. |
-| Activity | What changed? |
 | System health | Is Heptapod itself OK? |
 | Runs | What is the system doing right now? |
 

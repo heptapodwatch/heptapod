@@ -81,7 +81,7 @@ const RouteAccess = [
     'DELETE sites/{site}' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'DELETE sites/{site}/checks/{check}/snooze' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET /' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
-    'GET activity' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET activity' => ['owner' => 301, 'admin' => 301, 'member' => 301, 'memberall' => 301, 'outsider' => 301, 'unroled' => 301, 'bearer' => 401, 'guest' => 401],
     'GET api/activity' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/clients' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/clients/{client}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'limited' => 404, 'guest' => 401],

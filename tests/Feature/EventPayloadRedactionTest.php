@@ -28,10 +28,10 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mime\Email;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
+require_once __DIR__.'/../Support/ActivityFeed.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-29T12:00:00Z'));
@@ -58,23 +58,16 @@ function recordRedirectCause(string $siteUrl, string $targetUrl): array
         new CheckOutcome(RunResult::Errored, 'crawl.start_redirect_off_site', ['start_redirect_target_url' => $targetUrl], null, error: new CheckError(RuntimeException::class, 'Start URL redirects off site.'))));
     dispatchNotifications();
     $owner = User::factory()->owner()->create();
-    $message = null;
-    test()->actingAs($owner)->get('/activity?period=all')->assertOk()->assertInertia(function (Assert $page) use (&$message): Assert {
-        $message = json_encode($page->toArray()['props']['events'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-
-        return $page;
-    });
+    test()->actingAs($owner);
+    $message = json_encode(activityFeed($owner), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    expect($message)->not->toBe('[]');
     $mail = $transport->messages()->sole()->getOriginalMessage();
     expect($mail)->toBeInstanceOf(Email::class);
     $payload = json_encode(Event::query()->where('type', 'incident.opened')->sole()->payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     // Deleting the site scrubs retained payloads again and leaves Activity without a live check to consult.
     test()->delete('/sites/'.$check->site_id, ['name' => 'Redaction shop'])->assertRedirect();
-    $deletedActivity = null;
-    test()->get('/activity?period=all')->assertOk()->assertInertia(function (Assert $page) use (&$deletedActivity): Assert {
-        $deletedActivity = json_encode($page->toArray()['props']['events'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-
-        return $page;
-    });
+    $deletedActivity = json_encode(activityFeed($owner), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    expect($deletedActivity)->not->toBe('[]');
 
     return [
         'payload' => $payload,
@@ -133,12 +126,9 @@ it('masks a signed sitemap issue URL in the issues event, Activity and the alert
     $record([['url' => $listed, 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => 404]]);
     dispatchNotifications();
     $owner = User::factory()->owner()->create();
-    $activity = null;
-    $this->actingAs($owner)->get('/activity?period=all')->assertOk()->assertInertia(function (Assert $page) use (&$activity): Assert {
-        $activity = json_encode($page->toArray()['props']['events'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-
-        return $page;
-    });
+    $this->actingAs($owner);
+    $activity = json_encode(activityFeed($owner), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    expect($activity)->not->toBe('[]');
     $payload = json_encode(Event::query()->where('type', 'sitemap.issues_changed')->sole()->payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     $mail = $transport->messages()->sole()->getOriginalMessage();
     expect($mail)->toBeInstanceOf(Email::class);
@@ -159,13 +149,10 @@ it('masks secrets in component names on the component path', function (): void {
         'payload' => ['component_id' => 7, 'name' => 'Disk component-secret-1234 site-key-5678 https://other.fixtures.test/a?page=2&token=wild-token-1234 https://other.fixtures.test/b?page=3', 'old_status' => 'ok', 'status' => 'failed', 'endpoint' => 'https://other.fixtures.test/b?page=3']]);
     $owner = User::factory()->owner()->create();
 
-    $this->actingAs($owner)->get('/activity?period=all')->assertOk()->assertInertia(function (Assert $page): Assert {
-        $activity = json_encode($page->toArray()['props']['events'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        expect($activity)->not->toContain('component-secret-1234', 'site-key-5678', 'wild-token-1234')
-            ->toContain('https://other.fixtures.test/a?page=2&token=[redacted]', 'https://other.fixtures.test/b?page=3');
-
-        return $page;
-    });
+    $activity = json_encode(activityFeed($owner), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    expect($activity)->not->toBe('[]');
+    expect($activity)->not->toContain('component-secret-1234', 'site-key-5678', 'wild-token-1234')
+        ->toContain('https://other.fixtures.test/a?page=2&token=[redacted]', 'https://other.fixtures.test/b?page=3');
 });
 
 it('redacts nested event string values without changing keys, scalar leaves or protocol facts', function (): void {

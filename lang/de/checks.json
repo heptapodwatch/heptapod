@@ -64,8 +64,6 @@
     "Check timed out": "Zeitlimit der Prüfung überschritten",
     "Checks": "Prüfungen",
     "Select at least one check.": "Mindestens eine Prüfung auswählen.",
-    "Certificate renewed": "Zertifikat erneuert",
-    "DNS records verified": "DNS-Einträge geprüft",
     "Check could not run": "Prüfung konnte nicht ausgeführt werden",
     "Check nameserver sync": "Nameserver-Abgleich prüfen",
     "Domain expiry changed": "Domain-Ablaufdatum geändert",

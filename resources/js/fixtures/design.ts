@@ -616,7 +616,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 1,
             site_id: 23,
             client_id: null,
@@ -639,7 +638,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 2,
             site_id: 22,
             client_id: null,
@@ -662,7 +660,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 3,
             site_id: 21,
             client_id: null,
@@ -685,7 +682,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 4,
             site_id: 1,
             client_id: null,
@@ -708,7 +704,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 5,
             site_id: 3,
             client_id: null,
@@ -731,7 +726,6 @@ export const dashboardEvents: EventDto[] = (
         {
             run_id: null,
             check_id: null,
-            server_id: null,
             id: 6,
             site_id: 23,
             client_id: null,
@@ -827,61 +821,6 @@ function checkHistoryFixture(site: SiteDto, check: CheckDto) {
         },
     );
     return { ...detail, history };
-}
-
-export function overviewEvents(site: SiteDto): EventDto[] {
-    if (site.state === 'pending') return [];
-    return (
-        [
-            ...dashboardEvents.filter((event) => event.site_id === site.id),
-            {
-                run_id: null,
-                check_id: null,
-                server_id: null,
-                id: 101,
-                site_id: site.id,
-                client_id: null,
-                icon_url: null,
-                icon_backing: 'none',
-                site_name: site.name,
-                client_name: clients.find(
-                    (client) => client.id === site.client_id,
-                )!.name,
-                type: 'certificate.renewed',
-                severity: 'info',
-                incident_id: null,
-                message_params: {},
-                changes: [],
-                check: 'certificate_health',
-                time: new Date(snapshotNow - 10800000).toISOString(),
-                message: 'Certificate renewed',
-                duration_seconds: null,
-            },
-            {
-                run_id: null,
-                check_id: null,
-                server_id: null,
-                id: 102,
-                site_id: site.id,
-                client_id: null,
-                icon_url: null,
-                icon_backing: 'none',
-                site_name: site.name,
-                client_name: clients.find(
-                    (client) => client.id === site.client_id,
-                )!.name,
-                type: 'dns.verified',
-                severity: 'info',
-                incident_id: null,
-                message_params: {},
-                changes: [],
-                check: 'dns',
-                time: new Date(snapshotNow - 86400000).toISOString(),
-                message: 'DNS records verified',
-                duration_seconds: null,
-            },
-        ] satisfies EventDto[]
-    ).sort((left, right) => Date.parse(right.time) - Date.parse(left.time));
 }
 
 export const incidentSnapshot: DesignIncidentDto[] = [

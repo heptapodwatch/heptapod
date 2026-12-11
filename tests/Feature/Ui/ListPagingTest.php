@@ -11,7 +11,6 @@ use Heptapod\Http\ListPageSize;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
-use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -24,30 +23,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-04T12:00:00Z'));
     $this->withoutVite();
-});
-
-it('pages one Activity group\'s own events', function (): void {
-    $owner = User::factory()->owner()->create();
-    $check = Check::factory()->for(Site::factory()->for(Client::factory()))->create();
-    // The outbox assigns flap groups when it records a transition; these alternating transitions carry theirs directly.
-    $group = null;
-    foreach (range(12, 1) as $minute) {
-        $failed = $minute % 2 === 0;
-        $group ??= Event::factory()->for($check)->create(['occurred_at' => now()->subMinutes($minute),
-            'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Failed])->id;
-        if ($minute < 12) {
-            Event::factory()->for($check)->create(['occurred_at' => now()->subMinutes($minute), 'flap_group_id' => $group,
-                'from_result' => $failed ? CheckResult::Succeeded : CheckResult::Failed, 'to_result' => $failed ? CheckResult::Failed : CheckResult::Succeeded]);
-        }
-    }
-    $members = Event::query()->where('flap_group_id', $group)->orWhere('id', $group)->orderByDesc('occurred_at')->pluck('id');
-    expect($members)->toHaveCount(12);
-
-    $this->actingAs($owner)->get('/activity?group='.$group.'&activity_events_per_page=10')->assertInertia(fn (Assert $page): Assert => $page
-        ->has('expanded_events', 10)->where('expanded_events.0.id', $members[0])
-        ->where('expanded_events_pagination.total', 12)->where('expanded_events_pagination.last_page', 2));
-    $this->get('/activity?group='.$group.'&activity_events_page=2&activity_events_per_page=10')->assertInertia(fn (Assert $page): Assert => $page
-        ->has('expanded_events', 2)->where('expanded_events.0.id', $members[10])->where('expanded_events.1.id', $members[11]));
 });
 
 it('pages crawl check tab findings and not-verifiable rows, respects the cookie and keeps permissions unchanged', function (): void {

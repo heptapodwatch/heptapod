@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Heptapod\Addons\Servers\Http\ServersController;
 use Heptapod\Addons\Servers\ServerReader;
-use Heptapod\Http\Controllers\ActivityController;
 use Heptapod\Http\Controllers\ClientsIndexController;
 use Heptapod\Http\Controllers\IncidentsIndexController;
 use Heptapod\Http\Controllers\MaintenanceController;
@@ -23,7 +22,6 @@ use Heptapod\Queries\UpcomingReader;
 function filteredListActions(): array
 {
     return [
-        'activity/index' => [ActivityController::class, '__invoke'],
         'clients/index' => [ClientsIndexController::class, '__invoke'],
         'incidents/index' => [IncidentsIndexController::class, '__invoke'],
         'maintenance/index' => [MaintenanceController::class, 'index'],

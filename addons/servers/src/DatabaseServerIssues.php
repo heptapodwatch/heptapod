@@ -12,10 +12,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Server issues as core delivers and shows them. Scoped to one request: an Activity page asks once per server whether it
- * still exists.
- */
+/** Server issues as core delivers and shows them. Scoped to one request: it reads once which servers still exist. */
 final class DatabaseServerIssues implements ServerIssues
 {
     /** @var array<int, true>|null the ids of the servers that exist, read once */
@@ -59,9 +56,7 @@ final class DatabaseServerIssues implements ServerIssues
         }
 
         return new ServerIssueMessage(__('servers.alert.'.$kind->value.'.title', ['server' => $serverName], $locale), $summary, $lead, $rows,
-            $this->exists($serverId) ? route('servers.show', $serverId) : null,
-            $kind === ServerIssueKind::NoReport && $resolution === null
-                ? ['key' => 'servers.alert.no_report.summary', 'params' => ['time' => $this->text($facts, 'last_report_at')]] : null);
+            $this->exists($serverId) ? route('servers.show', $serverId) : null);
     }
 
     public function open(string $locale, string $timezone): array

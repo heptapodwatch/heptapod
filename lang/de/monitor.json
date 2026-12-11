@@ -59,7 +59,6 @@
     "Site settings": "Website-Einstellungen",
     "Type the site name to confirm": "Zur Bestätigung den Namen der Website eingeben",
     "This sends real requests to the site. The schedule does not move.": "Dadurch werden echte Anfragen an die Website gesendet. Der regelmäßige Zeitplan bleibt unverändert.",
-    "activity.recovered": "Wiederhergestellt",
     "Follow": "Folgen",
     "sparkline.failures_one": "{{count}} fehlgeschlagener Lauf in den letzten 24 Std.",
     "sparkline.failures_other": "{{count}} fehlgeschlagene Läufe in den letzten 24 Std.",
