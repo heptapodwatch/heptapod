@@ -52,6 +52,10 @@ case "${1:-all}" in
             composer test:types -- --compact
         fi
         ;;
+    arch)
+        # CI runs the Arch suite in its own step, outside the PHP groups; without it here, Arch drift first shows up in CI.
+        bash scripts/run-tests.sh ci-arch --compact
+        ;;
     frontend)
         npm run check
         npm run lint
@@ -79,12 +83,12 @@ case "${1:-all}" in
         )
         ;;
     all)
-        for group in php frontend generated; do
+        for group in php arch frontend generated; do
             bash "$0" "$group"
         done
         ;;
     *)
-        echo 'Usage: scripts/ci-checks.sh [all|php|php-static|php-rector|php-analyse|frontend|generated]' >&2
+        echo 'Usage: scripts/ci-checks.sh [all|php|php-static|php-rector|php-analyse|arch|frontend|generated]' >&2
         exit 2
         ;;
 esac
