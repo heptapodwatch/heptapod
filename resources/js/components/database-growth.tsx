@@ -99,7 +99,7 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                       })
             }
         >
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                 <StatTile
                     bordered
                     label={t('Now')}

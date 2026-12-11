@@ -278,7 +278,7 @@ export default function Email({
                         'The mail transport is read-only; credentials are never shown.',
                     )}
                 >
-                    <dl className="grid gap-4 sm:grid-cols-3">
+                    <dl className="grid gap-4 @lg/content:grid-cols-3">
                         <ConfigValue
                             label={t('Mail transport')}
                             value={instancePage.mailer}

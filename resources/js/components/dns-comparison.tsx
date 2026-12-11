@@ -340,7 +340,7 @@ export function DnsComparison({
                                     'Compare accepted and current records',
                                 )}
                             >
-                                <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                                <div className="mt-3 grid gap-4 @2xl/content:grid-cols-2">
                                     <div>
                                         <SectionHeading
                                             level={4}

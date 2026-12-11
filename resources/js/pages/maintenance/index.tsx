@@ -827,7 +827,7 @@ export default function MaintenanceIndex({
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex xl:justify-end">
+                                <div className="flex @4xl/table:justify-end">
                                     <RowActions
                                         label={
                                             window.name ??
@@ -1006,7 +1006,7 @@ export default function MaintenanceIndex({
                             message={errors.target_id}
                         />
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 @lg/content:grid-cols-2">
                         <div className="space-y-1">
                             <Label htmlFor="maintenance-start">
                                 {t('Starts')}

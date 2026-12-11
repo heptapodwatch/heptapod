@@ -410,7 +410,7 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                     triggerClassName="text-cell font-medium"
                     summary={t('Check details')}
                 >
-                    <dl className="mt-2 grid gap-2 text-muted-foreground sm:grid-cols-2">
+                    <dl className="mt-2 grid gap-2 text-muted-foreground @lg/content:grid-cols-2">
                         <div>
                             <dt>{t('Status evaluated at')}</dt>
                             <dd>{timestamp(updates.evaluated_at)}</dd>

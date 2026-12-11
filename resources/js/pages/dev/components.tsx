@@ -553,7 +553,7 @@ function FoundationsSection() {
             <div className="space-y-5">
                 {colorTokenGroups.map((group) => (
                     <SubGroup key={group.labelKey} title={t(group.labelKey)}>
-                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+                        <div className="grid grid-cols-2 gap-3 @lg/content:grid-cols-4 @3xl/content:grid-cols-6 @4xl/content:grid-cols-8">
                             {group.tokens.map((token) => (
                                 <div key={token} className="min-w-0 space-y-1">
                                     <div
@@ -598,7 +598,7 @@ function FoundationsSection() {
                     {typeScaleTokens.map((item) => (
                         <div
                             key={item.token}
-                            className="grid gap-2 px-4 py-3 sm:grid-cols-[14rem_minmax(0,1fr)] sm:items-baseline"
+                            className="grid gap-2 px-4 py-3 @lg/content:grid-cols-[14rem_minmax(0,1fr)] @lg/content:items-baseline"
                         >
                             <div className="min-w-0 space-y-0.5">
                                 <code className="block font-mono text-label text-foreground">
@@ -616,7 +616,7 @@ function FoundationsSection() {
                 </div>
             </SubGroup>
 
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 @3xl/content:grid-cols-2">
                 <SubGroup title={t('gallery.foundations.radii')}>
                     <div className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-4">
                         {radiusTokens.map((item) => (
@@ -655,7 +655,7 @@ function FoundationsSection() {
             </div>
 
             <SubGroup title={t('gallery.foundations.motion')}>
-                <div className="grid gap-3 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-3 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-3">
                     {motionTokens.map((item) => {
                         const value = readCssToken(item.token);
                         return (
@@ -702,7 +702,7 @@ function ActionsSection() {
             description={t('gallery.section.actions_desc')}
         >
             <SubGroup title={t('gallery.actions.matrix')}>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                     {buttonVariantsList.map((variant) => (
                         <div
                             key={variant}
@@ -746,7 +746,7 @@ function ActionsSection() {
             </SubGroup>
 
             <SubGroup title={t('gallery.actions.states')}>
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                     {buttonVariantsList.map((variant) => (
                         <div key={variant} className="space-y-3">
                             <Spec label={`Button variant="${variant}" + icon`}>
@@ -790,7 +790,7 @@ function ActionsSection() {
             </SubGroup>
 
             <SubGroup title={t('gallery.actions.links')}>
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-3">
                     <Spec label='TextLink variant="primary"'>
                         <TextLink href="/dev/components#foundations">
                             {t('Sites')}
@@ -990,7 +990,7 @@ function InputsSection() {
             description={t('gallery.section.inputs_desc')}
         >
             <SubGroup title="Input">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label="Input (rest)">
                         <Label htmlFor="g-input-rest" className="mb-1.5">
                             {t('gallery.inputs.state_rest')}
@@ -1043,7 +1043,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title='Input type="search" & PasswordInput'>
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label='Input type="search" (rest)'>
                         <Input
                             type="search"
@@ -1103,7 +1103,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="Textarea">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label="Textarea (rest)">
                         <Textarea
                             aria-label={t('gallery.inputs.state_rest')}
@@ -1146,7 +1146,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="NumberField">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label='NumberField unit="ms" (rest)'>
                         <NumberField
                             value={numRest}
@@ -1196,7 +1196,7 @@ function InputsSection() {
 
             <SubGroup title="DateTimeField & TimeField">
                 <div className="space-y-4 rounded-lg border bg-card p-4">
-                    <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="grid gap-4 @3xl/content:grid-cols-2">
                         <Spec label='DateTimeField timezone="Europe/Berlin" (rest)'>
                             <DateTimeField
                                 value={dtRest}
@@ -1235,7 +1235,7 @@ function InputsSection() {
                             />
                         </Spec>
                     </div>
-                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid gap-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                         <Spec label="TimeField (rest)">
                             <TimeField
                                 aria-label={t('gallery.inputs.state_rest')}
@@ -1278,7 +1278,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="Select">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label="Select (rest)">
                         <Select
                             value={selectRest}
@@ -1390,7 +1390,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="Combobox & MultiCombobox">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label="Combobox (rest)">
                         <Combobox
                             options={comboboxClientOptions}
@@ -1477,7 +1477,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="Checkbox, CheckboxField & Switch">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label="CheckboxField (rest)">
                         <div className="space-y-2">
                             <CheckboxField
@@ -1615,7 +1615,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="RadioGroup">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @4xl/content:grid-cols-4">
                     <Spec label='RadioGroup orientation="vertical" (rest)'>
                         <RadioGroup
                             orientation="vertical"
@@ -1693,7 +1693,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="RadioCards">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 lg:grid-cols-2">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @3xl/content:grid-cols-2">
                     <Spec label="RadioCards (rest)">
                         <RadioCards
                             label={t('gallery.inputs.state_rest')}
@@ -1738,7 +1738,7 @@ function InputsSection() {
             </SubGroup>
 
             <SubGroup title="InputOTP">
-                <div className="grid gap-4 rounded-lg border bg-card p-4 lg:grid-cols-2">
+                <div className="grid gap-4 rounded-lg border bg-card p-4 @3xl/content:grid-cols-2">
                     <Spec label="InputOTP (rest)">
                         <InputOTP
                             maxLength={6}
@@ -1921,7 +1921,7 @@ function NavigationSection({
                     />
                 </Spec>
 
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 @2xl/content:grid-cols-2">
                     <Spec label="SegmentedControl">
                         <SegmentedControl
                             label={t('Time range')}
@@ -1949,7 +1949,7 @@ function NavigationSection({
                     </Spec>
                 </div>
 
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid gap-4 @3xl/content:grid-cols-2">
                     <Spec label='WeekdayToggleGroup numbering="iso"'>
                         <span id="g-weekdays-label" className="sr-only">
                             Weekdays
@@ -2148,7 +2148,7 @@ function FeedbackSection() {
             </SubGroup>
 
             <SubGroup title={t('Colour · status')}>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                <div className="grid grid-cols-2 gap-3 @lg/content:grid-cols-3 @3xl/content:grid-cols-5">
                     {allSiteStates.map((state) => (
                         <div
                             key={state}
@@ -2224,7 +2224,7 @@ function FeedbackSection() {
                 </div>
             </SubGroup>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-4 @3xl/content:grid-cols-2">
                 <SubGroup title="Spinner & Skeleton">
                     <div className="space-y-4 rounded-lg border bg-card p-4">
                         <Spec label="Spinner">
@@ -2363,7 +2363,7 @@ function FeedbackSection() {
             </div>
 
             <SubGroup title="EmptyState & ContentState">
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid gap-4 @3xl/content:grid-cols-2">
                     <Spec label="EmptyState (first-run & filtered toggle)">
                         <div className="space-y-2">
                             <CheckboxField
@@ -2428,7 +2428,7 @@ function OverlaysSection() {
             title={t('gallery.section.overlays')}
             description={t('gallery.section.overlays_desc')}
         >
-            <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-3">
                 <Spec label="Dialog">
                     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                         <DialogTrigger asChild>
@@ -2776,7 +2776,7 @@ function OverlaysSection() {
                 </Spec>
             </div>
 
-            <div className="grid gap-4 rounded-lg border bg-card p-4 lg:grid-cols-2">
+            <div className="grid gap-4 rounded-lg border bg-card p-4 @3xl/content:grid-cols-2">
                 <Spec label="Tooltip & TooltipDetails (live triggers)">
                     <div className="flex flex-wrap gap-2">
                         <Tooltip>
@@ -2989,7 +2989,7 @@ function LayoutPatternsSection() {
                             >
                                 <SelectTrigger
                                     id="g-fs-interval"
-                                    className="w-full sm:w-64"
+                                    className="w-full @lg/content:w-64"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
@@ -3089,7 +3089,7 @@ function LayoutPatternsSection() {
                             </CardToolbarActions>
                         </CardAction>
                     </CardHeader>
-                    <CardContent className="grid gap-4 sm:grid-cols-3">
+                    <CardContent className="grid gap-4 @lg/content:grid-cols-3">
                         <StatTile
                             label={t('Uptime, 30 days')}
                             value="99.98 %"
@@ -3277,7 +3277,7 @@ function LayoutPatternsSection() {
                 </div>
             </Spec>
 
-            <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2">
+            <div className="grid gap-4 rounded-lg border bg-card p-4 @lg/content:grid-cols-2">
                 <Spec label="Avatar (sm · default · lg · AvatarBadge · AvatarGroup)">
                     <div className="flex flex-wrap items-center gap-4">
                         <Avatar size="sm">
@@ -3329,7 +3329,7 @@ function MonitoringSection() {
             title={t('Monitoring primitives')}
             description={t('gallery.section.monitoring_desc')}
         >
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 @2xl/content:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('States')}</CardTitle>
@@ -3423,7 +3423,7 @@ function MonitoringSection() {
             </Spec>
 
             <Spec label="MetricTile">
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 @2xl/content:grid-cols-3">
                     <MetricTile
                         label={t('Uptime, 30 days')}
                         value="99.98 %"
@@ -3445,7 +3445,7 @@ function MonitoringSection() {
                 </div>
             </Spec>
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 @2xl/content:grid-cols-2">
                 <Spec label='Sparkline state="down"'>
                     <Sparkline data={sampleSite.response} state="down" />
                 </Spec>
@@ -3467,7 +3467,7 @@ function MonitoringSection() {
                 />
             </Spec>
 
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-5 @2xl/content:grid-cols-2">
                 <div className="space-y-3">
                     <Spec label="ScheduleCard">
                         <ScheduleCard
@@ -3753,7 +3753,7 @@ function PeekSheet({
 function DiffBlock({ before, after }: { before: string; after: string }) {
     const { t } = useTranslation();
     return (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 @lg/content:grid-cols-2">
             <EvidenceBlock
                 title={t('Before')}
                 rows={[{ label: t('Value'), value: before }]}
@@ -3881,7 +3881,7 @@ function AttentionRow({
                 <span className="min-w-0 flex-1 truncate">{site.name}</span>
             </TruncatedText>
             <TruncatedText content={summary}>
-                <span className="hidden min-w-0 flex-1 truncate text-muted-foreground sm:block">
+                <span className="hidden min-w-0 flex-1 truncate text-muted-foreground @lg/content:block">
                     {summary}
                 </span>
             </TruncatedText>

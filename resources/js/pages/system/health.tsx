@@ -391,7 +391,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     )}
                 </section>
             )}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                 <StatTile
                     bordered
                     label={t('Scheduler')}
@@ -561,7 +561,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                 <SectionHeading id="conditions-heading">
                     {t('Service conditions at sample time')}
                 </SectionHeading>
-                <dl className="grid gap-x-6 sm:grid-cols-2">
+                <dl className="grid gap-x-6 @lg/content:grid-cols-2">
                     <div className="space-y-1 border-b border-border-soft py-3">
                         <dt className="text-cell font-medium">
                             {t('Dispatcher')}

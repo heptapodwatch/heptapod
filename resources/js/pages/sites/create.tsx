@@ -548,7 +548,7 @@ function AddSiteForm({
                                     'How this site appears in your portfolio.',
                                 )}
                             >
-                                <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid gap-4 @lg/content:grid-cols-2">
                                     <SiteNameField
                                         value={form.data.friendly_name}
                                         placeholder={host ?? undefined}

@@ -51,7 +51,7 @@ export function ClientFormFields(form: {
                 title={t('Client identity')}
                 description={t('Name and short name for this client.')}
             >
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @lg/content:grid-cols-2">
                     <div className="space-y-2">
                         <Label htmlFor="client-name">{t('Client name')}</Label>
                         <Input
@@ -108,7 +108,7 @@ export function ClientFormFields(form: {
                 description={t('Language and timezone for this client.')}
             >
                 <div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
+                    <div className="grid gap-4 @lg/content:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
                         <LanguageSelect
                             id="client-locale"
                             name="locale"
