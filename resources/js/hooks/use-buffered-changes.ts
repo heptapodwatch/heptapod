@@ -381,9 +381,10 @@ export function useBufferedChanges<T>(
  * A paged list's rows and its pager as one unit: while foreign changes wait behind "N new changes", the pager keeps
  * describing the rows shown ("21–25 of 25" never sits under an older page); Apply shows both.
  */
-export function useBufferedPage<T>(
+/** `pagination` may carry more facts about the page (a count): they change only when its rows do. */
+export function useBufferedPage<T, P extends Heptapod.Contracts.PaginationData>(
     rows: T[],
-    pagination: Heptapod.Contracts.PaginationData,
+    pagination: P,
     key: (row: T) => number | string,
     options: {
         contentKey?: (row: T) => string;

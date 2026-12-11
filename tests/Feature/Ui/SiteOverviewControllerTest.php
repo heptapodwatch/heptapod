@@ -78,7 +78,7 @@ it('serves scoped overview history and incident links without secrets', function
         ->where('site.state', 'check-error')->where('can_manage', false)->has('history', 90)->where('incidents.rows.0.id', $incident->id)
         // 388acc030 removes check-only charts from the site overview.
         ->where('incidents.rows.0.cause', 'errored')->missing('response_time')->missing('phase_series')
-        // The rail lists the checks; events live in Activity, what is coming in Upcoming.
+        // The rail lists the checks; each check's page has its history.
         ->missing('events')->missing('upcoming'));
     expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
     $this->get('/sites/'.$hidden->id)->assertNotFound();

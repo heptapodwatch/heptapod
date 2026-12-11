@@ -12,11 +12,9 @@ use Heptapod\Enums\IncidentCause;
 use Heptapod\Export\ExportResponse;
 use Heptapod\Http\ListPageSize;
 use Heptapod\Http\Requests\IncidentsFilterRequest;
-use Heptapod\Models\Incident;
 use Heptapod\Models\User;
 use Heptapod\Queries\IncidentsReader;
 use Illuminate\Container\Attributes\CurrentUser;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -25,55 +23,41 @@ final class IncidentExportController extends Controller
     /** GET incidents/export.{format}: the incidents the list shows for the same filters; `page`/`per_page` (This page) limit it to that page. */
     public function __invoke(#[CurrentUser] User $user, IncidentsFilterRequest $request, ExportFormat $format, IncidentsReader $reader): StreamedResponse
     {
-        $present = static function (Collection $incidents) use ($reader): \Generator {
-            /** @var Collection<int, Incident> $typed */
-            $typed = $incidents;
-            foreach ($reader->presentedRows($typed) as $index => $row) {
-                $site = $typed[$index]->site ?? throw new \LogicException('Incident site missing.');
-                $client = $site->client ?? throw new \LogicException('Incident site has no client.');
-                yield [(string) $row->id, (string) __($row->resolved_at === null ? 'incidents.state.open' : 'Resolved'), $row->site_name,
-                    $client->displayName(), (string) __('checks.'.$row->check->value.'.label'),
-                    (string) __($row->cause === IncidentCause::Errored ? 'Check error' : 'Failed'),
-                    $row->summary === null ? '' : (string) __($row->summary, $row->summary_params),
-                    $row->started_at, $row->resolved_at ?? '', (string) $row->duration_seconds];
+        // Server and system rows fill the columns as the list does: the name under Site, the type under Check.
+        $present = static function (iterable $keys) use ($reader, $user): \Generator {
+            foreach ($reader->listRows($user, $keys) as $row) {
+                $state = (string) __($row->resolved_at === null ? 'incidents.state.open' : ($row->server_issue?->closed_reason !== null ? 'Closed' : 'Resolved'));
+                $times = [$row->started_at, $row->resolved_at ?? '', (string) $row->duration_seconds];
+                yield match (true) {
+                    $row->incident !== null => [(string) $row->incident->id, $state, $row->incident->site_name, (string) $row->client_name,
+                        (string) __('checks.'.$row->incident->check->value.'.label'),
+                        (string) __($row->incident->cause === IncidentCause::Errored ? 'Check error' : 'Failed'),
+                        $row->incident->summary === null ? '' : (string) __($row->incident->summary, $row->incident->summary_params), ...$times],
+                    $row->server_issue !== null => ['', $state, $row->server_issue->server_name, '', (string) __('Server'),
+                        $row->server_issue->name, $row->server_issue->summary.($row->server_issue->closed_reason === null ? '' : ' · '.$row->server_issue->closed_reason), ...$times],
+                    $row->system_issue !== null => ['', $state, (string) __('System health'), '', (string) __('System'),
+                        (string) __($row->system_issue->title_key, $row->system_issue->details), '', ...$times],
+                    default => throw new \LogicException('An incident list row needs a payload.'),
+                };
             }
         };
         $number = ['ID', 'Duration (seconds)'];
 
         return ExportResponse::make(static function () use ($request, $format, $reader, $user, $present, $number): Table {
-            $query = $reader->filtered($user, $request->listFilters());
+            $query = $reader->history($user, $request->listFilters());
             if ($request->filled('page') || $request->filled('per_page')) {
                 $perPage = $request->filled('per_page') ? $request->integer('per_page') : ListPageSize::Default;
                 $page = max(1, $request->integer('page', 1));
-                $builder = $query->getEloquentBuilder()->with('site.client');
-                $builder->getQuery()->limit($perPage)->offset(($page - 1) * $perPage);
-                $pageRows = $builder->get()->values();
-                $total = $pageRows->count();
-                $rows = $present($pageRows);
+                $keys = $query->limit($perPage)->offset(($page - 1) * $perPage)->get()->all();
+                $total = count($keys);
+                $rows = $present($keys);
             } else {
-                // Snapshot ordered incident IDs inside the export's REPEATABLE READ transaction so cap decision, count and chunk reads share one snapshot.
-                /** @var list<int> $ids */
-                $ids = array_values(array_map(
-                    static fn (mixed $id): int => is_numeric($id) ? (int) $id : throw new \LogicException('Incident id must be numeric.'),
-                    (clone $query->getEloquentBuilder()->getQuery())->limit(Table::RowLimit + 1)->pluck('incidents.id')->all(),
-                ));
-                if (count($ids) > Table::RowLimit) {
-                    $total = $format === ExportFormat::Csv ? count($ids) : $query->getEloquentBuilder()->getQuery()->count();
-                } else {
-                    $total = count($ids);
-                }
-                $rows = (static function () use ($ids, $present): \Generator {
-                    foreach (array_chunk($ids, 500) as $chunkIds) {
-                        $chunkQuery = Incident::query()->with(['site.client', 'check']);
-                        $chunkQuery->getQuery()->whereIntegerInRaw('id', $chunkIds);
-                        $byId = $chunkQuery->get()->keyBy('id');
-                        $ordered = collect($chunkIds)
-                            ->map(static fn (int $id): ?Incident => $byId->get($id))
-                            ->filter(static fn (?Incident $incident): bool => $incident instanceof Incident)
-                            ->values();
-                        if ($ordered->isNotEmpty()) {
-                            yield from $present($ordered);
-                        }
+                // Snapshot the ordered keys inside the export's REPEATABLE READ transaction so cap decision, count and chunk reads share one snapshot.
+                $keys = (clone $query)->limit(Table::RowLimit + 1)->get()->all();
+                $total = count($keys) > Table::RowLimit && $format !== ExportFormat::Csv ? $query->count() : count($keys);
+                $rows = (static function () use ($keys, $present): \Generator {
+                    foreach (array_chunk($keys, 500) as $chunk) {
+                        yield from $present($chunk);
                     }
                 })();
             }

@@ -9,12 +9,10 @@ use Heptapod\Contracts\ServerIssueMessage;
 use Heptapod\Contracts\ServerIssueRowData;
 use Heptapod\Contracts\ServerIssues;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Server issues as core delivers and shows them. Scoped to one request: an Activity page asks once per server whether it
- * still exists.
- */
+/** Server issues as core delivers and shows them. Scoped to one request: it reads once which servers still exist. */
 final class DatabaseServerIssues implements ServerIssues
 {
     /** @var array<int, true>|null the ids of the servers that exist, read once */
@@ -26,15 +24,7 @@ final class DatabaseServerIssues implements ServerIssues
         $scope = $this->text($facts, 'scope');
         $resolution = $recovered ? $this->text($facts, 'resolution') : null;
         $back = $resolution === 'recovered';
-        $percent = static fn (string $key): string => self::number($facts, $key, $locale, \NumberFormatter::PERCENT);
-        $params = match ($kind) {
-            ServerIssueKind::DiskFull, ServerIssueKind::MemoryLow => ['mount' => $scope, 'value' => $percent('value'), 'threshold' => $percent('threshold'),
-                'minutes' => self::number($facts, 'minutes', $locale), 'resolved_value' => $back ? $percent('resolved_value') : ''],
-            ServerIssueKind::LoadHigh => ['value' => self::number($facts, 'value', $locale), 'threshold' => self::number($facts, 'threshold', $locale),
-                'per_core' => self::number($facts, 'per_core', $locale), 'cores' => self::number($facts, 'cores', $locale),
-                'minutes' => self::number($facts, 'minutes', $locale), 'resolved_value' => $back ? self::number($facts, 'resolved_value', $locale) : ''],
-            ServerIssueKind::NoReport => ['time' => $this->time($facts, 'last_report_at', $timezone), 'minutes' => self::number($facts, 'minutes', $locale)],
-        };
+        $params = $this->params($kind, $facts, $back, $locale, $timezone);
         $name = __('servers.issue.'.$kind->value, locale: $locale).($scope === '' ? '' : ' ('.$scope.')');
         $lead = match ($resolution) {
             null => __('servers.alert.'.$kind->value.'.lead', $params, $locale),
@@ -66,35 +56,12 @@ final class DatabaseServerIssues implements ServerIssues
         }
 
         return new ServerIssueMessage(__('servers.alert.'.$kind->value.'.title', ['server' => $serverName], $locale), $summary, $lead, $rows,
-            $this->exists($serverId) ? route('servers.show', $serverId) : null,
-            $kind === ServerIssueKind::NoReport && $resolution === null
-                ? ['key' => 'servers.alert.no_report.summary', 'params' => ['time' => $this->text($facts, 'last_report_at')]] : null);
+            $this->exists($serverId) ? route('servers.show', $serverId) : null);
     }
 
     public function open(string $locale, string $timezone): array
     {
-        $rows = [];
-        $issues = DB::table('server_issues')->join('servers', 'servers.id', '=', 'server_issues.server_id')->whereNull('server_issues.resolved_at')
-            ->orderByDesc('server_issues.opened_at')->orderByDesc('server_issues.id')
-            ->get(['server_issues.id', 'server_issues.server_id', 'server_issues.kind', 'server_issues.scope', 'server_issues.opened_at',
-                'server_issues.opened_values', 'servers.name']);
-        foreach ($issues as $issue) {
-            /** @var array<string, mixed> $row */
-            $row = (array) $issue;
-            $values = json_decode($this->text($row, 'opened_values'), true);
-            $kind = ServerIssueKind::from($this->text($row, 'kind'));
-            $scope = $this->text($row, 'scope');
-            $name = $this->text($row, 'name');
-            $serverId = $this->id($row, 'server_id');
-            $opened = CarbonImmutable::parse($this->text($row, 'opened_at'))->toIso8601String();
-            /** @var array<string, mixed> $facts */
-            $facts = [...(is_array($values) ? $values : []), 'kind' => $kind->value, 'scope' => $scope, 'opened_at' => $opened, 'server_id' => $serverId];
-            $rows[] = new ServerIssueRowData($this->id($row, 'id'), $serverId, $name, $kind->value,
-                __('servers.issue.'.$kind->value, locale: $locale).($scope === '' ? '' : ' ('.$scope.')'),
-                $this->message($facts, $name, false, $locale, $timezone)->summary, $opened);
-        }
-
-        return $rows;
+        return $this->rowsOf($this->issues()->whereNull('server_issues.resolved_at')->orderByDesc('server_issues.opened_at')->orderByDesc('server_issues.id'), $locale, $timezone);
     }
 
     public function openIssueServers(): Builder
@@ -102,6 +69,77 @@ final class DatabaseServerIssues implements ServerIssues
         // Without a join on servers: an open issue always has its server (a removed server's issues end with it).
         return DB::table('server_issues')->whereNull('resolved_at')->whereNotNull('server_id')->groupBy('server_id')
             ->select('server_id')->selectRaw('bool_or(kind <> ?) AS failed', [ServerIssueKind::NoReport->value]);
+    }
+
+    public function history(?int $serverId = null): Builder
+    {
+        $query = DB::table('server_issues')->select(['id', 'opened_at', 'resolved_at']);
+
+        return $serverId === null ? $query : $query->where('server_id', $serverId);
+    }
+
+    public function rows(array $ids, string $locale, string $timezone): array
+    {
+        return $this->rowsOf($this->issues()->whereIntegerInRaw('server_issues.id', $ids), $locale, $timezone);
+    }
+
+    /** The issues with their server's name; a removed server's issue keeps the name its opening alert recorded (events_server_issue_phase). */
+    private function issues(): Builder
+    {
+        return DB::table('server_issues')->leftJoin('servers', 'servers.id', '=', 'server_issues.server_id')
+            ->leftJoin('events as opening', static function (JoinClause $join): void {
+                $join->on('opening.server_issue_id', '=', 'server_issues.id')->where('opening.type', '=', 'server.issue_opened');
+            })
+            ->select(['server_issues.id', 'server_issues.server_id', 'server_issues.kind', 'server_issues.scope', 'server_issues.opened_at',
+                'server_issues.resolved_at', 'server_issues.opened_values', 'server_issues.resolved_values'])->selectRaw('coalesce(servers.name, opening.server_name) AS name');
+    }
+
+    /** @return list<ServerIssueRowData> */
+    private function rowsOf(Builder $issues, string $locale, string $timezone): array
+    {
+        $rows = [];
+        foreach ($issues->get() as $issue) {
+            /** @var array<string, mixed> $row */
+            $row = (array) $issue;
+            $rows[] = $this->row($row, $locale, $timezone);
+        }
+
+        return $rows;
+    }
+
+    /** @param array<string, mixed> $row */
+    private function row(array $row, string $locale, string $timezone): ServerIssueRowData
+    {
+        $values = json_decode($this->text($row, 'opened_values'), true);
+        // server_issues_kind (a CHECK constraint) holds the kinds; a row is still worded, never fails, if one is unknown here.
+        $kind = ServerIssueKind::tryFrom($this->text($row, 'kind'));
+        $scope = $this->text($row, 'scope');
+        $serverId = $row['server_id'] ?? null;
+        $opened = CarbonImmutable::parse($this->text($row, 'opened_at'))->toIso8601String();
+        $resolved = $row['resolved_at'] ?? null;
+        /** @var array<string, mixed> $facts */
+        $facts = [...(is_array($values) ? $values : []), 'scope' => $scope];
+        $name = ($kind === null ? __('servers.issue.unknown', locale: $locale) : __('servers.issue.'.$kind->value, locale: $locale)).($scope === '' ? '' : ' ('.$scope.')');
+        $closing = is_string($row['resolved_values'] ?? null) ? json_decode($row['resolved_values'], true) : null;
+        // A reason only a newer release writes still says the issue ended, without claiming a recovery.
+        $closedReason = match ($reason = is_array($closing) ? ($closing['reason'] ?? null) : null) {
+            null => null,
+            'server_removed', 'mount_ignored', 'mount_not_reported' => (string) __('servers.alert.ended.'.$reason, ['mount' => $scope], $locale),
+            default => (string) __('servers.issue.ended', locale: $locale),
+        };
+
+        return new ServerIssueRowData($this->id($row, 'id'), is_int($serverId) ? $serverId : null,
+            is_string($row['name'] ?? null) ? $row['name'] : __('servers.issue.removed_server', locale: $locale), $kind->value ?? $this->text($row, 'kind'), $name,
+            $kind === null ? $name : __('servers.alert.'.$kind->value.'.summary', $this->params($kind, $facts, false, $locale, $timezone), $locale), $opened,
+            $resolved === null ? null : CarbonImmutable::parse($this->text($row, 'resolved_at'))->toIso8601String(),
+            $closedReason);
+    }
+
+    public function serverName(int $serverId): ?string
+    {
+        $name = DB::table('servers')->where('id', $serverId)->value('name');
+
+        return is_string($name) ? $name : null;
     }
 
     public function serverCount(): int
@@ -137,6 +175,24 @@ final class DatabaseServerIssues implements ServerIssues
         }
 
         return $this->servers;
+    }
+
+    /**
+     * @param  array<string, mixed>  $facts
+     * @return array<string, string>
+     */
+    private function params(ServerIssueKind $kind, array $facts, bool $back, string $locale, string $timezone): array
+    {
+        $percent = static fn (string $key): string => self::number($facts, $key, $locale, \NumberFormatter::PERCENT);
+
+        return match ($kind) {
+            ServerIssueKind::DiskFull, ServerIssueKind::MemoryLow => ['mount' => $this->text($facts, 'scope'), 'value' => $percent('value'), 'threshold' => $percent('threshold'),
+                'minutes' => self::number($facts, 'minutes', $locale), 'resolved_value' => $back ? $percent('resolved_value') : ''],
+            ServerIssueKind::LoadHigh => ['value' => self::number($facts, 'value', $locale), 'threshold' => self::number($facts, 'threshold', $locale),
+                'per_core' => self::number($facts, 'per_core', $locale), 'cores' => self::number($facts, 'cores', $locale),
+                'minutes' => self::number($facts, 'minutes', $locale), 'resolved_value' => $back ? self::number($facts, 'resolved_value', $locale) : ''],
+            ServerIssueKind::NoReport => ['time' => $this->time($facts, 'last_report_at', $timezone), 'minutes' => self::number($facts, 'minutes', $locale)],
+        };
     }
 
     /** @param array<string, mixed> $row */

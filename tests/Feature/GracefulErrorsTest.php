@@ -223,20 +223,6 @@ it('renders signed-in navigation dead ends inside AppLayout, resets Inertia sing
         ->assertJsonPath('code', 'findings_snapshot_expired')
         ->assertJsonPath('message', __('errors.findings.expired'));
 
-    // Stale partial reload (Activity pruned group) keeps the feed instead of replacing the page with errors/show.
-    $version = $this->actingAs($owner)->get('/activity')->assertOk()->inertiaPage()['version'];
-    $this->actingAs($owner)
-        ->withHeaders([
-            'X-Inertia' => 'true',
-            'X-Inertia-Version' => $version ?? '',
-            'X-Inertia-Partial-Component' => 'activity/index',
-            'X-Inertia-Partial-Data' => 'expanded_events',
-        ])
-        ->get('/activity?group=999999&event_page=1')
-        ->assertRedirect(url('/activity'))
-        ->assertInertiaFlash('toast.type', 'info')
-        ->assertInertiaFlash('toast.message', __('errors.activity.group_pruned'));
-
     // Stale-tab Inertia mutation hitting 403/404 flashes back on failure path instead of opening a raw modal.
     $this->flushHeaders()
         ->actingAs($member)

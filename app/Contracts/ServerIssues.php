@@ -31,6 +31,24 @@ interface ServerIssues
      */
     public function openIssueServers(): Builder;
 
+    /**
+     * Every server issue, open or resolved, as the Incidents list unions it: exactly the columns `id`, `opened_at` and
+     * `resolved_at`. A query core embeds in a read of its own, so core never names a table of the servers addon.
+     */
+    public function history(?int $serverId = null): Builder;
+
+    /**
+     * These issues, open or resolved, worded like their opening alert in the viewer's locale and timezone. A removed
+     * server keeps the name its opening alert recorded. Unknown ids are skipped.
+     *
+     * @param  list<int>  $ids
+     * @return list<ServerIssueRowData>
+     */
+    public function rows(array $ids, string $locale, string $timezone): array;
+
+    /** The server's name; null once it is removed. */
+    public function serverName(int $serverId): ?string;
+
     /** How many servers there are. */
     public function serverCount(): int;
 

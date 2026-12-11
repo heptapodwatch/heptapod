@@ -308,7 +308,13 @@ export default function Status({
                                 {serverIssues.map((issue) => (
                                     <IssueRow
                                         key={issue.id}
-                                        href={serverShow.url(issue.server_id)}
+                                        href={
+                                            issue.server_id === null
+                                                ? serversIndex.url()
+                                                : serverShow.url(
+                                                      issue.server_id,
+                                                  )
+                                        }
                                         badge={
                                             <StatusBadge
                                                 state={

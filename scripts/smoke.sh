@@ -2,7 +2,8 @@
 # HTTP smoke for the running local stack: logs in as the standard demo user through the login form,
 # re-confirms the password for this session, then requires 200 from the main GET pages. The only redirects
 # accepted are the landing redirects (302) from / and /dashboard to /status and the exact 301 aliases of moved
-# pages (/settings/appearance to /settings/profile, the System pages' old addresses). Fails on any other status, on a login
+# pages (/settings/appearance to /settings/profile, the System pages' old addresses, the cut Activity and Upcoming).
+# Fails on any other status, on a login
 # page served in place of a page, or on a new error entry
 # in the Laravel log written during the run. Run after scripts/dev-up.sh.
 # Deliberately excluded: side-effecting GETs (cron pings, signed accept links, auth callbacks), downloads
@@ -45,7 +46,7 @@ site=$(jq -r '.site // empty' <<<"$entities")
 check=$(jq -r '.check // empty' <<<"$entities")
 incident=$(jq -r '.incident // empty' <<<"$entities")
 
-pages=(/status /upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
+pages=(/status '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
     /settings/profile /settings/security /settings/members /settings/api-tokens /settings/alerts)
 not_applicable=()
@@ -143,6 +144,9 @@ check_alias '/settings/updates?backup_archives_page=2' "$base/system/updates?bac
 # My notifications and the team's Notifications are sections of Settings › Alerts; mail links keep their channel.
 check_alias '/settings/notifications?channel=1' "$base/settings/alerts?channel=1#you"
 check_alias /settings/notifications/team "$base/settings/alerts#team"
+# Cut pages lead to where their content lives now, without their old filters.
+check_alias '/activity?period=7d' /incidents
+check_alias '/upcoming?days=30' /maintenance
 
 if [ "$failures" -gt 0 ]; then
     echo "smoke: $failures of $checked pages failed" >&2

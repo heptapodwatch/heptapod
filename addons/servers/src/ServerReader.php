@@ -175,20 +175,6 @@ final readonly class ServerReader
     }
 
     /**
-     * The issues of the servers matching $search: how Activity finds server events by their server.
-     *
-     * @return list<int>
-     */
-    public function matchingIssueIds(TextSearch $search): array
-    {
-        $servers = DB::table('servers')->select('servers.id');
-        $this->search($servers, $search);
-
-        /** @var list<int> */
-        return DB::table('server_issues')->whereIn('server_id', $servers)->pluck('id')->all();
-    }
-
-    /**
      * The bindings of StateSql: now, and the default "No report after".
      *
      * @return list<string|int>

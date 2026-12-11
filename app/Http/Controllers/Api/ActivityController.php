@@ -45,14 +45,14 @@ final class ActivityController extends Controller
             throw new \LogicException('Activity cursor state is invalid.');
         }
         $since = $state === null ? CarbonImmutable::now('UTC')->subDays($days) : CarbonImmutable::parse($state['since']);
-        $cursor = $state === null ? null : $events->activityCursor($user, $state['latest_id'], $since, null, $clientId, null);
+        $cursor = $state === null ? null : $events->activityCursor($user, $state['latest_id'], $since, $clientId);
         /** @var list<\stdClass&object{id: int, latest_id: int, check_id: int|null, ended_at: string, current_state: string|null, event_count: int, started_at: string, first_state: string|null, second_state: string|null}> $rows */
-        $rows = $events->activityGroups($user, $since, null, $clientId, null, cursor: $cursor, limit: $limit + 1)->get()->all();
+        $rows = $events->activityGroups($user, $since, $clientId, cursor: $cursor, limit: $limit + 1)->get()->all();
         $hasMore = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
         $latest = $events->activityHeadEvents($user, array_map(static fn (object $row): int => $row->latest_id, $rows));
         $clientNames = Client::query()->whereKey($latest->pluck('client_id')->filter()->unique()->values()->all())->pluck('name', 'id');
-        // The app's activity feed renders each group head through the same event presenter.
+        // Each group head is worded by the event presenter, as the incident timeline words its events.
         $messages = [];
         foreach ($events->present($latest->values()) as $presented) {
             $messages[$presented->id] = $presented->message;

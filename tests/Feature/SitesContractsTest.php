@@ -91,7 +91,6 @@ it('keeps explicit list client filters independent of stale session selection an
 })->with([
     ['/sites', 'sites', 'filter[client_id]'],
     ['/incidents', 'incidents', 'filter[client_id]'],
-    ['/activity', 'events.data', 'client'],
 ])->with(['Owner', 'Member']);
 
 it('counts late runs with the check-page engine definition and excludes foreign paused disabled and queued checks', function (): void {

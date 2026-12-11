@@ -80,14 +80,12 @@ Every primary view answers one question; ordering, density and liveness follow f
 | Sites | What do I watch, and how is each site? |
 | Site | Is this site OK? |
 | Check detail | What does this check see now, and what can I do about it? |
-| Incidents | What broke, when, for how long, is it still going? |
+| Incidents | What broke (a site check, a server, Heptapod itself), when, for how long, is it still going? |
 | Incident detail | Everything about this episode, on one page. |
-| Upcoming | What expires or happens in the coming weeks? |
-| Activity | What changed? |
 | System health | Is Heptapod itself OK? |
 | Runs | What is the system doing right now? |
 
-- Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. Upcoming and the site page apply changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
+- Live updates hold foreign structural changes behind "N new changes" while the user reads, or has a listbox, menu or dialog open; a closed control that only keeps focus does not hold them. The user's own action shows at once. The site page applies changes in place; the Runs board applies them live except while the user reads its history or has a menu open.
 - The PageHeader description is one useful line, not boilerplate. Client and site context is plain text above the title; status and facts never repeat the title.
 - Header actions are one cluster, always in this order: the one primary action · the gear (if any) · More (or, without a primary, the secondary buttons). A check also has Snooze, as a visible button before the primary: Snooze · Run check · gear · More. Never a lone More menu without a primary. Settings never sit in More.
 
@@ -214,7 +212,7 @@ Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: t
 
 ## Site page
 
-The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body starts with Needs attention (one row per check that needs the user, with its cause), then numbers worth a glance, then the site's newest incidents. Events, upcoming items and check tables live on their own pages. Where an alert goes is answered in Settings (the channels), not on site, check or incident pages.
+The site page answers "Is this site OK?": the header states the site state, the rail lists every check, and the body starts with Needs attention (one row per check that needs the user, with its cause), then numbers worth a glance, then the site's newest incidents. Events and check tables live on their own pages. Where an alert goes is answered in Settings (the channels), not on site, check or incident pages.
 
 ## Check detail
 
@@ -222,6 +220,10 @@ The site page answers "Is this site OK?": the header states the site state, the 
 - A turned-off check says "This check is turned off", never "Paused".
 - Evidence shows only what was recorded; never invent facts (a served IP, a chain trust) or a number guessed from generic parameters.
 - Alert sensitivity choices are `RadioCards`; the "What you would receive" preview derives from the actual timing, never fixed lengths. The custom fields and the preview sit behind one disclosure, open while Custom is saved or a field has an error.
+
+## Incidents
+
+Incidents is the one history of site incidents, server issues and system issues, newest first with open ones on top. Every incidents table, the client page's included, is `IncidentsTable`: State is Open or Resolved, only a site incident shows its number (`#12`), and each type keeps its own cause words (a server issue is never worded Down or Failed). A viewer sees only the types they may open.
 
 ## Incident episode
 

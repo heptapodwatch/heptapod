@@ -16,6 +16,8 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 
+require_once __DIR__.'/../Support/ActivityFeed.php';
+
 it('selects the board state with the demo command', function (string $scenario, ?SiteStatus $status): void {
     $this->artisan('heptapod:seed-demo', ['--scenario' => $scenario])->assertSuccessful();
     expect(User::query()->count())->toBe(1)
@@ -51,7 +53,7 @@ it('selects the board state with the demo command', function (string $scenario, 
     if ($scenario === 'calm') {
         expect(Check::query()->where('type', 'cron')->where('latest_run_result', CheckResult::Succeeded)->count())->toBe(19)
             ->and($this->get('/dashboard')->assertOk()->inertiaProps()['since_last_looked']['events_total'])->toBe(0)
-            ->and($this->get('/activity?period=all')->assertOk()->inertiaProps()['total'])->toBe(0);
+            ->and(activityFeed($owner))->toBe([]);
     }
     if ($scenario === 'attention') {
         expect(Check::query()->where('type', 'cron')->where('latest_run_result', CheckResult::Failed)->exists())->toBeTrue()

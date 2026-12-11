@@ -63,7 +63,7 @@ const BoundedPageLists = [
     'Heptapod\Data\Ui\ImportOhDearPageData::$timezones' => TimeZones,
     'Heptapod\Data\Ui\IncidentDetailPageData::$runs' => 'the incident\'s latest 20 runs and a link to Runs (Preview + link)',
     'Heptapod\Data\Ui\IncidentDetailPageData::$timeline' => 'the whole episode, collapsed into notification groups whose deliveries page on their own',
-    'Heptapod\Data\Ui\IncidentsIndexPageData::$clients' => RowClients,
+    'Heptapod\Data\Ui\IncidentsIndexPageData::$types' => 'the three incident types',
     'Heptapod\Data\Ui\MaintenanceIndexPageData::$window_clients' => 'the clients the listed windows target, at most one per window on the page',
     'Heptapod\Data\Ui\MaintenanceIndexPageData::$tags' => SelectChoices,
     'Heptapod\Data\Ui\MaintenanceIndexPageData::$timezones' => TimeZones,
@@ -98,14 +98,12 @@ const BoundedPageLists = [
     'Heptapod\Data\Ui\SitesIndexPageData::$clients' => RowClients,
     'Heptapod\Data\Ui\SitesIndexPageData::$sites_history' => 'one history entry per row of the paged sites',
     'Heptapod\Data\Ui\SitesIndexPageData::$tags' => SelectChoices,
-    'Heptapod\Data\Ui\UpcomingIndexPageData::$clients' => RowClients,
 ];
 
 /** Cursor lists: no total, so no PaginationData; their next page is a cursor or URL. @var array<string, array{string, string}> "Class::$property" => [pager property, the control it is passed to] */
 const PagedPageLists = [
     'Heptapod\Data\Ui\IncidentNotificationPageData::$deliveries' => ['next_cursor', 'Button'],
     'Heptapod\Data\Ui\RunsIndexPageData::$runs' => ['next_cursor', 'ListFooter'],
-    'Heptapod\Data\Ui\UpcomingIndexPageData::$items' => ['next_page_url', 'ListFooter'],
 ];
 
 /** Catalog strings that announce a cap or progress count but describe no UI list. @var array<string, string> key => reason */

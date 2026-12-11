@@ -663,7 +663,6 @@ foreach ($files as $path) {
         'resources/js/lib/date-time.ts',
         'resources/js/lib/format-cache.ts', // The formatter cache behind the presets.
         'resources/js/lib/monitor-time.ts',
-        'resources/js/lib/upcoming-calendar.ts',
         'resources/js/lib/findings-export.ts',
         'resources/js/pages/maintenance/index.tsx',
         'resources/js/components/ui/date-time-field.tsx', // Calendar grid and wall-time preview are purpose-specific formats.

@@ -16,7 +16,7 @@ The certificate check connects directly to your site over TLS and verifies the c
 
 Heptapod enables the certificate check automatically when you add an `https://` site. If you later change a site's URL to `http://` while the check is enabled, the check reports **Failed** because the site doesn't use HTTPS.
 
-Upcoming expiry dates also appear on the **Upcoming** page so you can track renewals across every client in one view.
+The check's page shows the expiry date. Before the certificate expires, the check turns **Warning**, and the site shows it on **Status** and **Sites**.
 
 When a certificate warning fires:
 
@@ -49,5 +49,5 @@ A valid certificate doesn't confirm that the application behind it is healthy. P
 
 - **Timeouts:** Each run has a 30-second job timeout and a 10-second network deadline covering DNS resolution, TCP connect, and TLS verification.
 - **Issuer changes:** The check compares the issuing organization (the issuer's `O` field, such as `Let's Encrypt`). A switch between intermediates of the same authority (such as `R10` and `R11`) is not a warning. The new intermediate still shows in the check timeline and the certificate change event. When either certificate names no organization, the check compares the issuer name instead.
-- **Certificate change events:** Whenever the leaf certificate's SHA-256 fingerprint changes, Heptapod emits `certificate_health.certificate_changed` and records the renewal or replacement in Activity and the check timeline. Enable the **Changes** category in [Notifications](../notifications.md) if you want alerts on routine renewals.
+- **Certificate change events:** Whenever the leaf certificate's SHA-256 fingerprint changes, Heptapod emits `certificate_health.certificate_changed` and records the renewal or replacement in the check timeline. Enable the **Changes** category in [Notifications](../notifications.md) if you want alerts on routine renewals.
 - **Custom CA roots (`CERTIFICATE_HEALTH_CA_FILE`):** Set `CERTIFICATE_HEALTH_CA_FILE` in `.env` (see [Configuration](../deploy/configuration.md)) to a readable PEM file to trust extra internal or private certificate authorities alongside the system root store. An unreadable file causes certificate runs to report **Check error**.

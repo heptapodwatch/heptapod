@@ -144,13 +144,13 @@ it('(c) neither restores nor runs a custom restoration while a visit to another 
     render(<Page onCloseAutoFocus={custom} />);
     const opener = open();
     responses.push({
-        component: 'activity/index',
-        url: '/activity',
+        component: 'incidents/index',
+        url: '/incidents',
         props: { errors: {}, locale: 'en' },
         version: null,
     });
     holdNext = true;
-    router.visit('/activity');
+    router.visit('/incidents');
     await settle();
 
     await escape();

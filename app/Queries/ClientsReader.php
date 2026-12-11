@@ -10,7 +10,7 @@ use Heptapod\Contracts\PaginationData;
 use Heptapod\Data\Ui\ClientData;
 use Heptapod\Data\Ui\ClientRowData;
 use Heptapod\Data\Ui\DashboardTilesData;
-use Heptapod\Data\Ui\IncidentData;
+use Heptapod\Data\Ui\IncidentListRowData;
 use Heptapod\Data\Ui\SiteRowData;
 use Heptapod\Enums\SiteStatus;
 use Heptapod\Models\Client;
@@ -101,14 +101,14 @@ final readonly class ClientsReader
             'pagination' => PaginationData::fromPaginator($page)];
     }
 
-    /** @return list<IncidentData> */
+    /** @return list<IncidentListRowData> the client's latest 20 incidents in the Incidents order: open first, then the newest start */
     public function incidents(User $user, int $id): array
     {
         $incidents = $this->incidents->scoped($user, includeArchived: true)->whereHas('site', static function (Builder $query) use ($id): void {
             $query->getQuery()->where('client_id', $id);
         });
-        $incidents->getQuery()->orderByDesc('opened_at')->orderByDesc('id')->limit(20);
+        $incidents->getQuery()->orderByRaw('resolved_at IS NOT NULL')->orderByDesc('first_failure_at')->orderByDesc('id')->limit(20);
 
-        return $this->incidents->presentedRows($incidents->get());
+        return array_map(IncidentListRowData::forSite(...), $this->incidents->presentedRows($incidents->get()));
     }
 }

@@ -1,7 +1,5 @@
 import Api from './Api'
 import InvitationController from './InvitationController'
-import UpcomingController from './UpcomingController'
-import ActivityController from './ActivityController'
 import LiveChangesController from './LiveChangesController'
 import SearchController from './SearchController'
 import PickerController from './PickerController'
@@ -57,8 +55,6 @@ import MailCanaryController from './MailCanaryController'
 const Controllers = {
     Api: Object.assign(Api, Api),
     InvitationController: Object.assign(InvitationController, InvitationController),
-    UpcomingController: Object.assign(UpcomingController, UpcomingController),
-    ActivityController: Object.assign(ActivityController, ActivityController),
     LiveChangesController: Object.assign(LiveChangesController, LiveChangesController),
     SearchController: Object.assign(SearchController, SearchController),
     PickerController: Object.assign(PickerController, PickerController),

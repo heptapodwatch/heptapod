@@ -43,6 +43,7 @@ import {
 } from '@/components/ui/dialog';
 import { Disclosure } from '@/components/ui/disclosure';
 import { useFormat } from '@/hooks/use-format';
+import { index as incidentsIndex } from '@/routes/incidents';
 import { destroy, index, snooze, unsnooze } from '@/routes/servers';
 import { rotate } from '@/routes/servers/token';
 import { agentInstallCommands } from '@/lib/server-agent-install';
@@ -53,7 +54,7 @@ type Install = Heptapod.Addons.Servers.Data.ServerPageData['install'];
 type ServerIssue = Heptapod.Addons.Servers.Data.ServerIssueData;
 
 /**
- * One open issue as a page notice: what is wrong, its threshold and since when; past issues live in Activity. While
+ * One open issue as a page notice: what is wrong, its threshold and since when; past issues are in Incidents. While
  * the server is snoozed the notice says the alerts wait (the issue stays visible).
  */
 function IssueNotice({
@@ -344,6 +345,17 @@ export default function ServerShow({
                                 </span>
                             )}
                             <ExperimentalBadge feature="servers" />
+                            <TextLink
+                                className="text-xs"
+                                href={incidentsIndex.url({
+                                    query: {
+                                        'filter[server_id]': server.id,
+                                        'filter[period]': 'all',
+                                    },
+                                })}
+                            >
+                                {t('Past incidents')}
+                            </TextLink>
                         </div>
                     }
                     meta={

@@ -14,11 +14,9 @@ import type { Auth } from '@/types';
 import {
     Activity,
     BellRing,
-    CalendarDays,
     Cpu,
     Globe,
     HeartPulse,
-    History,
     Import,
     KeyRound,
     Mail,
@@ -125,21 +123,6 @@ export const navigation: NavigationEntry[] = [
         icon: Wrench,
         group: 'When',
         shortcut: 'm',
-    },
-    // Not in the sidebar: the search palette and the G shortcuts open them.
-    {
-        title: 'Activity',
-        href: '/activity',
-        icon: History,
-        group: 'More',
-        shortcut: 'a',
-    },
-    {
-        title: 'Upcoming',
-        href: '/upcoming',
-        icon: CalendarDays,
-        group: 'More',
-        shortcut: 'u',
     },
     {
         title: 'Settings',

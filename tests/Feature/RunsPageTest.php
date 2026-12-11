@@ -323,3 +323,11 @@ it('pages the history only from a cursor inside the viewer\'s checks', function 
     expect($runsBefore($own))->toBe([$older])
         ->and($runsBefore($foreignCursor))->toBe($runsBefore($foreignCursor + 1000))->toBe([]);
 });
+
+it('does not share the late runs count with guests or users without a monitoring role', function (): void {
+    $guest = $this->get('/login')->assertOk()->inertiaPage();
+    expect($guest['props'])->not->toHaveKey('lateRunsCount');
+
+    $roleless = $this->actingAs(User::factory()->create())->get('/settings/profile')->assertOk()->inertiaPage();
+    expect($roleless['props'])->not->toHaveKey('lateRunsCount');
+});

@@ -59,7 +59,6 @@
     "Site settings": "Site settings",
     "Type the site name to confirm": "Type the site name to confirm",
     "This sends real requests to the site. The schedule does not move.": "This sends real requests to the site. The schedule does not move.",
-    "activity.recovered": "Recovered",
     "Follow": "Follow",
     "sparkline.failures_one": "{{count}} failure in the last 24 h",
     "sparkline.failures_other": "{{count}} failures in the last 24 h",

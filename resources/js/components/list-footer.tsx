@@ -108,7 +108,7 @@ export function ListFooter({
     pagination?: Heptapod.Contracts.PaginationData;
     /** The props a page or size change reloads, for a list that shares its page with others. */
     only?: string[];
-    /** Lists without a total (Runs history, Upcoming): the next page (null = disabled), and the previous one where it exists. */
+    /** Lists without a total (Runs history): the next page (null = disabled), and the previous one where it exists. */
     next?: PageLink;
     previous?: PageLink;
     /** A list action beside the pager (Runs: Show newest runs). */

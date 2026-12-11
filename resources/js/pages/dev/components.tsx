@@ -45,7 +45,6 @@ import { clientPagination, ListFooter } from '@/components/list-footer';
 import {
     CheckStrip,
     ContentState,
-    EventTimeline,
     StatusBadge,
     StatusDot,
     statusColor,
@@ -191,10 +190,8 @@ import { WeekdayToggleGroup } from '@/components/ui/weekday-toggle-group';
 import {
     bucketForState,
     clients,
-    dashboardEvents,
     galleryChecks,
     gallerySites,
-    overviewEvents,
     snapshotNow,
     states,
 } from '@/fixtures/design';
@@ -3515,16 +3512,6 @@ function MonitoringSection() {
                         <ShownOnceSecret
                             label={t('API token')}
                             value="demo-token-not-a-secret"
-                        />
-                    </Spec>
-                </div>
-                <div className="space-y-3">
-                    <Spec label="EventTimeline">
-                        <EventTimeline
-                            events={[
-                                ...dashboardEvents.slice(0, 2),
-                                ...overviewEvents(sampleSite),
-                            ]}
                         />
                     </Spec>
                 </div>

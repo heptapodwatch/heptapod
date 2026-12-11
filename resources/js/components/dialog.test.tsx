@@ -382,7 +382,7 @@ it('runs neither its own nor a custom restoration while the app leaves for anoth
     });
     render(<ConfigurePage onCloseAutoFocus={custom} />);
     const opener = openConfigure();
-    const visit = inertia.visit('/activity');
+    const visit = inertia.visit('/incidents');
     inertia.fire('before', { visit });
     await flushMicrotasks();
     inertia.fire('start', { visit });
@@ -392,7 +392,7 @@ it('runs neither its own nor a custom restoration while the app leaves for anoth
     expect(document.activeElement).not.toBe(opener);
     // The visit lands: the next close on the new page restores again.
     inertia.fire('navigate', {
-        page: inertia.page('/activity', 'activity/index'),
+        page: inertia.page('/incidents', 'incidents/index'),
     });
     inertia.fire('finish', { visit });
 });

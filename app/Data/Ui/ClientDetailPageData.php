@@ -15,7 +15,7 @@ final class ClientDetailPageData extends Data
 {
     /**
      * @param  ClosureLazy|list<SiteRowData>  $sites
-     * @param  ClosureLazy|list<IncidentData>  $incidents
+     * @param  ClosureLazy|list<IncidentListRowData>  $incidents
      */
     public function __construct(
         public readonly ClosureLazy|ClientData $client,

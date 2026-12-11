@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 use Heptapod\Addons\Servers\Http\ServersController;
 use Heptapod\Addons\Servers\ServerReader;
-use Heptapod\Http\Controllers\ActivityController;
 use Heptapod\Http\Controllers\ClientsIndexController;
 use Heptapod\Http\Controllers\IncidentsIndexController;
 use Heptapod\Http\Controllers\MaintenanceController;
 use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\SitesIndexController;
-use Heptapod\Http\Controllers\UpcomingController;
 use Heptapod\Http\Requests\IncidentsFilterRequest;
 use Heptapod\Queries\ClientsReader;
 use Heptapod\Queries\EventsReader;
@@ -24,14 +22,12 @@ use Heptapod\Queries\UpcomingReader;
 function filteredListActions(): array
 {
     return [
-        'activity/index' => [ActivityController::class, '__invoke'],
         'clients/index' => [ClientsIndexController::class, '__invoke'],
         'incidents/index' => [IncidentsIndexController::class, '__invoke'],
         'maintenance/index' => [MaintenanceController::class, 'index'],
         'servers/index' => [ServersController::class, 'index'],
         'sites/index' => [SitesIndexController::class, '__invoke'],
         'system/runs' => [RunsController::class, '__invoke'],
-        'upcoming/index' => [UpcomingController::class, '__invoke'],
     ];
 }
 
@@ -103,7 +99,6 @@ it('binds every declared key to a predicate and passes the complete definition t
     $pages = filteredListActions();
     $spatieReaders = [
         ClientsIndexController::class => [ClientsReader::class, 'index'],
-        IncidentsIndexController::class => [IncidentsReader::class, 'filtered'],
         ServersController::class => [ServerReader::class, 'pageQuery'],
         SitesIndexController::class => [SitesReader::class, 'pageQuery'],
     ];
@@ -117,6 +112,8 @@ it('binds every declared key to a predicate and passes the complete definition t
             $definition = strstr(listFilterMethodSource(IncidentsFilterRequest::class, 'definition'), "return [\n");
             $literal = substr((string) $definition, strlen('return '));
             $variable = '$filters';
+            // IncidentsReader::history applies each filter to the branches it concerns.
+            $source .= (string) file_get_contents((string) new ReflectionClass(IncidentsReader::class)->getFileName());
         } else {
             $found = preg_match('/(\$\w+)\s*=\s*ListFilters::read\(\$request,\s*(\[.*)/s', $source, $match);
             expect($found)->toBe(1);

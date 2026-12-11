@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const indexForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ indexForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentsIndexController::__invoke
-* @see app/Http/Controllers/IncidentsIndexController.php:21
+* @see app/Http/Controllers/IncidentsIndexController.php:20
 * @route '/incidents'
 */
 indexForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -82,7 +82,7 @@ index.form = indexForm
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 export const exportMethod = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -97,7 +97,7 @@ exportMethod.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 exportMethod.url = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -124,7 +124,7 @@ exportMethod.url = (args: { format: string | number } | [format: string | number
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 exportMethod.get = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -134,7 +134,7 @@ exportMethod.get = (args: { format: string | number } | [format: string | number
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 exportMethod.head = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -144,7 +144,7 @@ exportMethod.head = (args: { format: string | number } | [format: string | numbe
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 const exportMethodForm = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -154,7 +154,7 @@ const exportMethodForm = (args: { format: string | number } | [format: string | 
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 exportMethodForm.get = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -164,7 +164,7 @@ exportMethodForm.get = (args: { format: string | number } | [format: string | nu
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentExportController::__invoke
-* @see app/Http/Controllers/IncidentExportController.php:26
+* @see app/Http/Controllers/IncidentExportController.php:24
 * @route '/incidents/export.{format}'
 */
 exportMethodForm.head = (args: { format: string | number } | [format: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

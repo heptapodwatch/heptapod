@@ -34,6 +34,7 @@ use Inertia\Testing\AssertableInertia;
 use Spatie\Activitylog\Models\Activity;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
+require_once __DIR__.'/../Support/ActivityFeed.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-27T12:00:00Z'));
@@ -88,8 +89,7 @@ it('transfers the whole site and retained history through settings with an actor
     $this->actingAs($oldMember)->get('/sites/'.$site->id)->assertNotFound();
     $this->actingAs($newMember)->get('/sites/'.$site->id)->assertOk();
     $this->actingAs($owner)->delete('/sites/'.$site->id, ['name' => $site->displayName()])->assertRedirect();
-    $this->actingAs($oldMember)->get('/activity')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('events.data', 0));
-    $this->actingAs($newMember)->get('/activity')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->has('events.data', 1));
+    expect(activityFeed($oldMember))->toHaveCount(0)->and(activityFeed($newMember))->toHaveCount(1);
 })->with(['Owner', 'Admin']);
 
 it('rejects Members even when they can access both clients', function (bool $archived): void {
@@ -170,9 +170,9 @@ it('ends an open Down incident silently and opens a fresh episode for the new cl
         ->and($resolution->client_id)->toBe($target->id)
         ->and(Delivery::query()->where('event_id', $resolution->id)->exists())->toBeFalse();
     $this->get('/incidents/'.$ended->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('evidence.recovery_summary', 'incidents.resolution.moved_to_client'));
-    $this->get('/activity')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('events.data.0.latest.id', $resolution->id)->where('events.data.0.latest.message_params.administrative_resolution', true));
+        ->where('evidence.recovery_summary', 'incidents.resolution.moved_to_client')
+        ->where('timeline', fn ($entries): bool => collect($entries)->contains(fn (array $entry): bool => ($entry['event']['id'] ?? null) === $resolution->id
+            && $entry['event']['message_params']['administrative_resolution'] === true)));
 
     $this->travelTo(CarbonImmutable::parse('2026-10-27T12:31:00Z'));
     $observeDown();

@@ -122,39 +122,6 @@ export function incidentState(incident: {
     return incident.resolved_at ? 'ok' : incidentCauseState(incident);
 }
 
-/** An event's severity; info events use the centre-point info ring (the maintenance shape). */
-export function eventState(event: {
-    severity: Heptapod.Contracts.Notifications.AlertSeverity;
-    check: CheckKey | null;
-}): SiteState {
-    switch (event.severity) {
-        case 'recovered':
-            return 'ok';
-        case 'warning':
-            return 'warning';
-        case 'error':
-            return 'check-error';
-        case 'info':
-            return 'maintenance';
-        case 'down':
-            return event.check === 'uptime' ? 'down' : 'failed';
-    }
-}
-
-/**
- * The word for an event whose shape is shared with another state: a recovery is Recovered, not OK; an administrative
- * resolution (pause, disable, deletion, move) is Closed, never Recovered; an information event is Information.
- */
-export function eventLabel(event: {
-    severity: Heptapod.Contracts.Notifications.AlertSeverity;
-    message_params?: Record<string, string | number | boolean | null>;
-}): string | undefined {
-    if (event.message_params?.administrative_resolution === true)
-        return 'Closed';
-    if (event.severity === 'recovered') return 'activity.recovered';
-    return event.severity === 'info' ? 'Information' : undefined;
-}
-
 /** Daily uptime buckets: a failed day is an uptime outage, interruptions read as Warning. */
 export const bucketStates = {
     ok: 'ok',

@@ -895,12 +895,14 @@ readonly severity: string | null,
 };
 export type ServerIssueRowData = {
 readonly id: number,
-readonly server_id: number,
+readonly server_id: number | null,
 readonly server_name: string,
 readonly kind: Heptapod.Addons.Servers.ServerIssueKind,
 readonly name: string,
 readonly summary: string,
 readonly opened_at: string,
+readonly resolved_at: string | null,
+readonly closed_reason: string | null,
 };
 export type ServerSearchData = {
 readonly id: number,
@@ -1190,29 +1192,6 @@ readonly cron_definitions: number | null,
 };
 }
 namespace Ui {
-export type ActivityBatchData = {
-readonly data: Heptapod.Data.Ui.ActivityGroupData[],
-};
-export type ActivityGroupData = {
-readonly id: number,
-readonly latest: Heptapod.Data.Ui.EventData,
-readonly event_count: number,
-readonly started_at: string,
-readonly ended_at: string,
-readonly first_state: Heptapod.Contracts.CheckResult | null,
-readonly second_state: Heptapod.Contracts.CheckResult | null,
-readonly current_state: Heptapod.Contracts.CheckResult | null,
-readonly earlier: Heptapod.Data.Ui.EventData | null,
-};
-export type ActivityPageData = {
-readonly events: Heptapod.Data.Ui.ActivityBatchData,
-readonly head: Heptapod.Data.Ui.ActivityBatchData | undefined,
-readonly retention_days: number,
-readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
-readonly expanded_id: number | null,
-readonly expanded_events: Heptapod.Data.Ui.EventData[],
-readonly expanded_events_pagination: Heptapod.Contracts.PaginationData | null,
-};
 export type AddSitePageData = {
 readonly checks: Heptapod.Data.Ui.CheckOptionData[],
 readonly can_create_site: boolean,
@@ -1442,7 +1421,7 @@ readonly client: Heptapod.Data.Ui.ClientData,
 readonly summary: Heptapod.Data.Ui.DashboardTilesData,
 readonly sites: Heptapod.Data.Ui.SiteRowData[],
 readonly sites_pagination: Heptapod.Contracts.PaginationData,
-readonly incidents: Heptapod.Data.Ui.IncidentData[],
+readonly incidents: Heptapod.Data.Ui.IncidentListRowData[],
 readonly can_manage: boolean,
 };
 export type ClientMemberData = {
@@ -1565,7 +1544,6 @@ readonly client_id: number | null,
 readonly changes: Heptapod.Contracts.CheckRunPresentationPartData[],
 readonly run_id: number | null,
 readonly check_id: number | null,
-readonly server_id: number | null,
 };
 export type FinishedRunData = {
 readonly id: number,
@@ -1718,6 +1696,16 @@ readonly recovery_summary_params: Record<string, string | number | boolean | nul
 readonly retained_good_results_since_recovery: number | null,
 readonly good_results_capped: boolean,
 };
+export type IncidentListRowData = {
+readonly key: string,
+readonly started_at: string,
+readonly resolved_at: string | null,
+readonly duration_seconds: number,
+readonly incident: Heptapod.Data.Ui.IncidentData | null,
+readonly client_name: string | null,
+readonly server_issue: Heptapod.Contracts.ServerIssueRowData | null,
+readonly system_issue: Heptapod.SystemHealth.SystemIssueRowData | null,
+};
 export type IncidentNotificationGroupData = {
 readonly id: string,
 readonly event_type: string,
@@ -1759,10 +1747,11 @@ readonly note_author: string | null,
 readonly notification_group: Heptapod.Data.Ui.IncidentNotificationGroupData | null,
 };
 export type IncidentsIndexPageData = {
-readonly incidents: Heptapod.Data.Ui.IncidentData[],
+readonly incidents: Heptapod.Data.Ui.IncidentListRowData[],
 readonly incidents_pagination: Heptapod.Contracts.PaginationData,
+readonly open_count: number,
+readonly types: Heptapod.Enums.IncidentType[],
 readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
-readonly clients: Heptapod.Data.Ui.ClientData[],
 readonly summary: Heptapod.Data.Ui.IncidentSummaryData,
 };
 export type InstancePageData = {
@@ -2380,31 +2369,6 @@ export type TagData = {
 readonly id: number,
 readonly name: string,
 };
-export type UpcomingIndexPageData = {
-readonly items: Heptapod.Data.Ui.UpcomingItemData[],
-readonly next_page_url: string | null,
-readonly previous_page_url: string | null,
-readonly per_page: number,
-readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
-readonly calendar_now: string,
-readonly clients: Heptapod.Data.Ui.ClientData[],
-};
-export type UpcomingItemData = {
-readonly key: string,
-readonly date: string,
-readonly type: string,
-readonly site_name: string | null,
-readonly client_name: string | null,
-readonly detail: string,
-readonly url: string,
-readonly target_type: string | null,
-readonly target_id: number | null,
-readonly target_label: string | null,
-readonly site_count: number | null,
-readonly icon_url: string | null,
-readonly icon_backing: Heptapod.Enums.SiteIconBacking,
-readonly client_id: number | null,
-};
 export type UpdatesPageData = {
 readonly updatesPage: Heptapod.Data.Ui.UpdatesSettingsPageData,
 };
@@ -2509,6 +2473,7 @@ export type ImportRunStatus = 'planned' | 'queued' | 'running' | 'completed' | '
 export type ImportSection = 'sites' | 'maintenance' | 'cron' | 'channels';
 export type IncidentCause = 'failed' | 'errored';
 export type IncidentResolutionReason = 'check_disabled' | 'site_paused' | 'site_deleted' | 'moved_to_client';
+export type IncidentType = 'site' | 'server' | 'system';
 export type NotificationCategory = 'outage' | 'failure' | 'check_error' | 'warning' | 'expiring' | 'recovery' | 'changes' | 'system' | 'servers' | 'report';
 export type NotificationMode = 'immediate' | 'digest' | 'off';
 export type RecipientKind = 'team' | 'user' | 'client';
@@ -2623,6 +2588,10 @@ readonly openedAt: string,
 readonly details: Record<string, number | string | null>,
 };
 export type SystemIssueKind = 'check_not_fresh' | 'disk_space_low' | 'maintenance_failed' | 'backup_failed' | 'backup_stale' | 'scheduler_stale' | 'checks_not_running' | 'mail_log_only' | 'mail_transport_dead' | 'notifications_stalled' | 'channel_failing' | 'monitor_outage' | 'site_deletion_stuck' | 'checks_waiting_for_engine';
+export type SystemIssueRowData = {
+readonly title_key: string,
+readonly details: Record<string, number | string | null>,
+};
 }
 }
 declare namespace Illuminate {

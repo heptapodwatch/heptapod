@@ -9,12 +9,10 @@ import {
 } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ActivityIndex from '@/pages/activity/index';
 import IncidentsIndex from '@/pages/incidents/index';
 import MaintenanceIndex from '@/pages/maintenance/index';
 import RunsIndex from '@/pages/system/runs';
 import SitesIndex from '@/pages/sites/index';
-import UpcomingIndex from '@/pages/upcoming/index';
 
 // Every list page with a filter bar picks its EmptyState variant from its own filters (heptapod-ui-rules Lists):
 // first-run copy (plus the create action for managers) by default, "No matching …" while a filter differs from its default.
@@ -135,8 +133,8 @@ function incidents(values: {
 }) {
     const filters = {
         status: listFilter('segmented', 'Status', {
-            default: 'open',
-            value: values.status ?? 'open',
+            default: 'all',
+            value: values.status ?? 'all',
         }),
         cause: listFilter('chip', 'Cause', { value: values.cause ?? null }),
         started_after: listFilter('date', 'Started on or after', {
@@ -150,9 +148,10 @@ function incidents(values: {
     render(
         <IncidentsIndex
             incidents={[]}
-            clients={[]}
             filters={filters}
             incidents_pagination={pagination}
+            open_count={0}
+            types={['site']}
             summary={{
                 count: 0,
                 total_duration_seconds: 0,
@@ -162,16 +161,16 @@ function incidents(values: {
     );
 }
 
-it('Incidents: the default Open view says what opens an incident, without Clear filters', () => {
+it('Incidents: the default view says what opens an incident, without Clear filters', () => {
     incidents({});
-    expectFirstRun('No open incidents');
+    expectFirstRun('No incidents in the last 30 days');
 });
 
 it.each([
     ['a cause from the URL', { cause: 'failed' as const }],
     ['a start date from the URL', { started_after: '2026-10-01' }],
     ['the all-time period', { period: 'all' }],
-    ['the All status', { status: 'all' }],
+    ['the Open status', { status: 'open' }],
     ['the Resolved status', { status: 'resolved' }],
 ])(
     'Incidents: %s shows the filtered state with Clear filters in the toolbar',
@@ -300,98 +299,6 @@ it('Sites: a filter behind the Filters menu shows as a chip in the bar that clea
         expect.anything(),
     );
 });
-
-function upcoming(changes: {
-    days?: string;
-    type?: string;
-    client_id?: number | null;
-}) {
-    render(
-        <UpcomingIndex
-            items={[]}
-            next_page_url={null}
-            previous_page_url={null}
-            per_page={50}
-            clients={[]}
-            filters={{
-                days: listFilter('segmented', 'Time range', {
-                    default: '90',
-                    value: changes.days ?? '90',
-                }),
-                type: listFilter('select', 'Type', {
-                    default: 'all',
-                    value: changes.type ?? 'all',
-                }),
-                client_id: listFilter('combobox', 'Client', {
-                    value:
-                        changes.client_id == null
-                            ? null
-                            : String(changes.client_id),
-                }),
-            }}
-            calendar_now="2026-10-21T12:00:00Z"
-        />,
-    );
-}
-
-it('Upcoming: first run names what appears here, without Clear filters', () => {
-    upcoming({});
-    expectFirstRun('Nothing scheduled in the next 90 days.');
-});
-
-it.each([
-    ['the 30-day range', { days: '30' }],
-    ['a type', { type: 'domain' }],
-    ['a client', { client_id: 4 }],
-])(
-    'Upcoming: %s shows the filtered state with Clear filters in the toolbar',
-    (_, changes) => {
-        upcoming(changes);
-        expectFiltered('Nothing scheduled in this range.');
-    },
-);
-
-function activity(values: { q?: string; check?: string; period?: string }) {
-    render(
-        <ActivityIndex
-            events={{ data: [] }}
-            head={undefined}
-            retention_days={90}
-            filters={{
-                q: listFilter('search', 'Filter by site or client', {
-                    value: values.q ?? null,
-                }),
-                check: listFilter('select', 'Check type', {
-                    value: values.check ?? null,
-                }),
-                period: listFilter('select', 'Time range', {
-                    default: '24h',
-                    value: values.period ?? '24h',
-                }),
-            }}
-            expanded_id={null}
-            expanded_events={[]}
-            expanded_events_pagination={null}
-        />,
-    );
-}
-
-it('Activity: first run names what appears here, without Clear filters', () => {
-    activity({});
-    expectFirstRun('No changes in the last 24 hours.');
-});
-
-it.each([
-    ['a search', { q: 'api' }],
-    ['a check', { check: 'uptime' as const }],
-    ['the 7-day period', { period: '7d' }],
-])(
-    'Activity: %s shows the filtered state with Clear filters in the toolbar',
-    (_, filters) => {
-        activity(filters);
-        expectFiltered('No changes in this range.');
-    },
-);
 
 function runs(values: Record<string, string | null>) {
     render(

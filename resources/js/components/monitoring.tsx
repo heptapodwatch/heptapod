@@ -1,16 +1,8 @@
 import { listCardPadding, tableRowHeight } from '@/components/ui/table';
-import { PresentationChanges } from '@/components/presentation-changes';
 import { SiteAvatar } from '@/components/site-avatar';
 import { EmptyState } from '@/components/empty-state';
-import { AlertCircle, Globe, Server } from 'lucide-react';
-import {
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-    type ReactNode,
-} from 'react';
-import { AbsoluteTime } from '@/components/absolute-time';
+import { AlertCircle, Globe } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EntityLink } from '@/components/entity-link';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -23,17 +15,12 @@ import {
     TooltipDetails,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { show as incidentShow } from '@/routes/incidents';
-import { show as checkShow } from '@/routes/sites/checks';
-import { show as serverShow } from '@/routes/servers';
 import { checkTypes } from '@/lib/check-types';
 import {
     bucketStates,
     checkMark,
     checkState,
     type CheckMark,
-    eventLabel,
-    eventState,
     runState,
     stateCountOrder,
     statusLabels,
@@ -46,13 +33,11 @@ import { cn } from '@/lib/utils';
 import type {
     CheckDto,
     CheckKey,
-    EventDto,
     ResponsePointDto,
     SiteDto,
     SiteState,
     UptimeBucketDto,
 } from '@/types/monitoring';
-import { TextLink } from '@/components/text-link';
 
 export const statusColor: Record<SiteState, string> = {
     ok: 'var(--status-ok)',
@@ -644,174 +629,6 @@ export function MonitoringTime({
     );
 }
 
-export function EventTimeline({
-    events,
-    showSiteName = false,
-    showClientName = false,
-    clock = false,
-    lead,
-    below,
-}: {
-    events: EventDto[];
-    showSiteName?: boolean;
-    /** Cross-site lists (Activity): the client after the check in the detail line. */
-    showClientName?: boolean;
-    /** Day-grouped lists show the event clock without repeating the date. */
-    clock?: boolean;
-    /** Text before the message, e.g. the earlier state of a collapsed pair ("Failed →"). */
-    lead?: (event: EventDto) => ReactNode;
-    /** Content under an event's detail line, e.g. a flapping group's own events. */
-    below?: (event: EventDto) => ReactNode;
-}) {
-    const { t } = useTranslation();
-    const format = useFormat();
-    return (
-        <ol className="space-y-0">
-            {events.map((event) => {
-                let message = format.messageWithTime(
-                    event.message,
-                    event.message_params,
-                );
-                if (
-                    event.severity === 'recovered' &&
-                    event.duration_seconds !== null &&
-                    event.message_params.result_change !== true &&
-                    event.message_params.presentation !== 'direct'
-                ) {
-                    message = t('events.recovered_after', {
-                        duration: format.duration(event.duration_seconds),
-                    });
-                    if (typeof event.message_params.component === 'string') {
-                        message = t('events.component_status', {
-                            component: event.message_params.component,
-                            message,
-                        });
-                    }
-                }
-                const incidentId = event.incident_id;
-                return (
-                    <li
-                        key={event.id}
-                        className="relative flex gap-4 border-l pb-6 pl-4 last:pb-0"
-                    >
-                        <span className="absolute top-1 -left-1">
-                            <StatusDot
-                                state={eventState(event)}
-                                label={eventLabel(event)}
-                            />
-                        </span>
-                        <div className="min-w-0 space-y-1">
-                            <div className="grid grid-cols-[6rem_1fr] items-baseline gap-4">
-                                <AbsoluteTime
-                                    value={event.time}
-                                    {...(clock
-                                        ? { mode: 'eventTime' as const }
-                                        : {
-                                              mode: 'listTime' as const,
-                                              seconds: true,
-                                          })}
-                                    className="text-xs text-muted-foreground"
-                                />
-
-                                <span className="text-sm">
-                                    {showSiteName && (
-                                        <>
-                                            <EntityLink
-                                                name={event.site_name}
-                                                href={
-                                                    event.server_id !== null
-                                                        ? serverShow.url(
-                                                              event.server_id,
-                                                          )
-                                                        : event.site_id === null
-                                                          ? undefined
-                                                          : `/sites/${event.site_id}`
-                                                }
-                                                className="align-middle"
-                                                icon={
-                                                    event.type.startsWith(
-                                                        'server.',
-                                                    ) ? (
-                                                        <Server
-                                                            aria-hidden
-                                                            className="size-4 text-muted-foreground"
-                                                        />
-                                                    ) : event.site_id ===
-                                                      null ? undefined : (
-                                                        <SiteAvatar
-                                                            name={
-                                                                event.site_name
-                                                            }
-                                                            iconUrl={
-                                                                event.icon_url
-                                                            }
-                                                            iconBacking={
-                                                                event.icon_backing
-                                                            }
-                                                        />
-                                                    )
-                                                }
-                                            />{' '}
-                                            ·{' '}
-                                        </>
-                                    )}
-                                    {lead?.(event)}
-                                    {incidentId != null ? (
-                                        <TextLink
-                                            href={incidentShow.url(incidentId)}
-                                        >
-                                            {message}
-                                        </TextLink>
-                                    ) : (
-                                        message
-                                    )}
-                                </span>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                <PresentationChanges changes={event.changes} />
-                                {event.changes.length > 0 && ' · '}
-                                {event.check !== null &&
-                                    (event.site_id !== null &&
-                                    event.check_id !== null ? (
-                                        <TextLink
-                                            variant="secondary"
-                                            href={checkShow.url({
-                                                site: event.site_id,
-                                                check: event.check_id,
-                                            })}
-                                        >
-                                            {t(checkTypes[event.check].label)}
-                                        </TextLink>
-                                    ) : (
-                                        t(checkTypes[event.check].label)
-                                    ))}
-                                {showClientName && event.client_name !== '' && (
-                                    <>
-                                        {event.check !== null && ' · '}
-                                        {event.client_name}
-                                    </>
-                                )}
-                                {event.duration_seconds !== null &&
-                                    event.duration_seconds > 0 && (
-                                        <>
-                                            {' '}
-                                            ·{' '}
-                                            <span className="font-mono tabular-nums">
-                                                {format.duration(
-                                                    event.duration_seconds,
-                                                )}
-                                            </span>
-                                        </>
-                                    )}
-                            </p>
-                            {below?.(event)}
-                        </div>
-                    </li>
-                );
-            })}
-        </ol>
-    );
-}
 export function SiteNameCell({
     site,
     compact = false,

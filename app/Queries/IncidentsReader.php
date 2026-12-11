@@ -9,16 +9,21 @@ use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\EngineMessage;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\ServerIssueRowData;
+use Heptapod\Contracts\ServerIssues;
+use Heptapod\Contracts\ServersAccess;
 use Heptapod\Contracts\TextSearch;
 use Heptapod\Data\Ui\IncidentBriefData;
 use Heptapod\Data\Ui\IncidentData;
 use Heptapod\Data\Ui\IncidentDeliveryData;
 use Heptapod\Data\Ui\IncidentEvidenceData;
+use Heptapod\Data\Ui\IncidentListRowData;
 use Heptapod\Data\Ui\IncidentNotificationGroupData;
 use Heptapod\Data\Ui\IncidentNotificationPageData;
 use Heptapod\Data\Ui\IncidentSummaryData;
@@ -27,6 +32,7 @@ use Heptapod\Enums\Capability;
 use Heptapod\Enums\DeliveryGroupOutcome;
 use Heptapod\Enums\DeliveryOutcome;
 use Heptapod\Enums\IncidentCause;
+use Heptapod\Enums\IncidentType;
 use Heptapod\Events\EventPresenter;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationEventTypes;
@@ -43,30 +49,36 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Heptapod\Support\RedactionContext;
+use Heptapod\SystemHealth\SystemIssueRowData;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilderBase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Spatie\QueryBuilder\QueryBuilder;
 
 final readonly class IncidentsReader
 {
     /** Event types the episode timeline shows, each with its mail group; other incident events' mail is listed separately. */
     public const array TimelineEventTypes = ['incident.opened', 'incident.cause_changed', 'incident.still_down', 'incident.resolved'];
 
-    /** The Incidents list and its export show open incidents unless the URL asks for resolved or all. */
-    public const string DefaultStatus = 'open';
+    /** The Incidents list and its export show open and resolved incidents unless the URL asks for one of them. */
+    public const string DefaultStatus = 'all';
 
-    public function __construct(private SitePolicy $policy, private NotificationEventTypes $notificationTypes, private CheckRunPresentations $presentations, private EventPresenter $eventPresenter, private ListPaging $paging) {}
+    public function __construct(private ServersAccess $servers, private SitePolicy $policy, private NotificationEventTypes $notificationTypes, private CheckRunPresentations $presentations, private EventPresenter $eventPresenter, private ListPaging $paging) {}
 
     /** @return Builder<Incident> */
     public function scoped(User $user, bool $includeArchived = false): Builder
     {
-        $sites = $this->policy->visibleSites($user, $includeArchived)->getQuery()->select('sites.id');
         $query = Incident::query()->with(['site', 'check']);
-        $query->getQuery()->whereIn('site_id', $sites);
+        $query->getQuery()->whereIn('site_id', $this->visibleSiteIds($user, $includeArchived));
 
         return $query;
+    }
+
+    /** The ids of the sites the user may see, as a query to embed. */
+    private function visibleSiteIds(User $user, bool $includeArchived = false): QueryBuilderBase
+    {
+        return $this->policy->visibleSites($user, $includeArchived)->getQuery()->select('sites.id');
     }
 
     /**
@@ -136,27 +148,192 @@ final readonly class IncidentsReader
         return $rows;
     }
 
-    /** @return QueryBuilder<Incident> */
-    public function filtered(User $user, ListFilters $filters): QueryBuilder
+    /** @return list<IncidentType> the types of incident this viewer may see, each by its own rule */
+    public function visibleTypes(User $user): array
     {
-        $query = $filters->query($this->scoped($user));
-        if ($filters->value('started_after') === null && $filters->value('started_before') === null
-            && ! $filters->hasValue('period')) {
-            $query->getEloquentBuilder()->getQuery()->where(static fn (QueryBuilderBase $period) => $period->where('first_failure_at', '>=', CarbonImmutable::now('UTC')->subDays(30)->format('Y-m-d H:i:s.uP'))->orWhereNull('resolved_at'));
+        return array_values(array_filter([
+            IncidentType::Site,
+            InstanceFeature::Servers->enabled() && $this->servers->allows($user) ? IncidentType::Server : null,
+            Capability::Manage->allows($user) ? IncidentType::System : null,
+        ]));
+    }
+
+    /**
+     * The types the viewer may see that can match the other filters: only site incidents while a filter only they have
+     * (client, check, cause) is set, only server issues while one server is chosen. The Type filter offers these.
+     *
+     * @param  list<string>  $set  the keys of the filters the request sets
+     * @return list<IncidentType>
+     */
+    public function reachableTypes(User $user, array $set): array
+    {
+        $siteOnly = array_intersect(['client_id', 'check', 'cause'], $set) !== [];
+        $serverOnly = in_array('server_id', $set, true);
+
+        return array_values(array_filter($this->visibleTypes($user), static fn (IncidentType $type): bool => (! $siteOnly || $type === IncidentType::Site)
+            && (! $serverOnly || $type === IncidentType::Server)));
+    }
+
+    /**
+     * The types a request lists: the reachable ones, narrowed by the Type filter. The one place that decides it, for the
+     * list, its columns and the export.
+     *
+     * @return list<IncidentType>
+     */
+    public function types(User $user, ListFilters $filters): array
+    {
+        $chosen = $filters->hasValue('type') ? IncidentType::from((string) $filters->value('type')) : null;
+        $set = array_values(array_filter(['client_id', 'check', 'cause', 'server_id'], $filters->hasValue(...)));
+
+        return array_values(array_filter($this->reachableTypes($user, $set), static fn (IncidentType $type): bool => $chosen === null || $type === $chosen));
+    }
+
+    /**
+     * The keys (`type`, `id`, `started_at`, `resolved_at`) of every incident the request lists, of every type, open first,
+     * then the newest start first: one UNION ALL read, paged like any list. The owners word the rows afterwards
+     * (listRows). A branch the viewer may not see is not in the query.
+     *
+     * @param  string|null  $status  overrides the Status filter (open, resolved, all)
+     */
+    public function history(User $user, ListFilters $filters, ?string $status = null): QueryBuilderBase
+    {
+        $branches = [];
+        foreach ($this->types($user, $filters) as $type) {
+            $branches[] = match ($type) {
+                IncidentType::Site => $this->siteKeys($user, $filters),
+                IncidentType::Server => DB::query()->fromSub(app(ServerIssues::class)->history($filters->hasValue('server_id') ? $filters->integer('server_id') : null), 'server_issue')
+                    ->selectRaw("'server' AS type, id, opened_at AS started_at, resolved_at"),
+                IncidentType::System => DB::table('system_issues')->selectRaw("'system' AS type, id, opened_at AS started_at, resolved_at"),
+            };
         }
-        $query->getEloquentBuilder()->getQuery()->orderByRaw('resolved_at IS NOT NULL')->orderByDesc('opened_at')->orderByDesc('id');
+        $union = array_shift($branches) ?? $this->siteKeys($user, $filters)->whereRaw('false');
+        foreach ($branches as $branch) {
+            $union->unionAll($branch);
+        }
+        $history = DB::query()->fromSub($union, 'history');
+        match ($status ?? $filters->value('status')) {
+            'open' => $history->whereNull('resolved_at'),
+            'resolved' => $history->whereNotNull('resolved_at'),
+            'all' => null,
+            default => throw new \LogicException('Incident status filter must be validated.'),
+        };
+        $timezone = $user->resolvedTimezone();
+        $after = $filters->value('started_after');
+        $before = $filters->value('started_before');
+        if ($after !== null) {
+            $history->where('started_at', '>=', CarbonImmutable::parse($after, $timezone)->utc()->format('Y-m-d H:i:s.uP'));
+        }
+        if ($before !== null) {
+            $wholeDay = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $before) === 1;
+            $end = CarbonImmutable::parse($before, $timezone);
+            $history->where('started_at', $wholeDay ? '<' : '<=', ($wholeDay ? $end->addDay() : $end)->utc()->format('Y-m-d H:i:s.uP'));
+        }
+        // An explicit start date replaces the default 30 days; an explicit time range still applies.
+        if ($filters->value('period') === '30d' && ($filters->hasValue('period') || ($after === null && $before === null))) {
+            $history->where(static fn (QueryBuilderBase $period) => $period->where('started_at', '>=', CarbonImmutable::now('UTC')->subDays(30)->format('Y-m-d H:i:s.uP'))->orWhereNull('resolved_at'));
+        }
+
+        return $history->orderByRaw('resolved_at IS NOT NULL')->orderByDesc('started_at')->orderBy('type')->orderByDesc('id');
+    }
+
+    /** The site branch of history(): the visible sites' incidents, narrowed by the filters only site incidents have. */
+    private function siteKeys(User $user, ListFilters $filters): QueryBuilderBase
+    {
+        $query = $this->scoped($user)->toBase()->selectRaw("'site' AS type, id, first_failure_at AS started_at, resolved_at");
+        $client = $filters->integer('client_id');
+        if ($client !== null) {
+            $query->whereIn('site_id', DB::table('sites')->where('client_id', $client)->select('id'));
+        }
+        $check = $filters->value('check');
+        if ($check !== null) {
+            $query->whereIn('check_id', DB::table('checks')->where('type', $check)->select('id'));
+        }
+        $cause = $filters->value('cause');
+        if ($cause !== null) {
+            $query->where('cause', $cause);
+        }
 
         return $query;
     }
 
-    /** @return array{list<IncidentData>, PaginationData} */
+    /** @return array{list<IncidentListRowData>, PaginationData} */
     public function index(User $user, ListFilters $filters): array
     {
-        $page = $this->paging->paginate($this->filtered($user, $filters)->getEloquentBuilder(), 'incidents', 'page');
-        /** @var \Illuminate\Database\Eloquent\Collection<int, Incident> $incidents */
-        $incidents = $page->getCollection();
+        $page = $this->paging->paginate($this->history($user, $filters), 'incidents', 'page');
 
-        return [$this->presentedRows($incidents), PaginationData::fromPaginator($page)];
+        return [$this->listRows($user, $page->getCollection()), PaginationData::fromPaginator($page)];
+    }
+
+    /** How many incidents the list shows under Open with the request's other filters. */
+    public function openCount(User $user, ListFilters $filters): int
+    {
+        return $this->history($user, $filters, 'open')->count();
+    }
+
+    /**
+     * The rows of history() keys, in key order, each worded by its owner. A key whose row vanished meanwhile (a purged
+     * site) is dropped.
+     *
+     * @param  iterable<mixed>  $keys
+     * @return list<IncidentListRowData>
+     */
+    public function listRows(User $user, iterable $keys): array
+    {
+        $ids = [];
+        foreach ($keys as $key) {
+            if (! is_object($key) || ! is_string($key->type ?? null) || ! is_int($key->id ?? null)) {
+                throw new \LogicException('An incident list key needs its type and id.');
+            }
+            $ids[$key->type][] = $key->id;
+        }
+        $rows = [];
+        if (isset($ids['site'])) {
+            // Scoped again: a site that moved to a client the viewer cannot see after the keys were read loads no site,
+            // and its row is dropped instead of naming that client.
+            $visible = $this->visibleSiteIds($user);
+            $query = Incident::query()->with(['site' => static function (Relation $site) use ($visible): void {
+                $site->getQuery()->getQuery()->whereIn('sites.id', $visible);
+            }, 'site.client', 'check']);
+            $query->getQuery()->whereIntegerInRaw('id', $ids['site']);
+            $incidents = $query->get()->filter(static fn (Incident $incident): bool => $incident->site !== null)->values();
+            foreach ($this->presentedRows($incidents) as $index => $incident) {
+                $client = $incidents[$index]->site->client ?? throw new \LogicException('Incident site has no client.');
+                $rows['site:'.$incident->id] = IncidentListRowData::forSite($incident, $client->displayName());
+            }
+        }
+        if (isset($ids['server'])) {
+            foreach (app(ServerIssues::class)->rows($ids['server'], app()->getLocale(), User::viewerTimezone($user)) as $issue) {
+                $rows['server:'.$issue->id] = $this->listRow('server:'.$issue->id, CarbonImmutable::parse($issue->opened_at), $issue->resolved_at === null ? null : CarbonImmutable::parse($issue->resolved_at), server: $issue);
+            }
+        }
+        if (isset($ids['system'])) {
+            // Read raw, not through the model's strict kind cast: a kind only a newer release knows keeps its row.
+            foreach (DB::table('system_issues')->whereIntegerInRaw('id', $ids['system'])->get(['id', 'kind', 'details', 'opened_at', 'resolved_at']) as $issue) {
+                if (! is_int($issue->id) || ! is_string($issue->kind) || ! is_string($issue->details) || ! is_string($issue->opened_at)
+                    || ($issue->resolved_at !== null && ! is_string($issue->resolved_at))) {
+                    throw new \LogicException('A system issue row needs its id, kind, details and times.');
+                }
+                $rows['system:'.$issue->id] = $this->listRow('system:'.$issue->id, CarbonImmutable::parse($issue->opened_at),
+                    $issue->resolved_at === null ? null : CarbonImmutable::parse($issue->resolved_at),
+                    system: SystemIssueRowData::fromStored($issue->kind, json_decode($issue->details, true)));
+            }
+        }
+        $ordered = [];
+        foreach ($keys as $key) {
+            /** @var object{type: string, id: int} $key */
+            $row = $rows[$key->type.':'.$key->id] ?? null;
+            if ($row instanceof IncidentListRowData) {
+                $ordered[] = $row;
+            }
+        }
+
+        return $ordered;
+    }
+
+    private function listRow(string $key, CarbonImmutable $started, ?CarbonImmutable $resolved, ?ServerIssueRowData $server = null, ?SystemIssueRowData $system = null): IncidentListRowData
+    {
+        return new IncidentListRowData($key, $started->toIso8601String(), $resolved?->toIso8601String(), (int) $started->diffInSeconds($resolved ?? CarbonImmutable::now('UTC')),
+            server_issue: $server, system_issue: $system);
     }
 
     /**

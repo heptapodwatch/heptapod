@@ -26,6 +26,7 @@ import { DatabaseGrowth } from '@/components/database-growth';
 import { useFormat } from '@/hooks/use-format';
 import { data as readData } from '@/routes/system/health';
 import { TextLink } from '@/components/text-link';
+import { index as incidentsIndex } from '@/routes/incidents';
 import {
     Tooltip,
     TooltipContent,
@@ -248,6 +249,18 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     </p>
                 )}
             </div>
+            <p className="text-xs">
+                <TextLink
+                    href={incidentsIndex.url({
+                        query: {
+                            'filter[type]': 'system',
+                            'filter[period]': 'all',
+                        },
+                    })}
+                >
+                    {t('Past incidents')}
+                </TextLink>
+            </p>
             {(health.systemIssues.length > 0 || evaluationFailed) && (
                 <section
                     aria-labelledby="system-issues-heading"

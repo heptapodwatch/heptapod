@@ -118,7 +118,6 @@ it('keeps collection routes forbidden on partial reloads for roleless users', fu
         'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => $component, 'X-Inertia-Partial-Data' => 'sidebarOpen',
     ])->assertForbidden();
 })->with([
-    ['/activity', 'activity/index'],
     ['/clients', 'clients/index'],
     ['/incidents', 'incidents/index'],
     ['/sites', 'sites/index'],
