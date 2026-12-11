@@ -33,7 +33,7 @@ test('users can authenticate using the login screen', function (): void {
     ]);
 
     $this->assertAuthenticated();
-    $response->assertRedirect(route('sites.index', absolute: false));
+    $response->assertRedirect(route('status', absolute: false));
 });
 
 test('a signed-in session without a stored password hash signs in again', function (): void {

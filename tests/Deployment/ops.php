@@ -179,7 +179,7 @@ verify(($options['options']['rpId'] ?? null) === 'monitor.example.com', 'WebAuth
 verify(config('fortify.passkeys.allowed_origins') === ['https://monitor.example.com:8443'], 'WebAuthn allowed origin wrong');
 $xsrf = urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')));
 $response = $request('POST', '/login', ['headers' => ['X-XSRF-TOKEN' => $xsrf], 'form_params' => ['email' => $user->email, 'password' => 'password']]);
-verify($response->getStatusCode() === 302 && $response->getHeaderLine('Location') === 'https://monitor.example.com:8443/sites', 'Login origin wrong: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
+verify($response->getStatusCode() === 302 && $response->getHeaderLine('Location') === 'https://monitor.example.com:8443/status', 'Login origin wrong: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
 verify($request('GET', '/sites')->getStatusCode() === 200, 'Authenticated session failed');
 $alertsPage = $request('GET', '/settings/alerts');
 verify($alertsPage->getStatusCode() === 200 && $alertsPage->getHeader('Location') === [], 'Owner alert sensitivity page must be served without redirect');

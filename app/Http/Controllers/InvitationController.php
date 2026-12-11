@@ -66,7 +66,7 @@ final class InvitationController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        return to_route('sites.index');
+        return to_route('status');
     }
 
     /** @param ModelNotFoundException<Model>|HttpException $exception */

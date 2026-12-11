@@ -54,7 +54,7 @@ test('email can be verified', function (): void {
     Event::assertDispatched(Verified::class);
 
     $this->assertTrue($user->fresh()->hasVerifiedEmail());
-    $response->assertRedirect(route('sites.index', absolute: false).'?verified=1');
+    $response->assertRedirect(route('status', absolute: false).'?verified=1');
 });
 
 test('email is not verified with invalid hash', function (): void {
@@ -99,7 +99,7 @@ test('verified user is redirected to sites from verification prompt', function (
     $response = $this->actingAs($user)->get(route('verification.notice'));
 
     Event::assertNotDispatched(Verified::class);
-    $response->assertRedirect(route('sites.index', absolute: false));
+    $response->assertRedirect(route('status', absolute: false));
 });
 
 test('already verified user visiting verification link is redirected without firing event again', function (): void {
@@ -114,7 +114,7 @@ test('already verified user visiting verification link is redirected without fir
     );
 
     $this->actingAs($user)->get($verificationUrl)
-        ->assertRedirect(route('sites.index', absolute: false).'?verified=1');
+        ->assertRedirect(route('status', absolute: false).'?verified=1');
 
     Event::assertNotDispatched(Verified::class);
     $this->assertTrue($user->fresh()->hasVerifiedEmail());

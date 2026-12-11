@@ -74,7 +74,7 @@ test('users complete the two factor login challenge through the OTP input', func
         ->typeSlowly('code', $code, 10)
         ->assertValue('code', $code)
         ->click('Continue')
-        ->assertPathIs('/dashboard')
+        ->assertPathIs('/status')
         ->assertSee('Add a URL to begin collecting results.')
         ->assertNoJavaScriptErrors();
 

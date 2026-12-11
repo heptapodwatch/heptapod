@@ -25,7 +25,7 @@ test('the seeded demo Owner is the only demo account and the real dev-login form
     expect($email[1])->toBe($owner->email);
     $this->post('http://heptapod-app/laravel-login-link-login', [
         'email' => $email[1], '_token' => $token[1],
-    ])->assertRedirect('http://heptapod-app/sites');
+    ])->assertRedirect('http://heptapod-app/status');
     $this->assertAuthenticatedAs($owner);
     expect($owner->email)->toBe('test@example.test')
         ->and($owner->hasRole('Owner'))->toBeTrue()
@@ -119,7 +119,7 @@ test('configured exact review hosts work only in local and reject wildcards', fu
         app()->instance('env', 'local');
         $user = User::factory()->create();
         $this->withSession(['_token' => 'test-token'])->post('http://review-stack.example.test/laravel-login-link-login', ['email' => $user->email, '_token' => 'test-token'])
-            ->assertRedirect('http://review-stack.example.test/sites');
+            ->assertRedirect('http://review-stack.example.test/status');
         $this->assertAuthenticatedAs($user);
         auth()->logout();
         app()->instance('env', 'production');
@@ -144,7 +144,7 @@ test('local login link logs in on compose alias', function (): void {
             'email' => $user->email,
             '_token' => 'test-token',
         ])
-        ->assertRedirect('http://heptapod-app/sites');
+        ->assertRedirect('http://heptapod-app/status');
 
     $this->assertAuthenticatedAs($user);
 });

@@ -61,7 +61,8 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 
-Route::permanentRedirect('/', '/sites')->middleware(['auth', 'verified'])->name('home');
+// The landing is a product choice, so the redirect is temporary: a browser must not keep an old target for good.
+Route::redirect('/', '/status')->middleware(['auth', 'verified'])->name('home');
 
 Route::middleware(['guest', 'throttle:6,1'])->group(function (): void {
     Route::get('invitations/{token}', [InvitationController::class, 'show'])->where('token', '[a-f0-9]{64}')->name('invitations.show');
@@ -87,7 +88,7 @@ if (app()->isLocal()) {
 }
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::permanentRedirect('dashboard', '/sites')->name('dashboard');
+    Route::redirect('dashboard', '/status')->name('dashboard');
     Route::get('upcoming', UpcomingController::class)->name('upcoming.index');
     Route::get('activity', ActivityController::class)->name('activity.index');
     Route::get('live/changes', LiveChangesController::class)->name('live.changes');

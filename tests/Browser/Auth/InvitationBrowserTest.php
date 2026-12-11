@@ -58,7 +58,7 @@ it('joins through the allowed recipient form, lands in the invited scope and can
     expect(Invitation::query()->find($invitation->id))->not->toBeNull();
     expect(User::query()->where('email', $email)->count())->toBe($reactivate ? 1 : 0);
     $page->fill('#password', 'password')->fill('#password_confirmation', 'password')->click('Join')
-        ->assertPathIs('/sites')->assertSee('Lena Hoff');
+        ->assertPathIs('/status')->assertSee('Lena Hoff');
     $page->click('role=link[name="Sites"s]')->assertSee('allowed.example.test')->assertDontSee('hidden.example.test');
     $member = User::query()->where('email', $email)->sole();
     expect($member->name)->toBe('Lena Hoff')->and($member->hasVerifiedEmail())->toBeTrue()

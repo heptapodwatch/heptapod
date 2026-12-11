@@ -4,6 +4,7 @@ import {
     useContext,
     useRef,
     useState,
+    useSyncExternalStore,
     type ComponentProps,
     type PropsWithChildren,
     type ReactNode,
@@ -27,6 +28,25 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
+
+/** Tailwind's lg breakpoint; undefined without matchMedia (tests, server), where the rail renders its wide form. */
+const wideQuery = () =>
+    typeof window === 'undefined' || !window.matchMedia
+        ? undefined
+        : window.matchMedia('(min-width: 1024px)');
+
+/** From lg up the rail is a list beside the page; below it is a picker or tabs above the page. */
+function useWide(): boolean {
+    return useSyncExternalStore(
+        (callback) => {
+            const query = wideQuery();
+            query?.addEventListener('change', callback);
+            return () => query?.removeEventListener('change', callback);
+        },
+        () => wideQuery()?.matches ?? true,
+        () => true,
+    );
+}
 
 export type RailEntry = {
     key: string;
@@ -159,6 +179,8 @@ export function Rail({
     pickerFallback?: ReactNode;
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
+    const wide = useWide();
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
@@ -197,91 +219,94 @@ export function Rail({
 
     return (
         <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
-            <div className="space-y-3 lg:hidden">
-                {phoneHead}
-                {phone === 'tabs' ? (
-                    <SectionTabs
-                        label={label}
-                        value={current?.key ?? ''}
-                        items={entries.map((entry) => ({
-                            value: entry.key,
-                            href: entry.href,
-                            label: (
-                                <>
-                                    {entry.mark}
-                                    {entry.label}
-                                </>
-                            ),
-                        }))}
-                    />
-                ) : (
-                    <>
-                        {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
-                        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                            {/* The trigger gets focus back when the drawer closes without leaving the page. */}
-                            <SheetTrigger asChild>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="w-full justify-between px-3"
-                                >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                        {current && (
-                                            <span className="sr-only">
-                                                {label}:
-                                            </span>
-                                        )}
-                                        {current?.mark}
-                                        <span className="truncate">
-                                            {current?.label ??
-                                                pickerFallback ??
-                                                label}
-                                        </span>
-                                        {current?.detail !== undefined && (
-                                            <span className="truncate text-xs text-muted-foreground tabular-nums">
-                                                · {current.detail}
-                                            </span>
-                                        )}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                                        {pickerBadge}
-                                        <ChevronsUpDown
-                                            aria-hidden
-                                            className="size-4"
-                                        />
-                                    </span>
-                                </Button>
-                            </SheetTrigger>
-                            <SheetContent
-                                side="left"
-                                className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
-                                aria-describedby={undefined}
-                                onCloseAutoFocus={(event) => {
-                                    if (!navigatingAway.current) return;
-                                    navigatingAway.current = false;
-                                    event.preventDefault();
-                                }}
+            {wide ? (
+                <aside className="-mx-2 w-[248px] shrink-0">{navigation}</aside>
+            ) : (
+                <div className="space-y-3">
+                    {phoneHead}
+                    {phone === 'tabs' ? (
+                        <SectionTabs
+                            label={label}
+                            value={current?.key ?? ''}
+                            items={entries.map((entry) => ({
+                                value: entry.key,
+                                href: entry.href,
+                                label: (
+                                    <>
+                                        {entry.mark}
+                                        {entry.label}
+                                    </>
+                                ),
+                            }))}
+                        />
+                    ) : (
+                        <>
+                            {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
+                            <Sheet
+                                open={drawerOpen}
+                                onOpenChange={setDrawerOpen}
                             >
-                                <SheetHeader className="sr-only">
-                                    <SheetTitle>{label}</SheetTitle>
-                                </SheetHeader>
-                                <DrawerContext.Provider
-                                    value={(navigates) => {
-                                        navigatingAway.current = navigates;
-                                        setDrawerOpen(false);
+                                {/* The trigger gets focus back when the drawer closes without leaving the page. */}
+                                <SheetTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="w-full justify-between px-3"
+                                    >
+                                        <span className="flex min-w-0 items-center gap-2">
+                                            {current && (
+                                                <span className="sr-only">
+                                                    {label}:
+                                                </span>
+                                            )}
+                                            {current?.mark}
+                                            <span className="truncate">
+                                                {current?.label ??
+                                                    pickerFallback ??
+                                                    label}
+                                            </span>
+                                            {current?.detail !== undefined && (
+                                                <span className="truncate text-xs text-muted-foreground tabular-nums">
+                                                    · {current.detail}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                            {pickerBadge}
+                                            <ChevronsUpDown
+                                                aria-hidden
+                                                className="size-4"
+                                            />
+                                        </span>
+                                    </Button>
+                                </SheetTrigger>
+                                <SheetContent
+                                    side="left"
+                                    className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
+                                    aria-describedby={undefined}
+                                    onCloseAutoFocus={(event) => {
+                                        if (!navigatingAway.current) return;
+                                        navigatingAway.current = false;
+                                        event.preventDefault();
                                     }}
                                 >
-                                    {navigation}
-                                </DrawerContext.Provider>
-                            </SheetContent>
-                        </Sheet>
-                    </>
-                )}
-            </div>
-
-            <aside className="-mx-2 hidden w-[248px] shrink-0 lg:block">
-                {navigation}
-            </aside>
+                                    <SheetHeader className="sr-only">
+                                        <SheetTitle>{label}</SheetTitle>
+                                    </SheetHeader>
+                                    <DrawerContext.Provider
+                                        value={(navigates) => {
+                                            navigatingAway.current = navigates;
+                                            setDrawerOpen(false);
+                                        }}
+                                    >
+                                        {navigation}
+                                    </DrawerContext.Provider>
+                                </SheetContent>
+                            </Sheet>
+                        </>
+                    )}
+                </div>
+            )}
 
             <div className="min-w-0 flex-1 space-y-6">{children}</div>
         </PageContainer>

@@ -52,7 +52,7 @@ it('issues a seven-day scoped invite and consumes it once into a verified member
     $this->post(route('invitations.accept', $token), ['name' => 'Colleague', 'email' => 'changed@example.test',
         'password' => 'password', 'password_confirmation' => 'password'])->assertSessionHasErrors('email');
     $this->post(route('invitations.accept', $token), ['name' => 'Colleague', 'password' => 'password',
-        'password_confirmation' => 'password'])->assertRedirect(route('sites.index'));
+        'password_confirmation' => 'password'])->assertRedirect(route('status'));
     $member = User::query()->where('email', 'colleague@example.test')->sole();
     expect($member->hasVerifiedEmail())->toBeTrue()->and($member->client_scope)->toBe(ClientScope::Restricted)
         ->and($member->clients()->get()->modelKeys())->toBe([$client->id]);
@@ -221,7 +221,7 @@ it('reactivates an invited account without creating a second user and without it
     $this->post(route('logout'));
     $this->post(route('invitations.accept', basename(parse_url($url, PHP_URL_PATH))), [
         'name' => 'Returned', 'password' => 'new-password', 'password_confirmation' => 'new-password',
-    ])->assertRedirect(route('sites.index'));
+    ])->assertRedirect(route('status'));
     expect(User::query()->where('email', $member->email)->count())->toBe(1)
         ->and($member->refresh()->disabled_at)->toBeNull()
         ->and($member->hasVerifiedEmail())->toBeTrue()

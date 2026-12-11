@@ -293,7 +293,25 @@ it('shows the failed uptime cause before an incident opens', function (): void {
         ->assertNoJavaScriptErrors();
 });
 
-it('uses the authorized Client Settings tab and preserves active preferences and assignments on minimal form saves', function (): void {
+it('leads from the client page into Client settings and back through the client row', function (): void {
+    Vite::useHotFile(storage_path('framework/testing.hot'));
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $client = Client::factory()->create(['name' => 'Rail client']);
+    $this->actingAs($owner);
+    $rail = 'nav[aria-label="Client settings"]';
+
+    $page = visit('/clients/'.$client->id)->resize(1440, 900)->assertSeeIn('a[href="/clients/'.$client->id.'/settings"]', 'Client settings')
+        ->click('a[href="/clients/'.$client->id.'/settings"]')->assertPathIs('/clients/'.$client->id.'/settings')
+        ->assertSeeIn($rail.' a[aria-current="page"]', 'Settings');
+    $page->click($rail.' a[href="/clients/'.$client->id.'/notifications"]')->assertPathIs('/clients/'.$client->id.'/notifications')
+        ->assertSeeIn($rail.' a[aria-current="page"]', 'Notifications');
+    // The client row on top of the rail is the way back to the client.
+    $page->click($rail.' a[href="/clients/'.$client->id.'"]')->assertPathIs('/clients/'.$client->id)
+        ->assertSee('Client settings')->assertNoJavaScriptErrors();
+});
+
+it('opens Client settings from the client page and preserves active preferences and assignments on minimal form saves', function (): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
@@ -305,9 +323,9 @@ it('uses the authorized Client Settings tab and preserves active preferences and
     $this->actingAs($owner);
 
     visit('/clients/'.$client->id)->keys('tr[data-site-row]', 'Enter')->assertPathIs('/sites/'.$site->id)->assertNoJavaScriptErrors();
-    $page = visit('/clients/'.$client->id)->assertPresent('a[role=tab][href="/clients/'.$client->id.'/settings"]')
-        ->assertDontSee('Client settings')->click('a[role=tab][href="/clients/'.$client->id.'/settings"]')
-        ->assertDontSee('Branding')->assertDontSee('Team access')->assertSee('Language and time')->assertSee('No unsaved changes');
+    $settings = 'a[href="/clients/'.$client->id.'/settings"]';
+    $page = visit('/clients/'.$client->id)->assertSeeIn($settings, 'Client settings')->click($settings)
+        ->assertPathIs('/clients/'.$client->id.'/settings')->assertDontSee('Branding')->assertDontSee('Team access')->assertSee('Language and time')->assertSee('No unsaved changes');
     $page->fill('#client-name', 'Discard this')->click('[data-client-savebar] button:text-is("Discard")');
     expect($page->script('document.querySelector("#client-name").value'))->toBe('Remainder client');
     $page->fill('#client-name', 'Preserved client')->fill('#contact-email', 'contact@example.test')->click('#client-settings-save')
@@ -315,7 +333,7 @@ it('uses the authorized Client Settings tab and preserves active preferences and
     expect($client->fresh()->locale)->toBe('de')->and($client->fresh()->timezone)->toBe('Europe/Berlin')
         ->and($client->fresh()->accent_color)->toBe('#3B5068')->and($member->clients()->whereKey($client->id)->exists())->toBeTrue();
     $this->actingAs($member);
-    visit('/clients/'.$client->id)->assertMissing('a[role=tab][href="/clients/'.$client->id.'/settings"]')->assertNoJavaScriptErrors();
+    visit('/clients/'.$client->id)->assertMissing($settings)->assertNoJavaScriptErrors();
 });
 
 it('removes the Archived creation tab but keeps a bookmarked archived view truthful and clearable to active clients', function (): void {

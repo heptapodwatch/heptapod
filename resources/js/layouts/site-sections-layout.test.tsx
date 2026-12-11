@@ -185,7 +185,7 @@ afterEach(() => {
     listeners.clear();
 });
 
-it('groups checks by attention with truthful short states, one announcement per state and the drawer below lg', () => {
+it('groups checks by attention with truthful short states and one announcement per state', () => {
     render(layout([uptime, certificate, brokenLinks, domain, sitemap, dns]), {
         wrapper: Wrapper,
     });
@@ -221,8 +221,33 @@ it('groups checks by attention with truthful short states, one announcement per 
             { name: 'Failed' },
         ),
     ).not.toBeNull();
+    // From lg up the list is the only navigation: no picker beside it.
+    expect(
+        screen.queryByRole('button', { name: /^Site sections:/ }),
+    ).toBeNull();
+});
 
-    fireEvent.click(screen.getByRole('button', { name: /^Site sections:/ }));
+it('shows a picker in place of the list below lg; it opens the same sections in a drawer', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+        matches: !query.includes('min-width: 1024px'),
+        addEventListener() {},
+        removeEventListener() {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+        render(layout([uptime, certificate, brokenLinks]), {
+            wrapper: Wrapper,
+        });
+        // One navigation at a time: the list is not in the page beside the picker.
+        expect(
+            screen.queryByRole('navigation', { name: 'Site sections' }),
+        ).toBeNull();
+        fireEvent.click(
+            screen.getByRole('button', { name: /^Site sections:/ }),
+        );
+    } finally {
+        window.matchMedia = matchMedia;
+    }
     expect(
         within(screen.getByRole('dialog')).getByRole('navigation', {
             name: 'Site sections',

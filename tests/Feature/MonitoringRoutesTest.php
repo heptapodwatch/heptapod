@@ -21,8 +21,8 @@ it('serves real monitoring DTOs without a deployment flag', function (): void {
     $incident = Incident::query()->where('site_id', $site->id)->firstOrFail();
     $client = Client::query()->findOrFail($site->client_id);
 
-    $this->actingAs($user)->get('/dashboard')->assertMovedPermanently()->assertRedirect('/sites');
-    $this->get('/')->assertMovedPermanently()->assertRedirect('/sites');
+    $this->actingAs($user)->get('/dashboard')->assertRedirect('/status');
+    $this->get('/')->assertRedirect('/status');
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page->component('sites/index')->where('tiles.sites', 74)->where('sites_pagination.total', 74));
     $this->get('/sites/'.$site->id)->assertInertia(fn (Assert $page): Assert => $page->component('sites/show')->where('site.name', 'Backup'));
     $this->get('/sites/'.$site->id.'/checks/'.$check->id)->assertInertia(fn (Assert $page): Assert => $page->component('sites/show')->where('check.id', $check->id));

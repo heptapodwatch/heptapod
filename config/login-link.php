@@ -12,5 +12,5 @@ foreach ($additionalHosts as $host) {
 return [
     'allowed_environments' => ['local'],
     'allowed_hosts' => ['localhost', '127.0.0.1', 'heptapod-app', ...$additionalHosts],
-    'redirect_route_name' => 'sites.index',
+    'redirect_route_name' => 'status',
 ];

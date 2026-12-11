@@ -61,7 +61,7 @@ it('stores an invited account\'s browser zone and no zone without a valid one', 
     Invitation::factory()->create(['email' => 'new@example.test', 'token_hash' => hash('sha256', $token), 'role' => 'Member']);
 
     $this->post(route('invitations.accept', $token), ['name' => 'New', 'password' => 'password',
-        'password_confirmation' => 'password', ...($browserZone === null ? [] : ['timezone' => $browserZone])])->assertRedirect(route('sites.index'));
+        'password_confirmation' => 'password', ...($browserZone === null ? [] : ['timezone' => $browserZone])])->assertRedirect(route('status'));
 
     expect(User::query()->where('email', 'new@example.test')->sole()->timezone)->toBe($expected);
 })->with([
@@ -77,7 +77,7 @@ it('keeps the zone of a re-activated account', function (): void {
     Invitation::factory()->create(['email' => 'back@example.test', 'token_hash' => hash('sha256', $token), 'role' => 'Member']);
 
     $this->post(route('invitations.accept', $token), ['name' => 'Back', 'password' => 'password',
-        'password_confirmation' => 'password', 'timezone' => 'Europe/Berlin'])->assertRedirect(route('sites.index'));
+        'password_confirmation' => 'password', 'timezone' => 'Europe/Berlin'])->assertRedirect(route('status'));
 
     expect(User::query()->where('email', 'back@example.test')->sole()->timezone)->toBe('America/Chicago');
 });
