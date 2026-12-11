@@ -266,7 +266,7 @@ export function FilterBar({
     );
 }
 
-/** The flex items of a row, through `display: contents` wrappers; the active chips may wrap and never fold the bar. */
+/** The flex items of a row, through `display: contents` wrappers, without the active chips. */
 function rowItems(element: Element): Element[] {
     return Array.from(element.children).flatMap((child) => {
         if (child instanceof HTMLElement && 'filterChips' in child.dataset)
@@ -277,31 +277,55 @@ function rowItems(element: Element): Element[] {
     });
 }
 
-function wraps(bar: HTMLElement): boolean {
-    const boxes = rowItems(bar)
-        .map((item) => item.getBoundingClientRect())
-        .filter((box) => box.width > 0);
-    const first = boxes[0];
-    return first !== undefined && boxes.some((box) => box.top >= first.bottom);
+/**
+ * Whether the bar's controls, chips aside, need more than one row: the sum of their widths and gaps. A growing control
+ * (the search) counts at its minimum width; chips wrap freely and never fold the bar.
+ */
+function overflows(bar: HTMLElement): boolean {
+    const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+    const widths = rowItems(bar).flatMap((item) => {
+        const width = item.getBoundingClientRect().width;
+        if (width === 0) return [];
+        const style = getComputedStyle(item);
+        return [
+            parseFloat(style.flexGrow) > 0
+                ? parseFloat(style.minWidth) || width
+                : width,
+        ];
+    });
+    const needed =
+        widths.reduce((sum, width) => sum + width, 0) +
+        gap * Math.max(0, widths.length - 1);
+    return needed > bar.clientWidth + 0.5;
 }
 
 /**
- * Whether the bar's controls fit in one row at its own width. It lays them out in a row, and folds when they wrap; once
- * the bar is wider than where it folded, it tries the row again. Both run before paint (layout effect, flushed resize),
- * so a wrapped row never shows. Unmeasured (tests, server: no layout) the bar stays in its row.
+ * Whether the bar's controls fit in one row at its own width. It lays them out in a row, and folds when they overflow; once
+ * the bar is wider than where it folded, it tries the row again. Every try runs before paint (layout effect, flushed
+ * resize and frame), so an overflowing row never shows. Unmeasured (tests, server: no layout) the bar stays in its row.
  */
 function useFitsInRow(): [(element: HTMLElement | null) => void, boolean] {
     const [element, setElement] = useState<HTMLElement | null>(null);
     const [fits, setFits] = useState(true);
     const fitsNow = useRef(fits);
     const foldedAt = useRef(0);
+    const retrying = useRef(false);
     const check = useCallback(() => {
         if (!element || element.clientWidth === 0) return;
         if (!fitsNow.current) {
             if (element.clientWidth > foldedAt.current) setFits(true);
-        } else if (wraps(element)) {
+        } else if (overflows(element)) {
             foldedAt.current = element.clientWidth;
             setFits(false);
+            // A row can overflow while the page is still settling (a control not yet at its final width). Try it once more
+            // on the next frame, still before paint; if it overflows again, the bar stays folded.
+            if (!retrying.current) {
+                retrying.current = true;
+                requestAnimationFrame(() => {
+                    flushSync(() => setFits(true));
+                    retrying.current = false;
+                });
+            }
         }
     }, [element]);
     // After every render: changed controls (an active filter's ×, a new select) may no longer fit.
