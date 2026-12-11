@@ -230,6 +230,23 @@ it('opens "No report" for an own host whose agent never reported, after its star
     expect(SystemIssue::open()->where('kind', 'host_no_report')->sole()->details)->toBe(['after_minutes' => 2, 'last_report_at' => null]);
 });
 
+it('keeps the own host when its token cannot be written, so System → Server shows it and "No report" opens after the grace', function (): void {
+    $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
+    config(['servers.host_agent.directory' => $this->agentDirectory.'/missing']);
+
+    expect(fn () => $this->artisan('heptapod:host-agent'))->toThrow(ErrorException::class);
+    $host = Server::query()->where('own_host', true)->sole();
+    $this->actingAs(systemIssueRecipient('Owner'))->get('/system/server')->assertOk()
+        ->assertInertia(fn (Assert $page): Assert => $page->component('system/server')->where('server.state', 'awaiting'));
+
+    // Past the grace (5 min) plus "No report after" (2 min).
+    $this->travel(8)->minutes();
+    collect(app(Schedule::class)->events())->sole(fn ($event): bool => $event->description === 'servers:evaluate-no-report')->run($this->app);
+    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
+    expect(ServerIssue::query()->sole()->server_id)->toBe($host->id)
+        ->and(SystemIssue::open()->where('kind', 'host_no_report')->count())->toBe(1);
+});
+
 it('removes the own host with its issues when the migration is rolled back, so no release before it lists it', function (): void {
     $token = hostAgentToken($this);
     hostMinutes($this, $token, 16, ['/' => [95, 100_000_000_000]]);
