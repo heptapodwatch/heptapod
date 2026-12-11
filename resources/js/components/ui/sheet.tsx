@@ -62,7 +62,8 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover shadow-overlay motion-sheet",
+          // The surface is its content's `content` container: fields inside lay out by the sheet's width.
+          "@container/content fixed z-50 flex flex-col gap-4 bg-popover shadow-overlay motion-sheet",
           side === "right" &&
             "inset-y-0 right-0 h-full w-3/4 rounded-l-lg border-l sm:max-w-sm",
           side === "left" &&

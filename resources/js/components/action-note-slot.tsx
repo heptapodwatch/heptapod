@@ -60,8 +60,8 @@ export function ActionNoteSlot({
 }: {
     /** Referenced by the action button's aria-describedby while a note is present. */
     id?: string;
-    /** Right-align under right-aligned desktop header actions; left-align everywhere else. */
-    align?: 'start' | 'end-sm' | 'end-md';
+    /** The note's popover side: `end` under right-aligned header actions (the caller's className right-aligns the slot). */
+    align?: 'start' | 'end';
     className?: string;
     children?: ReactNode;
 }) {
@@ -114,8 +114,6 @@ export function ActionNoteSlot({
             data-slot="action-note-slot"
             className={cn(
                 'flex h-5 min-w-0 items-center text-xs text-muted-foreground',
-                align === 'end-sm' && 'sm:justify-end',
-                align === 'end-md' && 'md:justify-end',
                 className,
             )}
         >
@@ -210,7 +208,7 @@ export function ActionNoteSlot({
                             <Popover.Content
                                 ref={popoverContent}
                                 side="bottom"
-                                align={align === 'start' ? 'start' : 'end'}
+                                align={align}
                                 sideOffset={8}
                                 collisionPadding={8}
                                 onOpenAutoFocus={(event) =>

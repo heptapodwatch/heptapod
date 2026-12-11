@@ -17,10 +17,12 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useIsMobile } from '@/hooks/use-mobile';
+import { useContentWidth } from '@/components/page-container';
 import { cn } from '@/lib/utils';
 
 const InHeaderMenu = createContext(false);
+/** Below this content width the header stacks and the secondary actions overflow (the header's `@2xl/content` row). */
+const narrowContentWidth = 672;
 
 type PageHeaderActionProps = Omit<ComponentProps<typeof Button>, 'onClick'> & {
     onClick?: () => void;
@@ -119,20 +121,21 @@ export function PageHeaderActions({
     secondaryActionCount?: number;
     className?: string;
 }) {
-    const isMobile = useIsMobile();
+    // A narrow content area (the phone, a sidebar beside a small window) moves the secondary actions into More.
+    const narrow = (useContentWidth() ?? Infinity) < narrowContentWidth;
     const [localOpen, setLocalOpen] = useState(false);
     const open = secondaryOpen ?? localOpen;
     const setOpen = onSecondaryOpenChange ?? setLocalOpen;
     return (
         <div
             className={cn(
-                'flex shrink-0 flex-wrap items-center gap-2 md:ml-auto md:max-w-[60%] md:min-w-0 md:justify-end',
-                fullWidthOnMobile && 'w-full md:w-auto',
+                'flex shrink-0 flex-wrap items-center gap-2 @2xl/content:ml-auto @2xl/content:max-w-[60%] @2xl/content:min-w-0 @2xl/content:justify-end',
+                fullWidthOnMobile && 'w-full @2xl/content:w-auto',
                 className,
             )}
         >
             {overflowSecondary === 'always' ||
-            ((isMobile || overflowSecondary) &&
+            ((narrow || overflowSecondary) &&
                 (secondaryActionCount === undefined ||
                     secondaryActionCount > 1)) ? (
                 <>

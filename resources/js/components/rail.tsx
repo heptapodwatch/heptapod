@@ -3,14 +3,17 @@ import {
     createContext,
     useContext,
     useRef,
-    useLayoutEffect,
     useState,
     type ComponentProps,
     type PropsWithChildren,
     type ReactNode,
 } from 'react';
 import { Link } from '@/components/link';
-import { PageContainer } from '@/components/page-container';
+import {
+    ContentWidthProvider,
+    PageContainer,
+    useContentWidth,
+} from '@/components/page-container';
 import { SectionTabs } from '@/components/section-tabs';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,33 +32,9 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
-/**
- * The list needs its 248 px, the 40 px gap and the page's 48 px padding beside a 640 px column for the page; a narrower
- * content area (the expanded sidebar on a laptop) gets the picker or tabs instead.
- */
-const railListMinWidth = 248 + 40 + 48 + 640;
-
-/**
- * Whether the content area beside the main sidebar has room for the list, measured on the rail's PageContainer (its width
- * never depends on the rail). Unmeasured (tests, server: no layout) the rail renders its wide form.
- */
-function useRoomForList(): [(element: HTMLDivElement | null) => void, boolean] {
-    const [element, setElement] = useState<HTMLDivElement | null>(null);
-    const [wide, setWide] = useState(true);
-    useLayoutEffect(() => {
-        if (!element) return;
-        const measure = () => {
-            if (element.clientWidth > 0)
-                setWide(element.clientWidth >= railListMinWidth);
-        };
-        measure();
-        if (typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(measure);
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, [element]);
-    return [setElement, wide];
-}
+/** The list's width and its gap to the page; the page keeps at least 640 px beside it, or the rail turns compact. */
+const railListWidth = 248 + 40;
+const railListMinWidth = railListWidth + 640;
 
 export type RailEntry = {
     key: string;
@@ -169,10 +148,18 @@ function RailItem({ entry }: { entry: RailEntry }) {
 
 /**
  * The second level of a site, System and Settings (heptapod-ui-rules Rail): one width and one gap to the content, a head
- * (the site row) and named groups. Without room for the list beside the page (useRoomForList) the same entries open
- * from a section picker that names the current entry (a site) or show as tabs (System, Settings).
+ * (the site row) and named groups. Without room for the list beside the page (the content width) the same entries
+ * open from a section picker that names the current entry (a site) or show as tabs (System, Settings).
  */
-export function Rail({
+export function Rail(props: ComponentProps<typeof RailFrame>) {
+    return (
+        <PageContainer>
+            <RailFrame {...props} />
+        </PageContainer>
+    );
+}
+
+function RailFrame({
     label,
     head,
     groups,
@@ -197,7 +184,8 @@ export function Rail({
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
     // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
-    const [containerRef, wide] = useRoomForList();
+    const width = useContentWidth();
+    const wide = width === null || width >= railListMinWidth;
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
@@ -235,9 +223,11 @@ export function Rail({
     );
 
     return (
-        <PageContainer
-            ref={containerRef}
-            className={cn(wide && 'flex-row items-start gap-10')}
+        <div
+            className={cn(
+                'flex flex-col gap-6',
+                wide && 'flex-row items-start gap-10',
+            )}
         >
             {wide ? (
                 <div className="-mx-2 w-[248px] shrink-0">{navigation}</div>
@@ -332,7 +322,16 @@ export function Rail({
                 </div>
             )}
 
-            <div className="min-w-0 flex-1 space-y-6">{children}</div>
-        </PageContainer>
+            {/* The page's own content container: the room left beside the list. */}
+            <div className="@container/content min-w-0 flex-1 space-y-6">
+                <ContentWidthProvider
+                    value={
+                        width === null || !wide ? width : width - railListWidth
+                    }
+                >
+                    {children}
+                </ContentWidthProvider>
+            </div>
+        </div>
     );
 }
