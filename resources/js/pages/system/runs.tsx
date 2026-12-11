@@ -31,8 +31,11 @@ import { index as runsIndex } from '@/routes/system/runs';
 import { show as checkShow } from '@/routes/sites/checks';
 import { EntityLink } from '@/components/entity-link';
 import { TextLink } from '@/components/text-link';
+import { TruncatedText } from '@/components/truncated-text';
 
 const historyProps = ['runs', 'next_cursor', 'filters', 'before', 'per_page'];
+/** Time (fits "Dec 30, 2025 · 23:59:59") · State · Check and site · Took · Note, clamped to two lines. */
+const historyColumns = '10rem 8rem minmax(0,1fr) 5rem minmax(0,1.3fr)';
 
 export default function Runs({
     current,
@@ -142,7 +145,7 @@ export default function Runs({
                     </p>
                 </div>
                 {runs.length > 0 && (
-                    <ListHeader className="grid-cols-[11rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:grid">
+                    <ListHeader columns={historyColumns} from="2xl">
                         {[
                             t('Time'),
                             t('State'),
@@ -174,12 +177,15 @@ export default function Runs({
                     runs.map((row) => (
                         <ListRow
                             key={row.id}
-                            className="gap-3 lg:grid-cols-[11rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:items-center"
+                            columns={historyColumns}
+                            from="2xl"
+                            className="gap-3 @2xl/table:items-center"
                         >
                             <AbsoluteTime
                                 value={row.requested_at}
                                 label={t('Time')}
-                                mode="eventTimestamp"
+                                mode="listTime"
+                                seconds
                                 className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                             />
                             <div>
@@ -221,17 +227,32 @@ export default function Runs({
                                     ? '—'
                                     : `${format.number(row.duration_ms)} ms`}
                             </span>
-                            <div className="min-w-0 text-xs text-muted-foreground">
-                                {row.summary ? (
-                                    <ResultSummary
-                                        message={row.summary}
-                                        params={row.summary_params}
-                                        presentation={row.presentation}
-                                    />
-                                ) : (
-                                    row.note
-                                )}
-                            </div>
+                            <TruncatedText
+                                content={
+                                    row.summary
+                                        ? row.presentation
+                                            ? format.presentation(
+                                                  row.presentation,
+                                              )
+                                            : format.summary(
+                                                  row.summary,
+                                                  row.summary_params,
+                                              )
+                                        : row.note
+                                }
+                            >
+                                <div className="min-w-0 text-xs text-muted-foreground @2xl/table:line-clamp-2">
+                                    {row.summary ? (
+                                        <ResultSummary
+                                            message={row.summary}
+                                            params={row.summary_params}
+                                            presentation={row.presentation}
+                                        />
+                                    ) : (
+                                        row.note
+                                    )}
+                                </div>
+                            </TruncatedText>
                         </ListRow>
                     ))
                 )}

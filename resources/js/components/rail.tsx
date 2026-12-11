@@ -3,8 +3,8 @@ import {
     createContext,
     useContext,
     useRef,
+    useLayoutEffect,
     useState,
-    useSyncExternalStore,
     type ComponentProps,
     type PropsWithChildren,
     type ReactNode,
@@ -29,23 +29,32 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
-/** Tailwind's lg breakpoint; undefined without matchMedia (tests, server), where the rail renders its wide form. */
-const wideQuery = () =>
-    typeof window === 'undefined' || !window.matchMedia
-        ? undefined
-        : window.matchMedia('(min-width: 1024px)');
+/**
+ * The list needs its 248 px, the 40 px gap and the page's 48 px padding beside a 640 px column for the page; a narrower
+ * content area (the expanded sidebar on a laptop) gets the picker or tabs instead.
+ */
+const railListMinWidth = 248 + 40 + 48 + 640;
 
-/** From lg up the rail is a list beside the page; below it is a picker or tabs above the page. */
-function useWide(): boolean {
-    return useSyncExternalStore(
-        (callback) => {
-            const query = wideQuery();
-            query?.addEventListener('change', callback);
-            return () => query?.removeEventListener('change', callback);
-        },
-        () => wideQuery()?.matches ?? true,
-        () => true,
-    );
+/**
+ * Whether the content area beside the main sidebar has room for the list, measured on the rail's PageContainer (its width
+ * never depends on the rail). Unmeasured (tests, server: no layout) the rail renders its wide form.
+ */
+function useRoomForList(): [(element: HTMLDivElement | null) => void, boolean] {
+    const [element, setElement] = useState<HTMLDivElement | null>(null);
+    const [wide, setWide] = useState(true);
+    useLayoutEffect(() => {
+        if (!element) return;
+        const measure = () => {
+            if (element.clientWidth > 0)
+                setWide(element.clientWidth >= railListMinWidth);
+        };
+        measure();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, [element]);
+    return [setElement, wide];
 }
 
 export type RailEntry = {
@@ -160,8 +169,8 @@ function RailItem({ entry }: { entry: RailEntry }) {
 
 /**
  * The second level of a site, System and Settings (heptapod-ui-rules Rail): one width and one gap to the content, a head
- * (the site row) and named groups. Below lg the same entries open from a section picker that names the current entry
- * (a site) or show as tabs (System, Settings).
+ * (the site row) and named groups. Without room for the list beside the page (useRoomForList) the same entries open
+ * from a section picker that names the current entry (a site) or show as tabs (System, Settings).
  */
 export function Rail({
     label,
@@ -177,9 +186,9 @@ export function Rail({
     label: string;
     head?: RailHead;
     groups: RailGroup[];
-    /** Below lg: a section picker (a site, whose entries are many and two lines high) or tabs (System, Settings). */
+    /** Without room for the list: a section picker (a site, whose entries are many and two lines high) or tabs (System, Settings). */
     phone?: 'picker' | 'tabs';
-    /** Above the picker below lg (the site's identity). */
+    /** Above the picker (the site's identity). */
     phoneHead?: ReactNode;
     /** Beside the picker's chevron (the site's attention count). */
     pickerBadge?: ReactNode;
@@ -188,7 +197,7 @@ export function Rail({
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
     // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
-    const wide = useWide();
+    const [containerRef, wide] = useRoomForList();
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
@@ -226,7 +235,10 @@ export function Rail({
     );
 
     return (
-        <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
+        <PageContainer
+            ref={containerRef}
+            className={cn(wide && 'flex-row items-start gap-10')}
+        >
             {wide ? (
                 <div className="-mx-2 w-[248px] shrink-0">{navigation}</div>
             ) : (

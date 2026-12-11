@@ -187,7 +187,7 @@ function SiteStateBadges({
 }
 
 /**
- * The frame of every site page (the site page, each check, Settings): the site rail on the left (a picker below lg), the
+ * The frame of every site page (the site page, each check, Settings): the site rail on the left (a picker in a narrow content area), the
  * section on the right. The rail never re-sorts under the user: groups and order are taken when the page opens; after
  * this tab's own successful write to a check only that check moves; live updates and new arrivals (placed once, at the
  * end of their group) change nothing else.

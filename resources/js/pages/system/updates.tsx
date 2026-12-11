@@ -28,11 +28,7 @@ import { InfoTooltip } from '@/components/info-tooltip';
 import { ListFooter } from '@/components/list-footer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-    ListHeader,
-    listRowPadding,
-    tableRowStyle,
-} from '@/components/ui/table';
+import { ListHeader, ListRow, listRowPadding } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { useFormat } from '@/hooks/use-format';
 import {
@@ -45,6 +41,7 @@ import 'virtual:page-catalog/settings';
 type Page = Heptapod.Data.Ui.UpdatesSettingsPageData;
 const upgradeDocsUrl = 'https://heptapod.watch/docs/running-it/updating/';
 type Backups = NonNullable<Page['backups']>;
+const backupRunColumns = 'minmax(0,1fr) 8rem 8rem';
 const releaseLabels: Record<string, string> = {
     disabled_by_server: 'Release checks disabled by server',
     disabled_by_user: 'Release checks disabled by Owner',
@@ -502,7 +499,8 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                             {backups.runs.length > 0 && (
                                 <ListHeader
                                     aria-hidden="true"
-                                    className="grid-cols-[minmax(0,1fr)_8rem_8rem] sm:grid"
+                                    columns={backupRunColumns}
+                                    from="xl"
                                 >
                                     <span>{t('Run requested / finished')}</span>
                                     <span>{t('Disk')}</span>
@@ -511,13 +509,12 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                             )}
                             <ul>
                                 {backups.runs.map((run) => (
-                                    <li
+                                    <ListRow
+                                        as="li"
                                         key={run.id}
-                                        className={cn(
-                                            listRowPadding,
-                                            tableRowStyle,
-                                            'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_8rem_8rem]',
-                                        )}
+                                        columns={backupRunColumns}
+                                        from="xl"
+                                        className="grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2"
                                     >
                                         <div className="min-w-0 space-y-1">
                                             <p className="font-mono break-words">
@@ -544,12 +541,12 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                                         <span className="font-mono break-all">
                                             {run.disk ?? t('Unknown')}
                                         </span>
-                                        <span className="col-span-2 sm:col-span-1">
+                                        <span className="col-span-2 @xl/table:col-span-1">
                                             <RunStatus
                                                 {...runState(run.state)}
                                             />
                                         </span>
-                                    </li>
+                                    </ListRow>
                                 ))}
                             </ul>
                             {backups.runs.length === 0 && (

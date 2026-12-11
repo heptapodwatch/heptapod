@@ -71,6 +71,8 @@ import { TextLink } from '@/components/text-link';
 
 type Window = Heptapod.Data.Ui.MaintenanceWindowData;
 const targetScope = { archived: true };
+const windowColumns =
+    '7rem minmax(12rem,1fr) minmax(10rem,1fr) minmax(12rem,1fr) auto';
 type Draft = {
     target_type: 'site' | 'client' | 'tag';
     target_id: string;
@@ -698,7 +700,7 @@ export default function MaintenanceIndex({
                 />
             ) : (
                 <div className="@container/table overflow-hidden rounded-lg border">
-                    <ListHeader className="grid-cols-[7rem_minmax(12rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_auto] xl:grid">
+                    <ListHeader columns={windowColumns} from="4xl">
                         <span>{t('State')}</span>
                         <span>{t('When')}</span>
                         <span>{t('Sites')}</span>
@@ -714,7 +716,9 @@ export default function MaintenanceIndex({
                         return (
                             <ListRow
                                 key={window.id}
-                                className="xl:grid-cols-[7rem_minmax(12rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_auto] xl:items-center"
+                                columns={windowColumns}
+                                from="4xl"
+                                className="@4xl/table:items-center"
                             >
                                 {stateMark(window)}
                                 <div className="min-w-0 space-y-1 font-mono text-xs tabular-nums">

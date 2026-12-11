@@ -158,11 +158,13 @@ export function ClientMessagesList({
         );
     return (
         <div className="space-y-3">
-            <div className="overflow-hidden rounded-lg border">
+            <div className="@container/table overflow-hidden rounded-lg border">
                 {rows.map((row) => (
                     <ListRow
                         key={row.id}
-                        className="sm:grid sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start sm:gap-3"
+                        columns="10rem minmax(0,1fr) auto"
+                        from="xl"
+                        className="@xl/table:items-start @xl/table:gap-3"
                     >
                         <AbsoluteTime
                             value={row.at}
@@ -204,7 +206,7 @@ export function ClientMessagesList({
                                 </p>
                             )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                        <div className="flex flex-wrap items-center gap-2 @xl/table:justify-end">
                             <StatusBadge
                                 state={deliveryOutcomeStates[row.state]}
                                 label={stateLabel[row.state]}

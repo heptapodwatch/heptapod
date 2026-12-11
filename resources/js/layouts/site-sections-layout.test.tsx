@@ -225,19 +225,17 @@ it('groups checks by attention with truthful short states and one announcement p
             { name: 'Failed' },
         ),
     ).not.toBeNull();
-    // From lg up the list is the only navigation: no picker beside it.
+    // With room beside the page the list is the only navigation: no picker beside it.
     expect(
         screen.queryByRole('button', { name: /^Site sections:/ }),
     ).toBeNull();
 });
 
-it('shows a picker in place of the list below lg; it opens the same sections in a drawer', () => {
-    const matchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-        matches: !query.includes('min-width: 1024px'),
-        addEventListener() {},
-        removeEventListener() {},
-    })) as unknown as typeof window.matchMedia;
+it('shows a picker in place of the list in a narrow content area; it opens the same sections in a drawer', () => {
+    // The content area beside an expanded sidebar on a 1080 px window.
+    const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockReturnValue(809);
     try {
         render(layout([uptime, certificate, brokenLinks]), {
             wrapper: Wrapper,
@@ -250,7 +248,7 @@ it('shows a picker in place of the list below lg; it opens the same sections in 
             screen.getByRole('button', { name: /^Site sections:/ }),
         );
     } finally {
-        window.matchMedia = matchMedia;
+        width.mockRestore();
     }
     expect(
         within(screen.getByRole('dialog')).getByRole('navigation', {

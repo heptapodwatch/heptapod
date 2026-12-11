@@ -3231,8 +3231,8 @@ function LayoutPatternsSection() {
             </Spec>
 
             <Spec label="ListHeader & ListRow (with rowEmphasisClass & RowActions)">
-                <div className="overflow-hidden rounded-lg border bg-card">
-                    <ListHeader className="sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+                <div className="@container/table overflow-hidden rounded-lg border bg-card">
+                    <ListHeader columns="minmax(0,1fr) 8rem auto" from="xl">
                         <span>{t('Site')}</span>
                         <span>{t('Status')}</span>
                         <span>{t('Actions')}</span>
@@ -3240,8 +3240,10 @@ function LayoutPatternsSection() {
                     {sampleTableRows.map((row) => (
                         <ListRow
                             key={row.id}
+                            columns="minmax(0,1fr) 8rem auto"
+                            from="xl"
                             className={cn(
-                                'grid-cols-[minmax(0,1fr)_auto] items-center sm:grid-cols-[minmax(0,1fr)_8rem_auto]',
+                                'grid-cols-[minmax(0,1fr)_auto] items-center',
                                 rowEmphasisClass(row.state),
                             )}
                         >
@@ -3252,7 +3254,7 @@ function LayoutPatternsSection() {
                                     href="/dev/components#layout"
                                 />
                             </div>
-                            <div className="hidden sm:block">
+                            <div className="hidden @xl/table:block">
                                 <StatusBadge state={row.state} />
                             </div>
                             <RowActions

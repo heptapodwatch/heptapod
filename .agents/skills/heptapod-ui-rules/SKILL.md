@@ -179,7 +179,7 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 The second level of a site, a client's settings, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
 - A rail entry for a watched thing has a leading mark: a check its status mark, the site row its avatar. A rail entry for a page (System, Settings) is text only, no icon.
 - Comparable things get the comparable shape: a thing with a rail (site, client settings) has itself as the rail's first row, in medium weight, and that row leads to its page.
-- The rail's navigation is in the page once: the list from `lg` up; below `lg` a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
+- The rail's navigation is in the page once: the list while the content area beside the sidebar leaves the page a readable column next to it (not a viewport breakpoint: the sidebar and the rail take that room); otherwise a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
 
 ### Settings of a thing
 
@@ -236,6 +236,7 @@ A site incident lives in its check page: `/sites/{site}/checks/{check}?incident=
 
 - A short summary list inside a card (what needs attention, open issues, the newest incidents) is `SummaryList` with `SummaryRow`: state badge, text, time, and the whole row opens the thing. Never hand-build such a row.
 - `Table` for aligned columns, `ListHeader` / `ListRow` for responsive rows with rich actions. A data table never scrolls sideways: fold a short value into the primary cell or switch to cards by container width.
+- A list switches between cards and columns by its own width, never the viewport: `ListTable` by its `breakpoint`, `ListHeader` / `ListRow` by `columns` and `from` inside `@container/table`.
 - `EmptyState`: first-run copy says what the list holds and offers the create action; the filtered variant points to Clear filters. A control that only widens the list is not a filter.
 - Row emphasis is only for rows that need action now; never for Warning.
 - Row actions are `RowActions`; never mix ghost and outline buttons in a row.

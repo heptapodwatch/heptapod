@@ -14,7 +14,6 @@ import { PageHeader } from '@/components/page-header';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { CheckboxField } from '@/components/ui/checkbox';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,6 +46,7 @@ type Row = Heptapod.Data.Import.ImportPlanRowData;
 type Target = string;
 
 const inherit = 'inherit';
+const targetColumns = 'minmax(0,1fr) minmax(0,16rem)';
 
 /** A site whose tags point to different clients needs an explicit choice; any client, or a new one, resolves it. */
 function ConflictSelect({
@@ -109,7 +109,7 @@ function MappingRow({
 }) {
     const { t } = useTranslation();
     return (
-        <ListRow className="items-center @md/table:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
+        <ListRow columns={targetColumns} from="md" className="items-center">
             <div className="min-w-0">
                 <TruncatedText content={label}>
                     <p className="truncate font-medium">{label}</p>
@@ -302,8 +302,8 @@ export default function ImportOhDear({
             (row.level === 'team' || channelClient(row.tags) !== null),
     );
     const planColumns = includesSites
-        ? '@3xl/table:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,13rem)]'
-        : '@3xl/table:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]';
+        ? 'minmax(0,14rem) minmax(0,1fr) minmax(0,1fr) minmax(0,13rem)'
+        : 'minmax(0,18rem) minmax(0,1fr)';
     const imported = rows.filter((row) =>
         ['create', 'update', 'partial'].includes(row.operation),
     );
@@ -511,7 +511,10 @@ export default function ImportOhDear({
                                 )}
                             >
                                 <div className="@container/table overflow-hidden rounded-[10px] border">
-                                    <ListHeader className="@md/table:grid @md/table:grid-cols-[minmax(0,1fr)_minmax(0,16rem)]">
+                                    <ListHeader
+                                        columns={targetColumns}
+                                        from="md"
+                                    >
                                         <span>{t('Oh Dear team or tag')}</span>
                                         <span>{t('Client')}</span>
                                     </ListHeader>
@@ -656,12 +659,7 @@ export default function ImportOhDear({
                                 hidden={rows.length === 0}
                                 className="@container/table overflow-hidden rounded-[10px] border"
                             >
-                                <ListHeader
-                                    className={cn(
-                                        '@3xl/table:grid',
-                                        planColumns,
-                                    )}
-                                >
+                                <ListHeader columns={planColumns} from="3xl">
                                     <span>{t('Site')}</span>
                                     {includesSites && (
                                         <span>{t('Checks to import')}</span>
@@ -679,10 +677,9 @@ export default function ImportOhDear({
                                     return (
                                         <ListRow
                                             key={row.source_id}
-                                            className={cn(
-                                                'items-start',
-                                                planColumns,
-                                            )}
+                                            columns={planColumns}
+                                            from="3xl"
+                                            className="items-start"
                                         >
                                             <div className="min-w-0 space-y-1">
                                                 <TruncatedText

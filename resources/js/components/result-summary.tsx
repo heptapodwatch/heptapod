@@ -24,7 +24,8 @@ export function ResultSummary({
                 <span>{summary}</span>
             </TooltipHint>
             {presentation && (
-                <div>
+                // Hidden while empty: an empty block counts as a line under the Runs note's line clamp.
+                <div className="empty:hidden">
                     <PresentationChanges
                         changes={presentation.changes}
                         details={presentation.details}

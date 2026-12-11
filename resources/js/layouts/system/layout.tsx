@@ -5,7 +5,7 @@ import { Rail } from '@/components/rail';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { activeNavigationEntry, visibleNavigation } from '@/lib/navigation';
 
-/** Every /system page: the System rail (System health, Runs, Updates & backups); tabs below lg. */
+/** Every /system page: the System rail (System health, Runs, Updates & backups); tabs in a narrow content area. */
 export default function SystemLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
     const { currentUrl } = useCurrentUrl();
