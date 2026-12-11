@@ -208,7 +208,7 @@ A navigation shows the page's final above-the-fold content in one step: no skele
 
 ### Sidebar
 
-The main navigation has four groups, one per question, with a line between them and no titles: Status · Sites, Servers, System · Clients · Incidents, Maintenance. Settings is in the footer. No entry carries a number: the Heptapod mark is the one live marker and leads to Status. Its digit counts the Status rows that are broken now (`ShellMarkData`: sites in Down, Failed or Check error, servers with an open issue, open system issues; never Warning), red while one is Down or Failed, in the ink otherwise, with the shapes of the Status rings. The sidebar has no status rows; a warning that needs the user is a notice on Status.
+The main navigation has four groups, one per question, with a line between them and no titles: Status · Sites, Servers, System · Clients · Incidents, Maintenance. Settings is in the footer. No entry carries a number: the Heptapod mark is the one live marker and leads to Status. Its digit counts the Status rows that are broken now (`ShellMarkData`: sites in Down, Failed or Check error, servers with an open issue, open system issues; never Warning), red while one is Down, amber while one has Failed, in the ink otherwise, with the shapes of the Status rings. The sidebar has no status rows; a warning that needs the user is a notice on Status.
 
 ## Site frame
 

@@ -48,16 +48,18 @@ const lit: Record<'h' | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, Segment[]> = {
 /** A newer Heptapod release, shown to Owners and Admins on the resting mark; a security release is more urgent. */
 export type MarkUpdate = 'update' | 'security';
 
+/** The digit's colour: red while something is Down, amber while something has Failed, otherwise the ink. */
+export type MarkTone = 'down' | 'failed' | null;
+
 export function HeptapodMark({
     count,
-    failing,
+    tone,
     recovered,
     update = null,
 }: {
     /** What is broken now (ShellMarkData): the digit, 9 and over alternating with the top bar. */
     count: number;
-    /** Down or Failed among it: the digit is red; otherwise it is in the ink, like the Check error shape. */
-    failing: boolean;
+    tone: MarkTone;
     recovered: boolean;
     update?: MarkUpdate | null;
 }) {
@@ -76,7 +78,7 @@ export function HeptapodMark({
         <svg
             className="hp-mark"
             data-state={state}
-            data-tone={failing ? 'failed' : undefined}
+            data-tone={tone ?? undefined}
             // Monitoring states win: an update only shows on the resting H.
             data-update={state === 'still' && update ? update : undefined}
             data-paused={hidden ? '' : undefined}

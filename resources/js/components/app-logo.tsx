@@ -2,7 +2,11 @@ import { usePage } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { HeptapodMark, type MarkUpdate } from '@/components/heptapod-mark';
+import {
+    HeptapodMark,
+    type MarkTone,
+    type MarkUpdate,
+} from '@/components/heptapod-mark';
 import {
     Tooltip,
     TooltipContent,
@@ -20,8 +24,8 @@ const recoveredMs = 2200;
 export type BrandState = {
     /** What is broken now across sites, servers and Heptapod itself, plus stopped monitoring or alerting (ShellMarkData). */
     count: number;
-    /** Down or Failed among it: the digit is red. During the recovered one-shot, the tone it recovered from. */
-    failing: boolean;
+    /** Down among it: red; Failed: amber. During the recovered one-shot, the tone it recovered from. */
+    tone: MarkTone;
     recovered: boolean;
     /** Null during the recovered one-shot: it only confirms, there is nothing to open. */
     href: string | null;
@@ -47,7 +51,7 @@ export default function AppLogo({
         <span className="hp-brand" role="img" aria-label="Heptapod">
             <HeptapodMark
                 count={brand?.count ?? 0}
-                failing={brand?.failing ?? false}
+                tone={brand?.tone ?? null}
                 recovered={brand?.recovered ?? false}
                 update={brand?.update?.mark}
             />
@@ -141,7 +145,10 @@ export function useBrandState(): BrandState {
     const mark = overallHealth?.mark;
     const count = mark?.count ?? 0;
     const state = mark?.state ?? 'ok';
-    const tone = useRecovered(count, state === 'down' || state === 'failed');
+    const tone = useRecovered(
+        count,
+        state === 'down' ? 'down' : state === 'failed' ? 'failed' : null,
+    );
     const available =
         appUpdate?.status === 'available' && appUpdate.latest !== null;
     const update: BrandState['update'] = available
@@ -206,7 +213,7 @@ export function useBrandState(): BrandState {
     return {
         update,
         count,
-        failing: tone.failing,
+        tone: tone.tone,
         recovered: tone.recovered,
         href: tone.recovered ? null : '/status',
         label:
@@ -227,15 +234,15 @@ export function useBrandState(): BrandState {
  */
 function useRecovered(
     count: number,
-    failing: boolean,
-): { recovered: boolean; failing: boolean } {
-    const previous = useRef({ count, failing });
+    tone: MarkTone,
+): { recovered: boolean; tone: MarkTone } {
+    const previous = useRef({ count, tone });
     const [recoveredFrom, setRecoveredFrom] = useState<{
-        failing: boolean;
+        tone: MarkTone;
     } | null>(null);
     useEffect(() => {
         const was = previous.current;
-        previous.current = { count, failing };
+        previous.current = { count, tone };
         if (count > 0) {
             setRecoveredFrom(null);
             return;
@@ -247,7 +254,7 @@ function useRecovered(
         ) {
             return;
         }
-        setRecoveredFrom({ failing: was.failing });
+        setRecoveredFrom({ tone: was.tone });
         const finish = () => setRecoveredFrom(null);
         const timer = window.setTimeout(finish, recoveredMs);
         const onHidden = () => {
@@ -261,10 +268,10 @@ function useRecovered(
             window.clearTimeout(timer);
             document.removeEventListener('visibilitychange', onHidden);
         };
-    }, [count, failing]);
+    }, [count, tone]);
     return recoveredFrom
-        ? { recovered: true, failing: recoveredFrom.failing }
-        : { recovered: false, failing };
+        ? { recovered: true, tone: recoveredFrom.tone }
+        : { recovered: false, tone };
 }
 
 /**
