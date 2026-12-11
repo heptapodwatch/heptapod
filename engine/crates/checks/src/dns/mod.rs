@@ -819,7 +819,7 @@ mod tests {
     use heptapod_core::{CheckKey, FrozenClock, PolicyRefusals};
     use heptapod_db::BoxFuture;
     use heptapod_http::{ResolveFuture, TargetResolution};
-    use hickory_proto::op::{Message, MessageType, ResponseCode};
+    use hickory_proto::op::{Message, OpCode, ResponseCode};
     use hickory_proto::rr::rdata::{A, AAAA, CAA, CNAME, MX, NS, SOA, TXT};
     use hickory_proto::rr::{Name, RData, Record, RecordType};
     use serde_json::Map;
@@ -1555,25 +1555,23 @@ mod tests {
                     break;
                 };
                 let req = Message::from_vec(&buf[..len]).unwrap();
-                let query = req.queries()[0].clone();
+                let query = req.queries[0].clone();
                 let qname = query.name().to_ascii();
 
-                let mut resp = Message::new();
-                resp.set_id(req.id())
-                    .set_message_type(MessageType::Response)
-                    .set_recursion_desired(true)
-                    .set_recursion_available(true);
+                let mut resp = Message::response(req.id, OpCode::Query);
+                resp.metadata.recursion_desired = true;
+                resp.metadata.recursion_available = true;
                 resp.add_query(query.clone());
 
                 if qname == "truncated.example." {
-                    resp.set_truncated(true);
-                    resp.set_response_code(ResponseCode::ServFail);
+                    resp.metadata.truncation = true;
+                    resp.metadata.response_code = ResponseCode::ServFail;
                 } else if qname == "servfail.example." {
-                    resp.set_response_code(ResponseCode::ServFail);
+                    resp.metadata.response_code = ResponseCode::ServFail;
                 } else if qname == "nxdomain.example." {
-                    resp.set_response_code(ResponseCode::NXDomain);
+                    resp.metadata.response_code = ResponseCode::NXDomain;
                 } else {
-                    resp.set_authoritative(true);
+                    resp.metadata.authoritative = true;
                     let name = Name::from_ascii(&qname).unwrap();
                     match query.query_type() {
                         RecordType::A => {
@@ -1608,7 +1606,10 @@ mod tests {
                             resp.add_answer(Record::from_rdata(
                                 name,
                                 300,
-                                RData::TXT(TXT::new(vec!["v=spf1 -all".to_owned()])),
+                                RData::TXT(
+                                    TXT::try_new(std::iter::once(b"v=spf1 -all".as_slice()))
+                                        .unwrap(),
+                                ),
                             ));
                         }
                         RecordType::NS => {
@@ -1728,12 +1729,10 @@ mod tests {
             if let Ok((n, peer)) = udp_socket.recv_from(&mut buf).await
                 && let Ok(req) = Message::from_vec(&buf[..n])
             {
-                let mut resp = Message::new();
-                resp.set_id(req.id());
-                resp.set_message_type(MessageType::Response);
-                resp.set_truncated(true);
-                resp.set_response_code(ResponseCode::NoError);
-                for q in req.queries() {
+                let mut resp = Message::response(req.id, OpCode::Query);
+                resp.metadata.truncation = true;
+                resp.metadata.response_code = ResponseCode::NoError;
+                for q in &req.queries {
                     resp.add_query(q.clone());
                 }
                 let wire = resp.to_vec().unwrap();
@@ -1749,12 +1748,10 @@ mod tests {
                     if stream.read_exact(&mut qbuf).await.is_ok()
                         && let Ok(req) = Message::from_vec(&qbuf)
                     {
-                        let mut resp = Message::new();
-                        resp.set_id(req.id());
-                        resp.set_message_type(MessageType::Response);
-                        resp.set_authoritative(true);
-                        resp.set_response_code(ResponseCode::NoError);
-                        for q in req.queries() {
+                        let mut resp = Message::response(req.id, OpCode::Query);
+                        resp.metadata.authoritative = true;
+                        resp.metadata.response_code = ResponseCode::NoError;
+                        for q in &req.queries {
                             resp.add_query(q.clone());
                         }
                         resp.add_answer(Record::from_rdata(
