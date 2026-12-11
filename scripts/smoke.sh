@@ -47,8 +47,7 @@ incident=$(jq -r '.incident // empty' <<<"$entities")
 
 pages=(/status /upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
-    /settings/profile /settings/security /settings/notifications /settings/members /settings/api-tokens
-    /settings/notifications/team /settings/alerts)
+    /settings/profile /settings/security /settings/members /settings/api-tokens /settings/alerts)
 not_applicable=()
 if [ -n "$client" ]; then
     pages+=("/clients/$client" "/clients/$client/notifications" "/clients/$client/settings")
@@ -141,6 +140,9 @@ check_alias /settings/appearance "$base/settings/profile"
 check_alias '/runs?state=queued' "$base/system/runs?state=queued"
 check_alias /settings/system "$base/system"
 check_alias '/settings/updates?backup_archives_page=2' "$base/system/updates?backup_archives_page=2"
+# My notifications and the team's Notifications are sections of Settings › Alerts; mail links keep their channel.
+check_alias '/settings/notifications?channel=1' "$base/settings/alerts?channel=1#you"
+check_alias /settings/notifications/team "$base/settings/alerts#team"
 
 if [ "$failures" -gt 0 ]; then
     echo "smoke: $failures of $checked pages failed" >&2

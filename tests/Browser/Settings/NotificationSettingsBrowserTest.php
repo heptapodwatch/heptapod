@@ -23,7 +23,7 @@ it('adds a team channel, sets a category to the digest from its sheet and pauses
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/settings/notifications/team')->resize(1440, 1000)->assertSee('No channels yet')
+    $page = visit('/settings/alerts')->resize(1440, 1000)->assertSee('No channels yet')
         ->click('Add channel')->click('Webhook')->fill('Name', 'Status page')
         ->fill('url', 'https://status.example.test/hooks/heptapod')->fill('secret', 'browser-signing-secret-0123456789')
         ->click('[data-sheet-form] button[type="submit"]')->assertSee('Channel added.')
@@ -47,11 +47,10 @@ it('shows a Member only their own channels with the account email that cannot be
         'config' => ['email' => 'team@example.test']]);
     $this->actingAs($member);
 
-    visit('/settings/notifications')->resize(390, 844)->assertSee('Meine Benachrichtigungen')->assertSee('Konto-E-Mail')
+    visit('/settings/alerts')->resize(390, 844)->assertSee('Ihre Kanäle')->assertSee('Konto-E-Mail')
         ->assertDontSee('Team inbox')->click($member->name)->assertSee('Was er erhält')
         ->assertPresent('[data-category="outage"]')->assertMissing('[data-category="system"]')->assertDontSee('Kanal entfernen')
-        ->assertNoJavaScriptErrors();
-    visit('/settings/notifications/team')->assertSee('403');
+        ->assertDontSee('Team-Kanäle')->assertNoJavaScriptErrors();
 });
 
 it('tells the people managing a client that nothing goes to it automatically', function (): void {

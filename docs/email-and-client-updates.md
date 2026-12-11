@@ -9,7 +9,7 @@ Heptapod uses email for automatic alert notifications, team invitations, passwor
 
 A fresh Heptapod installation starts with `MAIL_MAILER=log`, which writes emails to the application log without sending them. The `array` mailer also skips delivery. Deliveries made under either mailer appear as **Logged, not delivered** in your incident timelines and message history.
 
-Owners can check the active mail transport in **Settings → Email** under **Delivery**. To configure SMTP or an API mail driver in `.env.prod` and recreate the containers, follow the [email section in Configuration](./deploy/configuration.md#email). After configuring mail, open any email channel under **Settings → Notifications** and select **Send test** to confirm real delivery.
+Owners can check the active mail transport in **Settings → Email** under **Delivery**. To configure SMTP or an API mail driver in `.env.prod` and recreate the containers, follow the [email section in Configuration](./deploy/configuration.md#email). After configuring mail, open any email channel under **Settings → Alerts** and select **Send test** to confirm real delivery.
 
 ## Email appearance
 

@@ -397,8 +397,8 @@ it('links "Change notifications" to the settings page of the channel owner', fun
     }
 
     expect($transport->messages()->map(static fn ($sent): string => preg_match('#Change notifications: (\S+)#', $sent->getOriginalMessage()->getTextBody(), $link) === 1 ? $link[1] : '')->all())
-        ->toBe(['http://monitor.example.test/settings/notifications', 'http://monitor.example.test/clients/'.$client->id.'/notifications',
-            'http://monitor.example.test/settings/notifications/team']);
+        ->toBe(['http://monitor.example.test/settings/alerts#you', 'http://monitor.example.test/clients/'.$client->id.'/notifications',
+            'http://monitor.example.test/settings/alerts#team']);
 });
 
 it('leaves account mail on the framework mail driver and registers no mail veto listener', function (): void {

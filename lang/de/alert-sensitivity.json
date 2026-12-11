@@ -1,9 +1,7 @@
 {
     "alert_sensitivity.title": "Alarm-Empfindlichkeit",
-    "alert_sensitivity.page_description": "Festlegen, wann Probleme einen Alarm auslösen und wie oft Erinnerungen folgen.",
     "alert_sensitivity.intro": "Wann Ausfälle und andere Probleme alarmieren und wie oft Erinnerungen an Ausfälle folgen.",
     "alert_sensitivity.site_intro": "Ersetzt den Teamstandard nur für diese Website.",
-    "alert_sensitivity.alerts": "Alarme",
     "alert_sensitivity.preset.strict.label": "Streng",
     "alert_sensitivity.preset.balanced.label": "Ausgewogen",
     "alert_sensitivity.preset.relaxed.label": "Entspannt",

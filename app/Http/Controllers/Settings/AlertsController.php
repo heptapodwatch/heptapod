@@ -7,25 +7,35 @@ namespace Heptapod\Http\Controllers\Settings;
 use Heptapod\Actions\UpdateAlertSensitivity;
 use Heptapod\Data\Ui\AlertSensitivityData;
 use Heptapod\Data\Ui\AlertSensitivitySettingsPageData;
+use Heptapod\Data\Ui\AlertsSettingsPageData;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\AlertSensitivity;
+use Heptapod\Enums\Capability;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Requests\Settings\UpdateAlertSensitivityRequest;
+use Heptapod\Models\User;
+use Heptapod\Queries\NotificationSettingsReader;
 use Heptapod\Settings\InstanceSettings;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 
-final class AlertSensitivityController extends Controller
+/** Settings › Alerts: who hears about problems, where, and how soon. Every role sees the page; the team parts need manage. */
+final class AlertsController extends Controller
 {
-    public function edit(InstanceSettings $settings): Response
+    public function edit(#[CurrentUser] User $user, NotificationSettingsReader $reader, InstanceSettings $settings): Response
     {
-        return Inertia::render('settings/alerts', new AlertSensitivitySettingsPageData(
-            AlertSensitivityData::fromEffective(EffectiveAlertSensitivity::team($settings)),
-            AlertSensitivityData::presets(),
-            AlertSensitivity::bounds(),
-        )->toArray());
+        return Inertia::render('settings/alerts', new AlertsSettingsPageData(
+            own: $reader->user($user),
+            team: Capability::Manage->allows($user) ? $reader->team($user) : null,
+            sensitivity: new AlertSensitivitySettingsPageData(
+                AlertSensitivityData::fromEffective(EffectiveAlertSensitivity::team($settings)),
+                AlertSensitivityData::presets(),
+                AlertSensitivity::bounds(),
+            ),
+        ));
     }
 
     public function update(UpdateAlertSensitivityRequest $request, UpdateAlertSensitivity $update): RedirectResponse

@@ -642,7 +642,7 @@ export default function SiteSettings({
                 {showSensitivity && (
                     <div id="alerts" className="scroll-mt-4">
                         <FormSection
-                            title={t('alert_sensitivity.alerts')}
+                            title={t('Alerts')}
                             description={t('site_settings.alerts_description')}
                         >
                             {showSensitivity && (

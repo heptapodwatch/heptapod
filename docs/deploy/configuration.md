@@ -9,7 +9,7 @@ Day-to-day settings live in the web interface rather than `.env.prod`:
 
 - **Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
 - **Settings → Email**: email branding (logo, colors, and footer).
-- **Settings → Notifications**, **Settings → My notifications**, **Client → Notifications**, and **Settings → Alert sensitivity**: notification channels, routing, quiet hours, and noise control.
+- **Settings → Alerts** and **Client → Notifications**: notification channels, routing, quiet hours, and alert sensitivity.
 - **System → System health**: worker, queue, scheduler, dispatcher, database, and backup status.
 - **System → Updates & backups**: available releases, release notes, and manual backups.
 
@@ -59,7 +59,7 @@ MAIL_FROM_NAME="Heptapod"
 
 Use `MAIL_SCHEME=smtp` for STARTTLS (commonly port `587`) or `MAIL_SCHEME=smtps` for implicit TLS (commonly port `465`). Keep `APP_NAME` unchanged, because it also names the cache, session, and backup paths; change `MAIL_FROM_NAME` to customize the sender display name.
 
-After recreating the containers, send a test email from **Settings → Notifications** (team channel) or **Settings → My notifications** (personal account email). Heptapod records whether the SMTP server accepted each message, which does not guarantee inbox delivery. Customize logo and footer branding under **Settings → Email** (see [Email and client updates](../email-and-client-updates.md)).
+After recreating the containers, send a test email from **Settings → Alerts**, from a team channel or your account email. Heptapod records whether the SMTP server accepted each message, which does not guarantee inbox delivery. Customize logo and footer branding under **Settings → Email** (see [Email and client updates](../email-and-client-updates.md)).
 
 ## Core and reverse proxy
 

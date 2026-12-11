@@ -1240,6 +1240,11 @@ recovery_min: number,
 recovery_max: number,
 },
 };
+export type AlertsSettingsPageData = {
+readonly own: Heptapod.Data.Ui.NotificationSettingsPageData,
+readonly team: Heptapod.Data.Ui.NotificationSettingsPageData | null,
+readonly sensitivity: Heptapod.Data.Ui.AlertSensitivitySettingsPageData,
+};
 export type ApiTokenSettingsData = {
 readonly tokens: {
 id: number,
@@ -2013,9 +2018,6 @@ label_key: string,
 readonly timezones: string[],
 readonly migration_report: string[] | null,
 };
-export type OwnNotificationsPageData = {
-readonly settings: Heptapod.Data.Ui.NotificationSettingsPageData,
-};
 export type PerformanceNoiseData = {
 readonly minimum_increase_ms: number,
 readonly points: {
@@ -2366,9 +2368,6 @@ readonly systemPage: Heptapod.Data.Ui.SystemHealthPageData,
 export type TagData = {
 readonly id: number,
 readonly name: string,
-};
-export type TeamNotificationsPageData = {
-readonly settings: Heptapod.Data.Ui.NotificationSettingsPageData,
 };
 export type UpcomingIndexPageData = {
 readonly items: Heptapod.Data.Ui.UpcomingItemData[],

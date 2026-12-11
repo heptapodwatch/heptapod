@@ -84,8 +84,8 @@ it('offers every destination once and navigates to it', () => {
     expect(goTo.querySelectorAll('[cmdk-item]')).toHaveLength(hrefs.size);
     // System and System health share /system: one command that keeps the G H hint.
     expect(option('SystemG H')).toBeTruthy();
-    fireEvent.click(option('Notifications'));
-    expect(visit).toHaveBeenCalledWith('/settings/notifications/team');
+    fireEvent.click(option('Alerts'));
+    expect(visit).toHaveBeenCalledWith('/settings/alerts');
 });
 
 it('switches the device theme, opens the shortcut sheet and logs out from the palette', async () => {

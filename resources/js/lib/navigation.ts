@@ -8,20 +8,14 @@ import { edit as importEdit } from '@/routes/settings/import/ohdear';
 import { edit as emailEdit } from '@/routes/settings/email';
 import { edit as instanceEdit } from '@/routes/settings/instance';
 import { index as membersIndex } from '@/routes/settings/members';
-import {
-    edit as notificationsEdit,
-    team as teamNotifications,
-} from '@/routes/settings/notifications';
 import { health as systemHealth } from '@/routes/system';
 import { edit as updatesEdit } from '@/routes/system/updates';
 import type { Auth } from '@/types';
 import {
     Activity,
-    Bell,
     BellRing,
     CalendarDays,
     Cpu,
-    Gauge,
     Globe,
     HeartPulse,
     History,
@@ -173,24 +167,10 @@ export const navigation: NavigationEntry[] = [
         group: 'You',
     },
     {
-        title: 'My notifications',
-        href: notificationsEdit.url(),
-        icon: Bell,
-        group: 'Alerts',
-    },
-    {
-        title: 'Notifications',
-        href: teamNotifications.url(),
+        title: 'Alerts',
+        href: alertsEdit.url(),
         icon: BellRing,
         group: 'Alerts',
-        permission: 'canManageChannels',
-    },
-    {
-        title: 'alert_sensitivity.title',
-        href: alertsEdit.url(),
-        icon: Gauge,
-        group: 'Alerts',
-        permission: 'canManageChannels',
     },
     {
         title: 'Members',

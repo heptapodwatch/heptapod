@@ -194,7 +194,12 @@ function page(channels: Channel[]): SettingsPage {
 
 const show = (channels: Channel[]) =>
     render(
-        <RecipientSettings page={page(channels)} scopeDescription="scope" />,
+        <RecipientSettings
+            page={page(channels)}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
     );
 /** The schedule is one sentence; Change… opens its sheet. */
 const openSchedule = () => {
@@ -414,6 +419,8 @@ it('shows a refused channel setting at its field, under its label, and never say
                 ...page([]),
                 channel_types: [mailChannelType],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -451,6 +458,8 @@ it('reopens a collapsed connection and associates the save error with its field'
                 ]),
                 channel_types: [mailChannelType],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -527,6 +536,8 @@ it('tells same-named sites apart in the exception picker, its chips and the chan
                 ...page([channel({ muted_site_ids: [3] })]),
                 muted_sites: [kestrel],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -611,6 +622,8 @@ it('names same-named sites of one client and host apart by their address in chip
                 ...page([channel({ muted_site_ids: [10, 11, 12, 14] })]),
                 muted_sites: muted,
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -678,6 +691,8 @@ it("keeps chips apart by address even where a name looks like another site's det
                 ...page([channel({ muted_site_ids: [10, 12] })]),
                 muted_sites: sites.filter(({ id }) => id !== 11),
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -720,6 +735,8 @@ it('saves channel preference and site-mute changes in a single atomic request', 
     render(
         <RecipientSettings
             page={page([channel({ muted_site_ids: [3] })])}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -803,7 +820,14 @@ it('states the schedule in one sentence and saves a changed one from its sheet',
             quiet_weekends: true,
         },
     };
-    rerender(<RecipientSettings page={saved} scopeDescription="scope" />);
+    rerender(
+        <RecipientSettings
+            page={saved}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
+    );
     expect(
         screen.getByText(/recipient_settings\.schedule\.summary/).textContent,
     ).toBe(

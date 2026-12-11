@@ -62,14 +62,26 @@ function ChannelStatus({
  */
 export function RecipientSettings({
     page,
+    pageProp,
+    title,
     scopeDescription,
     notice,
+    footnote,
+    shortcutCreate = true,
 }: {
     page: SettingsPage;
-    /** One sentence under "Channels": whose alerts these are. */
+    /** The page prop that holds `page`, reloaded after a change. */
+    pageProp: string;
+    /** The section title: whose channels these are. */
+    title: string;
+    /** One sentence under the title: whose alerts these are. */
     scopeDescription: string;
     /** A recipient-specific notice above the channels (the client notice). */
     notice?: ReactNode;
+    /** One line under the schedule (where else channels are set). */
+    footnote?: ReactNode;
+    /** The C shortcut adds a channel here; only the first list on a page has it. */
+    shortcutCreate?: boolean;
 }) {
     const { t } = useTranslation();
     const { url } = usePage();
@@ -83,17 +95,14 @@ export function RecipientSettings({
     });
     const [adding, setAdding] = useState(false);
     const open = page.channels.find((channel) => channel.id === openId);
-    const reload = () => router.reload({ only: ['settings'] });
+    const reload = () => router.reload({ only: [pageProp] });
     const labels = siteIdentities(page.muted_sites);
     const siteName = (siteId: number) =>
         labels.get(siteId)?.label ?? t('recipient_settings.unknown_site');
     return (
         <div>
             {notice}
-            <FormSection
-                title={t('recipient_settings.channels.title')}
-                description={scopeDescription}
-            >
+            <FormSection title={title} description={scopeDescription}>
                 {page.channels.length === 0 ? (
                     <EmptyState
                         icon={BellRing}
@@ -202,13 +211,14 @@ export function RecipientSettings({
                 <Button
                     type="button"
                     variant="outline"
-                    data-shortcut-create
+                    data-shortcut-create={shortcutCreate || undefined}
                     onClick={() => setAdding(true)}
                 >
                     <Plus aria-hidden />
                     {t('Add channel')}
                 </Button>
                 <ScheduleSetting page={page} onSaved={reload} />
+                {footnote}
             </FormSection>
             {adding && (
                 <ChannelFormSheet
@@ -218,7 +228,7 @@ export function RecipientSettings({
                         setAdding(false);
                         // The channel's sheet opens again (a new channel's for the first time) to set its categories.
                         router.reload({
-                            only: ['settings'],
+                            only: [pageProp],
                             onSuccess: () => setOpenId(id),
                         });
                     }}

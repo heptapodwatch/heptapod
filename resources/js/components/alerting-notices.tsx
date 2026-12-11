@@ -3,10 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { TextLink } from '@/components/text-link';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { index as sitesIndex } from '@/routes/sites';
-import {
-    edit as ownNotifications,
-    team as teamNotifications,
-} from '@/routes/settings/notifications';
+import { edit as alertsSettings } from '@/routes/settings/alerts';
 
 /**
  * What keeps Heptapod from telling anyone, or from checking at all: no alert route, nothing checked, channels that
@@ -31,7 +28,7 @@ export function AlertingNotices() {
                         tone="danger"
                         action={
                             auth.canManageChannels ? (
-                                <TextLink href={teamNotifications.url()}>
+                                <TextLink href={`${alertsSettings.url()}#team`}>
                                     {t('add_site.no_rules.action')}
                                 </TextLink>
                             ) : undefined
@@ -72,14 +69,8 @@ export function AlertingNotices() {
                 <Alert
                     tone="warning"
                     action={
-                        <TextLink
-                            href={
-                                auth.canManageChannels
-                                    ? teamNotifications.url()
-                                    : ownNotifications.url()
-                            }
-                        >
-                            {t('Notifications')}
+                        <TextLink href={alertsSettings.url()}>
+                            {t('Alerts')}
                         </TextLink>
                     }
                 >

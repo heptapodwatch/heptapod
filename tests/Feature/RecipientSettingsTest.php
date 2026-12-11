@@ -588,8 +588,8 @@ it('shows the stored migration report until the Owner dismisses it for the insta
     $this->deleteJson($dismiss)->assertNoContent();
 
     $this->getJson(route('settings.notifications.team.data'))->assertOk()->assertJsonPath('migration_report', null);
-    $this->actingAs($admin)->get(route('settings.notifications.team'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('settings.migration_report', null));
+    $this->actingAs($admin)->get(route('settings.alerts.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('team.migration_report', null));
     expect(Activity::query()->where('event', 'notifications.migration_report_dismissed')->sole()->causer_id)->toBe($owner->id)
         ->and(Activity::query()->where('event', 'notifications.migrated')->count())->toBe($reports);
 });

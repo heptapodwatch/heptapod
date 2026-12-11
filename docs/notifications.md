@@ -29,13 +29,13 @@ Heptapod supports 11 notification channel types across email, chat apps, push se
 
 Channels belong to one of three places depending on who should receive the alerts.
 
-| Page                            | Who can edit                                | Purpose                                                               |
-| ------------------------------- | ------------------------------------------- | --------------------------------------------------------------------- |
-| **Settings → Notifications**    | Owners and Admins                           | Shared team channels, such as a shared mailbox, team chat, or webhook |
-| **Settings → My notifications** | Each user, for their own account            | Your account email and any extra personal channels you add            |
-| **Client → Notifications**      | Owners and Admins with access to the client | Channels where a client receives automatic or manual updates          |
+| Page                                     | Who can edit                                | Purpose                                                               |
+| ---------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------- |
+| **Settings → Alerts**, **Team channels** | Owners and Admins                           | Shared team channels, such as a shared mailbox, team chat, or webhook |
+| **Settings → Alerts**, **Your channels** | Each user, for their own account            | Your account email and any extra personal channels you add            |
+| **Client → Notifications**               | Owners and Admins with access to the client | Channels where a client receives automatic or manual updates          |
 
-Members manage only their own channels and cannot view team or client channels. A Member restricted to assigned clients receives alerts only for those clients' sites.
+Members see only **Your channels** and cannot view team or client channels. A Member restricted to assigned clients receives alerts only for those clients' sites.
 
 ## Categories
 
@@ -90,7 +90,7 @@ Your account email follows your profile sign-in address and cannot be removed. O
 
 ## Quiet hours and digests
 
-Each recipient (the team, each user, or each client) shares one delivery schedule across all of its channels.
+Each recipient (the team, each user, or each client) shares one delivery schedule across all of its channels. It shows as one sentence below the channels; select **Change…** to edit it.
 
 | Setting                         | Effect                                                                              |
 | ------------------------------- | ----------------------------------------------------------------------------------- |

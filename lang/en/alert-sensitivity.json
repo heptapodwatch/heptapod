@@ -1,9 +1,7 @@
 {
     "alert_sensitivity.title": "Alert sensitivity",
-    "alert_sensitivity.page_description": "Choose when problems send an alert and how often reminders follow.",
     "alert_sensitivity.intro": "When outages and other problems send an alert, and how often Down reminders follow.",
     "alert_sensitivity.site_intro": "Overrides the team default for this site only.",
-    "alert_sensitivity.alerts": "Alerts",
     "alert_sensitivity.preset.strict.label": "Strict",
     "alert_sensitivity.preset.balanced.label": "Balanced",
     "alert_sensitivity.preset.relaxed.label": "Relaxed",

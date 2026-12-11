@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../wayfinder'
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 export const edit = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -15,8 +15,8 @@ edit.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 edit.url = (options?: RouteQueryOptions) => {
@@ -24,8 +24,8 @@ edit.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -34,8 +34,8 @@ edit.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -44,8 +44,8 @@ edit.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -54,8 +54,8 @@ const editForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -64,8 +64,8 @@ editForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::edit
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:22
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::edit
+* @see app/Http/Controllers/Settings/AlertsController.php:28
 * @route '/settings/alerts'
 */
 editForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -81,8 +81,8 @@ editForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 edit.form = editForm
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::update
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:31
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::update
+* @see app/Http/Controllers/Settings/AlertsController.php:41
 * @route '/settings/alerts'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -96,8 +96,8 @@ update.definition = {
 } satisfies RouteDefinition<["put"]>
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::update
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:31
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::update
+* @see app/Http/Controllers/Settings/AlertsController.php:41
 * @route '/settings/alerts'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -105,8 +105,8 @@ update.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::update
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:31
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::update
+* @see app/Http/Controllers/Settings/AlertsController.php:41
 * @route '/settings/alerts'
 */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -115,8 +115,8 @@ update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::update
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:31
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::update
+* @see app/Http/Controllers/Settings/AlertsController.php:41
 * @route '/settings/alerts'
 */
 const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -130,8 +130,8 @@ const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 })
 
 /**
-* @see \Heptapod\Http\Controllers\Settings\AlertSensitivityController::update
-* @see app/Http/Controllers/Settings/AlertSensitivityController.php:31
+* @see \Heptapod\Http\Controllers\Settings\AlertsController::update
+* @see app/Http/Controllers/Settings/AlertsController.php:41
 * @route '/settings/alerts'
 */
 updateForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

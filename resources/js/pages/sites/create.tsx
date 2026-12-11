@@ -27,7 +27,7 @@ import { useFormat } from '@/hooks/use-format';
 import { checkNeedsSetup, SiteChecksList } from '@/components/site-checks-list';
 import { CheckSettingsSheet } from '@/components/check-settings-sheet';
 import { TextLink } from '@/components/text-link';
-import { team as teamNotifications } from '@/routes/settings/notifications';
+import { edit as alertsSettings } from '@/routes/settings/alerts';
 import { ClientCreateSheet } from '@/components/client-create-sheet';
 import { ClientField } from '@/components/client-field';
 import { usePickerEntities } from '@/components/search-combobox';
@@ -604,7 +604,7 @@ function AddSiteForm({
                                             action={
                                                 auth.canManageChannels ? (
                                                     <TextLink
-                                                        href={teamNotifications.url()}
+                                                        href={`${alertsSettings.url()}#team`}
                                                     >
                                                         {t(
                                                             'add_site.no_rules.action',
