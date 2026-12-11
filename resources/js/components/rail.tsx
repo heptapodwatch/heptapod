@@ -32,8 +32,13 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
-/** The list's width and its gap to the page; the page keeps at least 640 px beside it, or the rail turns compact. */
-const railListWidth = 248 + 40;
+/**
+ * The list's box: 248 px wide, bleeding 8 px into the page padding on each side (the menu items' own inset), and 40 px
+ * from the page. The layout below uses these numbers, so the width the page column is given (useContentWidth) is the
+ * width of its `@container/content` box. The page keeps at least 640 px beside the list, or the rail turns compact.
+ */
+const railList = { width: 248, bleed: 8, gap: 40 };
+const railListWidth = railList.width - 2 * railList.bleed + railList.gap;
 const railListMinWidth = railListWidth + 640;
 
 export type RailEntry = {
@@ -226,11 +231,20 @@ function RailFrame({
         <div
             className={cn(
                 'flex flex-col gap-6',
-                wide && 'flex-row items-start gap-10',
+                wide && 'flex-row items-start',
             )}
+            style={wide ? { columnGap: railList.gap } : undefined}
         >
             {wide ? (
-                <div className="-mx-2 w-[248px] shrink-0">{navigation}</div>
+                <div
+                    className="shrink-0"
+                    style={{
+                        width: railList.width,
+                        marginInline: -railList.bleed,
+                    }}
+                >
+                    {navigation}
+                </div>
             ) : (
                 <div className="space-y-3">
                     {phoneHead}
