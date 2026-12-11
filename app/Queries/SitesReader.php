@@ -183,17 +183,33 @@ final readonly class SitesReader
         $this->orderByName($query, false);
     }
 
-    /** @param Builder<Site> $query
-     * @return Builder<Site>
-     */
-    private function attentionQuery(Builder $query): Builder
-    {
-        $query->getQuery()->whereIn('state', SiteStatus::attention());
-        $this->orderByStatus($query);
-        // The Sites band shows five rows; "Show all" opens the full filtered list.
-        $query->getQuery()->orderBy('sites.id')->limit(5);
+    /** The orders a sites list offers; a leading minus reverses one. */
+    public const array Sorts = ['status', 'name', 'client', 'url'];
 
-        return $query;
+    /**
+     * One page of the sites that need attention, as Status lists them: the Sites list's rows, order and page size, and
+     * no filter but that one.
+     *
+     * @return LengthAwarePaginator<int, Site>
+     */
+    public function attentionPage(User $user, string $sort): LengthAwarePaginator
+    {
+        $query = $this->projected($user);
+        $query->getQuery()->whereIn('state', SiteStatus::attention());
+        $descending = str_starts_with($sort, '-');
+        match (ltrim($sort, '-')) {
+            'status' => $this->orderByStatus($query, $descending),
+            'name' => $this->orderByName($query, $descending),
+            'client' => $this->orderByClient($query, $descending),
+            'url' => $query->getQuery()->orderBy('url', $descending ? 'desc' : 'asc'),
+            default => throw new \InvalidArgumentException('Unknown sites order: '.$sort),
+        };
+        $query->getQuery()->orderBy('sites.id');
+
+        /** @var LengthAwarePaginator<int, Site> $page */
+        $page = $this->paging->paginate($query, 'sites', 'page');
+
+        return $page;
     }
 
     /**
@@ -268,43 +284,31 @@ final readonly class SitesReader
     }
 
     /**
-     * The initial response needs summary, tiles and attention together. A request-local materialized projection keeps
-     * their status reads consistent without evaluating each site's state once per read. The rows come from page().
+     * The initial response needs summary and tiles together. A request-local materialized projection keeps their status
+     * reads consistent without evaluating each site's state once per read. The rows come from page().
      *
-     * @return array{attention: EloquentCollection<int, Site>, summary: SiteListSummaryData, states: array<string, int>}
+     * @return array{summary: SiteListSummaryData, states: array<string, int>}
      */
     public function index(User $user): array
     {
-        $siteColumns = ['sites.id', 'sites.client_id', 'sites.url', 'sites.friendly_name', 'sites.icon_hash', 'sites.icon_backing', 'sites.crawler_headers', 'sites.name', 'sites.state'];
-        $visible = $this->projected($user)->getQuery()->select($siteColumns);
-        $visibleSites = Site::query();
-        $visibleSites->getQuery()->from('visible as sites');
-        $attention = $this->attentionQuery(clone $visibleSites)->getQuery()->select($siteColumns);
+        $visible = $this->projected($user)->getQuery()->select(['sites.id', 'sites.client_id', 'sites.name', 'sites.state']);
         $states = [];
         foreach (SiteStatus::cases() as $status) {
             $states[] = "count(*) FILTER (WHERE state = '".$status->value."')::int AS \"".$status->value.'"';
         }
-        $attentionRank = SiteStatus::rankSql('attention.state');
-        $collation = self::collation();
         $stateSql = implode(', ', $states);
-        /** @var object{total: int, clients: int, attention: string} $row */
+        /** @var object{total: int, clients: int} $row */
         $row = DB::selectOne(<<<SQL
             WITH visible AS MATERIALIZED ({$visible->toSql()})
-            SELECT count(*)::int AS total, count(DISTINCT client_id)::int AS clients, {$stateSql},
-                (SELECT coalesce(json_agg(attention ORDER BY {$attentionRank}, attention.name COLLATE "{$collation}", attention.id), '[]'::json)
-                    FROM ({$attention->toSql()}) attention) AS attention
+            SELECT count(*)::int AS total, count(DISTINCT client_id)::int AS clients, {$stateSql}
             FROM visible
-            SQL, [...$visible->getBindings(), ...$attention->getBindings()])
+            SQL, $visible->getBindings())
             ?? throw new \LogicException('Sites index projection must return one row.');
-        /** @var list<array<string, mixed>> $attentionRows */
-        $attentionRows = json_decode($row->attention, true, flags: JSON_THROW_ON_ERROR);
         /** @var array<string, int> $counts */
-        $counts = array_diff_key((array) $row, array_flip(['attention', 'clients']));
+        $counts = array_diff_key((array) $row, array_flip(['clients']));
         $attentionTotal = array_sum(array_map(static fn (SiteStatus $status): int => $counts[$status->value], SiteStatus::attention()));
-        // These are partial Site projections; encrypted crawler headers retain their database representation.
-        $attentionSites = Site::hydrate($attentionRows);
 
-        return ['attention' => $attentionSites, 'summary' => new SiteListSummaryData($row->total, $attentionTotal, $counts['paused'], $row->clients), 'states' => $counts];
+        return ['summary' => new SiteListSummaryData($row->total, $attentionTotal, $counts['paused'], $row->clients), 'states' => $counts];
     }
 
     /**
@@ -347,47 +351,16 @@ final readonly class SitesReader
     }
 
     /**
-     * Rows of the Sites list page and of its attention band (null: not asked), without history, from one pass: a band
-     * site on the page shares its list row. The band shows the headline of one check per site: the uptime check of a
-     * down site, a check with an open incident, or a check with a non-OK result (the SitesAttentionBand component).
-     * Only those checks of band rows get a presentation; it is the costly part of a row, and list rows carry none.
-     * The list emits native arrays to avoid transforming thousands of data objects. Other readers hydrate their data
-     * objects from this same projection (rows()) so field semantics cannot split.
+     * Rows of the Sites list page, without history and check presentations. The list emits native arrays to avoid
+     * transforming thousands of data objects. Other readers hydrate their data objects from this same projection
+     * (rows()) so field semantics cannot split.
      *
      * @param  Collection<int, Site>  $page  Sites from projected(), never an unscoped model collection.
-     * @param  Collection<int, Site>|null  $attention  Sites from index(), in band order.
-     * @return array{sites: list<SiteRowProjection>, attention: list<SiteRowProjection>|null}
+     * @return list<SiteRowProjection>
      */
-    public function listRows(Collection $page, ?Collection $attention): array
+    public function listRows(Collection $page): array
     {
-        $sites = $page->keyBy('id');
-        // The band's site state is the attention read's (as tiles and summary); a band site on the page shares only its checks.
-        $bandStates = [];
-        foreach ($attention ?? [] as $site) {
-            $bandStates[$site->id] = $site->getAttribute('state');
-            $sites->put($site->id, $sites->get($site->id) ?? $site);
-        }
-        $presents = $bandStates === [] ? null : static fn (Check $check, ?Incident $incident, Site $site): bool => isset($bandStates[$site->id])
-            && ($incident instanceof Incident || in_array($check->latest_run_result, [CheckResult::Warning, CheckResult::Failed, CheckResult::Errored], true)
-                || ($check->type === CheckKey::Uptime && $bandStates[$site->id] === SiteStatus::Down->value));
-        $rows = [];
-        foreach ($this->payloads($sites->values(), false, $presents) as $row) {
-            $rows[$row['id']] = $row;
-        }
-        $listRows = [];
-        foreach ($page as $site) {
-            $row = $rows[$site->id];
-            foreach (array_keys($row['checks']) as $index) {
-                unset($row['checks'][$index]['presentation']);
-            }
-            $listRows[] = $row;
-        }
-        $bandRows = $attention instanceof Collection ? [] : null;
-        foreach ($attention ?? [] as $site) {
-            $bandRows[] = [...$rows[$site->id], ...$this->siteFields($site)];
-        }
-
-        return ['sites' => $listRows, 'attention' => $bandRows];
+        return $this->payloads($page, false, null);
     }
 
     /**

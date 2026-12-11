@@ -1,5 +1,6 @@
 import { AbsoluteTime } from '@/components/absolute-time';
 import { PageHeader } from '@/components/page-header';
+import { SettingsGear } from '@/components/settings-gear';
 import { PageHeaderAction } from '@/components/page-header-actions';
 import { router } from '@inertiajs/react';
 import { Link } from '@/components/link';
@@ -137,7 +138,10 @@ export function SiteOverviewHeader({
     runAllChecks,
     resumeAt,
     maintenance,
+    settingsHref,
 }: {
+    /** The site's settings page, for those who may open it: the gear beside the primary action. */
+    settingsHref?: string;
     site: Site;
     canManage: boolean;
     runAllChecks: Heptapod.Data.Ui.RunAllCheckData[];
@@ -248,6 +252,14 @@ export function SiteOverviewHeader({
             }
             // One primary per site header: Run all checks. Everything else is in More actions.
             primaryAction={runAllAction}
+            gear={
+                settingsHref && (
+                    <SettingsGear
+                        label={t('Site settings')}
+                        href={settingsHref}
+                    />
+                )
+            }
             // Exactly one primary plus More actions, even for a single secondary. Without a primary
             // (never leave only a More menu) the secondary actions stay buttons.
             overflowSecondary={runAllAction != null ? 'always' : false}

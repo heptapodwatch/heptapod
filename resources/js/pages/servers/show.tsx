@@ -16,7 +16,6 @@ import {
     ServerStateBadge,
 } from '@/components/server-values';
 import { SnoozeActions } from '@/components/check-snooze-actions';
-import { SettingsGear } from '@/components/settings-gear';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { ExperimentalBadge } from '@/components/experimental-badge';
 import { ShownOnceSecret } from '@/components/shown-once-secret';
@@ -359,21 +358,8 @@ export default function ServerShow({
                             </>
                         ) : undefined
                     }
-                    // The header cluster: one primary, the gear, the rest in More actions.
+                    // The site and check header pattern: one primary, the rest in More actions.
                     primaryAction={
-                        <Button onClick={() => setSheet('link')}>
-                            {t('servers.link.action')}
-                        </Button>
-                    }
-                    gear={
-                        <SettingsGear
-                            label={t('servers.settings.title')}
-                            onClick={() => setSheet('settings')}
-                        />
-                    }
-                    overflowSecondary="always"
-                    secondaryActionCount={3}
-                    secondaryActions={
                         <>
                             <SnoozeActions
                                 snoozed={snoozed}
@@ -384,6 +370,21 @@ export default function ServerShow({
                                     'servers.snooze.description',
                                 )}
                             />
+                            <Button onClick={() => setSheet('link')}>
+                                {t('servers.link.action')}
+                            </Button>
+                        </>
+                    }
+                    overflowSecondary="always"
+                    secondaryActionCount={3}
+                    secondaryActions={
+                        <>
+                            <PageHeaderAction
+                                variant="outline"
+                                onClick={() => setSheet('settings')}
+                            >
+                                {t('servers.settings.action')}
+                            </PageHeaderAction>
                             <PageHeaderAction
                                 variant="outline"
                                 onClick={() => setConfirming('rotate')}

@@ -13,7 +13,7 @@ If you store application files on S3 (`HEPTAPOD_STORAGE_DISK=s3`), objects in th
 
 ## Schedule and retention
 
-Daily cleanup applies these defaults (configured in `.env.prod` and visible under **System → Settings → General**):
+Daily cleanup applies these defaults (configured in `.env.prod` and visible under **Settings → General**):
 
 - Keep all backups for **7 days** (`BACKUP_KEEP_ALL_DAYS`)
 - Keep daily backups for **16 days** (`BACKUP_KEEP_DAILY_DAYS`)

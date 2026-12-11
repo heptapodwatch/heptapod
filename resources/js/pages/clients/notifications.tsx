@@ -1,10 +1,10 @@
 import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { ClientHeader } from '@/components/client-header';
-import { PageContainer } from '@/components/page-container';
+import { PageHeader } from '@/components/page-header';
 import type { SettingsPage } from '@/components/recipient-settings/model';
 import { RecipientSettings } from '@/components/recipient-settings/recipient-settings';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { ClientSettingsLayout } from '@/layouts/client-settings-layout';
 
 /** One client's channels: where it can be reached, and what it hears without a manual send (design §7.1). */
 export default function ClientNotifications({
@@ -18,11 +18,10 @@ export default function ClientNotifications({
     return (
         <>
             <Head title={`${client.name} · ${t('Notifications')}`} />
-            <PageContainer>
-                <ClientHeader
-                    client={client}
-                    section="notifications"
-                    canManage
+            <ClientSettingsLayout client={client} current="notifications">
+                <PageHeader
+                    title={t('Notifications')}
+                    description={t('recipient_settings.client.description')}
                 />
                 <RecipientSettings
                     page={settings}
@@ -40,7 +39,7 @@ export default function ClientNotifications({
                         </Alert>
                     }
                 />
-            </PageContainer>
+            </ClientSettingsLayout>
         </>
     );
 }

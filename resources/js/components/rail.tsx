@@ -4,12 +4,14 @@ import {
     useContext,
     useRef,
     useState,
+    useSyncExternalStore,
     type ComponentProps,
     type PropsWithChildren,
     type ReactNode,
 } from 'react';
 import { Link } from '@/components/link';
 import { PageContainer } from '@/components/page-container';
+import { SectionTabs } from '@/components/section-tabs';
 import { Button } from '@/components/ui/button';
 import {
     Sheet,
@@ -27,12 +29,31 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 
+/** Tailwind's lg breakpoint; undefined without matchMedia (tests, server), where the rail renders its wide form. */
+const wideQuery = () =>
+    typeof window === 'undefined' || !window.matchMedia
+        ? undefined
+        : window.matchMedia('(min-width: 1024px)');
+
+/** From lg up the rail is a list beside the page; below it is a picker or tabs above the page. */
+function useWide(): boolean {
+    return useSyncExternalStore(
+        (callback) => {
+            const query = wideQuery();
+            query?.addEventListener('change', callback);
+            return () => query?.removeEventListener('change', callback);
+        },
+        () => wideQuery()?.matches ?? true,
+        () => true,
+    );
+}
+
 export type RailEntry = {
     key: string;
     href: string;
     label: ReactNode;
-    /** The leading mark: a status mark for a watched thing (a check), an icon otherwise. */
-    mark: ReactNode;
+    /** The leading mark of a watched thing: a check's status mark, the site's avatar. A page entry has none. */
+    mark?: ReactNode;
     /** A second line under the label (a check's short state). */
     detail?: ReactNode;
     active: boolean;
@@ -131,40 +152,43 @@ function RailItem({ entry }: { entry: RailEntry }) {
 
 /**
  * The second level of a site, System and Settings (heptapod-ui-rules Rail): one width and one gap to the content, a head
- * (the site row), named groups and Settings as the last entry. Below lg the same entries open from a section picker
- * that names the current entry.
+ * (the site row) and named groups. Below lg the same entries open from a section picker that names the current entry
+ * (a site) or show as tabs (System, Settings).
  */
 export function Rail({
     label,
     head,
     groups,
-    settings,
+    phone = 'picker',
     phoneHead,
     pickerBadge,
+    pickerFallback,
     children,
 }: PropsWithChildren<{
     /** The navigation's name, e.g. "Site sections". */
     label: string;
     head?: RailHead;
     groups: RailGroup[];
-    /** The thing's settings: always the last entry. */
-    settings?: RailEntry;
+    /** Below lg: a section picker (a site, whose entries are many and two lines high) or tabs (System, Settings). */
+    phone?: 'picker' | 'tabs';
     /** Above the picker below lg (the site's identity). */
     phoneHead?: ReactNode;
     /** Beside the picker's chevron (the site's attention count). */
     pickerBadge?: ReactNode;
+    /** What the picker names while no entry is current; the rail's label otherwise. */
+    pickerFallback?: ReactNode;
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
+    const wide = useWide();
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
     const visibleGroups = groups.filter((group) => group.entries.length > 0);
     // The picker names the active entry. On the head's own page, or a page outside every entry, it names the rail: the
     // head already shows above the picker (phoneHead).
-    const current = [
-        ...visibleGroups.flatMap((group) => group.entries),
-        settings,
-    ].find((entry) => entry?.active);
+    const entries = visibleGroups.flatMap((group) => group.entries);
+    const current = entries.find((entry) => entry.active);
     const navigation = (
         <nav aria-label={label} className="space-y-1">
             {head && (
@@ -172,7 +196,7 @@ export function Rail({
                     {head.label !== undefined && (
                         <SidebarGroupLabel>{head.label}</SidebarGroupLabel>
                     )}
-                    <SidebarMenu>
+                    <SidebarMenu className="font-medium">
                         <RailItem entry={head.entry} />
                     </SidebarMenu>
                     {head.note}
@@ -190,80 +214,102 @@ export function Rail({
                     </SidebarMenu>
                 </SidebarGroup>
             ))}
-            {settings && (
-                <SidebarGroup className="border-t border-border-soft py-0 pt-2">
-                    <SidebarMenu>
-                        <RailItem entry={settings} />
-                    </SidebarMenu>
-                </SidebarGroup>
-            )}
         </nav>
     );
 
     return (
         <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
-            <div className="space-y-3 lg:hidden">
-                {phoneHead}
-                {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
-                <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-                    {/* The trigger gets focus back when the drawer closes without leaving the page. */}
-                    <SheetTrigger asChild>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full justify-between px-3"
-                        >
-                            <span className="flex min-w-0 items-center gap-2">
-                                {current && (
-                                    <span className="sr-only">{label}:</span>
-                                )}
-                                {current?.mark}
-                                <span className="truncate">
-                                    {current?.label ?? label}
-                                </span>
-                                {current?.detail !== undefined && (
-                                    <span className="truncate text-xs text-muted-foreground tabular-nums">
-                                        · {current.detail}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                                {pickerBadge}
-                                <ChevronsUpDown
-                                    aria-hidden
-                                    className="size-4"
-                                />
-                            </span>
-                        </Button>
-                    </SheetTrigger>
-                    <SheetContent
-                        side="left"
-                        className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
-                        aria-describedby={undefined}
-                        onCloseAutoFocus={(event) => {
-                            if (!navigatingAway.current) return;
-                            navigatingAway.current = false;
-                            event.preventDefault();
-                        }}
-                    >
-                        <SheetHeader className="sr-only">
-                            <SheetTitle>{label}</SheetTitle>
-                        </SheetHeader>
-                        <DrawerContext.Provider
-                            value={(navigates) => {
-                                navigatingAway.current = navigates;
-                                setDrawerOpen(false);
-                            }}
-                        >
-                            {navigation}
-                        </DrawerContext.Provider>
-                    </SheetContent>
-                </Sheet>
-            </div>
-
-            <aside className="-mx-2 hidden w-[248px] shrink-0 lg:block">
-                {navigation}
-            </aside>
+            {wide ? (
+                <aside className="-mx-2 w-[248px] shrink-0">{navigation}</aside>
+            ) : (
+                <div className="space-y-3">
+                    {phoneHead}
+                    {phone === 'tabs' ? (
+                        <SectionTabs
+                            label={label}
+                            value={current?.key ?? ''}
+                            items={entries.map((entry) => ({
+                                value: entry.key,
+                                href: entry.href,
+                                label: (
+                                    <>
+                                        {entry.mark}
+                                        {entry.label}
+                                    </>
+                                ),
+                            }))}
+                        />
+                    ) : (
+                        <>
+                            {/* The section drawer: navigation, not a form, so not a SheetForm (named in check-ui-primitives). */}
+                            <Sheet
+                                open={drawerOpen}
+                                onOpenChange={setDrawerOpen}
+                            >
+                                {/* The trigger gets focus back when the drawer closes without leaving the page. */}
+                                <SheetTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="w-full justify-between px-3"
+                                    >
+                                        <span className="flex min-w-0 items-center gap-2">
+                                            {/* The picker names the rail for screen readers whatever it shows: an entry or the site. */}
+                                            {(current ||
+                                                pickerFallback !==
+                                                    undefined) && (
+                                                <span className="sr-only">
+                                                    {label}:
+                                                </span>
+                                            )}
+                                            {current?.mark}
+                                            <span className="truncate">
+                                                {current?.label ??
+                                                    pickerFallback ??
+                                                    label}
+                                            </span>
+                                            {current?.detail !== undefined && (
+                                                <span className="truncate text-xs text-muted-foreground tabular-nums">
+                                                    · {current.detail}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                                            {pickerBadge}
+                                            <ChevronsUpDown
+                                                aria-hidden
+                                                className="size-4"
+                                            />
+                                        </span>
+                                    </Button>
+                                </SheetTrigger>
+                                <SheetContent
+                                    side="left"
+                                    className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
+                                    aria-describedby={undefined}
+                                    onCloseAutoFocus={(event) => {
+                                        if (!navigatingAway.current) return;
+                                        navigatingAway.current = false;
+                                        event.preventDefault();
+                                    }}
+                                >
+                                    <SheetHeader className="sr-only">
+                                        <SheetTitle>{label}</SheetTitle>
+                                    </SheetHeader>
+                                    <DrawerContext.Provider
+                                        value={(navigates) => {
+                                            navigatingAway.current = navigates;
+                                            setDrawerOpen(false);
+                                        }}
+                                    >
+                                        {navigation}
+                                    </DrawerContext.Provider>
+                                </SheetContent>
+                            </Sheet>
+                        </>
+                    )}
+                </div>
+            )}
 
             <div className="min-w-0 flex-1 space-y-6">{children}</div>
         </PageContainer>

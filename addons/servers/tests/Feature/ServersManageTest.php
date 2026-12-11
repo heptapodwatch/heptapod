@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
+use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\SiteServers;
@@ -559,3 +560,29 @@ it('reads no server table while servers are off, none for Members and one for Ow
         ->and($on - $off)->toBeLessThanOrEqual($role === 'Member' ? 0 : 1)
         ->and(count($serverQueriesOn))->toBe($role === 'Member' ? 0 : 1);
 })->with([['Owner', 'overview'], ['Owner', 'settings'], ['Member', 'overview']]);
+
+it('gives Status the servers summary and every open issue in the alert\'s words, and nothing to a Member or while servers are off', function (): void {
+    $full = reportingServer('files');
+    $quiet = reportingServer('staging');
+    reportingServer('healthy');
+    $opened = CarbonImmutable::parse('2026-11-27T06:30:00Z');
+    ServerIssue::query()->create(['server_id' => $full->id, 'kind' => 'disk_full', 'scope' => '/data', 'opened_at' => $opened,
+        'opened_values' => ['value' => 91.0, 'threshold' => 90, 'minutes' => 15]]);
+    ServerIssue::query()->create(['server_id' => $quiet->id, 'kind' => 'no_report', 'scope' => '', 'opened_at' => $opened->addMinutes(5),
+        'opened_values' => ['last_report_at' => '2026-11-27T06:00:00+00:00', 'minutes' => 30]]);
+    // A resolved issue is history, not status.
+    ServerIssue::query()->create(['server_id' => $full->id, 'kind' => 'memory_low', 'scope' => '', 'opened_at' => $opened->subDay(), 'resolved_at' => $opened,
+        'opened_values' => ['value' => 95.0, 'threshold' => 90, 'minutes' => 15], 'resolved_values' => ['resolution' => 'recovered', 'resolved_value' => 40.0]]);
+
+    $this->actingAs(manageUser('Owner'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('servers.total', 3)->where('servers.with_issues', 2)->has('servers.issues', 2)
+        // Newest first.
+        ->where('servers.issues.0.server_name', 'staging')->where('servers.issues.0.kind', 'no_report')->where('servers.issues.0.server_id', $quiet->id)
+        ->where('servers.issues.1.server_name', 'files')->where('servers.issues.1.kind', 'disk_full')->where('servers.issues.1.name', 'Disk almost full (/data)')
+        ->where('servers.issues.1.opened_at', $opened->toIso8601String())
+        ->where('servers.issues.1.summary', fn (string $summary): bool => str_contains($summary, '91') && str_contains($summary, '/data')));
+
+    $this->actingAs(manageUser('Member'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('servers', null));
+    manageSwitch(false);
+    $this->actingAs(manageUser('Owner'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('servers', null));
+});

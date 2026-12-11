@@ -118,7 +118,15 @@ export function BrandLink({
                                   })
                                 : t('All sites reachable'),
                     }}
-                    hint={brand.href === null ? undefined : t('View sites')}
+                    hint={
+                        brand.href === null
+                            ? undefined
+                            : t(
+                                  brand.downCount > 0
+                                      ? 'View sites'
+                                      : 'View status',
+                              )
+                    }
                 />
             </TooltipContent>
         </Tooltip>
@@ -163,7 +171,7 @@ export function useBrandState(): BrandState {
         update,
         downCount,
         recovered,
-        href: recovered ? null : '/sites',
+        href: recovered ? null : '/status',
         label: t('All sites reachable'),
     };
 }

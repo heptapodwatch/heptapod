@@ -21,7 +21,6 @@ use Heptapod\Queries\SitesReader;
 use Heptapod\Queries\TagsReader;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Inertia\Inertia;
@@ -86,10 +85,9 @@ final class SitesIndexController extends Controller
         $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
         $only = explode(',', (string) $request->header('X-Inertia-Partial-Data'));
         $asked = static fn (string $prop): bool => ! $partial || in_array($prop, $only, true);
-        // Reads are combined only when both of their props are asked (a full visit, a live reload); a prop asked alone
+        // Tiles reuse the summary's state counts only when both are asked (a full visit, a live reload); a prop asked alone
         // reads only what it needs. A request that names its props otherwise (except) still gets each prop, uncombined.
-        $rowsShared = $asked('sites') && $asked('needs_attention');
-        $indexShared = $asked('tiles') && ($asked('summary') || $asked('needs_attention') || $asked('needs_attention_total'));
+        $indexShared = $asked('tiles') && $asked('summary');
         $index = null;
         $readIndex = static function () use ($reader, $user, &$index): array {
             return $index ??= $reader->index($user);
@@ -99,18 +97,13 @@ final class SitesIndexController extends Controller
         $read = static function () use ($reader, $user, $filters, &$page): array {
             return $page ??= $reader->page($user, $filters);
         };
-        $rows = null;
-        /** @return array{sites: list<array<string, mixed>>, attention: list<array<string, mixed>>|null} */
-        $readRows = static function () use ($reader, $read, $readIndex, &$rows): array {
-            return $rows ??= $reader->listRows($read()['page']->getCollection(), $readIndex()['attention']);
-        };
         $packages = null;
         $readPackages = static function () use ($reader, $user, &$packages): array {
             return $packages ??= $reader->advisoryPackages($user);
         };
 
         return Inertia::render('sites/index', new SitesIndexPageData(
-            sites: Lazy::closure(static fn (): array => ($rowsShared ? $readRows() : $reader->listRows($read()['page']->getCollection(), null))['sites']),
+            sites: Lazy::closure(static fn (): array => $reader->listRows($read()['page']->getCollection())),
             sites_history: Lazy::closure(static fn (): array => $reader->history($read()['page']->getCollection())),
             sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
             // The filters the list was read with: a search that matched nothing lists its similar matches.
@@ -121,9 +114,6 @@ final class SitesIndexController extends Controller
             summary: Lazy::closure(static fn (): SiteListSummaryData => $readIndex()['summary']),
             can_create: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
             tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $indexShared ? $readIndex()['states'] : null)[0]),
-            needs_attention: Lazy::closure(static fn (): array => ($rowsShared ? $readRows() : $reader->listRows(new EloquentCollection, $readIndex()['attention']))['attention']
-                ?? throw new \LogicException('The band rows were asked for.')),
-            needs_attention_total: Lazy::closure(static fn (): int => $readIndex()['summary']->attention),
             advisory_packages: Lazy::closure(static fn (): array => $readPackages()['packages']),
             more_advisory_packages: Lazy::closure(static fn (): bool => $readPackages()['more']),
         ));

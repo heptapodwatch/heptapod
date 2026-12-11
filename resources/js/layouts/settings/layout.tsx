@@ -13,9 +13,10 @@ const groupLabels: Record<(typeof settingsGroups)[number], string> = {
     You: 'settings.group.you',
     Alerts: 'settings.group.alerts',
     Team: 'Team',
+    Instance: 'Instance',
 };
 
-/** Every /settings page: the Settings rail (You, Alerts, Team). */
+/** Every /settings page: the Settings rail (You, Alerts, Team, Instance); tabs below lg. */
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
     const { currentUrl } = useCurrentUrl();
@@ -28,6 +29,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     return (
         <Rail
             label={t('Settings')}
+            phone="tabs"
             groups={settingsGroups.map((group) => ({
                 key: group,
                 label: t(groupLabels[group]),
@@ -37,7 +39,6 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         key: entry.href,
                         href: entry.href,
                         label: t(entry.title),
-                        mark: <entry.icon aria-hidden />,
                         active: entry === activeItem,
                     })),
             }))}

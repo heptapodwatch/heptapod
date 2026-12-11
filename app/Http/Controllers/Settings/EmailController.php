@@ -21,9 +21,9 @@ final class EmailController extends Controller
     public function edit(InstanceSettings $settings): Response
     {
         $logoUrl = static fn (string $variant, ?string $path): ?string => $path === null ? null
-            : route('system.email.logo', ['variant' => $variant, 'file' => basename($path)]);
+            : route('settings.email.logo', ['variant' => $variant, 'file' => basename($path)]);
 
-        return Inertia::render('system/email', new EmailPageData(InstanceSettingsData::current($settings), new EmailSettingsData(
+        return Inertia::render('settings/email', new EmailPageData(InstanceSettingsData::current($settings), new EmailSettingsData(
             $settings->mail_sender_name, $settings->mail_accent, $settings->mail_footer,
             $logoUrl('light', $settings->mail_logo_path), $logoUrl('dark', $settings->mail_logo_dark_path),
             SaveEmailSettings::SenderNameMax, SaveEmailSettings::FooterMax, SaveEmailSettings::LogoMaxKilobytes)));
@@ -36,6 +36,6 @@ final class EmailController extends Controller
         $save($input);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Email settings saved.')]);
 
-        return to_route('system.email.edit');
+        return to_route('settings.email.edit');
     }
 }

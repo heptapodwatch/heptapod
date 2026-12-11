@@ -115,8 +115,7 @@ it('scopes sites and client filter options and never exposes stored secrets', fu
         ->where('sites_pagination.total', 1)->where('sites_pagination.per_page', 50)
         ->where('summary.total', 1)->where('summary.attention', 1)
         ->where('tags.0.name', 'public-tag')->where('can_create', false)
-        ->has('tiles')->has('needs_attention', 1)->where('needs_attention.0.id', $site->id)
-        ->where('needs_attention_total', 1));
+        ->has('tiles'));
     expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
     expect($site->refresh()->crawler_headers[0]['value'])->toBe($secret);
     $this->get('/sites?filter[client_id]='.$hidden->id)->assertInertia(fn (Assert $page): Assert => $page
@@ -152,10 +151,10 @@ it('omits paused and currently maintained Lighthouse sites from attention but in
         }
     }
 
-    $props = $this->actingAs($owner)->get('/sites')->assertOk()->inertiaProps();
+    $props = $this->actingAs($owner)->get('/sites?filter[attention]=1')->assertOk()->inertiaProps();
 
-    expect($props['needs_attention_total'])->toBe(2)
-        ->and(array_column($props['needs_attention'], 'id'))->toEqualCanonicalizing($visible);
+    expect($props['summary']['attention'])->toBe(2)
+        ->and(array_column($props['sites'], 'id'))->toEqualCanonicalizing($visible);
 });
 
 it('counts a site marked for deletion as paused instead of needing attention', function (): void {
@@ -167,15 +166,13 @@ it('counts a site marked for deletion as paused instead of needing attention', f
 
     $props = $this->actingAs($owner)->get('/sites')->assertOk()->inertiaProps();
 
-    expect($props['needs_attention_total'])->toBe(0)
-        ->and($props['needs_attention'])->toBe([])
-        ->and($props['summary']['attention'])->toBe(0)
+    expect($props['summary']['attention'])->toBe(0)
         ->and($props['summary']['paused'])->toBe(1);
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
         ->has('sites', 1)->where('sites.0.id', $site->id)->where('sites.0.state', 'paused'));
 });
 
-it('presents scoped Lighthouse summaries and masks cause text in the attention band and the site rows', function (): void {
+it('presents scoped Lighthouse summaries and masks cause text in the site rows', function (): void {
     $allowed = Client::factory()->create();
     $hidden = Client::factory()->create();
     $member = User::factory()->create(['client_scope' => ClientScope::Restricted]);
@@ -204,14 +201,14 @@ it('presents scoped Lighthouse summaries and masks cause text in the attention b
     $response = $this->actingAs($member)->get('/sites')->assertOk();
     $props = $response->inertiaProps();
 
-    expect($props['needs_attention_total'])->toBe(4);
+    expect($props['summary']['attention'])->toBe(4);
     $summaries = [];
-    foreach ($props['needs_attention'] as $site) {
+    foreach ($props['sites'] as $site) {
         foreach ($site['checks'] as $check) {
             $summaries[$check['id']] = ['key' => $check['summary'], 'params' => $check['summary_params']];
         }
     }
-    expect($summaries)->toEqual($expected)
+    expect(array_intersect_key($summaries, $expected))->toEqual($expected)
         ->and(json_encode($props, JSON_THROW_ON_ERROR))->not->toContain('private-lighthouse-token');
     $response->assertInertia(fn (Assert $page): Assert => $page
         ->has('sites', 6)->where('sites', function (Collection $sites) use ($secretCheck): bool {
@@ -292,39 +289,13 @@ it('sends a strip check its next run only while held after the uptime recovery',
         ->and($checks[$uptime->id]['next_run_at'])->toBeNull();
 });
 
-it('takes the band row state from the attention read when the list read saw an older state', function (): void {
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    $site = Site::factory()->create();
-    Check::factory()->for($site)->create(['type' => CheckKey::Lighthouse, 'summary' => 'checks.engine.errored', 'latest_run_result' => CheckResult::Errored]);
-    $maintenance = MaintenancePeriod::factory()->create(['site_id' => $site->id, 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
-    $this->actingAs($owner)->get('/sites')->assertOk();
-    // The maintenance ends right after the list page is read and before the summary/attention read.
-    $ended = false;
-    DB::listen(static function ($query) use ($maintenance, &$ended): void {
-        if (! $ended && str_starts_with($query->sql, 'select * from (select "sites".*') && str_contains($query->sql, 'limit')) {
-            $ended = true;
-            $maintenance->update(['ends_at' => now()->subSecond()]);
-        }
-    });
-
-    $props = $this->get('/sites')->assertOk()->inertiaProps();
-
-    expect($ended)->toBeTrue()
-        ->and($props['sites'][0]['state'])->toBe('maintenance')
-        ->and($props['tiles']['check_errors'])->toBe(1)
-        ->and($props['needs_attention_total'])->toBe(1)
-        ->and($props['needs_attention'][0]['state'])->toBe('check-error')
-        ->and($props['needs_attention'][0]['identity']['state'])->toBe('check-error')
-        ->and($props['needs_attention'][0]['checks'][0])->toHaveKey('presentation');
-});
-
-it('builds the attention band from the list rows of the same request within a fixed query budget', function (): void {
+it('reads a full visit and a live reload within a fixed query budget', function (): void {
     $client = Client::factory()->create();
     $user = User::factory()->create();
     $user->assignRole('Owner');
-    foreach (Site::factory()->count(8)->for($client)->create() as $index => $site) {
-        $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'latest_run_result' => $index < 3 ? CheckResult::Failed : CheckResult::Succeeded]);
+    foreach (['Delta', 'Bravo', 'Charlie', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'] as $index => $name) {
+        $check = Check::factory()->for(Site::factory()->for($client)->create(['friendly_name' => $name]))
+            ->create(['type' => CheckKey::Uptime, 'latest_run_result' => $index < 3 ? CheckResult::Failed : CheckResult::Succeeded]);
         if ($index < 3) {
             Incident::factory()->for($check)->create();
         }
@@ -342,27 +313,13 @@ it('builds the attention band from the list rows of the same request within a fi
 
     [$visit, $visitQueries] = $read([]);
     [$reload, $reloadQueries] = $read(['X-Inertia-Partial-Component' => 'sites/index',
-        'X-Inertia-Partial-Data' => 'sites,sites_history,sites_pagination,summary,clients,tags,tiles,needs_attention,needs_attention_total,advisory_packages,more_advisory_packages']);
+        'X-Inertia-Partial-Data' => 'sites,sites_history,sites_pagination,summary,clients,tags,tiles,advisory_packages,more_advisory_packages']);
 
-    [$band, $bandQueries] = $read(['X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'needs_attention']);
-
-    expect($visitQueries)->toBeLessThanOrEqual(42)->and($reloadQueries)->toBeLessThanOrEqual(28)
-        // The band asked alone reads no list page.
-        ->and($band['needs_attention'])->toBe($visit['needs_attention'])->and($bandQueries)->toBeLessThanOrEqual(8);
+    expect($visitQueries)->toBeLessThanOrEqual(42)->and($reloadQueries)->toBeLessThanOrEqual(28);
     foreach ([$visit, $reload] as $props) {
-        $listRows = collect($props['sites'])->keyBy('id');
-        expect($props['needs_attention'])->toHaveCount(3)->and($props['needs_attention_total'])->toBe(3)->and($props['summary']['attention'])->toBe(3);
-        foreach ($props['needs_attention'] as $bandRow) {
-            $checks = array_map(static function (array $check): array {
-                expect($check)->toHaveKey('presentation');
-                unset($check['presentation']);
-
-                return $check;
-            }, $bandRow['checks']);
-            // The band row is the site's list row plus the headline presentation the list never carries.
-            expect([...$bandRow, 'checks' => $checks])->toBe($listRows[$bandRow['id']])
-                ->and($listRows[$bandRow['id']]['checks'][0])->not->toHaveKey('presentation');
-        }
+        expect($props['sites'])->toHaveCount(8)
+            ->and($props['summary']['attention'])->toBe(3)->and($props['tiles']['down'])->toBe(3)
+            ->and($props['sites'][0]['checks'][0])->not->toHaveKey('presentation');
     }
 });
 

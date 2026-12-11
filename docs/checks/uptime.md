@@ -58,7 +58,7 @@ Values in **Headers**, **Final redirect URL**, **Request fields**, and **Raw req
 3. Compare DNS resolution, TLS handshake, HTTP status code, and your site's server logs.
 4. Add a note to the incident so teammates have context.
 
-Before planned work, schedule a [maintenance window](../maintenance.md) so alerts wait until the window ends. To mute alerts temporarily without closing checks, use **Snooze** under **More actions** on the check page; see [Alert sensitivity](../alert-sensitivity.md). To stop all checks for a site, pause the site from its settings.
+Before planned work, schedule a [maintenance window](../maintenance.md) so alerts wait until the window ends. To mute alerts temporarily without closing checks, use **Snooze** on the check page; see [Alert sensitivity](../alert-sensitivity.md). To stop all checks for a site, pause the site from its settings.
 
 ## How it works
 

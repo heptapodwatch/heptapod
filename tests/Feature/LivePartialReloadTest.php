@@ -33,11 +33,11 @@ it('reads only selected sites props during a live partial reload', function (): 
         'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'tiles',
     ])->assertOk();
 
-    expect($response->json('props'))->toHaveKey('tiles')->not->toHaveKeys(['sites', 'needs_attention', 'summary']);
+    expect($response->json('props'))->toHaveKey('tiles')->not->toHaveKeys(['sites', 'summary']);
     // The tags prop runs its own TagsReader query; a partial reload that does not ask for tags must not evaluate it.
     expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'from "tags"') || str_contains($sql, 'from "taggables"')))->toBeEmpty();
-    // Tiles asked alone do not also read the band's attention rows.
-    expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'json_agg(attention')))->toBeEmpty();
+    // Tiles asked alone do not also read the summary's index projection (SitesReader::index()).
+    expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'count(DISTINCT client_id)')))->toBeEmpty();
 });
 
 it('evaluates only requested detail props while ignoring stale presentation selection', function (): void {
@@ -53,7 +53,7 @@ it('evaluates only requested detail props while ignoring stale presentation sele
     foreach ([
         ["/clients/{$other->id}", 'clients/show', 'incidents', 'WITH visible AS MATERIALIZED'],
         ["/incidents/{$incident->id}", 'incidents/show', 'internal_note', 'episode_events AS MATERIALIZED'],
-        ["/sites/{$check->site_id}", 'sites/show', 'open_uptime_incident', 'from "check_run_rollups"'],
+        ["/sites/{$check->site_id}", 'sites/show', 'incidents', 'from "check_run_rollups"'],
         ["/sites/{$check->site_id}/checks/{$check->id}", 'sites/show', 'runs', 'from "check_run_rollups"'],
     ] as [$uri, $component, $prop, $excludedQuery]) {
         $version = $this->get($uri)->assertOk()->inertiaPage()['version'];
@@ -154,10 +154,10 @@ it('skips overview history when refreshing only site incidents', function (): vo
     });
 
     $response = $this->get($uri, [
-        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/show', 'X-Inertia-Partial-Data' => 'open_uptime_incident',
+        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/show', 'X-Inertia-Partial-Data' => 'incidents',
     ])->assertOk();
 
-    expect($response->json('props'))->toHaveKey('open_uptime_incident')->not->toHaveKey('history');
+    expect($response->json('props'))->toHaveKey('incidents')->not->toHaveKey('history');
     expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, 'check_run_rollups')))->toBeEmpty();
 });
 

@@ -53,6 +53,7 @@ use Heptapod\Http\Controllers\SiteOverviewController;
 use Heptapod\Http\Controllers\SiteProbeController;
 use Heptapod\Http\Controllers\SiteSettingsController;
 use Heptapod\Http\Controllers\SitesIndexController;
+use Heptapod\Http\Controllers\StatusController;
 use Heptapod\Http\Controllers\UpcomingController;
 use Heptapod\Http\Controllers\UpdateCheckSettingsController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -60,7 +61,8 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 
-Route::permanentRedirect('/', '/sites')->middleware(['auth', 'verified'])->name('home');
+// The landing is a product choice, so the redirect is temporary: a browser must not keep an old target for good.
+Route::redirect('/', '/status')->middleware(['auth', 'verified'])->name('home');
 
 Route::middleware(['guest', 'throttle:6,1'])->group(function (): void {
     Route::get('invitations/{token}', [InvitationController::class, 'show'])->where('token', '[a-f0-9]{64}')->name('invitations.show');
@@ -86,7 +88,7 @@ if (app()->isLocal()) {
 }
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
-    Route::permanentRedirect('dashboard', '/sites')->name('dashboard');
+    Route::redirect('dashboard', '/status')->name('dashboard');
     Route::get('upcoming', UpcomingController::class)->name('upcoming.index');
     Route::get('activity', ActivityController::class)->name('activity.index');
     Route::get('live/changes', LiveChangesController::class)->name('live.changes');
@@ -121,6 +123,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::put('incidents/{incident}/note', [IncidentActionsController::class, 'update'])->whereNumber('incident')->name('incidents.note');
     Route::post('incidents/{incident}/snooze', [IncidentActionsController::class, 'store'])->whereNumber('incident')->name('incidents.snooze');
     Route::delete('incidents/{incident}/snooze', [IncidentActionsController::class, 'destroy'])->whereNumber('incident')->name('incidents.unsnooze');
+    Route::get('status', StatusController::class)->name('status');
     Route::get('sites', SitesIndexController::class)->name('sites.index');
     Route::get('sites/create', [AddSiteController::class, 'create'])->name('sites.create');
     Route::post('sites/probe', SiteProbeController::class)->can(Capability::Manage)->middleware('throttle:site-probe')->name('sites.probe');

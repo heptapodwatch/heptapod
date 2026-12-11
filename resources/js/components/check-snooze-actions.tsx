@@ -4,10 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, confirmVisit } from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
-import {
-    PageHeaderAction,
-    useInActionsMenu,
-} from '@/components/page-header-actions';
+import { PageHeaderAction } from '@/components/page-header-actions';
 import { SheetForm } from '@/components/sheet-form';
 import { Button } from '@/components/ui/button';
 import { DateTimeField } from '@/components/ui/date-time-field';
@@ -15,9 +12,6 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
@@ -58,9 +52,8 @@ export function CheckSnoozeActions({
 }
 
 /**
- * A header's Snooze, for checks and servers alike: presets and Until a date…, or End snooze while snoozed. In More
- * actions it is a submenu (End snooze a plain item); as a button its trigger keeps one width for both labels, so
- * snoozing never moves the actions next to it.
+ * A header's Snooze menu, for checks and servers alike: presets and Until a date…, or End snooze while snoozed. The
+ * trigger keeps one width for both labels, so snoozing never moves the actions next to it.
  */
 export function SnoozeActions({
     snoozed,
@@ -77,80 +70,65 @@ export function SnoozeActions({
 }) {
     const { t } = useTranslation();
     const [customOpen, setCustomOpen] = useState(false);
-    const inMenu = useInActionsMenu();
     const snoozeFor = (minutes: number) =>
         router.post(snoozeUrl, { minutes }, { preserveScroll: true });
-    const items = snoozed ? (
-        <DropdownMenuItem
-            onSelect={() =>
-                router.delete(unsnoozeUrl, {
-                    preserveScroll: true,
-                })
-            }
-        >
-            {t('End snooze')}
-        </DropdownMenuItem>
-    ) : (
-        <>
-            {presets.map(([label, minutes]) => (
-                <DropdownMenuItem
-                    key={minutes}
-                    onSelect={() => snoozeFor(minutes)}
-                >
-                    {t(label)}
-                </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem onSelect={() => setCustomOpen(true)}>
-                {t('Until a date…')}
-            </DropdownMenuItem>
-        </>
-    );
     return (
         <>
-            {inMenu ? (
-                snoozed ? (
-                    items
-                ) : (
-                    <DropdownMenuSub>
-                        <DropdownMenuSubTrigger>
-                            {t('Snooze')}
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>{items}</DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                )
-            ) : (
-                <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline">
-                            <span className="grid">
-                                {[false, true].map((state) => (
-                                    <span
-                                        key={String(state)}
-                                        aria-hidden={
-                                            state !== snoozed || undefined
-                                        }
-                                        className={
-                                            state === snoozed
-                                                ? 'col-start-1 row-start-1'
-                                                : 'invisible col-start-1 row-start-1'
-                                        }
-                                    >
-                                        {t(
-                                            state
-                                                ? 'site_sections.snoozed'
-                                                : 'Snooze',
-                                        )}
-                                    </span>
-                                ))}
-                            </span>
-                            <ChevronDown aria-hidden />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        {items}
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            )}
+            <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline">
+                        <span className="grid">
+                            {[false, true].map((state) => (
+                                <span
+                                    key={String(state)}
+                                    aria-hidden={state !== snoozed || undefined}
+                                    className={
+                                        state === snoozed
+                                            ? 'col-start-1 row-start-1'
+                                            : 'invisible col-start-1 row-start-1'
+                                    }
+                                >
+                                    {t(
+                                        state
+                                            ? 'site_sections.snoozed'
+                                            : 'Snooze',
+                                    )}
+                                </span>
+                            ))}
+                        </span>
+                        <ChevronDown aria-hidden />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    {snoozed ? (
+                        <DropdownMenuItem
+                            onSelect={() =>
+                                router.delete(unsnoozeUrl, {
+                                    preserveScroll: true,
+                                })
+                            }
+                        >
+                            {t('End snooze')}
+                        </DropdownMenuItem>
+                    ) : (
+                        <>
+                            {presets.map(([label, minutes]) => (
+                                <DropdownMenuItem
+                                    key={minutes}
+                                    onSelect={() => snoozeFor(minutes)}
+                                >
+                                    {t(label)}
+                                </DropdownMenuItem>
+                            ))}
+                            <DropdownMenuItem
+                                onSelect={() => setCustomOpen(true)}
+                            >
+                                {t('Until a date…')}
+                            </DropdownMenuItem>
+                        </>
+                    )}
+                </DropdownMenuContent>
+            </DropdownMenu>
             <SnoozeUntilSheet
                 open={customOpen}
                 onOpenChange={setCustomOpen}

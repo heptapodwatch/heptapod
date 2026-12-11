@@ -228,9 +228,7 @@ export function SendToClientSheet({
                                         ),
                                         onClick: () =>
                                             router.visit(
-                                                clientShow.url(client.id, {
-                                                    query: { tab: 'messages' },
-                                                }),
+                                                `${clientShow.url(client.id)}#messages`,
                                             ),
                                     },
                                 },

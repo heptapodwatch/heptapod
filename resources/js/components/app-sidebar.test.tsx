@@ -41,6 +41,11 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
                 canViewUpdates: true,
             },
             notificationAttention: [],
+            // Two open incidents and one open system issue: the one count, on Status.
+            overallHealth: {
+                open_incident_count: 2,
+                system_issue_count: 1,
+            },
         },
     }),
 }));
@@ -56,7 +61,7 @@ const links = (nav: HTMLElement) =>
         .getAllByRole('link')
         .map((link) => link.textContent);
 
-it('puts the daily views first, groups planning and history below them and opens System, in one navigation landmark', () => {
+it('orders the main navigation by its four questions, without group titles, and marks only Status with a count', () => {
     render(
         <SidebarProvider>
             <AppSidebar onOpenSearch={vi.fn()} onOpenShortcuts={vi.fn()} />
@@ -65,19 +70,17 @@ it('puts the daily views first, groups planning and history below them and opens
 
     const main = screen.getByRole('navigation', { name: 'Main' });
     expect(screen.getAllByRole('navigation')).toEqual([main]);
+    // Does anything need me, what do I watch, for whom, when; then Settings.
     expect(links(main)).toEqual([
+        'Status3',
         'Sites',
-        'Incidents',
-        'Clients',
-        'Maintenance',
-        'Activity',
-        'Upcoming',
         'System',
+        'Clients',
+        'Incidents',
+        'Maintenance',
         'Settings',
     ]);
-    expect(
-        links(within(main).getByRole('group', { name: 'Planning & history' })),
-    ).toEqual(['Maintenance', 'Activity', 'Upcoming']);
+    expect(within(main).queryByRole('group')).toBeNull();
     expect(
         within(main).getByRole('link', { name: 'System' }).getAttribute('href'),
     ).toBe('/system');

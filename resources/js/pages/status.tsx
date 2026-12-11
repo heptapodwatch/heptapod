@@ -1,0 +1,467 @@
+import { Head, router } from '@inertiajs/react';
+import { ArrowRight } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AbsoluteTime } from '@/components/absolute-time';
+import { AlertingNotices } from '@/components/alerting-notices';
+import { Link } from '@/components/link';
+import { MonitoringHealthNotices } from '@/components/monitoring-health-notices';
+import { StatusBadge, StatusDot } from '@/components/monitoring';
+import { PageContainer } from '@/components/page-container';
+import { PageHeader } from '@/components/page-header';
+import { PendingChanges } from '@/components/pending-changes';
+import { SectionHeading } from '@/components/section-heading';
+import { SitesStateRing, tileColumns } from '@/components/sites-state-ring';
+import { SitesTable } from '@/components/sites-table';
+import { SummaryList, SummaryRow } from '@/components/summary-row';
+import { TextLink } from '@/components/text-link';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardAction,
+    CardContent,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { useBufferedPage } from '@/hooks/use-buffered-changes';
+import { useFlip } from '@/hooks/use-flip';
+import { useFormat } from '@/hooks/use-format';
+import { useLiveReload } from '@/hooks/use-live';
+import { stateCountOrder, statusLabels } from '@/lib/status';
+import { index as serversIndex, show as serverShow } from '@/routes/servers';
+import { index as sitesIndex } from '@/routes/sites';
+import { health as systemHealth } from '@/routes/system';
+
+type Tiles = Heptapod.Data.Ui.DashboardTilesData;
+
+/** No site, server or issue in any state: the base of a box's ring. */
+const noStates: Tiles = {
+    sites: 0,
+    down: 0,
+    check_errors: 0,
+    warning: 0,
+    pending: 0,
+    paused: 0,
+    open_incidents: 0,
+    uptime: null,
+    certificates_expiring: 0,
+    cron_jobs_failing: 0,
+    ok: 0,
+    failed: 0,
+    maintenance: 0,
+    disabled: 0,
+    unavailable: 0,
+};
+
+/**
+ * Status: does anything need me? One box per watched kind (sites, servers, the instance) with its state ring and one
+ * sentence, then what needs attention in each. A kind with nothing to report takes one line.
+ */
+export default function Status({
+    sites,
+    sites_history,
+    sites_pagination: latestPagination,
+    sort,
+    clients,
+    tiles,
+    attention_total,
+    servers,
+    system,
+}: Heptapod.Data.Ui.StatusPageData) {
+    useLiveReload(
+        ['state.changed'],
+        [
+            'sites',
+            'sites_history',
+            'sites_pagination',
+            'clients',
+            'tiles',
+            'attention_total',
+            'servers',
+            'system',
+        ],
+    );
+    const { t } = useTranslation();
+    const format = useFormat();
+    // Merged before buffering, so a held row keeps the uptime it was shown with.
+    const rows = useMemo(() => {
+        const byId = new Map(
+            sites_history.map((entry) => [entry.site_id, entry]),
+        );
+        return sites.map((site) => ({
+            ...site,
+            uptime: byId.get(site.id)?.uptime ?? site.uptime,
+        }));
+    }, [sites, sites_history]);
+    // Reorders, additions and removals wait behind "N new changes" while the list is read, as on Sites.
+    const buffered = useBufferedPage(
+        rows,
+        latestPagination,
+        (site) => site.id,
+        {
+            ownResponseProp: 'sites',
+        },
+    );
+    const sites_pagination = buffered.pagination;
+    const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
+    const serverIssues = servers?.issues ?? [];
+    // A server that only stopped reporting could not be checked; any other open issue is a failure.
+    const unreported = new Set(
+        serverIssues
+            .filter(
+                (issue) =>
+                    issue.kind === 'no_report' &&
+                    !serverIssues.some(
+                        (other) =>
+                            other.server_id === issue.server_id &&
+                            other.kind !== 'no_report',
+                    ),
+            )
+            .map((issue) => issue.server_id),
+    ).size;
+    // `none`: what the box says while there is nothing of its kind yet.
+    const count = (total: number, attention: number, none: string) =>
+        total === 0
+            ? t(none)
+            : attention > 0
+              ? t('status.need_attention', { count: attention, total })
+              : t('status.all_ok', { count: total });
+    return (
+        <>
+            <Head title={t('Status')} />
+            <PageContainer>
+                <PageHeader
+                    title={t('Status')}
+                    description=""
+                    notices={
+                        <>
+                            {/* The open system issues are listed below; the other causes (dispatcher, late checks) show here. */}
+                            <MonitoringHealthNotices
+                                except={system?.map((issue) => issue.title_key)}
+                            />
+                            <AlertingNotices />
+                        </>
+                    }
+                />
+                <div data-status-boxes className="grid gap-4 md:grid-cols-3">
+                    <SummaryBox
+                        title={t('Sites')}
+                        href={sitesIndex.url()}
+                        tiles={tiles}
+                        sentence={count(
+                            tiles.sites,
+                            attention_total,
+                            'status.no_sites',
+                        )}
+                        detail={stateCountOrder
+                            .filter(
+                                (state) =>
+                                    state !== 'ok' &&
+                                    Number(tiles[tileColumns[state]]) > 0,
+                            )
+                            .map(
+                                (state) =>
+                                    `${format.number(Number(tiles[tileColumns[state]]))} ${t(statusLabels[state])}`,
+                            )
+                            .join(' · ')}
+                    />
+                    {servers && (
+                        <SummaryBox
+                            title={t('servers.title')}
+                            href={serversIndex.url()}
+                            tiles={{
+                                ...noStates,
+                                sites: servers.total,
+                                check_errors: unreported,
+                                failed: servers.with_issues - unreported,
+                                ok: servers.total - servers.with_issues,
+                            }}
+                            sentence={count(
+                                servers.total,
+                                servers.with_issues,
+                                'status.no_servers',
+                            )}
+                            totalFact={t('status.servers_count', {
+                                count: servers.total,
+                            })}
+                            detail={[
+                                ...new Set(
+                                    serverIssues.map((issue) => issue.name),
+                                ),
+                            ].join(' · ')}
+                        />
+                    )}
+                    {system && (
+                        <SummaryBox
+                            title={t('System')}
+                            href={systemHealth.url()}
+                            tiles={{
+                                ...noStates,
+                                sites: 1,
+                                check_errors: system.length,
+                                ok: system.length > 0 ? 0 : 1,
+                            }}
+                            totalFact={null}
+                            sentence={
+                                system[0]
+                                    ? t(system[0].title_key, system[0].details)
+                                    : t('status.system_ok')
+                            }
+                            detail={
+                                system.length > 1
+                                    ? t('status.and_more', {
+                                          count: system.length - 1,
+                                      })
+                                    : ''
+                            }
+                        />
+                    )}
+                </div>
+                <section className="space-y-3" data-status-sites>
+                    <SectionTitle
+                        title={t('Sites')}
+                        count={sites_pagination.total}
+                        link={{ href: sitesIndex.url(), label: t('All sites') }}
+                    />
+                    <PendingChanges
+                        count={buffered.pendingCount}
+                        apply={() => flip(buffered.apply)}
+                    />
+                    {buffered.rows.length > 0 ? (
+                        <SitesTable
+                            ref={rowsRef}
+                            attention
+                            sites={buffered.rows}
+                            clients={clients}
+                            sort={sort}
+                            onSort={(next) =>
+                                router.get(
+                                    '/status',
+                                    { sort: next },
+                                    {
+                                        only: [
+                                            'sites',
+                                            'sites_history',
+                                            'sites_pagination',
+                                            'sort',
+                                        ],
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                    },
+                                )
+                            }
+                            empty={null}
+                            count={t('{{count}} sites', {
+                                count: sites_pagination.total,
+                                formattedCount: format.number(
+                                    sites_pagination.total,
+                                ),
+                            })}
+                            pagination={sites_pagination}
+                        />
+                    ) : (
+                        <AllClear>{t('status.sites_ok')}</AllClear>
+                    )}
+                </section>
+                {servers && (
+                    <section className="space-y-3" data-status-servers>
+                        <SectionTitle
+                            title={t('servers.title')}
+                            count={serverIssues.length}
+                            link={{
+                                href: serversIndex.url(),
+                                label: t('status.all_servers'),
+                            }}
+                        />
+                        {serverIssues.length > 0 ? (
+                            <IssueList>
+                                {serverIssues.map((issue) => (
+                                    <IssueRow
+                                        key={issue.id}
+                                        href={serverShow.url(issue.server_id)}
+                                        badge={
+                                            <StatusBadge
+                                                state={
+                                                    issue.kind === 'no_report'
+                                                        ? 'check-error'
+                                                        : 'failed'
+                                                }
+                                                label={issue.name}
+                                            />
+                                        }
+                                        title={issue.server_name}
+                                        detail={issue.summary}
+                                        since={issue.opened_at}
+                                    />
+                                ))}
+                            </IssueList>
+                        ) : (
+                            <AllClear>{t('status.servers_ok')}</AllClear>
+                        )}
+                    </section>
+                )}
+                {system && (
+                    <section className="space-y-3" data-status-system>
+                        <SectionTitle
+                            title={t('System')}
+                            count={system.length}
+                            link={{
+                                href: systemHealth.url(),
+                                label: t('System health'),
+                            }}
+                        />
+                        {system.length > 0 ? (
+                            <IssueList>
+                                {system.map((issue) => (
+                                    <IssueRow
+                                        key={`${issue.kind}:${issue.scope}`}
+                                        href={systemHealth.url()}
+                                        // System-health failures use the Check error shape, never the Down halo (UI rules).
+                                        badge={
+                                            <StatusBadge state="check-error" />
+                                        }
+                                        title={t(
+                                            issue.title_key,
+                                            issue.details,
+                                        )}
+                                        detail={t(
+                                            issue.action_key,
+                                            issue.details,
+                                        )}
+                                        since={issue.openedAt}
+                                    />
+                                ))}
+                            </IssueList>
+                        ) : (
+                            <AllClear>{t('status.system_ok')}</AllClear>
+                        )}
+                    </section>
+                )}
+            </PageContainer>
+        </>
+    );
+}
+
+/** One watched kind at a glance, in the anatomy of the site page's Uptime card: title, a link, one sentence, one ring. */
+function SummaryBox({
+    title,
+    href,
+    tiles,
+    sentence,
+    detail,
+    totalFact,
+}: {
+    title: string;
+    href: string;
+    tiles: Tiles;
+    sentence: string;
+    detail: string;
+    /** See SitesStateRing. */
+    totalFact?: string | null;
+}) {
+    const { t } = useTranslation();
+    return (
+        <Card className="min-w-0">
+            <CardHeader>
+                <CardTitle>
+                    <SectionHeading>{title}</SectionHeading>
+                </CardTitle>
+                <CardAction>
+                    <Button asChild variant="ghost">
+                        <Link href={href}>
+                            {t('Open')}
+                            <ArrowRight aria-hidden="true" />
+                        </Link>
+                    </Button>
+                </CardAction>
+            </CardHeader>
+            <CardContent className="flex items-center gap-4">
+                <SitesStateRing
+                    tiles={tiles}
+                    label={title}
+                    totalFact={totalFact}
+                />
+                <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium break-words">{sentence}</p>
+                    {detail && (
+                        <p className="text-xs text-muted-foreground">
+                            {detail}
+                        </p>
+                    )}
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+function SectionTitle({
+    title,
+    count,
+    link,
+}: {
+    title: string;
+    count: number;
+    link: { href: string; label: string };
+}) {
+    return (
+        <div className="flex items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2">
+                <SectionHeading>{title}</SectionHeading>
+                {count > 0 && (
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {count}
+                    </span>
+                )}
+            </div>
+            <TextLink variant="secondary" className="text-xs" href={link.href}>
+                {link.label}
+            </TextLink>
+        </div>
+    );
+}
+
+function IssueList({ children }: { children: ReactNode }) {
+    return (
+        <Card className="overflow-hidden">
+            <SummaryList>{children}</SummaryList>
+        </Card>
+    );
+}
+
+/** One open server or system issue: its state, what is wrong and since when; the whole row opens its page. */
+function IssueRow({
+    href,
+    badge,
+    title,
+    detail,
+    since,
+}: {
+    href: string;
+    badge: ReactNode;
+    title: string;
+    detail: string;
+    since: string;
+}) {
+    return (
+        <SummaryRow
+            href={href}
+            badge={badge}
+            meta={<AbsoluteTime value={since} mode="listTime" />}
+        >
+            <span className="block font-medium break-words">{title}</span>
+            <span className="mt-0.5 block text-xs break-words text-muted-foreground">
+                {detail}
+            </span>
+        </SummaryRow>
+    );
+}
+
+/** A kind with nothing to report takes one quiet line. */
+function AllClear({ children }: { children: ReactNode }) {
+    return (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <StatusDot state="ok" />
+            {children}
+        </p>
+    );
+}

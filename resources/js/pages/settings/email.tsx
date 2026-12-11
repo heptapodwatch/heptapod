@@ -18,7 +18,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { RadioCards } from '@/components/ui/radio-cards';
-import { update } from '@/routes/system/email';
+import { update } from '@/routes/settings/email';
 import { Head, useForm } from '@inertiajs/react';
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';

@@ -23,6 +23,7 @@ import IncidentExportController from './IncidentExportController'
 import IncidentAlertPreviewController from './IncidentAlertPreviewController'
 import IncidentDetailController from './IncidentDetailController'
 import IncidentActionsController from './IncidentActionsController'
+import StatusController from './StatusController'
 import SitesIndexController from './SitesIndexController'
 import AddSiteController from './AddSiteController'
 import SiteProbeController from './SiteProbeController'
@@ -79,6 +80,7 @@ const Controllers = {
     IncidentAlertPreviewController: Object.assign(IncidentAlertPreviewController, IncidentAlertPreviewController),
     IncidentDetailController: Object.assign(IncidentDetailController, IncidentDetailController),
     IncidentActionsController: Object.assign(IncidentActionsController, IncidentActionsController),
+    StatusController: Object.assign(StatusController, StatusController),
     SitesIndexController: Object.assign(SitesIndexController, SitesIndexController),
     AddSiteController: Object.assign(AddSiteController, AddSiteController),
     SiteProbeController: Object.assign(SiteProbeController, SiteProbeController),

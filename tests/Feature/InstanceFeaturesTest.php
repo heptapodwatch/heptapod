@@ -20,13 +20,13 @@ it('switches every instance feature by its environment line and, where it has on
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $this->actingAs($owner);
-    $toggles = fn (): array => $this->getJson('/system/settings/data')->assertOk()->json('feature_toggles');
+    $toggles = fn (): array => $this->getJson('/settings/instance/data')->assertOk()->json('feature_toggles');
 
     config(['heptapod.features.'.$feature->value => false]);
     $this->get('/instance-feature-probe')->assertNotFound();
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('features', []));
     expect(array_column($toggles(), 'feature'))->not->toContain($feature->value);
-    $this->patchJson('/system/settings', ['name' => 'Heptapod', 'features' => [$feature->value => true]])
+    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'features' => [$feature->value => true]])
         ->assertUnprocessable()->assertJsonPath('code', $feature->value.'_disabled_by_server');
 
     config(['heptapod.features.'.$feature->value => true]);
@@ -41,14 +41,14 @@ it('switches every instance feature by its environment line and, where it has on
     }
     expect($toggles())->toBe([['feature' => $feature->value, 'enabled' => false, ...$feature->toggleKeys()]]);
 
-    $this->patch('/system/settings', ['name' => 'Heptapod', 'features' => [$feature->value => true]])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Heptapod', 'features' => [$feature->value => true]])->assertRedirect('/settings/instance');
     $this->get('/instance-feature-probe')->assertOk()->assertContent('on');
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('features', [$feature->value]));
     // The toggles have their own settings group: a General save names none and writes none back.
-    $this->patch('/system/settings', ['name' => 'Renamed'])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Renamed'])->assertRedirect('/settings/instance');
     $this->get('/instance-feature-probe')->assertOk();
 
-    $this->patch('/system/settings', ['name' => 'Renamed', 'features' => [$feature->value => false]])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Renamed', 'features' => [$feature->value => false]])->assertRedirect('/settings/instance');
     $this->get('/instance-feature-probe')->assertNotFound();
 })->with(InstanceFeature::cases());
 
@@ -56,6 +56,6 @@ it('refuses a toggle for a feature that does not exist', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
 
-    $this->actingAs($owner)->patchJson('/system/settings', ['name' => 'Heptapod', 'features' => ['nonexistent' => true]])
+    $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'features' => ['nonexistent' => true]])
         ->assertUnprocessable()->assertJsonValidationErrors('features');
 });

@@ -57,6 +57,6 @@ it('sends a check\'s broken links to a client from the check page and lists the 
     $delivery = Delivery::query()->where('origin', 'manual')->sole();
     expect($delivery->recipient_snapshot)->toBe(['name' => 'Kontakt-E-Mail', 'locale' => 'de', 'address' => 'office@mueller.test']);
 
-    visit("/clients/{$client->id}?tab=messages")->assertSee('Defekte Links auf shop.example.test: 1 gefunden')
+    visit("/clients/{$client->id}#messages")->assertSee('Defekte Links auf shop.example.test: 1 gefunden')
         ->assertSee('Sent by Anna Berger')->assertSee('office@mueller.test')->assertNoJavaScriptErrors();
 });

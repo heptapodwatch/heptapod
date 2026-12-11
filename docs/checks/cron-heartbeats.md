@@ -76,7 +76,7 @@ The worst task determines the check's overall state.
 
 ## Snoozing, Laravel schedules, and testing
 
-- **Per-task snoozing:** You can snooze the whole **Cron** check from its header (**Snooze** under **More actions**), or snooze an individual task through the API (`POST /api/cron-checks/{cronTask}/snooze` and `POST /api/cron-checks/{cronTask}/unsnooze`). See [API](../api.md) and [Alert sensitivity](../alert-sensitivity.md).
+- **Per-task snoozing:** You can snooze the whole **Cron** check from its header (**Snooze**), or snooze an individual task through the API (`POST /api/cron-checks/{cronTask}/snooze` and `POST /api/cron-checks/{cronTask}/unsnooze`). See [API](../api.md) and [Alert sensitivity](../alert-sensitivity.md).
 - **Laravel schedules:** [`spatie/laravel-schedule-monitor`](https://github.com/spatie/laravel-schedule-monitor) syncs a Laravel app's `Schedule` definitions and sends pings automatically using Heptapod's Oh Dear-compatible endpoints. See [Oh Dear compatibility](../api.md#oh-dear-compatibility).
 - **Unevaluated failures:** Suppose a task sends a failure ping and then a quick success ping before the next evaluation minute. Heptapod still records that failure once so it is never silently lost.
 - **Test a missed run:** Pause a non-critical test job and wait past its grace window. Confirm the failure alert arrives, resume the job, and confirm the recovery alert.

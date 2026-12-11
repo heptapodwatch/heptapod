@@ -23,7 +23,7 @@ final class InstanceController extends Controller
 {
     public function edit(InstanceSettings $settings): Response
     {
-        return Inertia::render('system/settings', new InstancePageData(
+        return Inertia::render('settings/instance', new InstancePageData(
             instancePage: InstanceSettingsData::current($settings),
         ));
     }
@@ -58,6 +58,6 @@ final class InstanceController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Instance settings saved.')]);
 
-        return to_route('system.settings.edit');
+        return to_route('settings.instance.edit');
     }
 }

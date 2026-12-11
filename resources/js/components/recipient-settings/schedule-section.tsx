@@ -24,7 +24,7 @@ import { TextLink } from '@/components/text-link';
 import { settings as clientSettings } from '@/routes/clients';
 import { update } from '@/routes/notification-schedules';
 import { edit as editProfile } from '@/routes/profile';
-import { edit as editInstance } from '@/routes/system/settings';
+import { edit as editInstance } from '@/routes/settings/instance';
 
 type Schedule = {
     quiet_start: string | null;

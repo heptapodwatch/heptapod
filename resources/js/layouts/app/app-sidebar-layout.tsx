@@ -15,10 +15,7 @@ import { visibleNavigation } from '@/lib/navigation';
 import { shortcutList, useGlobalShortcuts } from '@/lib/shortcuts';
 import type { AppLayoutProps } from '@/types';
 
-export default function AppSidebarLayout({
-    children,
-    incidentBanner,
-}: AppLayoutProps) {
+export default function AppSidebarLayout({ children }: AppLayoutProps) {
     const { props } = usePage();
     const [searchOpen, setSearchOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -75,7 +72,6 @@ export default function AppSidebarLayout({
                 >
                     <AppMobileHeader onOpenSearch={openSearch} />
                     <StreamLostStrip />
-                    {incidentBanner}
                     <FormActionsDock>{children}</FormActionsDock>
                 </AppContent>
                 {props.auth.user && (

@@ -13,24 +13,23 @@ import { SiteOverviewHeader } from '@/components/site-header';
 import { SiteRunningStrip } from '@/components/site-running-strip';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from 'react-i18next';
-import { IncidentBanner } from '@/components/incident-banner';
+import { IncidentsCard } from '@/components/incidents-card';
+import { SiteAttention } from '@/components/site-attention';
 import {
     CheckRunStatusRow,
     RunCheckReason,
     useCheckRun,
 } from '@/components/check-run-status';
 import { CheckDetail } from '@/components/check-detail';
-import { AlertChannelsLine } from '@/components/alert-channels-line';
 import { SiteOverviewContent } from '@/components/site-overview-content';
 import { SiteSectionsLayout } from '@/layouts/site-sections-layout';
 import { useFormat } from '@/hooks/use-format';
-import { index as sitesIndex } from '@/routes/sites';
+import { index as sitesIndex, settings as siteSettings } from '@/routes/sites';
 import {
     run as checkRun,
     cancel as cancelRun,
     enable as checkEnable,
 } from '@/routes/sites/checks';
-import { show as incidentShow } from '@/routes/incidents';
 import { preloadCharts, type ChartName } from '@/components/lazy-chart';
 
 type SitePage =
@@ -75,6 +74,7 @@ export default function SiteShow(page: SitePage) {
                   'header',
                   'client',
                   'maintenance',
+                  'incidents',
                   'check',
                   'schedule',
                   'runs',
@@ -97,8 +97,8 @@ export default function SiteShow(page: SitePage) {
                   'header',
                   'client',
                   'maintenance',
+                  'incidents',
                   'history',
-                  'open_uptime_incident',
                   'uptime_ranges',
                   'response_ms',
                   'lighthouse',
@@ -151,8 +151,6 @@ export default function SiteShow(page: SitePage) {
         (check) => check.enabled || (isCheck && check.id === page.check.id),
     );
     const canManage = isCheck ? page.can_run : page.can_manage;
-    const openUptime = isCheck ? null : page.open_uptime_incident;
-    const uptimeCheck = site.checks.find((check) => check.key === 'uptime');
     const runNoteId = useId();
     // Mail delivery is passive: there is nothing to run, only Turn on while it is off.
     const canShowRunAction =
@@ -295,29 +293,11 @@ export default function SiteShow(page: SitePage) {
                         : header.name
                 }
             />
-            {openUptime && (
-                <IncidentBanner
-                    siteName={header.name}
-                    cause={openUptime.cause}
-                    started_at={openUptime.started_at}
-                    duration_seconds={openUptime.duration_seconds}
-                    summary={
-                        uptimeCheck?.summary
-                            ? format.summary(
-                                  uptimeCheck.summary,
-                                  uptimeCheck.summary_params,
-                              )
-                            : null
-                    }
-                    onOpen={() => router.visit(incidentShow.url(openUptime.id))}
-                />
-            )}
             <SiteSectionsLayout
                 site={site}
                 client={client}
                 checks={listedChecks}
                 value={isCheck ? String(page.check.id) : 'site'}
-                canOpenSettings={canManage || page.can_move}
                 maintenance={page.maintenance}
             >
                 {isCheck ? (
@@ -329,19 +309,11 @@ export default function SiteShow(page: SitePage) {
                             runStatus={runStatus}
                             page={{ ...page, runs: bufferedRuns.rows }}
                         />
-                        {page.check.enabled && (
-                            <AlertChannelsLine
-                                siteId={site.id}
-                                checkId={page.check.id}
-                                category={
-                                    page.check.key === 'uptime'
-                                        ? 'outage'
-                                        : 'failure'
-                                }
-                                count={page.alert_channels}
-                                canOpenSettings={page.can_move}
-                            />
-                        )}
+                        <IncidentsCard
+                            incidents={page.incidents}
+                            scope="check"
+                            clientId={page.header.client_id}
+                        />
                     </>
                 ) : (
                     <>
@@ -351,12 +323,23 @@ export default function SiteShow(page: SitePage) {
                             runAllChecks={page.run_all_checks}
                             resumeAt={page.resume_at}
                             maintenance={page.maintenance}
+                            settingsHref={
+                                canManage || page.can_move
+                                    ? siteSettings.url(site.id)
+                                    : undefined
+                            }
                         />
                         <SiteRunningStrip
                             site={site}
                             runAllResult={page.run_all_result}
                         />
+                        <SiteAttention site={site} />
                         <SiteOverviewContent page={page} />
+                        <IncidentsCard
+                            incidents={page.incidents}
+                            scope="site"
+                            clientId={page.header.client_id}
+                        />
                     </>
                 )}
             </SiteSectionsLayout>

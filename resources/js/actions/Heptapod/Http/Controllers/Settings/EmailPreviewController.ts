@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 const EmailPreviewController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: EmailPreviewController.url(options),
@@ -11,13 +11,13 @@ const EmailPreviewController = (options?: RouteQueryOptions): RouteDefinition<'g
 
 EmailPreviewController.definition = {
     methods: ["get","head"],
-    url: '/system/settings/email/preview',
+    url: '/settings/email/preview',
 } satisfies RouteDefinition<["get","head"]>
 
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 EmailPreviewController.url = (options?: RouteQueryOptions) => {
     return EmailPreviewController.definition.url + queryParams(options)
@@ -26,7 +26,7 @@ EmailPreviewController.url = (options?: RouteQueryOptions) => {
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 EmailPreviewController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: EmailPreviewController.url(options),
@@ -36,7 +36,7 @@ EmailPreviewController.get = (options?: RouteQueryOptions): RouteDefinition<'get
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 EmailPreviewController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: EmailPreviewController.url(options),
@@ -46,7 +46,7 @@ EmailPreviewController.head = (options?: RouteQueryOptions): RouteDefinition<'he
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 const EmailPreviewControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailPreviewController.url(options),
@@ -56,7 +56,7 @@ const EmailPreviewControllerForm = (options?: RouteQueryOptions): RouteFormDefin
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 EmailPreviewControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailPreviewController.url(options),
@@ -66,7 +66,7 @@ EmailPreviewControllerForm.get = (options?: RouteQueryOptions): RouteFormDefinit
 /**
 * @see \Heptapod\Http\Controllers\Settings\EmailPreviewController::__invoke
 * @see app/Http/Controllers/Settings/EmailPreviewController.php:26
-* @route '/system/settings/email/preview'
+* @route '/settings/email/preview'
 */
 EmailPreviewControllerForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
     action: EmailPreviewController.url({

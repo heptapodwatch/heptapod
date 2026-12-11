@@ -1,104 +1,20 @@
-import { usePage } from '@inertiajs/react';
-import { Link } from '@/components/link';
-import { Ellipsis } from 'lucide-react';
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StatusDot } from '@/components/monitoring';
 import {
-    RunGlyph,
     runOutcomeWord,
     runProgress,
     useRunDetail,
-    YouMarker,
     type RunLifecycle,
     type RunOutcome,
     type RunProgress,
 } from '@/components/run-family';
-import { TooltipDetails } from '@/components/ui/tooltip';
-import {
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-    SidebarSeparator,
-} from '@/components/ui/sidebar';
 import { useFormat } from '@/hooks/use-format';
 import { useRunningNow } from '@/hooks/use-running-now';
 import { checkTypes } from '@/lib/check-types';
-import { cn } from '@/lib/utils';
 import { index as runsIndex } from '@/routes/system/runs';
-import {
-    edit as ownNotifications,
-    team as teamNotifications,
-} from '@/routes/settings/notifications';
-import { health as systemHealth } from '@/routes/system';
-
-/** At most three run rows; the rest is one "N more · Runs" row (UI rules, Sidebar footer). */
-const RUN_ROWS = 3;
-
-/** Status rows: information, not destinations. No hover surface when expanded; hover matches nav icons in the collapsed rail. */
-const statusRowClass =
-    'group/status text-xs text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:hover:bg-sidebar-accent group-data-[collapsible=icon]:active:bg-sidebar-accent';
-
-function StatusRow({
-    leading,
-    label,
-    secondary,
-    trailing,
-    href,
-    tooltip,
-    className,
-    buttonClassName,
-}: {
-    leading: ReactNode;
-    label: string;
-    secondary?: string;
-    trailing?: ReactNode;
-    href?: string;
-    /** The collapsed rail's tooltip; an object keeps it visible when expanded too. */
-    tooltip: string | { children: ReactNode; hidden?: boolean };
-    className?: string;
-    buttonClassName?: string;
-}) {
-    const body = (
-        <>
-            <span className="flex size-4 shrink-0 items-center justify-center">
-                {leading}
-            </span>
-            <span className="min-w-0 flex-1 truncate underline-offset-2 group-hover/status:underline group-data-[collapsible=icon]:sr-only">
-                {label}
-            </span>
-            {secondary !== undefined && (
-                <span className="shrink-0 tabular-nums group-data-[collapsible=icon]:hidden">
-                    {secondary}
-                </span>
-            )}
-            {trailing && (
-                <span className="shrink-0 group-data-[collapsible=icon]:hidden">
-                    {trailing}
-                </span>
-            )}
-        </>
-    );
-    return (
-        <SidebarMenuItem className={className}>
-            <SidebarMenuButton
-                asChild
-                tooltip={tooltip}
-                className={cn(statusRowClass, buttonClassName)}
-            >
-                {href ? (
-                    <Link href={href}>{body}</Link>
-                ) : (
-                    <span tabIndex={0}>{body}</span>
-                )}
-            </SidebarMenuButton>
-        </SidebarMenuItem>
-    );
-}
 
 export const manualRunsHref = runsIndex.url({ query: { started: 'manual' } });
 
-/** One run row of the footer, whatever ran: a check run, an import or a backup. */
+/** One run in flight or just finished, whatever ran: a check run, an import or a backup. */
 type FooterRun = {
     key: string;
     lifecycle: RunLifecycle;
@@ -110,7 +26,7 @@ type FooterRun = {
     href: string;
 };
 
-/** Every run row in footer order: the viewer's results first, then the viewer's runs in flight, then everyone else's. */
+/** Every run, in order: the viewer's results first, then the viewer's runs in flight, then everyone else's. */
 export function useFooterRuns(): { rows: FooterRun[]; total: number } {
     const { t } = useTranslation();
     const format = useFormat();
@@ -150,140 +66,14 @@ export function useFooterRuns(): { rows: FooterRun[]; total: number } {
 const rank = (row: FooterRun) =>
     row.lifecycle === 'finished' ? 0 : row.mine ? 1 : 2;
 
-function RunRows({ rows, total }: { rows: FooterRun[]; total: number }) {
-    const { t } = useTranslation();
-    const shown = rows.slice(0, RUN_ROWS);
-    const more = total - shown.length;
-    const expanded = 'group-data-[collapsible=icon]:hidden';
-    const lead = shown.find((row) => row.lifecycle === 'running') ?? shown[0];
-    return (
-        <>
-            {shown.map((row) => (
-                <StatusRow
-                    key={row.key}
-                    className={expanded}
-                    leading={
-                        <RunGlyph
-                            phase={row.lifecycle}
-                            progress={row.progress}
-                            outcome={row.outcome}
-                        />
-                    }
-                    label={row.label}
-                    secondary={row.secondary}
-                    trailing={row.mine ? <YouMarker /> : undefined}
-                    href={row.href}
-                    tooltip={row.label}
-                />
-            ))}
-            {more > 0 && (
-                <StatusRow
-                    className={expanded}
-                    leading={<Ellipsis className="size-4" />}
-                    label={t('run.more', { count: more })}
-                    secondary={t('Runs')}
-                    href={manualRunsHref}
-                    tooltip={t('Runs')}
-                />
-            )}
-            {/* Collapsed rail: one glyph with the count, linking to Runs; the tooltip lists up to three. */}
-            {lead && (
-                <StatusRow
-                    className="hidden group-data-[collapsible=icon]:block"
-                    buttonClassName="group-data-[collapsible=icon]:overflow-visible"
-                    leading={
-                        <span className="relative inline-flex">
-                            <RunGlyph
-                                phase={lead.lifecycle}
-                                progress={lead.progress}
-                                outcome={lead.outcome}
-                            />
-                            <span className="absolute -top-2 -right-2.5 rounded-full bg-foreground px-1 text-micro leading-4 text-background tabular-nums">
-                                {total}
-                            </span>
-                        </span>
-                    }
-                    label={t('Running now')}
-                    href={manualRunsHref}
-                    tooltip={{
-                        children: (
-                            <TooltipDetails
-                                subject={t('Running now')}
-                                facts={shown.map((row) =>
-                                    row.secondary
-                                        ? `${row.label}: ${row.secondary}`
-                                        : row.label,
-                                )}
-                            />
-                        ),
-                    }}
-                />
-            )}
-        </>
-    );
-}
-
-/** Same precedence as before: monitoring problems win over system issues. Null while all is well. */
-function useHealthRow() {
-    const { t } = useTranslation();
-    const format = useFormat();
-    const { overallHealth: health, auth } = usePage().props;
-    if (!health) return null;
-    const noEmailRoute =
-        health.active_checks > 0 && !health.notifications_covered;
-    const nothingChecked = health.site_count > 0 && health.active_checks === 0;
-    const systemOnly =
-        !noEmailRoute &&
-        !nothingChecked &&
-        health.status === 'ok' &&
-        health.system_issue_status !== null;
-    if (
-        health.status === 'ok' &&
-        health.system_issue_status === null &&
-        !noEmailRoute &&
-        !nothingChecked
-    ) {
-        return null;
-    }
-    return {
-        state:
-            noEmailRoute || nothingChecked
-                ? ('warning' as const)
-                : health.status === 'down' ||
-                    (systemOnly && health.system_issue_status === 'down')
-                  ? ('check-error' as const)
-                  : ('warning' as const),
-        label: noEmailRoute
-            ? t('No alert route')
-            : nothingChecked
-              ? t('Nothing is checked')
-              : systemOnly
-                ? t('System issues: :count', {
-                      count: health.system_issue_count,
-                  })
-                : health.status === 'down'
-                  ? t('Monitoring stopped')
-                  : t('Needs attention'),
-        updatedAt: health.dispatcher_at
-            ? format.relative(health.dispatcher_at)
-            : undefined,
-        href:
-            systemOnly && auth.canViewSystemHealth
-                ? systemHealth.url()
-                : undefined,
-    };
-}
-
 /**
- * The sidebar footer's status group (UI rules, Sidebar footer): runs, system health, channels, each only while true.
- * Renders nothing, not even its separator, when there is nothing to report.
+ * Says to screen readers what runs and what just finished; the phone header shows the same runs as one glyph. Only this
+ * summary is announced, never each progress tick. It stays mounted while idle, so the first run is announced; a region
+ * that mounts filled may not be.
  */
-export function SidebarStatus() {
+export function RunAnnouncer() {
     const { t } = useTranslation();
-    const { notificationAttention: channels, auth } = usePage().props;
-    const { rows, total } = useFooterRuns();
-    const health = useHealthRow();
-    // Only this summary is announced, never each progress tick.
+    const { rows } = useFooterRuns();
     const count = (lifecycle: RunLifecycle) =>
         rows.filter((row) => row.lifecycle === lifecycle).length;
     const summary = [
@@ -297,59 +87,9 @@ export function SidebarStatus() {
             ? [t('run.summary.queued', { count: count('queued') })]
             : []),
     ].join(' · ');
-    // The announcer stays mounted while idle, so the first run is announced; a region that mounts filled may not be.
-    const announcer = (
+    return (
         <p role="status" aria-live="polite" className="sr-only">
             {summary}
         </p>
-    );
-    if (rows.length === 0 && !health && channels.length === 0) return announcer;
-    return (
-        <>
-            {announcer}
-            <div role="group" aria-label={t('run.statusGroup')}>
-                <SidebarMenu>
-                    {rows.length > 0 && <RunRows rows={rows} total={total} />}
-                    {health && (
-                        <StatusRow
-                            leading={<StatusDot state={health.state} />}
-                            label={health.label}
-                            secondary={health.updatedAt}
-                            href={health.href}
-                            tooltip={health.label}
-                        />
-                    )}
-                    {channels.length > 0 && (
-                        <StatusRow
-                            leading={<StatusDot state="warning" />}
-                            label={t('Channels need attention')}
-                            secondary={String(channels.length)}
-                            href={
-                                auth.canManageChannels
-                                    ? teamNotifications.url()
-                                    : ownNotifications.url()
-                            }
-                            tooltip={{
-                                hidden: false,
-                                children: (
-                                    <TooltipDetails
-                                        subject={t('Notifications')}
-                                        facts={channels.map(
-                                            (item) =>
-                                                `${item.label}: ${item.reason}`,
-                                        )}
-                                        status={{
-                                            state: 'warning',
-                                            label: t('Channels need attention'),
-                                        }}
-                                    />
-                                ),
-                            }}
-                        />
-                    )}
-                </SidebarMenu>
-            </div>
-            <SidebarSeparator className="mx-0" />
-        </>
     );
 }

@@ -196,22 +196,8 @@ export function CheckTabLayout({
                     </div>
                 }
                 meta={presentationDetails}
-                primaryAction={primaryAction}
-                actionNote={actionNote}
-                gear={
-                    <SettingsGear
-                        label={t('Check settings')}
-                        onClick={() => sheet.setOpen(true)}
-                    />
-                }
-                // Run check, the gear, then More actions. Snooze and Turn check off stay in More even without Run check
-                // (mail delivery, a Member who may snooze but not run): the one exception to "no lone More".
-                overflowSecondary="always"
-                secondaryActionCount={
-                    Number(snoozable) + Number(turnOffAvailable)
-                }
-                secondaryActions={
-                    (snoozable || turnOffAvailable) && (
+                primaryAction={
+                    snoozable || primaryAction ? (
                         <>
                             {snoozable && (
                                 <CheckSnoozeActions
@@ -219,14 +205,27 @@ export function CheckTabLayout({
                                     check={page.check}
                                 />
                             )}
-                            {turnOffAvailable && (
-                                <CheckTurnOffAction
-                                    siteId={page.site.id}
-                                    checkId={page.check.id}
-                                    checkName={t(page.check.label_key)}
-                                />
-                            )}
+                            {primaryAction}
                         </>
+                    ) : undefined
+                }
+                actionNote={actionNote}
+                gear={
+                    <SettingsGear
+                        label={t('Check settings')}
+                        onClick={() => sheet.setOpen(true)}
+                    />
+                }
+                // Snooze, Run check, the gear, then More actions with Turn check off.
+                overflowSecondary={turnOffAvailable ? 'always' : false}
+                secondaryActionCount={Number(turnOffAvailable)}
+                secondaryActions={
+                    turnOffAvailable && (
+                        <CheckTurnOffAction
+                            siteId={page.site.id}
+                            checkId={page.check.id}
+                            checkName={t(page.check.label_key)}
+                        />
                     )
                 }
                 notices={

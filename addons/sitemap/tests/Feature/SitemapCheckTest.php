@@ -887,9 +887,10 @@ it('carries an open failure through a run that runs out of time while reading an
     $this->get('/sites/'.$context->siteId)->assertInertia(fn (Assert $page): Assert => $page
         ->where('site.state', 'failed')->where('site.checks.0.open_incident_id', $incident->id));
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('tiles.check_errors', 0)->where('tiles.failed', 1)->where('tiles.open_incidents', 1)->where('needs_attention_total', 1)
-        ->where('needs_attention.0.id', $context->siteId)->where('needs_attention.0.state', 'failed')
-        ->where('needs_attention.0.checks.0.open_incident_id', $incident->id));
+        ->where('tiles.check_errors', 0)->where('tiles.failed', 1)->where('tiles.open_incidents', 1));
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('attention_total', 1)->where('sites.0.id', $context->siteId)->where('sites.0.state', 'failed')
+        ->where('sites.0.checks.0.open_incident_id', $incident->id));
     $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('incident.resolved_at', null)->where('incident.cause', 'failed')->where('site.state', 'failed')
         ->where('site.checks.0.result', 'failed')->where('site.checks.0.open_incident_id', $incident->id));
@@ -903,7 +904,8 @@ it('carries an open failure through a run that runs out of time while reading an
     $this->get('/sites/'.$context->siteId)->assertInertia(fn (Assert $page): Assert => $page
         ->where('site.state', 'ok')->where('site.checks.0.open_incident_id', null));
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('tiles.check_errors', 0)->where('tiles.failed', 0)->where('tiles.open_incidents', 0)->where('needs_attention_total', 0));
+        ->where('tiles.check_errors', 0)->where('tiles.failed', 0)->where('tiles.open_incidents', 0));
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page->where('attention_total', 0)->has('sites', 0));
 });
 
 it('carries the open finding when the final fetch exhausts the execution budget but reports ordinary request timeouts', function (string $target, bool $expires): void {

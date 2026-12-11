@@ -80,7 +80,7 @@ const RouteAccess = [
     'DELETE settings/profile' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'DELETE sites/{site}' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'DELETE sites/{site}/checks/{check}/snooze' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET /' => ['owner' => 301, 'admin' => 301, 'member' => 301, 'memberall' => 301, 'outsider' => 301, 'unroled' => 301, 'bearer' => 401, 'guest' => 401],
+    'GET /' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
     'GET activity' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET api/activity' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/clients' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
@@ -117,7 +117,7 @@ const RouteAccess = [
     'GET clients/{client}/notifications' => ['owner' => 200, 'admin' => 200, 'member' => 404, 'memberall' => 404, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'GET clients/{client}/notifications/data' => ['owner' => 200, 'admin' => 200, 'member' => 404, 'memberall' => 404, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'GET clients/{client}/settings' => ['owner' => 200, 'admin' => 200, 'member' => 404, 'memberall' => 404, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
-    'GET dashboard' => ['owner' => 301, 'admin' => 301, 'member' => 301, 'memberall' => 301, 'outsider' => 301, 'unroled' => 301, 'bearer' => 401, 'guest' => 401],
+    'GET dashboard' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
     'GET incidents' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET incidents/export.{format}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET incidents/{incident}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -137,13 +137,13 @@ const RouteAccess = [
     'GET settings/api-tokens/data' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 200, 'bearer' => 401, 'guest' => 401],
     'GET settings/appearance' => ['owner' => 301, 'admin' => 301, 'member' => 301, 'memberall' => 301, 'outsider' => 301, 'unroled' => 301, 'bearer' => 401, 'guest' => 401],
     'GET system/backups/data' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET system/settings/email' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET system/settings/email/logo/{variant}/{file}' => ['owner' => 404, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET system/settings/email/preview' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET settings/email' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET settings/email/logo/{variant}/{file}' => ['owner' => 404, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET settings/email/preview' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/import/ohdear' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/import/ohdear/runs/{run}' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET system/settings' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET system/settings/data' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET settings/instance' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET settings/instance/data' => ['owner' => 200, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/members' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/members/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/notifications' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -152,6 +152,7 @@ const RouteAccess = [
     'GET settings/notifications/team/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET settings/profile' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 200, 'bearer' => 401, 'guest' => 401],
     'GET settings/security' => ['owner' => 423, 'admin' => 423, 'member' => 423, 'memberall' => 423, 'outsider' => 423, 'unroled' => 423, 'bearer' => 401, 'guest' => 401],
+    'GET status' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system' => ['owner' => 200, 'admin' => 200, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
     'GET system/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/updates' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -171,8 +172,8 @@ const RouteAccess = [
     'PATCH notification-channels/{channel}/enabled' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH notification-schedules/{kind}/{id?}' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH servers/{server}' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'PATCH system/settings/email' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'PATCH system/settings' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'PATCH settings/email' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'PATCH settings/instance' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH settings/members/{member}' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH settings/profile' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'PATCH system/updates' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -215,7 +216,7 @@ const RouteAccess = [
     'POST servers/{server}/token' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/api-tokens' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'POST system/backups' => ['owner' => 202, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'POST system/settings/canary-mail/secret' => ['owner' => 201, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'POST settings/canary-mail/secret' => ['owner' => 201, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/plan' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/runs/{run}/retry' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST settings/import/ohdear/runs/{run}/start' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -540,7 +541,7 @@ it('lets no permission grant stand in for a capability', function (): void {
     $unroled = $fixture['users']['unroled'];
     $unroled->givePermissionTo(['manage', 'manage-instance', 'view-instance', 'view-client']);
     $this->actingAs($unroled);
-    foreach (['/settings/members', '/system/settings', '/clients/create', '/maintenance'] as $uri) {
+    foreach (['/settings/members', '/settings/instance', '/clients/create', '/maintenance'] as $uri) {
         expect($this->getJson($uri)->status())->toBe(403, $uri);
     }
 });

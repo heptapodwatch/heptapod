@@ -76,9 +76,9 @@ it('turns servers off without the addon, even where the environment and the Owne
 
     $this->get('/servers')->assertNotFound();
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false)->where('features', []));
-    $this->get('/system/settings')->assertInertia(fn (Assert $page): Assert => $page
+    $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
         ->where('instancePage.feature_toggles', [])->where('instancePage.servers_enabled', false)->where('instancePage.servers_enabled_by_server', false));
-    $this->patchJson('/system/settings', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
+    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
         ->assertJsonPath('code', 'servers_disabled_by_server');
 });
 
@@ -94,22 +94,22 @@ it('answers 404 from the next request on after another process switched servers 
 it('lets the Owner switch servers in Settings → General only where the environment allows it, keeping the data', function (): void {
     serversSwitch(false);
     $owner = serversUser('Owner');
-    $this->actingAs($owner)->get('/system/settings')->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($owner)->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
         ->where('instancePage.servers_enabled', false)->where('instancePage.servers_enabled_by_server', true));
 
-    $this->patch('/system/settings', ['name' => 'Heptapod', 'servers_enabled' => true])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => true])->assertRedirect('/settings/instance');
     $this->post('/servers', ['name' => 'web-1'])->assertRedirect();
-    $this->patch('/system/settings', ['name' => 'Heptapod', 'servers_enabled' => false])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertRedirect('/settings/instance');
     $this->get('/servers')->assertNotFound();
-    $this->patch('/system/settings', ['name' => 'Heptapod', 'servers_enabled' => true]);
+    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => true]);
     $this->get('/servers')->assertInertia(fn (Assert $page): Assert => $page->component('servers/index')->where('servers.0.name', 'web-1'));
 
     config(['heptapod.features.servers' => false]);
-    $this->get('/system/settings')->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.servers_enabled_by_server', false));
-    $this->patchJson('/system/settings', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
+    $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.servers_enabled_by_server', false));
+    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
         ->assertJsonPath('code', 'servers_disabled_by_server');
     expect(InstanceFeature::Servers->isToggledOn())->toBeTrue();
-    $this->patch('/system/settings', ['name' => 'Renamed'])->assertRedirect('/system/settings');
+    $this->patch('/settings/instance', ['name' => 'Renamed'])->assertRedirect('/settings/instance');
     expect(app(InstanceSettings::class)->name)->toBe('Renamed');
 });
 

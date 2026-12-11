@@ -33,14 +33,14 @@ function emailSettingsForm(array $overrides = []): array
 it('saves every email appearance field and serves the saved logos to the owner only', function (): void {
     $owner = User::factory()->owner()->create();
 
-    $this->actingAs($owner)->post(route('system.email.update'), emailSettingsForm([
+    $this->actingAs($owner)->post(route('settings.email.update'), emailSettingsForm([
         'mail_design' => 'plain',
         // Surrounding spaces are trimmed once the value is valid; only line breaks and control characters are refused.
         'sender_name' => '  Acme Monitoring  ',
         'logo' => UploadedFile::fake()->createWithContent('logo.png', emailSettingsImage(480, 48)),
         // The file name says PNG; the content (a JPEG) decides the stored type.
         'logo_dark' => UploadedFile::fake()->createWithContent('dark.png', emailSettingsImage(96, 48, 'jpeg')),
-    ]))->assertRedirect('/system/settings/email')->assertSessionHasNoErrors();
+    ]))->assertRedirect('/settings/email')->assertSessionHasNoErrors();
 
     $settings = app(InstanceSettings::class);
     expect($settings->mail_design)->toBe(MailDesign::Plain)
@@ -54,7 +54,7 @@ it('saves every email appearance field and serves the saved logos to the owner o
         ->and($settings->mail_logo_dark_path)->toEndWith('.jpg');
     Storage::disk('local')->assertExists([$settings->mail_logo_path, $settings->mail_logo_dark_path]);
 
-    $page = $this->get('/system/settings/email')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->component('system/email')
+    $page = $this->get('/settings/email')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->component('settings/email')
         ->where('instancePage.mail_design', 'plain')->where('emailPage.sender_name', 'Acme Monitoring')->where('emailPage.accent', '#1d4ed8')
         ->where('emailPage.footer', 'Acme Web Studio GmbH · Hauptstraße 1 · 10115 Berlin'));
     $logoUrl = $page->viewData('page')['props']['emailPage']['logo_url'];
@@ -67,15 +67,15 @@ it('saves every email appearance field and serves the saved logos to the owner o
 
 it('removes the logo together with its dark-mode logo and deletes both files', function (): void {
     $owner = User::factory()->owner()->create();
-    $this->actingAs($owner)->post(route('system.email.update'), emailSettingsForm([
+    $this->actingAs($owner)->post(route('settings.email.update'), emailSettingsForm([
         'logo' => UploadedFile::fake()->createWithContent('logo.png', emailSettingsImage(48, 48)),
         'logo_dark' => UploadedFile::fake()->createWithContent('dark.png', emailSettingsImage(48, 24)),
     ]))->assertSessionHasNoErrors();
     $settings = app(InstanceSettings::class);
     $files = [$settings->mail_logo_path, $settings->mail_logo_dark_path];
 
-    $this->post(route('system.email.update'), emailSettingsForm(['remove_logo' => '1', 'sender_name' => '', 'accent' => '', 'footer' => '']))
-        ->assertRedirect('/system/settings/email')->assertSessionHasNoErrors();
+    $this->post(route('settings.email.update'), emailSettingsForm(['remove_logo' => '1', 'sender_name' => '', 'accent' => '', 'footer' => '']))
+        ->assertRedirect('/settings/email')->assertSessionHasNoErrors();
 
     $settings = app(InstanceSettings::class);
     expect([$settings->mail_logo_path, $settings->mail_logo_dark_path, $settings->mail_sender_name, $settings->mail_accent, $settings->mail_footer])
@@ -87,8 +87,8 @@ it('refuses each invalid field with a message at that field and saves nothing', 
     $owner = User::factory()->owner()->create();
     $before = app(InstanceSettings::class)->toArray();
 
-    $this->actingAs($owner)->from('/system/settings/email')->post(route('system.email.update'), emailSettingsForm(['mail_design' => 'plain', ...$input]))
-        ->assertRedirect('/system/settings/email')->assertSessionHasErrors([$field => $message]);
+    $this->actingAs($owner)->from('/settings/email')->post(route('settings.email.update'), emailSettingsForm(['mail_design' => 'plain', ...$input]))
+        ->assertRedirect('/settings/email')->assertSessionHasErrors([$field => $message]);
 
     expect(app(InstanceSettings::class)->toArray())->toBe($before);
     expect(Storage::disk('local')->allFiles())->toBe([]);
@@ -114,9 +114,9 @@ it('refuses each invalid field with a message at that field and saves nothing', 
 it('keeps Settings → Email, its preview, saving and logos Owner-only', function (string $role): void {
     $user = User::factory()->create()->assignRole($role);
 
-    $this->actingAs($user)->get('/system/settings/email')->assertForbidden();
-    $this->post(route('system.email.update'), emailSettingsForm())->assertForbidden();
-    $this->getJson(route('system.email.preview', ['kind' => 'alert', 'design' => 'branded']))->assertForbidden();
+    $this->actingAs($user)->get('/settings/email')->assertForbidden();
+    $this->post(route('settings.email.update'), emailSettingsForm())->assertForbidden();
+    $this->getJson(route('settings.email.preview', ['kind' => 'alert', 'design' => 'branded']))->assertForbidden();
     expect(app(InstanceSettings::class)->mail_sender_name)->toBeNull();
 })->with(['Admin', 'Member']);
 
@@ -124,22 +124,22 @@ it('previews the unsaved draft with the real templates', function (): void {
     $owner = User::factory()->owner()->create(['locale' => 'en']);
     $this->actingAs($owner);
 
-    $alert = $this->getJson(route('system.email.preview', ['kind' => 'alert', 'design' => 'branded', 'accent' => '#1d4ed8',
+    $alert = $this->getJson(route('settings.email.preview', ['kind' => 'alert', 'design' => 'branded', 'accent' => '#1d4ed8',
         'footer' => 'Acme Web Studio GmbH', 'logo_width' => 120, 'logo_height' => 24]))->assertOk()->json();
     // A draft logo is the page's own image: the preview names its place and size, never a lockup or another file.
     expect($alert['subject'])->toBe(__('mail_branding.sample.subject'))
         ->and($alert['html'])->toContain('background:#1d4ed8', 'Acme Web Studio GmbH', 'src="cid:brand-logo@heptapod" width="120" height="24"',
             '.logo-plate{background:#ffffff')->not->toContain('data:image/png', 'height:3px');
 
-    $reset = $this->getJson(route('system.email.preview', ['kind' => 'reset', 'design' => 'plain', 'footer' => 'Acme Web Studio GmbH']))->assertOk()->json();
+    $reset = $this->getJson(route('settings.email.preview', ['kind' => 'reset', 'design' => 'plain', 'footer' => 'Acme Web Studio GmbH']))->assertOk()->json();
     // Account mail is always Branded, so the Plain design does not apply to it.
     expect($reset['html'])->toContain('class="btn-primary"', 'Acme Web Studio GmbH', 'data:image/png;base64,');
 
-    $plain = $this->getJson(route('system.email.preview', ['kind' => 'alert', 'design' => 'plain', 'footer' => 'Acme Web Studio GmbH']))->assertOk()->json();
+    $plain = $this->getJson(route('settings.email.preview', ['kind' => 'alert', 'design' => 'plain', 'footer' => 'Acme Web Studio GmbH']))->assertOk()->json();
     expect($plain['html'])->toContain('Acme Web Studio GmbH', 'prefers-color-scheme:dark')->not->toContain('<img');
 
-    $this->getJson(route('system.email.preview', ['kind' => 'alert', 'design' => 'branded', 'accent' => '#f5c400']))
+    $this->getJson(route('settings.email.preview', ['kind' => 'alert', 'design' => 'branded', 'accent' => '#f5c400']))
         ->assertUnprocessable()->assertJsonValidationErrors('accent');
-    $this->getJson(route('system.email.preview', ['kind' => 'alert', 'design' => 'branded', 'logo_dark_width' => 48, 'logo_dark_height' => 24]))
+    $this->getJson(route('settings.email.preview', ['kind' => 'alert', 'design' => 'branded', 'logo_dark_width' => 48, 'logo_dark_height' => 24]))
         ->assertUnprocessable()->assertJsonValidationErrors('logo_dark_width');
 });

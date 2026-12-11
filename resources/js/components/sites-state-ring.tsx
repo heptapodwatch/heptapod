@@ -69,8 +69,14 @@ function arcs(tiles: Heptapod.Data.Ui.DashboardTilesData): Arc[] {
  */
 export function SitesStateRing({
     tiles,
+    label,
+    totalFact,
 }: {
     tiles: Heptapod.Data.Ui.DashboardTilesData;
+    /** Status boxes: the ring also sums up servers and the system, so it needs their name. */
+    label?: string;
+    /** How many things the ring counts, in words ("6 servers"); null leaves it out. Default: the number of sites. */
+    totalFact?: string | null;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -127,7 +133,7 @@ export function SitesStateRing({
                     ref={ring}
                     role="img"
                     tabIndex={0}
-                    aria-label={t('Sites')}
+                    aria-label={label ?? t('Sites')}
                     data-sites-state-ring
                     data-down={tiles.down > 0 ? '' : undefined}
                     className="sites-state-ring relative inline-block size-12 shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-13"
@@ -167,9 +173,14 @@ export function SitesStateRing({
             </TooltipTrigger>
             <TooltipContent>
                 <TooltipDetails
-                    subject={t('Sites')}
+                    subject={label ?? t('Sites')}
                     facts={[
-                        t('tooltip.sites', { count: total }),
+                        ...(totalFact === null
+                            ? []
+                            : [
+                                  totalFact ??
+                                      t('tooltip.sites', { count: total }),
+                              ]),
                         ...populated.slice(1).map(countLabel),
                     ]}
                     status={

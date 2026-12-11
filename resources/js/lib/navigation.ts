@@ -5,8 +5,8 @@ import { edit as securityEdit } from '@/routes/security';
 import { edit as alertsEdit } from '@/routes/settings/alerts';
 import { edit as apiTokensEdit } from '@/routes/settings/api-tokens';
 import { edit as importEdit } from '@/routes/settings/import/ohdear';
-import { edit as emailEdit } from '@/routes/system/email';
-import { edit as instanceEdit } from '@/routes/system/settings';
+import { edit as emailEdit } from '@/routes/settings/email';
+import { edit as instanceEdit } from '@/routes/settings/instance';
 import { index as membersIndex } from '@/routes/settings/members';
 import {
     edit as notificationsEdit,
@@ -24,6 +24,7 @@ import {
     Gauge,
     Globe,
     HeartPulse,
+    History,
     Import,
     KeyRound,
     Mail,
@@ -41,17 +42,22 @@ import {
     type LucideIcon,
 } from 'lucide-react';
 
-/** App sidebar groups, then the Settings rail groups, then the System rail and System › Settings tabs. */
+/**
+ * App sidebar groups, one per question (does anything need me, what do I watch, for whom, when) and the footer; then
+ * the Settings rail groups, then the System rail.
+ */
 export type NavigationGroup =
-    | 'Primary'
-    | 'Planning'
-    | 'Operations'
+    | 'Status'
+    | 'Watched'
+    | 'Clients'
+    | 'When'
+    | 'More'
     | 'Footer'
     | 'You'
     | 'Alerts'
     | 'Team'
     | 'System'
-    | 'SystemSettings';
+    | 'Instance';
 
 export type NavigationEntry = {
     /** Translation key; the nav label and the destination's h1 use the same key. */
@@ -63,6 +69,8 @@ export type NavigationEntry = {
     permission?: Exclude<keyof Auth, 'user'>;
     /** Path prefix the entry owns; the longest matching entry is the active one. An entry with a rail owns the rail's paths. */
     match?: string;
+    /** Further prefixes the entry owns; a trailing slash owns only the pages below it, not the prefix itself. */
+    owns?: string[];
     /** Second key of the `G` then key navigation shortcut. */
     shortcut?: string;
 };
@@ -73,61 +81,71 @@ export type NavigationEntry = {
  */
 export const navigation: NavigationEntry[] = [
     {
+        title: 'Status',
+        href: '/status',
+        icon: Activity,
+        group: 'Status',
+        shortcut: 't',
+    },
+    {
         title: 'Sites',
         href: '/sites',
         icon: Globe,
-        group: 'Primary',
+        group: 'Watched',
+        // An incident belongs to a site's check, so its page keeps Sites current; the list at /incidents is its own entry.
+        owns: ['/incidents/'],
         shortcut: 's',
-    },
-    {
-        title: 'Incidents',
-        href: '/incidents',
-        icon: Siren,
-        group: 'Primary',
-        shortcut: 'i',
-    },
-    {
-        title: 'Clients',
-        href: '/clients',
-        icon: Users,
-        group: 'Primary',
-        shortcut: 'c',
     },
     {
         title: 'servers.title',
         href: serversIndex.url(),
         icon: Server,
-        group: 'Primary',
+        group: 'Watched',
         permission: 'canViewServers',
         shortcut: 'v',
+    },
+    {
+        title: 'System',
+        href: systemHealth.url(),
+        icon: Cpu,
+        group: 'Watched',
+        match: '/system',
+    },
+    {
+        title: 'Clients',
+        href: '/clients',
+        icon: Users,
+        group: 'Clients',
+        shortcut: 'c',
+    },
+    {
+        title: 'Incidents',
+        href: '/incidents',
+        icon: Siren,
+        group: 'When',
+        shortcut: 'i',
     },
     {
         title: 'Maintenance',
         href: '/maintenance',
         icon: Wrench,
-        group: 'Planning',
+        group: 'When',
         shortcut: 'm',
     },
+    // Not in the sidebar: the search palette and the G shortcuts open them.
     {
         title: 'Activity',
         href: '/activity',
-        icon: Activity,
-        group: 'Planning',
+        icon: History,
+        group: 'More',
         shortcut: 'a',
     },
     {
         title: 'Upcoming',
         href: '/upcoming',
         icon: CalendarDays,
-        group: 'Planning',
+        group: 'More',
         shortcut: 'u',
-    },
-    {
-        title: 'System',
-        href: systemHealth.url(),
-        icon: Cpu,
-        group: 'Operations',
-        match: '/system',
     },
     {
         title: 'Settings',
@@ -215,25 +233,26 @@ export const navigation: NavigationEntry[] = [
         title: 'General',
         href: instanceEdit.url(),
         icon: SlidersHorizontal,
-        group: 'SystemSettings',
+        group: 'Instance',
         permission: 'canManageInstance',
     },
     {
         title: 'settings.email.title',
         href: emailEdit.url(),
         icon: Mail,
-        group: 'SystemSettings',
+        group: 'Instance',
         permission: 'canManageInstance',
     },
 ];
 
-export const settingsGroups = ['You', 'Alerts', 'Team'] as const;
+export const settingsGroups = ['You', 'Alerts', 'Team', 'Instance'] as const;
+
+/** The sidebar's groups in order; a line separates them, they carry no titles. */
+export const sidebarGroups = ['Status', 'Watched', 'Clients', 'When'] as const;
 
 export const appSidebarNavigation = navigation.filter(
     (entry) =>
-        entry.group === 'Primary' ||
-        entry.group === 'Planning' ||
-        entry.group === 'Operations' ||
+        (sidebarGroups as readonly string[]).includes(entry.group) ||
         entry.group === 'Footer',
 );
 
@@ -253,14 +272,19 @@ export function activeNavigationEntry(
     path: string,
 ): NavigationEntry | undefined {
     let active: NavigationEntry | undefined;
+    let length = -1;
     for (const entry of entries) {
-        const prefix = entry.match ?? entry.href;
-        if (
-            owns(prefix, path) &&
-            (active === undefined ||
-                prefix.length > (active.match ?? active.href).length)
-        ) {
-            active = entry;
+        for (const prefix of [
+            entry.match ?? entry.href,
+            ...(entry.owns ?? []),
+        ]) {
+            const matches = prefix.endsWith('/')
+                ? path.startsWith(prefix)
+                : owns(prefix, path);
+            if (matches && prefix.length > length) {
+                active = entry;
+                length = prefix.length;
+            }
         }
     }
     return active;

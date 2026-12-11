@@ -244,7 +244,7 @@ for (const [locale, throttleTitle, expiredTitle] of [
                 password,
             });
             assert.equal(manual.status(), 302);
-            assert.equal(manual.headers().location, `${publicOrigin}/sites`);
+            assert.equal(manual.headers().location, `${publicOrigin}/status`);
             assertCookies();
             const sites = await send('GET', '/sites');
             assert.equal(sites.status(), 200);

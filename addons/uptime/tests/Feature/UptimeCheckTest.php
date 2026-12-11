@@ -668,7 +668,7 @@ it('redacts uptime diagnostic URLs without rewriting protocol keys, issue codes 
         ->and($run->evidence['first_attempt'])->toEqual(['status_code' => 503, 'issues' => ['status'], 'failure_kind' => null]);
 
     $history = app(CheckRegistry::class)->get(CheckKey::Uptime)->history($run->check_id);
-    expect($history->runs[0]['reasons'])->toBe(['uptime.status']);
+    expect($history->recent_failures[0]['reasons'])->toBe(['uptime.status']);
 
     $check = Check::query()->findOrFail($run->check_id);
     $incident = Incident::factory()->for($check)->create(['evidence' => $run->evidence]);

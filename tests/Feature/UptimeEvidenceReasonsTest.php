@@ -35,7 +35,7 @@ it('names the reason of each uptime attempt as catalog keys, never as a check er
         ['failed', ['causes.outbound.timeout']],
         ['failed', ['uptime.reason.required_string', 'causes.header']],
         ['errored-or-timed-out', ['uptime.bot_protection']],
-    ])->and($history['runs'][0])->not->toHaveKeys(['issues', 'failure_kind']);
+    ])->and($history['recent_failures'][0])->not->toHaveKeys(['issues', 'failure_kind'])->and($history)->not->toHaveKey('runs');
     foreach (['en', 'de'] as $locale) {
         foreach (['uptime.status', 'causes.outbound.timeout', 'uptime.reason.required_string', 'causes.header', 'uptime.bot_protection'] as $key) {
             expect(__($key, locale: $locale))->not->toBe($key);

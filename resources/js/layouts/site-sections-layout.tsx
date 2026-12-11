@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ExternalLink, Settings } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
@@ -24,7 +24,7 @@ import {
 import type { SiteState } from '@/types/monitoring';
 import { cn } from '@/lib/utils';
 import { show as clientShow } from '@/routes/clients';
-import { settings as siteSettings, show as siteShow } from '@/routes/sites';
+import { show as siteShow } from '@/routes/sites';
 import { show as checkShow } from '@/routes/sites/checks';
 
 type Site = Heptapod.Data.Ui.SiteRowData;
@@ -34,7 +34,7 @@ type Check = Heptapod.Data.Ui.CheckStripData;
 type RailPlacement = { attention: number[]; other: number[] };
 
 /** Down, Failed, Check error, Warning, unavailable or without current data (stale or freshness-suppressed). */
-function needsAttention(check: Check): boolean {
+export function needsAttention(check: Check): boolean {
     if (!check.enabled) return false;
     const state = checkState(check);
     return (
@@ -49,7 +49,7 @@ function canonicalOrder(check: Check): number {
     return siteCheckOrder.indexOf(check.key);
 }
 
-function byAttention(left: Check, right: Check): number {
+export function byAttention(left: Check, right: Check): number {
     return (
         bySeverity(checkState(left), checkState(right)) ||
         canonicalOrder(left) - canonicalOrder(right) ||
@@ -111,13 +111,25 @@ function writtenCheckId(siteId: number, url: URL): number | null {
         : Number(match[2]);
 }
 
-/** The status shape of one rail item: a check without current data shows the check-error ring. */
-function railDotState(check: Check, snoozed: boolean): SiteState {
+/**
+ * The status shape of one check in the rail and in the Needs attention card: a check without current data shows the
+ * check-error ring, never OK.
+ */
+export function attentionState(check: Check, snoozed: boolean): SiteState {
     if (snoozed) return check.state;
     const state = checkState(check);
     return check.not_fresh && !check.freshness_suppressed_by && state === 'ok'
         ? 'check-error'
         : state;
+}
+
+/** The word beside that shape: a check without current data says so; any other check says its state. */
+export function attentionLabel(check: Check, state: SiteState): string {
+    return check.freshness_suppressed_by
+        ? 'No current data'
+        : check.not_fresh
+          ? 'freshness.not_fresh'
+          : statusLabels[state];
 }
 
 /** The check's status shape; hidden from screen readers when the short state beside it already says the same word. */
@@ -135,18 +147,12 @@ function RailDot({
     const { t } = useTranslation();
     const format = useFormat();
     const snoozed = isSnoozed(check, now);
-    const state = railDotState(check, snoozed);
+    const state = attentionState(check, snoozed);
     const label = snoozed
         ? t('Snoozed until {{time}}', {
               time: format.timestamp(check.snoozed_until!),
           })
-        : t(
-              check.freshness_suppressed_by
-                  ? 'No current data'
-                  : check.not_fresh
-                    ? 'freshness.not_fresh'
-                    : statusLabels[state],
-          );
+        : t(attentionLabel(check, state));
     return (
         <span
             className={cn('inline-flex shrink-0', className)}
@@ -255,7 +261,6 @@ export function SiteSectionsLayout({
     client,
     checks,
     value,
-    canOpenSettings,
     maintenance,
     children,
 }: PropsWithChildren<{
@@ -265,7 +270,6 @@ export function SiteSectionsLayout({
     checks: Check[];
     /** The active section: 'site' (the site page), 'settings' or the check ID. */
     value: string;
-    canOpenSettings: boolean;
     maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null;
 }>) {
     const { t } = useTranslation();
@@ -403,17 +407,8 @@ export function SiteSectionsLayout({
                     entries: otherChecks.map(checkEntry),
                 },
             ]}
-            settings={
-                canOpenSettings
-                    ? {
-                          key: 'settings',
-                          href: siteSettings.url(site.id),
-                          label: t('Settings'),
-                          mark: <Settings aria-hidden />,
-                          active: value === 'settings',
-                      }
-                    : undefined
-            }
+            // On the settings page no entry is current: the picker then names the site.
+            pickerFallback={site.identity.name}
             phoneHead={
                 <SiteIdentity
                     site={site}

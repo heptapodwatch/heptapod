@@ -10,12 +10,8 @@ import { useLiveReload } from '@/hooks/use-live';
 import { refresh as refreshIcon } from '@/routes/sites/icon';
 import { SiteSectionsLayout } from '@/layouts/site-sections-layout';
 import { PageHeader } from '@/components/page-header';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import {
-    categories,
-    NotificationExplanation,
-} from '@/components/notification-explanation';
-import { useId, useRef, useState } from 'react';
+import { Head, router, useForm } from '@inertiajs/react';
+import { useId, useState } from 'react';
 import { useSiteUrlProbe } from '@/hooks/use-site-url-probe';
 import { useTranslation } from 'react-i18next';
 import {
@@ -96,19 +92,6 @@ export default function SiteSettings({
     const archivedClient = client.archived_at !== null;
     const showSensitivity =
         !archivedClient && site.checks.some((check) => check.key === 'uptime');
-    // "Details" on the overview and the check tabs opens #alerts with ?check=&category=.
-    const query = new URL(usePage().url, 'http://localhost').searchParams;
-    const enabledChecks = site.checks.filter((check) => check.enabled);
-    const explainedCheck =
-        enabledChecks.find(
-            (check) => String(check.id) === query.get('check'),
-        ) ??
-        enabledChecks.find((check) => check.key === 'uptime') ??
-        enabledChecks[0];
-    const scrolledToAlerts = useRef(false);
-    const explainedCategory =
-        categories.find((category) => category === query.get('category')) ??
-        (explainedCheck?.key === 'uptime' ? 'outage' : 'failure');
     const checkSettings = new Map(
         check_settings.map((check) => [check.check_id, check]),
     );
@@ -337,9 +320,8 @@ export default function SiteSettings({
             <SiteSectionsLayout
                 site={site}
                 client={client}
-                checks={enabledChecks}
+                checks={site.checks.filter((check) => check.enabled)}
                 value="settings"
-                canOpenSettings
                 maintenance={maintenance}
             >
                 <PageHeader
@@ -657,7 +639,7 @@ export default function SiteSettings({
                         {t('Save')}
                     </Button>
                 </FormActions>
-                {(showSensitivity || explainedCheck) && (
+                {showSensitivity && (
                     <div id="alerts" className="scroll-mt-4">
                         <FormSection
                             title={t('alert_sensitivity.alerts')}
@@ -670,28 +652,6 @@ export default function SiteSettings({
                                     team={team_alert_sensitivity}
                                     presets={alert_sensitivity_presets}
                                     bounds={alert_sensitivity_bounds}
-                                />
-                            )}
-                            {explainedCheck && (
-                                <NotificationExplanation
-                                    checkId={explainedCheck.id}
-                                    defaultCategory={explainedCategory}
-                                    clientId={site.client_id}
-                                    checks={enabledChecks.map((check) => ({
-                                        id: check.id,
-                                        label: t(check.label_key),
-                                    }))}
-                                    onExplained={() => {
-                                        // Inertia scrolls to #alerts before the explanation has loaded and lengthened the page.
-                                        if (
-                                            !scrolledToAlerts.current &&
-                                            window.location.hash === '#alerts'
-                                        )
-                                            document
-                                                .getElementById('alerts')
-                                                ?.scrollIntoView();
-                                        scrolledToAlerts.current = true;
-                                    }}
                                 />
                             )}
                         </FormSection>

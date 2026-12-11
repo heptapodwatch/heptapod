@@ -76,12 +76,10 @@ export default function IncidentDetail(
             'current_presentation',
             'other_deliveries',
             'other_deliveries_pagination',
-            'opening_delivery_explanation',
             'maintenance',
             'current_evidence',
             'current_findings',
             'timeline',
-            'related_incidents',
         ],
         (signal) =>
             signal.ids.site === site.id ||

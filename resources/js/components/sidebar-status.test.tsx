@@ -1,8 +1,7 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SidebarStatus } from '@/components/sidebar-status';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { RunAnnouncer } from '@/components/sidebar-status';
 import { receiveLiveSignal } from '@/lib/live-store';
 
 vi.hoisted(() => {
@@ -69,12 +68,8 @@ vi.mock('react-i18next', () => {
 
 afterEach(cleanup);
 
-it("keeps the manual run's row when a scheduled run of the same check finishes", () => {
-    render(
-        <SidebarProvider>
-            <SidebarStatus />
-        </SidebarProvider>,
-    );
+it("keeps the viewer's manual run as running when a scheduled run of the same check finishes", () => {
+    render(<RunAnnouncer />);
     act(() =>
         receiveLiveSignal({
             topic: 'run.finished',
@@ -98,8 +93,6 @@ it("keeps the manual run's row when a scheduled run of the same check finishes",
         }),
     );
 
-    const row = screen.getByRole('link', { name: /Shop/ });
-    expect(row.textContent).toContain('You');
-    expect(row.textContent).not.toContain('OK');
-    expect(within(row).getByRole('img', { name: 'Running' })).toBeTruthy();
+    // The summary names one running run and no finished result.
+    expect(screen.getByRole('status').textContent).toBe('run.summary.running');
 });

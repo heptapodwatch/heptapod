@@ -36,7 +36,7 @@ it('stores no zone for a new client, the command-line Owner and No client, so th
     $internal = Client::query()->where('is_internal', true)->sole();
     expect([$owner->timezone, $follows->timezone, $internal->timezone, $fixed->timezone])->toBe([null, null, null, 'America/New_York']);
 
-    $this->patch('/system/settings', ['name' => 'Agency', 'timezone' => 'Europe/Berlin'])->assertRedirect();
+    $this->patch('/settings/instance', ['name' => 'Agency', 'timezone' => 'Europe/Berlin'])->assertRedirect();
 
     foreach ([$follows, $internal, $fixed] as $client) {
         $this->get('/clients/'.$client->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page
@@ -61,7 +61,7 @@ it('stores an invited account\'s browser zone and no zone without a valid one', 
     Invitation::factory()->create(['email' => 'new@example.test', 'token_hash' => hash('sha256', $token), 'role' => 'Member']);
 
     $this->post(route('invitations.accept', $token), ['name' => 'New', 'password' => 'password',
-        'password_confirmation' => 'password', ...($browserZone === null ? [] : ['timezone' => $browserZone])])->assertRedirect(route('sites.index'));
+        'password_confirmation' => 'password', ...($browserZone === null ? [] : ['timezone' => $browserZone])])->assertRedirect(route('status'));
 
     expect(User::query()->where('email', 'new@example.test')->sole()->timezone)->toBe($expected);
 })->with([
@@ -77,7 +77,7 @@ it('keeps the zone of a re-activated account', function (): void {
     Invitation::factory()->create(['email' => 'back@example.test', 'token_hash' => hash('sha256', $token), 'role' => 'Member']);
 
     $this->post(route('invitations.accept', $token), ['name' => 'Back', 'password' => 'password',
-        'password_confirmation' => 'password', 'timezone' => 'Europe/Berlin'])->assertRedirect(route('sites.index'));
+        'password_confirmation' => 'password', 'timezone' => 'Europe/Berlin'])->assertRedirect(route('status'));
 
     expect(User::query()->where('email', 'back@example.test')->sole()->timezone)->toBe('America/Chicago');
 });

@@ -906,6 +906,87 @@ pickersForm.head = (args: { kind: string | number } | [kind: string | number ] |
 pickers.form = pickersForm
 
 /**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+export const status = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: status.url(options),
+    method: 'get',
+})
+
+status.definition = {
+    methods: ["get","head"],
+    url: '/status',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+status.url = (options?: RouteQueryOptions) => {
+    return status.definition.url + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+status.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: status.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+status.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: status.url(options),
+    method: 'head',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+const statusForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: status.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+statusForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: status.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\StatusController::__invoke
+* @see app/Http/Controllers/StatusController.php:34
+* @route '/status'
+*/
+statusForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: status.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+status.form = statusForm
+
+/**
 * @see \Heptapod\Http\Controllers\HealthController::__invoke
 * @see app/Http/Controllers/HealthController.php:17
 * @route '/up'

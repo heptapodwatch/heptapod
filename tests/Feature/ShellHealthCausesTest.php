@@ -55,7 +55,7 @@ it('matches monitoring action labels and destinations to the viewers access on t
     'persisted mail issue' => ['issue', 'Email delivery is not configured'],
     'unavailable enabled check' => ['availability', 'lighthouse.browser_unavailable'],
 ])->with([
-    'Owner' => ['Owner', 'Open System health', '/system', 'Open mail settings', '/system/settings/email'],
+    'Owner' => ['Owner', 'Open System health', '/system', 'Open mail settings', '/settings/email'],
     'Admin' => ['Admin', 'Open System health', '/system', 'Open System health', '/system'],
     'Member' => ['Member', 'Learn more', 'https://heptapod.app/docs/deploy/hetzner', 'Learn more', 'https://heptapod.app/docs/notifications#email-setup'],
 ]);
