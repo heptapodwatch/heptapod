@@ -48,7 +48,6 @@ type Access = { role: string; client_ids: number[] };
 
 function AccessFields({
     prefix,
-    clients,
     hasClients,
     roles,
     access,
@@ -56,8 +55,6 @@ function AccessFields({
     errors,
 }: {
     prefix: string;
-    /** The clients the roster assigns, to tell an assignment to a deleted client apart. */
-    clients: Roster['clients'];
     hasClients: boolean;
     roles: string[];
     access: Access;
@@ -141,20 +138,9 @@ function AccessFields({
                                               selectedLabel: `${option.label} · ${t('Archived')}`,
                                           }
                                 }
-                                // An assignment to a client that no longer exists stays removable.
-                                leadingOptions={access.client_ids
-                                    .filter(
-                                        (id) =>
-                                            !clients.some(
-                                                (client) => client.id === id,
-                                            ),
-                                    )
-                                    .map((id) => ({
-                                        value: String(id),
-                                        label: t('Unavailable client #:id', {
-                                            id,
-                                        }),
-                                    }))}
+                                absentLabel={(id) =>
+                                    t('Unavailable client #:id', { id })
+                                }
                             />
                         )}
                         <InputError
@@ -304,7 +290,6 @@ function InviteDialog({
                     </div>
                     <AccessFields
                         prefix="invite"
-                        clients={roster.clients}
                         hasClients={roster.has_clients}
                         roles={roster.invite_roles}
                         access={form.data}
@@ -467,7 +452,6 @@ function EditMemberSheet({
                 <fieldset disabled={busy || saved || member.is_last_owner}>
                     <AccessFields
                         prefix="access"
-                        clients={roster.clients}
                         hasClients={roster.has_clients}
                         roles={member.allowed_roles}
                         access={form.data}

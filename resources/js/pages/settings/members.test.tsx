@@ -7,7 +7,9 @@ import {
     within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { clients } from '@/fixtures/design';
 import Members from '@/pages/settings/members';
+import { stubPickerFetch } from '@/test/picker-fetch';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
@@ -19,7 +21,7 @@ vi.mock('react-i18next', () => {
     return { useTranslation: () => ({ t, i18n: { language: 'en', t } }) };
 });
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
-beforeEach(() =>
+beforeEach(() => {
     vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -27,8 +29,9 @@ beforeEach(() =>
             unobserve() {}
             disconnect() {}
         },
-    ),
-);
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+});
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -121,4 +124,62 @@ it('lets the server validate the invite email and shows its error at the field',
     } finally {
         http.setClient(originalClient);
     }
+});
+
+it('names a client picked for a first assignment and marks only a gone one unavailable', async () => {
+    const [acme, northwind] = clients;
+    stubPickerFetch({ clients: [acme!, northwind!] });
+    render(
+        <Members
+            roster={{
+                // The roster ships only assigned clients: Acme is assigned, Northwind is not yet.
+                clients: [{ ...acme!, archived: false }],
+                invitations: [],
+                has_clients: true,
+                invite_roles: ['Member'],
+                members: [
+                    {
+                        id: 2,
+                        name: 'Mia Member',
+                        email: 'mia@example.test',
+                        role: 'Member',
+                        client_ids: [acme!.id, 99],
+                        client_scope: 'restricted',
+                        effective_client_scope: 'restricted',
+                        last_active_at: null,
+                        disabled: false,
+                        is_last_owner: false,
+                        can_edit: true,
+                        can_deactivate: true,
+                        can_reinvite: false,
+                        allowed_roles: ['Member'],
+                    },
+                ],
+            }}
+        />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const sheet = within(
+        await screen.findByRole('dialog', { name: 'Mia Member' }),
+    );
+    const chips = () =>
+        sheet
+            .getByRole('list', { name: 'combobox.selected' })
+            .querySelectorAll('[role="listitem"]');
+    await vi.waitFor(() =>
+        expect([...chips()].map((chip) => chip.textContent)).toEqual([
+            'Acme',
+            'Unavailable client #:id',
+        ]),
+    );
+
+    fireEvent.click(sheet.getByRole('combobox', { name: 'Clients' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Northwind' }));
+    await vi.waitFor(() =>
+        expect([...chips()].map((chip) => chip.textContent)).toEqual([
+            'Acme',
+            'Unavailable client #:id',
+            'Northwind',
+        ]),
+    );
 });
