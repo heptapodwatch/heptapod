@@ -57,7 +57,7 @@ final readonly class ShellHealthReader
         $siteStates = DB::query()->fromSub($siteIds === [] ? DB::query()->selectRaw('NULL::text AS state')->whereRaw('false')
             : $this->sites->projectedForSearch($user), 'visible_sites');
         foreach (SiteStatus::broken() as $status) {
-            $siteStates->selectRaw('count(*) FILTER (WHERE state = ?) AS '.self::markColumn($status), [$status->value]);
+            $siteStates->selectRaw('count(*) FILTER (WHERE state = ?) AS '.$this->markColumn($status), [$status->value]);
         }
         // Every part is one aggregate row, so the shell stays one read however many kinds the mark counts.
         $read = DB::query()->fromSub($checkStats, 'check_stats')->crossJoinSub($siteStates, 'site_states')->select(['check_stats.*', 'site_states.*']);
@@ -123,12 +123,12 @@ final readonly class ShellHealthReader
         $causes = array_map(static fn (array $cause): array => ['title_key' => $cause['title_key'], 'action_key' => $cause['action_key'], 'href' => $cause['href']], array_slice($causes, 0, 3));
 
         return new ShellHealthData($status, $heartbeat?->toIso8601String(), $latest === null ? null : CarbonImmutable::parse($latest)->toIso8601String(), $errors, (int) $stats->active_checks, (int) $stats->site_count, (int) $stats->open_incident_count, $this->coverage->coversAny($siteIds), $systemIssueStatus,
-            new ShellMarkData($count(self::markColumn(SiteStatus::Down)), $count(self::markColumn(SiteStatus::Failed)), $count(self::markColumn(SiteStatus::CheckError)),
+            new ShellMarkData($count($this->markColumn(SiteStatus::Down)), $count($this->markColumn(SiteStatus::Failed)), $count($this->markColumn(SiteStatus::CheckError)),
                 $count('servers_failed'), $count('servers_check_error'), $systemIssues?->count() ?? 0), $causes);
     }
 
     /** @return literal-string */
-    private static function markColumn(SiteStatus $status): string
+    private function markColumn(SiteStatus $status): string
     {
         return match ($status) {
             SiteStatus::Down => 'sites_down', SiteStatus::Failed => 'sites_failed', SiteStatus::CheckError => 'sites_check_error',

@@ -1,6 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { ArrowRight, Globe, Plus } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { AlertingNotices } from '@/components/alerting-notices';
@@ -417,10 +417,12 @@ function SummaryBox({
                     {detail.length > 0 && (
                         <p className="text-xs text-muted-foreground">
                             {detail.map((fact, index) => (
-                                <span key={fact} className="whitespace-nowrap">
+                                <Fragment key={fact}>
                                     {index > 0 && ' · '}
-                                    {fact}
-                                </span>
+                                    <span className="whitespace-nowrap">
+                                        {fact}
+                                    </span>
+                                </Fragment>
                             ))}
                         </p>
                     )}

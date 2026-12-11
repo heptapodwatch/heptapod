@@ -294,7 +294,15 @@ export function SitesTable({
         if (!check) return t('No reason recorded');
         return [
             headline(check).replace(/\.$/, ''),
-            !check.presentation?.names_check && t(check.label_key),
+            // The headline names the check only when it is the presentation (useCheckHeadline), not a held or unavailable line.
+            !(
+                check.presentation?.names_check &&
+                check.enabled &&
+                !check.unavailable_reason &&
+                !check.pending_recheck &&
+                !check.freshness_suppressed_by &&
+                !check.held_after_recovery
+            ) && t(check.label_key),
             check.open_incident_started_at !== null &&
                 t('Since {{time}}', {
                     time: format.monitorTime(

@@ -282,7 +282,9 @@ export default function System({ systemPage }: { systemPage: Page }) {
                                 issue.severity === 'down' ? 'danger' : 'warning'
                             }
                         >
-                            <AlertTitle>{t(issue.title_key)}</AlertTitle>
+                            <AlertTitle>
+                                {t(issue.title_key, issue.details)}
+                            </AlertTitle>
                             <AlertDescription>
                                 <TooltipHint content={exact(issue.openedAt)}>
                                     <p className="font-mono tabular-nums">
@@ -291,7 +293,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                                         })}
                                     </p>
                                 </TooltipHint>
-                                <p>{t(issue.action_key)}</p>
+                                <p>{t(issue.action_key, issue.details)}</p>
                                 {issue.kind === 'check_not_fresh' &&
                                     typeof issue.details.no_result_cause ===
                                         'string' && (
@@ -314,39 +316,21 @@ export default function System({ systemPage }: { systemPage: Page }) {
                                         )}
                                     </TextLink>
                                 )}
-                                {issue.kind === 'disk_space_low' && (
-                                    <>
-                                        <p className="font-mono break-all">
-                                            {issue.details.path}
-                                        </p>
+                                {/* The title names the path and an unreadable disk, the action its reason; low space adds its level. */}
+                                {issue.kind === 'disk_space_low' &&
+                                    issue.details.severity !== 'unreadable' && (
                                         <p>
                                             {t(
                                                 issue.details.severity ===
-                                                    'unreadable'
-                                                    ? 'Cannot measure disk space'
-                                                    : issue.details.severity ===
-                                                        'critical'
-                                                      ? 'Critical'
-                                                      : 'Warning',
+                                                    'critical'
+                                                    ? 'Critical'
+                                                    : 'Warning',
                                             )}
                                             {issue.details.free_percent !=
                                                 null &&
                                                 ` · ${t('Free space: :percent%', { percent: number(Number(issue.details.free_percent), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}`}
                                         </p>
-                                        {issue.details.severity ===
-                                            'unreadable' && (
-                                            <p className="break-words">
-                                                {t(
-                                                    `disk.read_failure.${typeof issue.details.reason === 'string' ? issue.details.reason : 'read_failed'}`,
-                                                    {
-                                                        path: issue.details
-                                                            .path,
-                                                    },
-                                                )}
-                                            </p>
-                                        )}
-                                    </>
-                                )}
+                                    )}
                                 {issue.kind === 'channel_failing' && (
                                     <p className="break-words">
                                         {issue.details.channel}

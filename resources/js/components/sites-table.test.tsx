@@ -122,6 +122,86 @@ it("names the first check of the site page's Needs attention, in its headline, w
     expect(summary.classList.contains('break-words')).toBe(true);
 });
 
+it('names the check when its headline is not the presentation that names it (held after recovery)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-25T12:00:00Z'));
+    await i18n.changeLanguage('en');
+    const site = sites[0];
+    const base = site?.checks[0];
+    if (!site || !base) throw new Error('Site/check fixture missing');
+    const held = (heldAfterRecovery: boolean): SiteDto => ({
+        ...site,
+        state: 'down',
+        checks: [
+            {
+                ...base,
+                id: 1,
+                key: 'uptime',
+                label_key: 'checks.uptime.label',
+                state: 'down',
+                enabled: true,
+                unavailable_reason: null,
+                pending_recheck: false,
+                freshness_suppressed_by: null,
+                held_after_recovery: heldAfterRecovery,
+                next_run_at: heldAfterRecovery ? '2026-10-25T12:05:00Z' : null,
+                summary: 'Down',
+                summary_params: {},
+                open_incident_id: 1,
+                open_incident_started_at: '2026-10-25T11:00:00Z',
+                presentation: {
+                    parts: [
+                        {
+                            key: 'Uptime returned HTTP 503',
+                            params: {},
+                            labels: {},
+                            shortKey: null,
+                            trusted: [],
+                            lists: {},
+                            untrusted: {},
+                        },
+                    ],
+                    changes: [],
+                    details: [],
+                    explanation: null,
+                    history_label: null,
+                    names_check: true,
+                    headline_limit: 2,
+                    headline_count: 1,
+                    more_reasons: 0,
+                },
+            },
+        ],
+    });
+    const why = (data: SiteDto) => {
+        const { container, unmount } = render(
+            <I18nextProvider i18n={i18n}>
+                <TooltipProvider>
+                    <SitesTable
+                        sites={[data]}
+                        clients={clients}
+                        empty={null}
+                        count="1 site"
+                        pagination={clientPagination(1, 50, 1)}
+                    />
+                </TooltipProvider>
+            </I18nextProvider>,
+        );
+        const text = container.querySelector(
+            '[data-site-card-check]',
+        )?.textContent;
+        unmount();
+        return text;
+    };
+
+    // The presentation names the check, so the name is not repeated.
+    expect(why(held(false))).toBe('Uptime returned HTTP 503 · Since 11:00');
+    // Held after recovery the headline is the re-check line, which does not name the check.
+    expect(why(held(true))).toMatch(
+        /^Re-checking after recovery .* · Uptime · Since 11:00$/,
+    );
+});
+
 it('keeps the column gear in its own header cell when every hideable column is hidden', async () => {
     await i18n.changeLanguage('en');
     document.cookie = `sites_hidden_columns=${encodeURIComponent('client_id:0,why:0,checks:0,list_scores:0,response:0,uptime:0,checked_at:0')}; path=/`;

@@ -36,6 +36,15 @@ it('calls the archive disk unreachable exactly while System health cannot measur
     $this->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('reachable', true);
 });
 
+it('calls a local archive disk the web process cannot open unreachable before System health has measured it', function (): void {
+    // A root below a file can never be created or read.
+    config(['filesystems.disks.backups.root' => '/proc/version/backups']);
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+
+    $this->actingAs($owner)->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('reachable', false)->assertJsonPath('archives', []);
+});
+
 it('queues one Owner backup and reports the observed result without exception contents', function (): void {
     Storage::fake('backups');
     Queue::fake([RunBackupNow::class]);
