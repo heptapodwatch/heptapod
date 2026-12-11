@@ -157,12 +157,13 @@ it('shows one incident opening across threshold failures and labels only inciden
 });
 
 it('uses the same concrete redacted run cause in UI, mail and chat', function (array $config, FetchResult $response, string $expected): void {
-    // The uptime retry sizes its timeout from the time left before the next run; a moving clock makes "after 10 s" read 9.
+    // The uptime retry ends before the check's next run. A due check gets the next epoch slot, whose phase depends on the
+    // check id, so the retry could get less than 10 s. A next run an hour away leaves the full retry timeout.
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $site = Site::factory()->create(['url' => 'https://cause.example?token=query-private-secret']);
-    $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'failure_threshold' => 1,
+    $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'failure_threshold' => 1, 'next_run_at' => CarbonImmutable::now()->addHour(),
         'config' => app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema->validateConfig($config)]);
     app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(fn (): FetchResult => $response));
     app()->instance(CertificateFetcher::class, (new FakeCertificateFetcher)->respondWith('cause.example', new CertificateFetchResult([], 'cause.example', 443, false)));
