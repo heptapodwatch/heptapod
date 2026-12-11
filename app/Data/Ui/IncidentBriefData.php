@@ -16,6 +16,7 @@ final class IncidentBriefData extends Data
     public function __construct(
         public readonly int $id,
         public readonly CheckKey $check,
+        public readonly int $check_id,
         public readonly IncidentCause $cause,
         public readonly string $started_at,
         public readonly ?string $resolved_at,

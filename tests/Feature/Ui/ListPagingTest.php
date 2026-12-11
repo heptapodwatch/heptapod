@@ -207,17 +207,17 @@ it('preserves microsecond precision for open uptime incident failure paging', fu
         'resolved_at' => null,
     ]);
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id.'?uptime_failures_per_page=10&uptime_failures_page=2')
+    $this->actingAs($owner)->getIncidentPage($incident, ['uptime_failures_per_page' => 10, 'uptime_failures_page' => 2])
         ->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page
-            ->where('current_findings.recent_failures_pagination.total', 12)
-            ->has('current_findings.recent_failures', 2)
-            ->where('current_findings.recent_failures.0.run_id', $inIncident[1]->id)
-            ->where('current_findings.recent_failures.1.run_id', $inIncident[0]->id));
+            ->where('history.recent_failures_pagination.total', 12)
+            ->has('history.recent_failures', 2)
+            ->where('history.recent_failures.0.run_id', $inIncident[1]->id)
+            ->where('history.recent_failures.1.run_id', $inIncident[0]->id));
 
     $allIds = [
-        ...array_column($this->get('/incidents/'.$incident->id.'?uptime_failures_per_page=10&uptime_failures_page=1')->inertiaProps()['current_findings']['recent_failures'], 'run_id'),
-        ...array_column($this->get('/incidents/'.$incident->id.'?uptime_failures_per_page=10&uptime_failures_page=2')->inertiaProps()['current_findings']['recent_failures'], 'run_id'),
+        ...array_column($this->getIncidentPage($incident, ['uptime_failures_per_page' => 10, 'uptime_failures_page' => 1])->inertiaProps()['history']['recent_failures'], 'run_id'),
+        ...array_column($this->getIncidentPage($incident, ['uptime_failures_per_page' => 10, 'uptime_failures_page' => 2])->inertiaProps()['history']['recent_failures'], 'run_id'),
     ];
     expect($allIds)->not->toContain($beforeCutoff->id)->toHaveCount(12);
 });

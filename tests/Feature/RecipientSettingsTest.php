@@ -529,14 +529,14 @@ it('counts every channel type in the incident timeline and lists repairs only to
     DB::table('notification_destinations')->whereIn('id', [$broken->id, $own->id])->update(['needs_attention' => true, 'enabled' => false,
         'attention_reason' => 'notifications.secret_too_short']);
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('timeline.1.notification_group.recipient_count', 2)->where('timeline.1.notification_group.accepted_count', 2)
-        ->where('timeline.1.notification_group.recipients', fn ($recipients): bool => collect($recipients)->sort()->values()->all()
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('incident_block.timeline.1.notification_group.recipient_count', 2)->where('incident_block.timeline.1.notification_group.accepted_count', 2)
+        ->where('incident_block.timeline.1.notification_group.recipients', fn ($recipients): bool => collect($recipients)->sort()->values()->all()
             === collect([$mail->destinationConfig()->string('email'), $hook->label])->sort()->values()->all())
         ->where('notificationAttention', fn ($rows): bool => collect($rows)->pluck('id')->sort()->values()->all() === [$broken->id]));
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         // Labels can hold addresses: a Member sees neither the team mail address nor the team webhook's label.
-        ->where('timeline.1.notification_group.recipients', fn ($recipients): bool => collect($recipients)->all() === ['Hidden recipient', 'Hidden recipient'])
+        ->where('incident_block.timeline.1.notification_group.recipients', fn ($recipients): bool => collect($recipients)->all() === ['Hidden recipient', 'Hidden recipient'])
         ->where('notificationAttention', fn ($rows): bool => collect($rows)->pluck('id')->all() === [$own->id]));
 });
 

@@ -14,6 +14,7 @@ use Heptapod\Contracts\Http\TargetResolver;
 use Heptapod\Contracts\LiveConnectionTerminator;
 use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RefreshSiteIcon;
+use Heptapod\Models\Incident;
 use Heptapod\Testing\FakeControlProbe;
 use Heptapod\Testing\FakeDiskSpaceReader;
 use Heptapod\Testing\FakeLiveConnectionTerminator;
@@ -129,6 +130,22 @@ abstract class TestCase extends BaseTestCase
         }
 
         return parent::be($user, $guard);
+    }
+
+    /**
+     * Opens an incident the way its mail and webhook links do: GET /incidents/{id}, then the check page it redirects to
+     * (`?incident={id}`, its block in `incident_block`), with $query added to that address.
+     *
+     * @param  array<string, scalar>  $query
+     * @param  array<string, string>  $headers
+     */
+    public function getIncidentPage(Incident|int $incident, array $query = [], array $headers = []): TestResponse
+    {
+        $id = $incident instanceof Incident ? $incident->id : $incident;
+        $target = $this->get('/incidents/'.$id)->assertFound()->headers->get('Location')
+            ?? throw new \LogicException('The incident permalink must redirect.');
+
+        return $this->get($target.($query === [] ? '' : '&'.http_build_query($query)), $headers);
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void

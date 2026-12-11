@@ -21,6 +21,7 @@ import {
     useCheckRun,
 } from '@/components/check-run-status';
 import { CheckDetail } from '@/components/check-detail';
+import { IncidentBlock } from '@/components/incident-block';
 import { SiteOverviewContent } from '@/components/site-overview-content';
 import { SiteSectionsLayout } from '@/layouts/site-sections-layout';
 import { useFormat } from '@/hooks/use-format';
@@ -91,6 +92,7 @@ export default function SiteShow(page: SitePage) {
                   'can_run',
                   'can_move',
                   'check_settings',
+                  'incident_block',
               ]
             : [
                   'site',
@@ -146,6 +148,25 @@ export default function SiteShow(page: SitePage) {
     useEffect(() => {
         if (ownRun) requestedRun.consume();
     }, [ownRun]);
+    const incidentBlock = isCheck ? page.incident_block : null;
+    const blockIncidentId = incidentBlock?.incident.id ?? null;
+    // Opened for one incident (`?incident=`, a mail link): the block takes focus and names the page.
+    const [openedForIncident] = useState(() =>
+        new URLSearchParams(window.location.search).has('incident'),
+    );
+    useEffect(() => {
+        if (blockIncidentId === null) return;
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('incident')) return;
+        // The open incident shown here stays when it resolves: live reloads ask for it by number.
+        url.searchParams.set('incident', String(blockIncidentId));
+        router.replace({
+            url: url.pathname + url.search + url.hash,
+            preserveScroll: true,
+            preserveState: true,
+            preserveFlash: true,
+        });
+    }, [blockIncidentId]);
     const { site, client, header } = page;
     const listedChecks = site.checks.filter(
         (check) => check.enabled || (isCheck && check.id === page.check.id),
@@ -194,7 +215,10 @@ export default function SiteShow(page: SitePage) {
                         site: site.id,
                         check: page.check.id,
                     }),
-                    {},
+                    // A run started beside an incident returns to it.
+                    page.check.enabled && blockIncidentId !== null
+                        ? { incident: blockIncidentId }
+                        : {},
                     {
                         preserveScroll: true,
                         onSuccess: (response) => {
@@ -288,9 +312,11 @@ export default function SiteShow(page: SitePage) {
         <>
             <Head
                 title={
-                    isCheck
-                        ? `${header.name} · ${t(page.check.label_key)}`
-                        : header.name
+                    !isCheck
+                        ? header.name
+                        : openedForIncident && blockIncidentId !== null
+                          ? `${header.name} · ${t('Incident #:id', { id: format.number(blockIncidentId) })}`
+                          : `${header.name} · ${t(page.check.label_key)}`
                 }
             />
             <SiteSectionsLayout
@@ -307,12 +333,28 @@ export default function SiteShow(page: SitePage) {
                             primaryAction={runAction}
                             actionNote={runActionNote}
                             runStatus={runStatus}
+                            incident={
+                                incidentBlock && (
+                                    <IncidentBlock
+                                        key={incidentBlock.incident.id}
+                                        block={incidentBlock}
+                                        site={site}
+                                        client={client}
+                                        mailDesign={page.mail_design}
+                                        maintenance={page.maintenance}
+                                        ownRun={ownRun}
+                                        focusOnMount={openedForIncident}
+                                    />
+                                )
+                            }
                             page={{ ...page, runs: bufferedRuns.rows }}
                         />
                         <IncidentsCard
                             incidents={page.incidents}
                             scope="check"
+                            siteId={site.id}
                             clientId={page.header.client_id}
+                            currentIncidentId={blockIncidentId}
                         />
                     </>
                 ) : (
@@ -338,6 +380,7 @@ export default function SiteShow(page: SitePage) {
                         <IncidentsCard
                             incidents={page.incidents}
                             scope="site"
+                            siteId={site.id}
                             clientId={page.header.client_id}
                         />
                     </>

@@ -169,9 +169,9 @@ it('ends an open Down incident silently and opens a fresh episode for the new cl
         ->and($resolution->suppression_reason)->toBe('monitoring_stopped')
         ->and($resolution->client_id)->toBe($target->id)
         ->and(Delivery::query()->where('event_id', $resolution->id)->exists())->toBeFalse();
-    $this->get('/incidents/'.$ended->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('evidence.recovery_summary', 'incidents.resolution.moved_to_client')
-        ->where('timeline', fn ($entries): bool => collect($entries)->contains(fn (array $entry): bool => ($entry['event']['id'] ?? null) === $resolution->id
+    $this->getIncidentPage($ended)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('incident_block.evidence.recovery_summary', 'incidents.resolution.moved_to_client')
+        ->where('incident_block.timeline', fn ($entries): bool => collect($entries)->contains(fn (array $entry): bool => ($entry['event']['id'] ?? null) === $resolution->id
             && $entry['event']['message_params']['administrative_resolution'] === true)));
 
     $this->travelTo(CarbonImmutable::parse('2026-10-27T12:31:00Z'));
@@ -241,8 +241,8 @@ it('ends daily recurrence on a moved Warning without relabelling accepted digest
     expect(Event::query()->where('type', 'notification.digest')->count())->toBe(0)
         ->and($delivery->fresh()->digest_recurrence_ended_at)->not->toBeNull()
         ->and($check->fresh()->latest_run_result)->toBe(CheckResult::Warning);
-    $this->get('/incidents/'.$incident->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('other_deliveries.0.state', 'accepted')->where('other_deliveries.0.digest', true)->where('other_deliveries.0.can_preview', false));
+    $this->getIncidentPage($incident)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('incident_block.other_deliveries.0.state', 'accepted')->where('incident_block.other_deliveries.0.digest', true)->where('incident_block.other_deliveries.0.can_preview', false));
 });
 
 it('rolls back the transfer if another settings field fails validation', function (): void {

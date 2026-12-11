@@ -79,9 +79,8 @@ Every primary view answers one question; ordering, density and liveness follow f
 | Status | Does anything need me? |
 | Sites | What do I watch, and how is each site? |
 | Site | Is this site OK? |
-| Check detail | What does this check see now, and what can I do about it? |
+| Check detail | What does this check see now, and what can I do about it? Its incident block: everything about one episode. |
 | Incidents | What broke (a site check, a server, Heptapod itself), when, for how long, is it still going? |
-| Incident detail | Everything about this episode, on one page. |
 | System health | Is Heptapod itself OK? |
 | Runs | What is the system doing right now? |
 
@@ -229,9 +228,9 @@ The site page answers "Is this site OK?": the header states the site state, the 
 
 Incidents is the one history of site incidents, server issues and system issues, newest first with open ones on top. Every incidents table, the client page's included, is `IncidentsTable`: State is Open or Resolved, only a site incident shows its number (`#12`), and each type keeps its own cause words (a server issue is never worded Down or Failed). A viewer sees only the types they may open.
 
-## Incident episode
+## Incident block
 
-One incident page for open and resolved incidents. A resolved incident shows only evidence from its own episode, never the check's latest findings. Never infer a suppression reason from current settings.
+A site incident lives in its check page: `/sites/{site}/checks/{check}?incident={id}` shows that incident's block (`IncidentBlock`) between the evidence and the history; without `?incident=` the block shows the check's open incident. `/incidents/{id}` is only the permalink of mails, webhooks and search and redirects there; in-app links go to the check address directly. The block holds what the check page does not already show: the episode's state and times, Snooze reminders, Send incident to client, the timeline, the internal note and other notifications. A resolved incident shows only evidence from its own episode, never the check's latest findings. Never infer a suppression reason from current settings. Server and system issues have no block; their rows open their own pages.
 
 ## Lists
 

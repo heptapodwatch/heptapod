@@ -42,10 +42,8 @@ final class RequestCheckRunController extends Controller
 
         // The requesting tab matches the later run.finished signal against this attempt.
         Inertia::flash('requested_run_attempt_id', $attempt->id);
-        if ($request->has('incident')) {
-            return redirect()->route('incidents.show', ['incident' => $request->integer('incident')]);
-        }
 
-        return redirect()->route('sites.checks.show', ['site' => $site, 'check' => $check]);
+        // A run from an incident's check page returns to that incident.
+        return redirect()->route('sites.checks.show', ['site' => $site, 'check' => $check] + ($request->has('incident') ? ['incident' => $request->integer('incident')] : []));
     }
 }

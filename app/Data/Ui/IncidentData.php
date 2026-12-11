@@ -24,6 +24,7 @@ final class IncidentData extends Data
         public readonly string $site_name,
         public readonly int $client_id,
         public readonly CheckKey $check,
+        public readonly int $check_id,
         public readonly IncidentCause $cause,
         public readonly int $duration_seconds,
         public readonly string $started_at,

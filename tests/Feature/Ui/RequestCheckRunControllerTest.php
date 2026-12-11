@@ -41,7 +41,7 @@ it('queues an authorized check once and answers repeated requests with the run i
     $admin->assignRole('Admin');
     $incident = Incident::factory()->for($check->site)->for($check)->create(['resolved_at' => null]);
     $this->actingAs($admin)->post($path.'?incident='.$incident->id)
-        ->assertRedirect("/incidents/{$incident->id}")
+        ->assertRedirect("/sites/{$check->site_id}/checks/{$check->id}?incident={$incident->id}")
         ->assertSessionHasNoErrors()
         ->assertInertiaFlash('requested_run_attempt_id', $attempt->id);
     expect($check->refresh()->claim_token)->toBe($claim)

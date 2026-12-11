@@ -57,5 +57,7 @@ final class CheckTabPageData extends Data
         /** Channels this check's outage (uptime) or failure would reach now; null when the check is off or never reports it. */
         public readonly ClosureLazy|array $incidents,
         public readonly ClosureLazy|bool $can_move = false,
+        /** The incident in `?incident=`, else the check's open incident; null when there is neither. */
+        public readonly ?IncidentBlockData $incident_block = null,
     ) {}
 }

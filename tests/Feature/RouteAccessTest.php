@@ -120,7 +120,7 @@ const RouteAccess = [
     'GET dashboard' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
     'GET incidents' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET incidents/export.{format}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET incidents/{incident}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET incidents/{incident}' => ['owner' => 302, 'admin' => 302, 'member' => 302, 'memberall' => 302, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET incidents/{incident}/alerts/{event}' => ['owner' => 404, 'admin' => 404, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET live/changes' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'GET maintenance' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],

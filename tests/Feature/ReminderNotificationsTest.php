@@ -46,12 +46,12 @@ it('offers cleanup of a legacy cron reminder snooze without offering creation', 
     $incident = Incident::factory()->for($check)->create(['snoozed_until' => now()->addHour()]);
     $this->actingAs($user);
 
-    $this->get(route('incidents.show', $incident))->assertInertia(fn (Assert $page): Assert => $page
-        ->where('can_snooze', false)->where('can_unsnooze', true));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.can_snooze', false)->where('incident_block.can_unsnooze', true));
     $this->delete(route('incidents.unsnooze', $incident))->assertRedirect();
     expect($incident->fresh()->snoozed_until)->toBeNull();
-    $this->get(route('incidents.show', $incident))->assertInertia(fn (Assert $page): Assert => $page
-        ->where('can_snooze', false)->where('can_unsnooze', false));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.can_snooze', false)->where('incident_block.can_unsnooze', false));
 })->with(['Owner', 'Admin', 'Member']);
 
 it('does not offer cleanup for an expired cron reminder snooze', function (): void {
@@ -60,8 +60,8 @@ it('does not offer cleanup for an expired cron reminder snooze', function (): vo
     $incident = Incident::factory()->for($check)->create(['snoozed_until' => now()]);
     $this->actingAs($user);
 
-    $this->get(route('incidents.show', $incident))->assertInertia(fn (Assert $page): Assert => $page
-        ->where('can_snooze', false)->where('can_unsnooze', false));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.can_snooze', false)->where('incident_block.can_unsnooze', false));
 });
 
 it('cannot inspect or clear a legacy reminder snooze outside the visible client scope', function (): void {
@@ -71,7 +71,7 @@ it('cannot inspect or clear a legacy reminder snooze outside the visible client 
     $until = $incident->snoozed_until;
     $this->actingAs($user);
 
-    $this->get(route('incidents.show', $incident))->assertNotFound();
+    $this->get('/incidents/'.$incident->id)->assertNotFound();
     $this->delete(route('incidents.unsnooze', $incident))->assertNotFound();
     expect($incident->fresh()->snoozed_until)->toEqual($until);
 });

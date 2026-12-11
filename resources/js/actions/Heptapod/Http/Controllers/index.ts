@@ -19,7 +19,7 @@ import EndMaintenanceController from './EndMaintenanceController'
 import IncidentsIndexController from './IncidentsIndexController'
 import IncidentExportController from './IncidentExportController'
 import IncidentAlertPreviewController from './IncidentAlertPreviewController'
-import IncidentDetailController from './IncidentDetailController'
+import IncidentPermalinkController from './IncidentPermalinkController'
 import IncidentActionsController from './IncidentActionsController'
 import StatusController from './StatusController'
 import SitesIndexController from './SitesIndexController'
@@ -74,7 +74,7 @@ const Controllers = {
     IncidentsIndexController: Object.assign(IncidentsIndexController, IncidentsIndexController),
     IncidentExportController: Object.assign(IncidentExportController, IncidentExportController),
     IncidentAlertPreviewController: Object.assign(IncidentAlertPreviewController, IncidentAlertPreviewController),
-    IncidentDetailController: Object.assign(IncidentDetailController, IncidentDetailController),
+    IncidentPermalinkController: Object.assign(IncidentPermalinkController, IncidentPermalinkController),
     IncidentActionsController: Object.assign(IncidentActionsController, IncidentActionsController),
     StatusController: Object.assign(StatusController, StatusController),
     SitesIndexController: Object.assign(SitesIndexController, SitesIndexController),

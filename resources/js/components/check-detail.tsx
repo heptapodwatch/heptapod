@@ -46,6 +46,7 @@ export function CheckDetail({
     primaryAction,
     actionNote,
     runStatus,
+    incident,
     requestedRun,
 }: {
     page: Heptapod.Data.Ui.CheckTabPageData;
@@ -53,6 +54,8 @@ export function CheckDetail({
     actionNote?: ActionNoteDescriptor;
     /** A run in flight (status row, late note) and the run history's pending changes, below the header. */
     runStatus?: ReactNode;
+    /** The incident block (open, or the one in `?incident=`), below the evidence. */
+    incident?: ReactNode;
     requestedRun: RequestedRun;
 }) {
     const headlineFor = useCheckHeadline();
@@ -200,6 +203,7 @@ export function CheckDetail({
                 actionNote={actionNote}
                 runStatus={runStatus}
                 evidence={evidence}
+                incident={incident}
                 settingsVisibility={{
                     open: settingsOpen,
                     setOpen: setSettingsOpen,

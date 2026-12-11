@@ -32,7 +32,7 @@ it('filters incidents and saves a team note while clearing an existing reminder 
         ->assertAttribute('button:text-is("Resolved")', 'aria-checked', 'true')
         ->assertCount('main table tbody > tr', 3);
     $page->click('button:text-is("Open 6")')->click('role=link[name="Open incident '.$incident->id.' for Backup"s]');
-    $page->assertSee('1 of 2 tasks is failing: Backup 2.')->assertSee('What we observe');
+    $page->assertSee('1 of 2 tasks is failing: Backup 2.')->assertSee('Incident #'.$incident->id);
     $page->click('button:text-is("Add note")')->fill('textarea[aria-label="Internal note"]', 'Investigating this backup run.')
         ->click('button:text-is("Save note")')->assertSee('Note by Test User');
     expect($incident->refresh()->notes)->toBe('Investigating this backup run.');
@@ -42,7 +42,7 @@ it('filters incidents and saves a team note while clearing an existing reminder 
     expect($incident->refresh()->snoozed_until)->toBeNull();
 });
 
-it('headlines incident evidence by historical check and cause without duplicate banners or creation snooze controls', function (string $locale, CheckKey $type, IncidentCause $cause, bool $resolved, string $headline): void {
+it('opens an incident link as the block of its check page, with Snooze reminders only for an open uptime outage', function (string $locale, CheckKey $type, IncidentCause $cause, bool $resolved): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
     $owner = User::factory()->create(['locale' => $locale]);
     $owner->assignRole('Owner');
@@ -53,31 +53,23 @@ it('headlines incident evidence by historical check and cause without duplicate 
     $incident = Incident::factory()->for($check)->create(['cause' => $cause, 'resolved_at' => $resolved ? now() : null]);
     $this->actingAs($owner);
 
-    $page = visit('/incidents/'.$incident->id)->assertSeeIn('role=heading[level=1]', $headline)
-        ->assertMissing('main [data-slot="alert"]')->assertDontSee('Resume reminders')
-        ->assertPresent('textarea[aria-label]')->assertNoJavaScriptErrors();
-    // Reminders exist only for an open uptime outage. There Snooze is the header's one secondary action, a plain button.
+    $page = visit('/incidents/'.$incident->id)->assertPathIs('/sites/'.$site->id.'/checks/'.$check->id)
+        ->assertSeeIn('[data-incident-block] h2', ($locale === 'de' ? 'Störung #' : 'Incident #').$incident->id)
+        ->assertDontSee($locale === 'de' ? 'Erinnerungen fortsetzen' : 'Resume reminders')->assertNoJavaScriptErrors();
+    expect($page->script('document.activeElement?.closest("[data-incident-block]") !== null'))->toBeTrue();
     $snoozeLabel = $locale === 'de' ? 'Erinnerungen stummschalten' : 'Snooze reminders';
     if (! $resolved && $type === CheckKey::Uptime && $cause === IncidentCause::Failed) {
-        $page->assertVisible('header button:text-is("'.$snoozeLabel.'")');
+        $page->assertVisible('[data-incident-block] button:text-is("'.$snoozeLabel.'")');
     } else {
         $page->assertDontSee($snoozeLabel);
     }
 })->with([
-    'resolved broken links EN' => ['en', CheckKey::BrokenLinks, IncidentCause::Failed, true, 'Review shop: Broken links resolved'],
-    'resolved broken links DE' => ['de', CheckKey::BrokenLinks, IncidentCause::Failed, true, 'Review shop: Defekte Links behoben'],
-    'resolved uptime Down EN' => ['en', CheckKey::Uptime, IncidentCause::Failed, true, 'Review shop is back up.'],
-    'resolved uptime Down DE' => ['de', CheckKey::Uptime, IncidentCause::Failed, true, 'Review shop ist wieder erreichbar.'],
-    'resolved uptime Errored EN' => ['en', CheckKey::Uptime, IncidentCause::Errored, true, 'Review shop: Uptime resolved'],
-    'resolved uptime Errored DE' => ['de', CheckKey::Uptime, IncidentCause::Errored, true, 'Review shop: Erreichbarkeit behoben'],
-    'open broken links Failed EN' => ['en', CheckKey::BrokenLinks, IncidentCause::Failed, false, 'Review shop has a failing check.'],
-    'open broken links Failed DE' => ['de', CheckKey::BrokenLinks, IncidentCause::Failed, false, 'Bei Review shop schlägt eine Prüfung fehl.'],
-    'open uptime Down EN' => ['en', CheckKey::Uptime, IncidentCause::Failed, false, 'Review shop is down.'],
-    'open uptime Down DE' => ['de', CheckKey::Uptime, IncidentCause::Failed, false, 'Review shop ist ausgefallen.'],
-    'open uptime Errored EN' => ['en', CheckKey::Uptime, IncidentCause::Errored, false, 'Review shop could not be checked.'],
-    'open uptime Errored DE' => ['de', CheckKey::Uptime, IncidentCause::Errored, false, 'Review shop konnte nicht geprüft werden.'],
-    'open broken links Errored EN' => ['en', CheckKey::BrokenLinks, IncidentCause::Errored, false, 'Review shop could not be checked.'],
-    'open broken links Errored DE' => ['de', CheckKey::BrokenLinks, IncidentCause::Errored, false, 'Review shop konnte nicht geprüft werden.'],
+    'resolved broken links EN' => ['en', CheckKey::BrokenLinks, IncidentCause::Failed, true],
+    'resolved uptime Down DE' => ['de', CheckKey::Uptime, IncidentCause::Failed, true],
+    'open broken links Failed EN' => ['en', CheckKey::BrokenLinks, IncidentCause::Failed, false],
+    'open uptime Down EN' => ['en', CheckKey::Uptime, IncidentCause::Failed, false],
+    'open uptime Down DE' => ['de', CheckKey::Uptime, IncidentCause::Failed, false],
+    'open uptime Errored EN' => ['en', CheckKey::Uptime, IncidentCause::Errored, false],
 ]);
 
 it('keeps the Upcoming client filter while changing range and type and can clear it', function (): void {
@@ -188,7 +180,7 @@ it('opens a site-specific maintenance list from the site header', function (): v
     $page->assertPathIs('/maintenance')->assertSee('Review deployment')->assertNoJavaScriptErrors();
     // With a check, Run all checks is primary and Maintenance moves into More actions.
     $incident = Incident::factory()->for(Check::factory()->for($site)->create())->create();
-    visit('/incidents/'.$incident->id)->click('header a[href="/sites/'.$site->id.'"]')
+    visit('/incidents/'.$incident->id)->click('a[href="/sites/'.$site->id.'"]')
         ->assertPathIs('/sites/'.$site->id)->click('button[aria-label="More actions"]')
         ->click('[role="menuitem"]:has-text("Maintenance")')
         ->assertPathIs('/maintenance')->assertSee('Review deployment')->assertNoJavaScriptErrors();

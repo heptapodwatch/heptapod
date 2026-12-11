@@ -435,7 +435,7 @@ it('lets only the Owner change the instance mail design and presets new client m
     $incident = Incident::factory()->for($check)->create(['site_id' => $check->site_id]);
     $this->get(route('sites.checks.show', ['site' => $check->site_id, 'check' => $check->id]))->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page->where('mail_design', 'plain'));
-    $this->get(route('incidents.show', ['incident' => $incident->id]))->assertOk()
+    $this->getIncidentPage($incident->id)->assertOk()
         ->assertInertia(fn (Assert $page): Assert => $page->where('mail_design', 'plain'));
 });
 

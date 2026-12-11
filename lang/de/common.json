@@ -888,6 +888,7 @@
     "client_messages.no_recipient": "Wählen Sie mindestens einen Empfangsweg.",
     "client_messages.tab": "Nachrichten",
     "client_messages.send_action": "An Kunden senden…",
+    "client_messages.send_incident_action": "Störung an Kunden senden…",
     "client_messages.sheet.title": "An Kunden senden",
     "client_messages.sheet.description_findings": ":client erhält diese Befunde einmalig; sonst ändert sich nichts.",
     "client_messages.sheet.description_incident": ":client erfährt einmalig von dieser Störung; sonst ändert sich nichts.",

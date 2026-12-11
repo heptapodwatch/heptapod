@@ -51,6 +51,7 @@ function incident(
         site_name: `Site ${id}`,
         client_id: 1,
         check: 'cron',
+        check_id: id,
         cause: 'failed',
         duration_seconds,
         started_at,

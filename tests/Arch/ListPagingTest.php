@@ -61,8 +61,8 @@ const BoundedPageLists = [
     'Heptapod\Data\Ui\ClientSettingsPageData::$timezones' => TimeZones,
     'Heptapod\Data\Ui\ImportOhDearPageData::$sections' => 'the fixed import sections',
     'Heptapod\Data\Ui\ImportOhDearPageData::$timezones' => TimeZones,
-    'Heptapod\Data\Ui\IncidentDetailPageData::$runs' => 'the incident\'s latest 20 runs and a link to Runs (Preview + link)',
-    'Heptapod\Data\Ui\IncidentDetailPageData::$timeline' => 'the whole episode, collapsed into notification groups whose deliveries page on their own',
+    'Heptapod\Data\Ui\IncidentBlockData::$runs' => 'the incident\'s latest 20 runs and a link to Runs (Preview + link)',
+    'Heptapod\Data\Ui\IncidentBlockData::$timeline' => 'the whole episode, collapsed into notification groups whose deliveries page on their own',
     'Heptapod\Data\Ui\IncidentsIndexPageData::$types' => 'the three incident types',
     'Heptapod\Data\Ui\MaintenanceIndexPageData::$window_clients' => 'the clients the listed windows target, at most one per window on the page',
     'Heptapod\Data\Ui\MaintenanceIndexPageData::$tags' => SelectChoices,
@@ -252,7 +252,8 @@ function pageDataClasses(): array
 {
     $root = dirname(__DIR__, 2);
     $classes = [];
-    foreach ([...glob($root.'/app/Data/Ui/*PageData.php') ?: [], ...glob($root.'/addons/*/src/*PageData.php') ?: [], ...glob($root.'/addons/*/src/*/*PageData.php') ?: []] as $file) {
+    // A block's props (IncidentBlockData) are page props nested under one key of its page.
+    foreach ([...glob($root.'/app/Data/Ui/*PageData.php') ?: [], ...glob($root.'/app/Data/Ui/*BlockData.php') ?: [], ...glob($root.'/addons/*/src/*PageData.php') ?: [], ...glob($root.'/addons/*/src/*/*PageData.php') ?: []] as $file) {
         preg_match('/^namespace\s+([^;]+);/m', (string) file_get_contents($file), $namespace);
         $classes[] = ($namespace[1] ?? '').'\\'.pathinfo($file, PATHINFO_FILENAME);
     }

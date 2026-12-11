@@ -298,7 +298,16 @@ function useBufferedRows<T, P>(
             ) {
                 return;
             }
-            const responseValue = detail.page.props[ownResponseProp];
+            // A dotted prop names a nested record (`incident_block.incident`).
+            const responseValue = ownResponseProp
+                .split('.')
+                .reduce<unknown>(
+                    (value, key) =>
+                        value !== null && typeof value === 'object'
+                            ? (value as Record<string, unknown>)[key]
+                            : undefined,
+                    detail.page.props,
+                );
             // A singleton buffered record (such as incident state) comes back as one DTO, not a list.
             const acceptedRows = Array.isArray(responseValue)
                 ? responseValue

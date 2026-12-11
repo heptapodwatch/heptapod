@@ -12,7 +12,7 @@ import { useFormat } from '@/hooks/use-format';
 import { checkTypes } from '@/lib/check-types';
 import { incidentState } from '@/lib/status';
 import type { SiteState } from '@/types/monitoring';
-import { show as incidentShow } from '@/routes/incidents';
+import { incidentUrl } from '@/lib/incident-url';
 import { index as serversIndex, show as serverShow } from '@/routes/servers';
 import { health as systemHealth } from '@/routes/system';
 
@@ -36,7 +36,7 @@ function TypeMark({ icon: Icon }: { icon: typeof Server }) {
 }
 
 export function incidentRowHref(row: Row): string {
-    if (row.incident) return incidentShow.url(row.incident.id);
+    if (row.incident) return incidentUrl(row.incident.site_id, row.incident);
     if (row.server_issue)
         return row.server_issue.server_id === null
             ? serversIndex.url()

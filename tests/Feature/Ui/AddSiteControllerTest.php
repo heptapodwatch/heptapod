@@ -95,7 +95,7 @@ it('ignores stale presentation selection for creation lists and authorized deep 
     $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page->where('sites_pagination.total', 2)->has('sites', 2));
     $this->get('/sites/'.$check->site_id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->missing('outside_scope')->missing('scope_name')->where('site.id', $check->site_id));
     $this->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->missing('outside_scope')->where('check.id', $check->id));
-    $this->get('/incidents/'.$incident->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->missing('outside_scope')->missing('scope_name')->where('incident.id', $incident->id)->where('client.id', $other->id));
+    $this->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->missing('outside_scope')->missing('scope_name')->where('incident_block.incident.id', $incident->id)->where('client.id', $other->id));
     $this->get('/clients/'.$other->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->missing('outside_scope')->where('summary.sites', 2));
 });
 

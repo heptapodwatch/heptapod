@@ -12,6 +12,7 @@ export function CardToolbarActions({
     outside,
     primary,
     exportAction,
+    menu,
 }: {
     children?: ReactNode;
     outside?: ReactNode;
@@ -19,9 +20,13 @@ export function CardToolbarActions({
     primary?: ReactNode;
     /** The card's ExportButton: first and visible at every width; only the other actions fold below 640 px. */
     exportAction?: ReactNode;
+    /** The More menu's state, for a deep link that opens an action inside it (`#snooze`). */
+    menu?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
     const narrow = useIsBelowSm();
-    const [open, setOpen] = useState(false);
+    const [ownOpen, setOwnOpen] = useState(false);
+    const open = menu?.open ?? ownOpen;
+    const setOpen = menu?.setOpen ?? setOwnOpen;
     return (
         <>
             {primary ? (

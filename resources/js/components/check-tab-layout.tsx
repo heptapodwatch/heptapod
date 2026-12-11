@@ -25,7 +25,7 @@ import {
     CheckTurnOffAction,
 } from '@/components/check-snooze-actions';
 import { TextLink } from '@/components/text-link';
-import { show as incidentShow } from '@/routes/incidents';
+import { incidentUrl } from '@/lib/incident-url';
 
 export function CheckTabLayout({
     page,
@@ -34,6 +34,7 @@ export function CheckTabLayout({
     actionNote,
     runStatus,
     evidence,
+    incident,
     settingsVisibility,
 }: {
     page: Heptapod.Data.Ui.CheckTabPageData;
@@ -42,6 +43,8 @@ export function CheckTabLayout({
     actionNote?: ActionNoteDescriptor;
     runStatus?: ReactNode;
     evidence: ReactNode;
+    /** The incident block, between the evidence and the history. */
+    incident?: ReactNode;
     settingsVisibility?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
     const { t } = useTranslation();
@@ -185,9 +188,10 @@ export function CheckTabLayout({
                             <span className="text-xs">
                                 <TextLink
                                     variant="secondary"
-                                    href={incidentShow.url(
-                                        page.check.open_incident_id,
-                                    )}
+                                    href={incidentUrl(page.site.id, {
+                                        id: page.check.open_incident_id,
+                                        check_id: page.check.id,
+                                    })}
                                 >
                                     {t('Open incident')}
                                 </TextLink>
@@ -302,6 +306,7 @@ export function CheckTabLayout({
                     </Card>
                 )}
             </div>
+            {incident}
             <CheckHistory page={page} />
         </section>
     );

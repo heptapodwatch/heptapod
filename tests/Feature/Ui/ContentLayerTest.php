@@ -64,7 +64,7 @@ it('shows meaningful transitions once with site identity and operator vocabulary
     expect($events)->toHaveCount(2)->and($events[0]['id'])->toBe($recovered->id)
         ->and($events[0]['message'])->toBe('Recovered after 3m, 12s')->and($events[1]['message'])->toBe('Down')
         ->and($events[1]['site_ref'])->toBe('site:'.$check->site_id);
-    $timeline = collect($this->get('/incidents/'.$incident->id)->inertiaProps()['timeline'])->pluck('event')->filter()->values();
+    $timeline = collect($this->getIncidentPage($incident)->inertiaProps()['incident_block']['timeline'])->pluck('event')->filter()->values();
     expect($timeline->pluck('id')->all())->toBe([$opened->id, $recovered->id])
         ->and($timeline->pluck('message')->all())->toBe(['Down', 'Recovered after 3m, 12s']);
     $message = app(NotificationMessage::class)->build($recovered);
@@ -144,7 +144,7 @@ it('shows one incident opening across threshold failures and labels only inciden
     expect(Event::query()->where('check_id', $check->id)->count())->toBe($before);
     $this->actingAs($owner);
     expect(array_column(activityEvents(), 'message'))->toBe(['Down']);
-    $timeline = collect($this->get('/incidents/'.$incident->id)->assertOk()->inertiaProps()['timeline'])->pluck('event')->filter();
+    $timeline = collect($this->getIncidentPage($incident)->assertOk()->inertiaProps()['incident_block']['timeline'])->pluck('event')->filter();
     expect($timeline->pluck('message')->all())->toBe(['Down']);
     $http->respondUsing(function (): FetchResult {
         throw new RuntimeException('Worker unavailable');
@@ -177,7 +177,9 @@ it('uses the same concrete redacted run cause in UI, mail and chat', function (a
     if ($response->transfers !== []) {
         expect(CheckRun::query()->where('check_id', $check->id)->sole()->metrics['total_time_in_seconds'])->toBe(3.5);
     }
-    foreach (['/sites/'.$site->id, '/incidents/'.$event->incident_id] as $route) {
+    // The check page's uptime ranges end now and start at the first result, which the frozen clock put at now.
+    $this->travel(1)->seconds();
+    foreach (['/sites/'.$site->id, '/sites/'.$site->id.'/checks/'.$event->check_id.'?incident='.$event->incident_id] as $route) {
         $props = $this->actingAs($owner)->get($route)->assertOk()->inertiaProps();
         $strip = $props['site']['checks'][0];
         expect(__($strip['summary'], $strip['summary_params']))->toBe($expected);
