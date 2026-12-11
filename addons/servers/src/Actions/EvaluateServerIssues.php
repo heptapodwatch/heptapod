@@ -119,7 +119,7 @@ final readonly class EvaluateServerIssues
             DB::transaction(function () use ($serverId, $now, $availableSince): void {
                 $server = $this->lock($serverId);
                 $last = $server instanceof Server ? $this->silentSince($server) : null;
-                if (! $server instanceof Server || $last === null) {
+                if (! $server instanceof Server || ! $last instanceof CarbonImmutable) {
                     return;
                 }
                 $minutes = ServerThresholdsData::of($server->settings)->no_report_minutes;
