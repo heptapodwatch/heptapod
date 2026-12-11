@@ -185,6 +185,7 @@ function sites(
     filters: { search?: string; tag?: string; attention?: boolean },
     canCreate: boolean,
     tags: Heptapod.Data.Ui.TagData[] = [],
+    inventory = 0,
 ) {
     render(
         <SitesIndex
@@ -204,13 +205,14 @@ function sites(
                     prefix: 'tag:',
                     empty_label: 'All tags',
                     option_source: 'tags',
+                    slot: 'menu',
                 }),
                 attention: listFilter('chip', 'Needs attention', {
                     value: filters.attention ? '1' : null,
                 }),
             }}
             sites_pagination={pagination}
-            tiles={tiles}
+            tiles={{ ...tiles, sites: inventory }}
             advisory_packages={[]}
             more_advisory_packages={false}
         />,
@@ -220,6 +222,8 @@ function sites(
 it('Sites: first run offers Add site to a manager and nothing to a Member', () => {
     sites({}, true);
     expectFirstRun('No sites monitored yet');
+    // No sites at all: nothing to filter, so no filter bar.
+    expect(screen.queryByRole('searchbox')).toBeNull();
     // The header action and the empty-state action.
     expect(screen.getAllByRole('link', { name: 'Add site' })).toHaveLength(2);
     cleanup();
@@ -256,8 +260,9 @@ it('Sites: a filter change reloads the rows with their history', () => {
 it('Sites: filters by a tag named "all" without colliding with the "All tags" sentinel', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const allTag: Heptapod.Data.Ui.TagData = { id: 1, name: 'all' };
-    sites({}, true, [allTag]);
+    sites({}, true, [allTag], 1);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
     fireEvent.click(screen.getByRole('combobox', { name: 'Tag' }));
     fireEvent.click(screen.getByRole('option', { name: 'all' }));
     expect(routerGet).toHaveBeenLastCalledWith(
@@ -267,7 +272,8 @@ it('Sites: filters by a tag named "all" without colliding with the "All tags" se
     );
 
     cleanup();
-    sites({ tag: 'all' }, true, [allTag]);
+    sites({ tag: 'all' }, true, [allTag], 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter · :count' }));
     const trigger = screen.getByRole('combobox', { name: 'Tag' });
     expect(trigger.textContent).toBe('all');
 
@@ -276,6 +282,21 @@ it('Sites: filters by a tag named "all" without colliding with the "All tags" se
     expect(routerGet).toHaveBeenLastCalledWith(
         expect.any(String),
         expect.objectContaining({ filter: {} }),
+        expect.anything(),
+    );
+});
+
+it('Sites: a filter behind the Filters menu shows as a chip in the bar that clears only that filter', () => {
+    sites({ tag: 'prod', search: 'api' }, true);
+    expect(screen.queryByRole('combobox', { name: 'Tag' })).toBeNull();
+    expect(screen.getByText('Tag: prod')).toBeTruthy();
+
+    fireEvent.click(
+        screen.getByRole('button', { name: 'Clear :label filter' }),
+    );
+    expect(routerGet).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ filter: { search: 'api' } }),
         expect.anything(),
     );
 });

@@ -9,6 +9,7 @@ import { clients, sites } from '@/fixtures/design';
 import i18n from '@/lib/i18n';
 import type { CheckDto, SiteDto } from '@/types/monitoring';
 
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('@inertiajs/react', () => ({
     Link: ({
         href,

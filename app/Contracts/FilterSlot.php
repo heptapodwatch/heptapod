@@ -10,6 +10,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 enum FilterSlot: string
 {
     case Bar = 'bar';
+    /** Behind the bar's Filters button; shown in the bar as a chip while active. */
+    case Menu = 'menu';
     case HistoryRange = 'history-range';
     case History = 'history';
 }
