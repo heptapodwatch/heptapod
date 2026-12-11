@@ -49,22 +49,26 @@ const lit: Record<'h' | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, Segment[]> = {
 export type MarkUpdate = 'update' | 'security';
 
 export function HeptapodMark({
-    downCount,
+    count,
+    failing,
     recovered,
     update = null,
 }: {
-    downCount: number;
+    /** What is broken now (ShellMarkData): the digit, 9 and over alternating with the top bar. */
+    count: number;
+    /** Down or Failed among it: the digit is red; otherwise it is in the ink, like the Check error shape. */
+    failing: boolean;
     recovered: boolean;
     update?: MarkUpdate | null;
 }) {
     const hidden = useDocumentHidden();
     const glyph =
-        downCount > 0 ? lit[Math.min(downCount, 9) as keyof typeof lit] : lit.h;
+        count > 0 ? lit[Math.min(count, 9) as keyof typeof lit] : lit.h;
     const state =
-        downCount > 9
+        count > 9
             ? 'over'
-            : downCount > 0
-              ? 'down'
+            : count > 0
+              ? 'count'
               : recovered
                 ? 'recovered'
                 : 'still';
@@ -72,6 +76,7 @@ export function HeptapodMark({
         <svg
             className="hp-mark"
             data-state={state}
+            data-tone={failing ? 'failed' : undefined}
             // Monitoring states win: an update only shows on the resting H.
             data-update={state === 'still' && update ? update : undefined}
             data-paused={hidden ? '' : undefined}

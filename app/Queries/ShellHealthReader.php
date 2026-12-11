@@ -7,7 +7,11 @@ namespace Heptapod\Queries;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\ServerIssues;
+use Heptapod\Contracts\ServersAccess;
 use Heptapod\Data\Ui\ShellHealthData;
+use Heptapod\Data\Ui\ShellMarkData;
 use Heptapod\Enums\Capability;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Enums\SiteStatus;
@@ -37,7 +41,7 @@ final readonly class ShellHealthReader
         $checks->where('enabled', true);
         $held = UptimeDependencies::heldAfterRecoverySql('held_incident');
         $staleBefore = CarbonImmutable::now('UTC')->subSeconds(config()->integer('heptapod.health.dispatcher_warn_seconds'));
-        $stats = (clone $checks)->getQuery()->join('sites', 'sites.id', '=', 'checks.site_id')
+        $checkStats = (clone $checks)->getQuery()->join('sites', 'sites.id', '=', 'checks.site_id')
             ->selectRaw('MAX(checks.latest_run_ended_at) AS latest')
             ->selectRaw("COUNT(*) FILTER (WHERE checks.latest_run_result = ? AND NOT EXISTS (
                 SELECT 1 FROM incidents held_incident WHERE held_incident.check_id = checks.id AND ({$held}))) AS errors", [CheckResult::Errored->value])
@@ -47,7 +51,20 @@ final readonly class ShellHealthReader
                 COUNT(*) FILTER (WHERE sites.paused_at IS NULL
                     AND (checks.next_run_at < ? OR checks.lease_expires_at < ?)
                     AND (checks.latest_run_ended_at IS NULL OR checks.latest_run_ended_at < ?)) AS stale_count
-                SQL, [$staleBefore, $staleBefore, $staleBefore])->first();
+                SQL, [$staleBefore, $staleBefore, $staleBefore]);
+        // The mark's sites, read through the projection behind the /sites state filter, so they are the rows on Status.
+        $siteStates = DB::query()->fromSub($this->sites->projectedForSearch($user), 'visible_sites');
+        foreach (SiteStatus::broken() as $status) {
+            $siteStates->selectRaw('count(*) FILTER (WHERE state = ?) AS '.self::markColumn($status), [$status->value]);
+        }
+        // Every part is one aggregate row, so the shell stays one read however many kinds the mark counts.
+        $read = DB::query()->fromSub($checkStats, 'check_stats')->crossJoinSub($siteStates, 'site_states')->select(['check_stats.*', 'site_states.*']);
+        if (InstanceFeature::Servers->enabled() && app(ServersAccess::class)->allows($user)) {
+            $read->crossJoinSub(DB::query()->fromSub(app(ServerIssues::class)->openIssueServers(), 'open_issue_servers')
+                ->selectRaw('count(*) FILTER (WHERE failed) AS servers_failed, count(*) FILTER (WHERE NOT failed) AS servers_check_error'), 'server_states')
+                ->addSelect('server_states.*');
+        }
+        $stats = $read->first();
         $latest = $stats?->latest;
         if ($stats === null || ($latest !== null && ! is_string($latest))
             || (! is_int($stats->errors) && ! is_string($stats->errors))
@@ -57,9 +74,11 @@ final readonly class ShellHealthReader
             || (! is_int($stats->stale_count) && ! is_string($stats->stale_count))) {
             throw new \LogicException('Check health aggregates must contain counts and a timestamp.');
         }
-        // The mark's Down count uses the projection behind the /sites state filter, so its link shows exactly these sites.
-        $downSiteCount = $siteIds === [] ? 0 : DB::query()->fromSub($this->sites->projectedForSearch($user), 'visible_sites')
-            ->where('state', SiteStatus::Down->value)->count();
+        $count = static function (string $column) use ($stats): int {
+            $value = $stats->{$column} ?? 0;
+
+            return is_int($value) || is_string($value) ? (int) $value : throw new \LogicException('The mark aggregate '.$column.' must be a count.');
+        };
         $errors = (int) $stats->errors;
         $stale = (int) $stats->stale_count > 0;
         $age = $heartbeat === null ? null : (int) $heartbeat->diffInSeconds(CarbonImmutable::now('UTC'));
@@ -101,6 +120,17 @@ final readonly class ShellHealthReader
         usort($causes, static fn (array $a, array $b): int => $a['severity'] <=> $b['severity']);
         $causes = array_map(static fn (array $cause): array => ['title_key' => $cause['title_key'], 'action_key' => $cause['action_key'], 'href' => $cause['href']], array_slice($causes, 0, 3));
 
-        return new ShellHealthData($status, $heartbeat?->toIso8601String(), $latest === null ? null : CarbonImmutable::parse($latest)->toIso8601String(), $errors, (int) $stats->active_checks, (int) $stats->site_count, (int) $stats->open_incident_count, $downSiteCount, $this->coverage->coversAny($siteIds), $systemIssueStatus, $systemIssues?->count() ?? 0, $causes);
+        return new ShellHealthData($status, $heartbeat?->toIso8601String(), $latest === null ? null : CarbonImmutable::parse($latest)->toIso8601String(), $errors, (int) $stats->active_checks, (int) $stats->site_count, (int) $stats->open_incident_count, $this->coverage->coversAny($siteIds), $systemIssueStatus,
+            new ShellMarkData($count(self::markColumn(SiteStatus::Down)), $count(self::markColumn(SiteStatus::Failed)), $count(self::markColumn(SiteStatus::CheckError)),
+                $count('servers_failed'), $count('servers_check_error'), $systemIssues?->count() ?? 0), $causes);
+    }
+
+    /** @return literal-string */
+    private static function markColumn(SiteStatus $status): string
+    {
+        return match ($status) {
+            SiteStatus::Down => 'sites_down', SiteStatus::Failed => 'sites_failed', SiteStatus::CheckError => 'sites_check_error',
+            default => throw new \LogicException('The mark counts no site in '.$status->value.'.'),
+        };
     }
 }

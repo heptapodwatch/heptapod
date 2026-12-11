@@ -93,7 +93,7 @@ Every primary view answers one question; ordering, density and liveness follow f
 
 ### Status
 
-Status answers "does anything need me?" for everything Heptapod watches: one box per kind (Sites, Servers, System) with a state ring, a sentence and one meta line, then one list per kind that holds only what needs attention; a kind with nothing to report takes one quiet line. Warnings about monitoring or alerting itself (no alert route, nothing checked, a channel that needs attention, a stopped dispatcher) are notices on Status, each shown once. Sites is the inventory: a plain header and every site.
+Status answers "does anything need me?" for everything Heptapod watches: one box per kind (Sites, Servers, System) with a state ring, a sentence and one meta line, then one list per kind that holds only what needs attention; a kind with nothing to report takes one quiet line. A site's Why is one line: the headline of the first check under its site page's Needs attention, that check's name unless the headline names it, and since when. Warnings about monitoring or alerting itself (no alert route, nothing checked, a channel that needs attention, a stopped dispatcher) are notices on Status, each shown once. Sites is the inventory: a plain header and every site.
 
 ## Forms
 
@@ -206,11 +206,11 @@ A navigation shows the page's final above-the-fold content in one step: no skele
 
 ### Sidebar
 
-The main navigation has four groups, one per question, with a line between them and no titles: Status · Sites, Servers, System · Clients · Incidents, Maintenance. Settings is in the footer. Only Status carries a number: what is broken now, in the same muted colour as any count. The sidebar has no status rows; a warning that needs the user is a notice on Status.
+The main navigation has four groups, one per question, with a line between them and no titles: Status · Sites, Servers, System · Clients · Incidents, Maintenance. Settings is in the footer. No entry carries a number: the Heptapod mark is the one live marker and leads to Status. Its digit counts the Status rows that are broken now (`ShellMarkData`: sites in Down, Failed or Check error, servers with an open issue, open system issues; never Warning), red while one is Down or Failed, in the ink otherwise, with the shapes of the Status rings. The sidebar has no status rows; a warning that needs the user is a notice on Status.
 
 ## Site frame
 
-Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N" and "Other checks". The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
+Every `/sites/{site}` page renders in `SiteSectionsLayout` with the site rail: the site row on top (avatar, name, host; the whole row links to the site page and is highlighted while it is open), then "Needs attention · N" and "Other checks"; on a paused site or one in maintenance nothing needs attention, so every check is under "Checks" (`lib/attention.ts` is the one definition). The site page has no name of its own; its header states the site state. Site-wide actions live only in the site page header. The rail never re-sorts under the user: only this tab's own write moves the check it touched; refreshes change marks in place.
 
 ## Site page
 

@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -105,20 +105,10 @@ export default function Status({
     const sites_pagination = buffered.pagination;
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     const serverIssues = servers?.issues ?? [];
-    // A server that only stopped reporting could not be checked; any other open issue is a failure.
-    const unreported = new Set(
-        serverIssues
-            .filter(
-                (issue) =>
-                    issue.kind === 'no_report' &&
-                    !serverIssues.some(
-                        (other) =>
-                            other.server_id === issue.server_id &&
-                            other.kind !== 'no_report',
-                    ),
-            )
-            .map((issue) => issue.server_id),
-    ).size;
+    // The servers ring counts what the Heptapod mark counts (ShellMarkData), so the two never disagree.
+    const mark = usePage().props.overallHealth?.mark;
+    const serversFailed = mark?.servers_failed ?? 0;
+    const serversUnchecked = mark?.servers_check_error ?? 0;
     // `none`: what the box says while there is nothing of its kind yet.
     const count = (total: number, attention: number, none: string) =>
         total === 0
@@ -172,13 +162,16 @@ export default function Status({
                             tiles={{
                                 ...noStates,
                                 sites: servers.total,
-                                check_errors: unreported,
-                                failed: servers.with_issues - unreported,
-                                ok: servers.total - servers.with_issues,
+                                check_errors: serversUnchecked,
+                                failed: serversFailed,
+                                ok:
+                                    servers.total -
+                                    serversFailed -
+                                    serversUnchecked,
                             }}
                             sentence={count(
                                 servers.total,
-                                servers.with_issues,
+                                serversFailed + serversUnchecked,
                                 'status.no_servers',
                             )}
                             totalFact={t('status.servers_count', {

@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Contracts\ServerIssueMessage;
 use Heptapod\Contracts\ServerIssueRowData;
 use Heptapod\Contracts\ServerIssues;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -94,6 +95,13 @@ final class DatabaseServerIssues implements ServerIssues
         }
 
         return $rows;
+    }
+
+    public function openIssueServers(): Builder
+    {
+        // Without a join on servers: an open issue always has its server (a removed server's issues end with it).
+        return DB::table('server_issues')->whereNull('resolved_at')->whereNotNull('server_id')->groupBy('server_id')
+            ->select('server_id')->selectRaw('bool_or(kind <> ?) AS failed', [ServerIssueKind::NoReport->value]);
     }
 
     public function serverCount(): int

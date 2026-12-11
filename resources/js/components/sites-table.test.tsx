@@ -30,7 +30,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it('shows the worst active check, preferring an open incident then its ID, with a wrapping unbroken hostname', async () => {
+it("names the first check of the site page's Needs attention, in its headline, with a wrapping unbroken hostname", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-25T12:00:00Z'));
     await i18n.changeLanguage('en');
@@ -68,9 +68,31 @@ it('shows the worst active check, preferring an open incident then its ID, with 
             check(1, 'warning', true, 'A warning'),
             check(2, 'check-error', true, 'A check error'),
             check(3, 'failed', true, 'A failed check'),
-            check(4, 'down', false, 'Down without an incident'),
+            check(8, 'down', false, 'Down without an incident'),
             check(7, 'down', true, 'Later open incident'),
-            check(6, 'down', true, `Cannot reach ${hostname}`),
+            check(6, 'down', true, 'Down without its headline', {
+                presentation: {
+                    parts: [
+                        {
+                            key: `Cannot reach ${hostname}`,
+                            params: {},
+                            labels: {},
+                            shortKey: null,
+                            trusted: [],
+                            lists: {},
+                            untrusted: {},
+                        },
+                    ],
+                    changes: [],
+                    details: [],
+                    explanation: null,
+                    history_label: null,
+                    names_check: false,
+                    headline_limit: 2,
+                    headline_count: 1,
+                    more_reasons: 0,
+                },
+            }),
             check(5, 'down', true, 'Disabled check', { enabled: false }),
             check(0, 'down', true, 'Suppressed check', {
                 freshness_suppressed_by: 'maintenance',
@@ -93,8 +115,9 @@ it('shows the worst active check, preferring an open incident then its ID, with 
     const summary = container.querySelector('[data-site-card-check]');
     if (!(summary instanceof HTMLElement))
         throw new Error('Mobile check summary missing');
+    // One line: the site page's headline (the presentation, not the stored summary), the check it does not name, since when.
     expect(summary.textContent).toBe(
-        `Uptime · Cannot reach ${hostname} · Since 11:00`,
+        `Cannot reach ${hostname} · Uptime · Since 11:00`,
     );
     expect(summary.classList.contains('break-words')).toBe(true);
 });

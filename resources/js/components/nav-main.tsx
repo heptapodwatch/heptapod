@@ -21,7 +21,6 @@ import {
     appSidebarNavigation,
     type NavigationEntry,
 } from '@/lib/navigation';
-import { useFormat } from '@/hooks/use-format';
 
 /** One group of the main navigation; the sidebar's one `nav` landmark (AppSidebar) holds every group. */
 export function NavMain({
@@ -29,12 +28,11 @@ export function NavMain({
     title,
     className,
 }: {
-    items: (NavigationEntry & { disabled?: boolean; count?: number })[];
+    items: (NavigationEntry & { disabled?: boolean })[];
     title?: string;
     className?: string;
 }) {
     const { t } = useTranslation();
-    const format = useFormat();
     const { currentUrl } = useCurrentUrl();
     // Resolve among app-sidebar entries only: every /settings/* page except the Operations ones activates Settings.
     const active = activeNavigationEntry(appSidebarNavigation, currentUrl);
@@ -79,25 +77,13 @@ export function NavMain({
                                         asChild
                                         className="min-h-10 sm:min-h-0"
                                         isActive={active?.href === item.href}
-                                        tooltip={
-                                            item.count !== undefined
-                                                ? `${item.title} · ${format.number(item.count)}`
-                                                : item.title
-                                        }
+                                        tooltip={item.title}
                                     >
                                         <Link
                                             href={item.href}
                                             aria-current={
                                                 active?.href === item.href
                                                     ? 'location'
-                                                    : undefined
-                                            }
-                                            aria-label={
-                                                item.title === t('Upcoming') &&
-                                                item.count !== undefined
-                                                    ? t('Upcoming items', {
-                                                          count: item.count,
-                                                      })
                                                     : undefined
                                             }
                                             onSuccess={() =>
@@ -108,11 +94,6 @@ export function NavMain({
                                                 <item.icon aria-hidden />
                                             )}
                                             <span>{item.title}</span>
-                                            {item.count !== undefined && (
-                                                <span className="ml-auto font-mono text-xs text-muted-foreground transition-colors duration-(--motion-press-out) ease-out group-hover/menu-button:text-sidebar-accent-foreground group-active/menu-button:text-sidebar-accent-foreground group-active/menu-button:duration-(--motion-press-in)">
-                                                    {format.number(item.count)}
-                                                </span>
-                                            )}
                                         </Link>
                                     </SidebarMenuButton>
                                 )}

@@ -6,11 +6,10 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCheckHeadline } from '@/hooks/use-check-headline';
 import { useFormat } from '@/hooks/use-format';
 import {
+    attentionChecks,
     attentionLabel,
     attentionState,
-    byAttention,
-    needsAttention,
-} from '@/layouts/site-sections-layout';
+} from '@/lib/attention';
 import { isSnoozed } from '@/lib/status';
 import { show as checkShow } from '@/routes/sites/checks';
 
@@ -28,12 +27,7 @@ export function SiteAttention({
     const format = useFormat();
     const headline = useCheckHeadline();
     const now = Date.now();
-    const silenced = site.state === 'paused' || site.state === 'maintenance';
-    const checks = silenced
-        ? []
-        : site.checks
-              .filter((check) => check.enabled && needsAttention(check))
-              .toSorted(byAttention);
+    const checks = attentionChecks(site, site.checks);
     if (checks.length === 0) return null;
     // The same shape and word as the check's rail entry: a check without current data is never "OK".
     const badge = (check: (typeof checks)[number]) => {

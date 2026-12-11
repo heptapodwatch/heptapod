@@ -135,7 +135,7 @@ Offen, Stand 30. Okt 2026, 10:15 CET
 - Golden shop (Golden client · shop.golden.example/digest-a) · Leistung · Warnung
 - Golden shop (Golden client · shop.golden.example/digest-b) · Leistung · Warnung
 
-Websites öffnen: http://monitor.example.test/sites
+Status öffnen: http://monitor.example.test/status
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält.
 Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
@@ -167,7 +167,7 @@ body{margin:0;padding:0}a{color:inherit}
 </td></tr></table>
 </td></tr>
 </table>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="http://monitor.example.test/sites" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Websites öffnen</a></td>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="http://monitor.example.test/status" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Status öffnen</a></td>
 </tr></table>
 </td></tr></table></td></tr>
 <tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält. <a href="http://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Benachrichtigungen ändern</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
@@ -182,7 +182,7 @@ Subject: Test-E-Mail von Heptapod
 image/png lockup.png 9384
 -- PLAIN --
 Diese Adresse erhält Heptapod-Alarme.
-Golden Owner hat diesen Test unter Einstellungen › Kanäle gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.
+Golden Owner hat diesen Test aus Heptapod gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.
 
 
 Sie erhalten diese E-Mail, weil jemand diese Adresse als Alarmkanal eingetragen hat.
@@ -205,7 +205,7 @@ body{margin:0;padding:0}a{color:inherit}
 </td><td align="right" valign="middle" style="padding-left:12px;"><img src="cid:lockup@heptapod" width="109" height="20" alt="Heptapod" style="width:109px;height:20px;border:0;display:inline-block;"></td></tr></table></td></tr>
 <tr><td class="px" style="padding:22px 28px 28px;">
 <h1 class="h1 c-fg" style="margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;">Diese Adresse erhält Heptapod-Alarme.</h1>
-<p class="c-fg2" style="margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;">Golden Owner hat diesen Test unter Einstellungen › Kanäle gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.</p>
+<p class="c-fg2" style="margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;">Golden Owner hat diesen Test aus Heptapod gesendet. Kanal: Golden inbox. Adresse: ops@golden.example. Gesendet: 2026-10-30 10:15 CET. Sie müssen nichts tun.</p>
 </td></tr></table></td></tr>
 <tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">Sie erhalten diese E-Mail, weil jemand diese Adresse als Alarmkanal eingetragen hat.</p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
 </table></td></tr></table></body></html>

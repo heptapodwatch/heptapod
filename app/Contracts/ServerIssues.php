@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Contracts;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 
 /** What core needs from the servers addon to deliver and show server issues. */
 interface ServerIssues
@@ -23,6 +24,12 @@ interface ServerIssues
      * @return list<ServerIssueRowData>
      */
     public function open(string $locale, string $timezone): array;
+
+    /**
+     * The servers with an open issue, one row each (`server_id`, `failed`). `failed` is false while "No report" is the
+     * server's only open issue, which Status shows as a Check error, else true. A query core embeds in a read of its own.
+     */
+    public function openIssueServers(): Builder;
 
     /** How many servers there are. */
     public function serverCount(): int;

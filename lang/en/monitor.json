@@ -28,7 +28,6 @@
     "import.unsupported_monitor": "Monitor type :type is not yet supported, skipped.",
     "import.monitor": "Monitor ID",
     "View status": "View status",
-    "View sites": "View sites",
     "All sites": "All sites",
     "Site down": "Site down",
     "No sites monitored yet": "No sites monitored yet",

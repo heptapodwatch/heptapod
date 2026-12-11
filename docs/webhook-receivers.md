@@ -7,7 +7,7 @@ Webhook channels deliver signed JSON `POST` requests whenever a matching site, s
 
 ## Channel setup and delivery rules
 
-Configure a webhook channel under **Settings → Alerts** (**Team channels** or **Your channels**) or **Client → Notifications**:
+Configure a webhook channel under **Settings → Alerts** (**Team channels** or **Your channels**) or **Client settings → Notifications**:
 
 - **URL:** Requires `https://` by default. Turn on **Allow plain HTTP** only for a trusted receiver such as a local test fixture; plain HTTP exposes both the payload and signature on the network.
 - **Signing secret:** At least 32 characters (for example, generated with `openssl rand -hex 32`).

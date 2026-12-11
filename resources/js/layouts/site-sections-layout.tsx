@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
 import { Rail, type RailEntry } from '@/components/rail';
 import { SiteAvatar } from '@/components/site-avatar';
-import { siteCheckOrder } from '@/components/site-checks-list';
 import { TextLink } from '@/components/text-link';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import { Badge } from '@/components/ui/badge';
@@ -14,13 +13,15 @@ import { SidebarMenuAction } from '@/components/ui/sidebar';
 import { useFormat } from '@/hooks/use-format';
 import { checkShortState } from '@/lib/check-short-state';
 import {
-    bySeverity,
-    checkState,
-    isAttentionState,
-    isSnoozed,
-    siteStateLabel,
-    statusLabels,
-} from '@/lib/status';
+    attentionChecks,
+    attentionLabel,
+    attentionState,
+    byAttention,
+    canonicalOrder,
+    isSilenced,
+    needsAttention,
+} from '@/lib/attention';
+import { isSnoozed, siteStateLabel } from '@/lib/status';
 import type { SiteState } from '@/types/monitoring';
 import { cn } from '@/lib/utils';
 import { show as clientShow } from '@/routes/clients';
@@ -33,30 +34,6 @@ type Check = Heptapod.Data.Ui.CheckStripData;
 /** The rail's two groups as check IDs, in display order. */
 type RailPlacement = { attention: number[]; other: number[] };
 
-/** Down, Failed, Check error, Warning, unavailable or without current data (stale or freshness-suppressed). */
-export function needsAttention(check: Check): boolean {
-    if (!check.enabled) return false;
-    const state = checkState(check);
-    return (
-        isAttentionState(state) ||
-        state === 'unavailable' ||
-        check.not_fresh ||
-        check.freshness_suppressed_by !== null
-    );
-}
-
-function canonicalOrder(check: Check): number {
-    return siteCheckOrder.indexOf(check.key);
-}
-
-export function byAttention(left: Check, right: Check): number {
-    return (
-        bySeverity(checkState(left), checkState(right)) ||
-        canonicalOrder(left) - canonicalOrder(right) ||
-        left.id - right.id
-    );
-}
-
 function byCanonical(left: Check, right: Check): number {
     return (
         Number(!left.enabled) - Number(!right.enabled) ||
@@ -65,14 +42,15 @@ function byCanonical(left: Check, right: Check): number {
     );
 }
 
-function placeChecks(checks: Check[]): RailPlacement {
+function placeChecks(
+    site: { state: SiteState },
+    checks: Check[],
+): RailPlacement {
+    const attention = attentionChecks(site, checks);
     return {
-        attention: checks
-            .filter(needsAttention)
-            .toSorted(byAttention)
-            .map((check) => check.id),
+        attention: attention.map((check) => check.id),
         other: checks
-            .filter((check) => !needsAttention(check))
+            .filter((check) => !attention.includes(check))
             .toSorted(byCanonical)
             .map((check) => check.id),
     };
@@ -83,6 +61,7 @@ function moveChecks(
     placement: RailPlacement,
     moved: Check[],
     byId: Map<number, Check>,
+    silenced: boolean,
 ): RailPlacement {
     const ids = new Set(moved.map((check) => check.id));
     const next = {
@@ -90,7 +69,7 @@ function moveChecks(
         other: placement.other.filter((id) => !ids.has(id)),
     };
     for (const check of moved) {
-        const attention = needsAttention(check);
+        const attention = !silenced && needsAttention(check);
         const group = attention ? next.attention : next.other;
         const compare = attention ? byAttention : byCanonical;
         const index = group.findIndex((id) => {
@@ -102,34 +81,21 @@ function moveChecks(
     return next;
 }
 
-/** The check a write visit changed: any non-GET visit to one of this site's check routes, except a run or its cancel, whose result arrives later. */
-function writtenCheckId(siteId: number, url: URL): number | null {
+/**
+ * What a write visit changed: one check (any non-GET visit to one of this site's check routes, except a run or its
+ * cancel, whose result arrives later), or `site` when it paused or resumed the site or ended its maintenance, which
+ * silences or unsilences every check.
+ */
+function writtenTarget(siteId: number, url: URL): number | 'site' | null {
+    const site = /^\/sites\/(\d+)\/(pause|resume|maintenance\/end)$/.exec(
+        url.pathname,
+    );
+    if (site) return Number(site[1]) === siteId ? 'site' : null;
     const match = /^\/sites\/(\d+)\/checks\/(\d+)(\/[^/]+)?/.exec(url.pathname);
     if (!match || Number(match[1]) !== siteId) return null;
     return match[3] === '/run' || match[3] === '/cancel'
         ? null
         : Number(match[2]);
-}
-
-/**
- * The status shape of one check in the rail and in the Needs attention card: a check without current data shows the
- * check-error ring, never OK.
- */
-export function attentionState(check: Check, snoozed: boolean): SiteState {
-    if (snoozed) return check.state;
-    const state = checkState(check);
-    return check.not_fresh && !check.freshness_suppressed_by && state === 'ok'
-        ? 'check-error'
-        : state;
-}
-
-/** The word beside that shape: a check without current data says so; any other check says its state. */
-export function attentionLabel(check: Check, state: SiteState): string {
-    return check.freshness_suppressed_by
-        ? 'No current data'
-        : check.not_fresh
-          ? 'freshness.not_fresh'
-          : statusLabels[state];
 }
 
 /** The check's status shape; hidden from screen readers when the short state beside it already says the same word. */
@@ -276,25 +242,25 @@ export function SiteSectionsLayout({
     const format = useFormat();
     const byId = new Map(checks.map((check) => [check.id, check]));
     // Inertia remounts the page on navigation, so this is taken once per visit.
-    const [placement, setPlacement] = useState(() => placeChecks(checks));
-    // Checks this tab changed through a successful write; they move once the response has rendered.
-    const [ownChanges, setOwnChanges] = useState<number[]>([]);
+    const [placement, setPlacement] = useState(() => placeChecks(site, checks));
+    // What this tab changed through a successful write (checks, or the whole site); it moves once the response has rendered.
+    const [ownChanges, setOwnChanges] = useState<(number | 'site')[]>([]);
     useEffect(() => {
-        const writes = new Map<string, number>();
+        const writes = new Map<string, number | 'site'>();
         const stopBefore = router.on('before', (event) => {
             const visit = event.detail.visit;
             if (['get', 'query'].includes(visit.method)) return;
-            const checkId = writtenCheckId(site.id, visit.url);
-            if (checkId !== null) writes.set(visit.id, checkId);
+            const target = writtenTarget(site.id, visit.url);
+            if (target !== null) writes.set(visit.id, target);
         });
         const stopSuccess = router.on('success', (event) => {
-            const checkId =
+            const target =
                 event.detail.visitId === undefined
                     ? undefined
                     : writes.get(event.detail.visitId);
-            if (checkId === undefined) return;
+            if (target === undefined) return;
             writes.delete(event.detail.visitId!);
-            setOwnChanges((ids) => [...ids, checkId]);
+            setOwnChanges((targets) => [...targets, target]);
         });
         return () => {
             stopBefore();
@@ -303,12 +269,16 @@ export function SiteSectionsLayout({
     }, [site.id]);
     const placed = new Set([...placement.attention, ...placement.other]);
     const arrivals = checks.filter((check) => !placed.has(check.id));
-    if (ownChanges.length > 0 || arrivals.length > 0) {
-        const moved = placeChecks(arrivals);
+    if (ownChanges.includes('site')) {
+        setPlacement(placeChecks(site, checks));
+        setOwnChanges([]);
+    } else if (ownChanges.length > 0 || arrivals.length > 0) {
+        const moved = placeChecks(site, arrivals);
         const next = moveChecks(
             placement,
             checks.filter((check) => ownChanges.includes(check.id)),
             byId,
+            isSilenced(site),
         );
         setPlacement({
             attention: [...next.attention, ...moved.attention],
@@ -318,7 +288,7 @@ export function SiteSectionsLayout({
     }
     const now = Date.now();
     const inOrder = (ids: number[]) => ids.flatMap((id) => byId.get(id) ?? []);
-    const attentionChecks = inOrder(placement.attention);
+    const attentionEntries = inOrder(placement.attention);
     const otherChecks = inOrder(placement.other);
     const host = new URL(site.identity.url).host;
 
@@ -391,16 +361,16 @@ export function SiteSectionsLayout({
                         <span>
                             {t('Needs attention')} ·{' '}
                             <span className="font-mono tabular-nums">
-                                {format.number(attentionChecks.length)}
+                                {format.number(attentionEntries.length)}
                             </span>
                         </span>
                     ),
-                    entries: attentionChecks.map(checkEntry),
+                    entries: attentionEntries.map(checkEntry),
                 },
                 {
                     key: 'other',
                     label: t(
-                        attentionChecks.length > 0
+                        attentionEntries.length > 0
                             ? 'site_sections.other_checks'
                             : 'Checks',
                     ),
@@ -418,18 +388,18 @@ export function SiteSectionsLayout({
                 />
             }
             pickerBadge={
-                attentionChecks.length > 0 && (
+                attentionEntries.length > 0 && (
                     <Badge
                         variant="outline"
                         className="font-mono tabular-nums"
                         aria-label={t('site_sections.attention_count', {
-                            count: attentionChecks.length,
+                            count: attentionEntries.length,
                             formattedCount: format.number(
-                                attentionChecks.length,
+                                attentionEntries.length,
                             ),
                         })}
                     >
-                        {format.number(attentionChecks.length)}
+                        {format.number(attentionEntries.length)}
                     </Badge>
                 )
             }

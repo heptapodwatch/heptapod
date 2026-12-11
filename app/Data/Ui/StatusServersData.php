@@ -8,10 +8,10 @@ use Heptapod\Contracts\ServerIssueRowData;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
-/** Servers on the Status page: how many there are, how many need attention, and their open issues. */
+/** Servers on the Status page: how many there are and their open issues; how many have one is the shell's mark (ShellMarkData). */
 #[TypeScript]
 final class StatusServersData extends Data
 {
     /** @param list<ServerIssueRowData> $issues */
-    public function __construct(public readonly int $total, public readonly int $with_issues, public readonly array $issues) {}
+    public function __construct(public readonly int $total, public readonly array $issues) {}
 }

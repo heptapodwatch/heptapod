@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Models\Check;
+use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
@@ -30,6 +32,18 @@ function statusSites(Client $client): void
     }
 }
 
+it('gives a site that needs attention the presentation of its failing check, as its site page has', function (): void {
+    $client = Client::factory()->create();
+    foreach (['Broken' => RunResult::Errored, 'Quiet' => RunResult::Succeeded] as $name => $result) {
+        $check = Check::factory()->for(Site::factory()->for($client)->create(['friendly_name' => $name]))->create(['latest_run_result' => $result->value]);
+        $run = CheckRun::factory()->for($check)->create(['result' => $result, 'summary' => 'causes.error', 'summary_params' => ['message' => 'Connection refused']]);
+        $check->update(['latest_run_id' => $run->id, 'latest_run_ended_at' => $run->ended_at]);
+    }
+
+    $this->actingAs(User::factory()->owner()->create())->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->has('sites', 1)->where('sites.0.name', 'Broken')->where('sites.0.checks.0.presentation.parts.0.params.message', 'Connection refused'));
+});
+
 it('requires authentication and an instance role for Status', function (): void {
     $this->get('/status')->assertRedirect('/login');
     $this->actingAs(User::factory()->create())->get('/status')->assertForbidden();
@@ -45,7 +59,10 @@ it('lists only the sites that need attention, worst first, and sums up every sit
         ->has('sites', 3)->has('sites_history', 3)
         ->where('sites.0.name', 'Down')->where('sites.1.name', 'Error')->where('sites.2.name', 'Warning')
         // The Sites box sums up every site, healthy ones included.
-        ->where('tiles.sites', 5)->where('tiles.down', 1)->where('tiles.check_errors', 1)->where('tiles.warning', 1)->where('tiles.ok', 2));
+        ->where('tiles.sites', 5)->where('tiles.down', 1)->where('tiles.check_errors', 1)->where('tiles.warning', 1)->where('tiles.ok', 2)
+        // The Heptapod mark counts what is broken now: Down and Check error, not Warning; red for the Down site.
+        ->where('overallHealth.mark.sites_down', 1)->where('overallHealth.mark.sites_failed', 0)->where('overallHealth.mark.sites_check_error', 1)
+        ->where('overallHealth.mark.count', 2)->where('overallHealth.mark.state', 'down'));
 
     // The viewer may sort the list; it still holds only what needs attention.
     $this->get('/status?sort=name')->assertInertia(fn (Assert $page): Assert => $page
@@ -63,13 +80,15 @@ it('lists every open system issue for those who may open System health, and none
 
     // Four open issues: more than the three causes the shell's notice shows.
     $this->actingAs(User::factory()->owner()->create())->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->has('system', 4)
+        ->has('system', 4)->where('overallHealth.mark.system_issues', 4)->where('overallHealth.mark.count', 4)
+        // System issues take the Check error shape: the digit stays in the ink.
+        ->where('overallHealth.mark.state', 'check-error')
         ->where('system', fn ($issues): bool => collect($issues)->pluck('kind')->sort()->values()->all() === ['backup_stale', 'mail_log_only', 'notifications_stalled', 'scheduler_stale']));
 
     $member = User::factory()->create();
     $member->assignRole('Member');
     $this->actingAs($member)->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('system', null)->where('servers', null));
+        ->where('system', null)->where('servers', null)->where('overallHealth.mark.system_issues', 0));
 });
 
 it('shows a Member with restricted clients only the sites of those clients', function (): void {
@@ -84,5 +103,6 @@ it('shows a Member with restricted clients only the sites of those clients', fun
     $member->clients()->attach($mine);
 
     $this->actingAs($member)->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->has('sites', 1)->where('sites.0.name', 'Mine down')->where('attention_total', 1)->where('tiles.sites', 1));
+        ->has('sites', 1)->where('sites.0.name', 'Mine down')->where('attention_total', 1)->where('tiles.sites', 1)
+        ->where('overallHealth.mark.sites_down', 1)->where('overallHealth.mark.count', 1));
 });
