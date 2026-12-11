@@ -60,7 +60,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                             disabled={processing}
                             data-test="email-password-reset-link-button"
                         >
-                            {processing && <Spinner />}
+                            {processing && <Spinner aria-hidden />}
                             {t('Send reset link')}
                         </Button>
                     </div>

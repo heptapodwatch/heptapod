@@ -130,7 +130,7 @@ function emptyPage(
     };
 }
 
-it('shows first-run copy and New client on an empty instance, never Clear filters', async () => {
+it('shows first-run copy and Add client on an empty instance, never Clear filters', async () => {
     await i18n.changeLanguage('en');
     render(
         <I18nextProvider i18n={i18n}>
@@ -141,7 +141,7 @@ it('shows first-run copy and New client on an empty instance, never Clear filter
     expect(screen.getByText('No clients yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
     // The header action and the empty-state action both create a client.
-    expect(screen.getAllByRole('link', { name: 'New client' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Add client' })).toHaveLength(2);
 });
 
 it.each([
@@ -180,5 +180,5 @@ it.each([
     expect(
         screen.getAllByRole('button', { name: 'Clear filters' }),
     ).toHaveLength(1);
-    expect(screen.getAllByRole('link', { name: 'New client' })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Add client' })).toHaveLength(1);
 });

@@ -386,7 +386,7 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                                 target="_blank"
                                 rel="noreferrer"
                             >
-                                <ExternalLink className="size-3.5" />
+                                <ExternalLink />
                                 {available
                                     ? t('Release notes :version', {
                                           version: updates.latest_version,
@@ -402,7 +402,7 @@ export default function Updates({ updatesPage }: { updatesPage: Page }) {
                                 target="_blank"
                                 rel="noreferrer"
                             >
-                                <ExternalLink className="size-3.5" />
+                                <ExternalLink />
                                 {t('How to upgrade')}
                             </a>
                         </Button>

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
 const buttonVariants = cva(
-  "inline-flex min-h-10 min-w-10 shrink-0 items-center sm:min-h-0 sm:min-w-0 justify-center gap-2 rounded-full text-cell font-medium whitespace-nowrap focus-ring press inactive:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex min-h-10 min-w-10 shrink-0 items-center sm:min-h-0 sm:min-w-0 justify-center gap-2 rounded-full text-cell font-medium whitespace-nowrap focus-ring press inactive:pointer-events-none aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4",
   {
     variants: {
       variant: {
@@ -16,16 +16,16 @@ const buttonVariants = cva(
           "border border-border bg-secondary text-foreground hover:border-border-strong hover:bg-surface-hover active:bg-surface-active inactive:border-dashed inactive:border-border inactive:bg-disabled inactive:text-disabled-foreground",
         ghost:
           "bg-transparent hover:bg-ghost-hover hover:text-foreground active:bg-ghost-active active:text-foreground inactive:bg-transparent inactive:text-disabled-ghost-foreground",
-        // A table header's own control (SortHeaderButton): the header's colour at rest, only the text on hover, no fill.
+        // A table header's own control (SortHeaderButton): the header's colour and small icon at rest, only the text on hover, no fill.
         header:
-          "bg-transparent hover:text-foreground active:text-foreground inactive:text-disabled-ghost-foreground",
+          "bg-transparent [&_svg]:size-3 hover:text-foreground active:text-foreground inactive:text-disabled-ghost-foreground",
       },
       size: {
         default: "h-8 gap-1.5 px-3 leading-none has-[>svg]:px-2.5",
-        xs: "h-6 gap-1 px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        xs: "h-6 gap-1 px-2 text-xs has-[>svg]:px-1.5 [&_svg]:size-3",
         icon: "size-8 leading-none",
         "icon-xs":
-          "size-6 leading-none [&_svg:not([class*='size-'])]:size-3",
+          "size-6 leading-none [&_svg]:size-3",
       },
     },
     defaultVariants: {

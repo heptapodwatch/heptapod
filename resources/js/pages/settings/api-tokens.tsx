@@ -624,7 +624,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                 setRevoked(false);
                             }}
                         >
-                            <Plus className="size-4" />
+                            <Plus />
                             {t('Add token')}
                         </Button>
                     </>

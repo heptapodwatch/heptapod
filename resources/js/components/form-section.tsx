@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { StatusDot } from '@/components/monitoring';
 import { Button } from '@/components/ui/button';
 import { InfoTooltip } from '@/components/info-tooltip';
 
@@ -112,15 +111,7 @@ export function FormSaveStatus({
     const { t } = useTranslation();
     if (processing) return t('Saving…');
     if (!dirty) return t('No unsaved changes');
-    // Inline (not flex), so the bar's truncating status line ends the text with an ellipsis at 390 px.
-    return (
-        <>
-            <span className="mr-2 inline-flex align-middle">
-                <StatusDot state="warning" label="Unsaved changes" />
-            </span>
-            {t('Unsaved changes')}
-        </>
-    );
+    return t('Unsaved changes');
 }
 
 /** The page's one save bar. It renders outside its form element, so a submit button names that form's id in its `form` attribute. */

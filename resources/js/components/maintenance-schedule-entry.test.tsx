@@ -369,7 +369,7 @@ it('keeps untouched default times strictly ordered when following a target into 
         render(page(true, [], { filters: {} }));
 
         fireEvent.click(
-            screen.getAllByRole('button', { name: 'New window' })[0]!,
+            screen.getAllByRole('button', { name: 'Schedule maintenance' })[0]!,
         );
         const sheet = screen.getByRole('dialog', {
             name: 'Schedule maintenance',

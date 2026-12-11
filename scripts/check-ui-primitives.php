@@ -86,6 +86,11 @@ $rawButtonOwners = [
     'resources/js/components/recipient-settings/recipient-settings.tsx' => [1, 'Channel row name: the row tab stop (rowTargetClick).'],
     'resources/js/components/text-link.tsx' => [1, 'TextLinkButton primitive: a button that looks like a text link.'],
 ];
+/** Icon-size Buttons outside IconButton and components/ui/: each has its own name and a tooltip that IconButton cannot hold. */
+$iconButtonOwners = [
+    'resources/js/components/app-sidebar.tsx' => [2, 'Keyboard shortcuts and sidebar toggle: the tooltip also shows the key (? and ⌘B).'],
+    'resources/js/pages/dev/components.tsx' => [1, 'Button gallery on /dev/components: the disabled icon state, not routed.'],
+];
 /** Per file: the one error key a button action returns (no form field holds it), and why it has no field link. */
 $actionErrorKeys = [
     'resources/js/pages/sites/settings.tsx' => 'icon', // Refresh icon refused (unavailable / throttled): rendered in ActionNoteSlot beside the Refresh button.
@@ -517,6 +522,11 @@ foreach ($files as $path) {
                 }
             }
         }
+        // An icon-only control is IconButton, which names it and gives it the tooltip (heptapod-ui-rules Icons).
+        $iconButtons = preg_match_all('~<Button\b(?:[^<>]|=>)*?\ssize=(?:"icon|\{\s*[\'"]icon)~s', $source, $matches, PREG_OFFSET_CAPTURE);
+        if ($iconButtons !== ($iconButtonOwners[$path][0] ?? 0)) {
+            $failures[] = sprintf('%s:%d: %d icon-size Button(s), %d named in $iconButtonOwners; use IconButton', $path, substr_count($source, "\n", 0, $matches[0][0][1] ?? 0) + 1, $iconButtons, $iconButtonOwners[$path][0] ?? 0);
+        }
         $rawButtons = preg_match_all('~<button(?=[\s>])~', $source, $matches, PREG_OFFSET_CAPTURE);
         $namedRawButtons = $rawButtonOwners[$path][0] ?? 0;
         if ($rawButtons !== $namedRawButtons) {
@@ -872,6 +882,11 @@ foreach ($hoverColourAllowlist as $path => [$marker, $reason]) {
 foreach ($rawButtonOwners as $path => [, $reason]) {
     if (! is_file($root.'/'.$path)) {
         $failures[] = "{$path}: raw-button exception no longer exists ({$reason})";
+    }
+}
+foreach ($iconButtonOwners as $path => [, $reason]) {
+    if (! is_file($root.'/'.$path)) {
+        $failures[] = "{$path}: icon-button exception no longer exists ({$reason})";
     }
 }
 

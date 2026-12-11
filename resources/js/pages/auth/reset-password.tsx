@@ -108,7 +108,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                             disabled={processing}
                             data-test="reset-password-button"
                         >
-                            {processing && <Spinner />}
+                            {processing && <Spinner aria-hidden />}
                             {t('Reset password')}
                         </Button>
                     </div>

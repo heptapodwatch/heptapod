@@ -274,7 +274,7 @@ function SitesList({
                             canCreate && (
                                 <Button asChild>
                                     <Link href={sitesCreate.url()}>
-                                        <Plus className="size-4" />
+                                        <Plus />
                                         {t('Add site')}
                                     </Link>
                                 </Button>

@@ -1,7 +1,7 @@
-import { Settings2 } from 'lucide-react';
+import { Columns3 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/icon-button';
 import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
@@ -72,7 +72,7 @@ function writeChoices(choices: SiteColumnChoices) {
 }
 
 /**
- * The gear in the Sites table's own last header cell (above the cards below 600 px): a checkbox per hideable column
+ * The Columns menu in the Sites table's own last header cell (above the cards below 600 px): a checkbox per hideable column
  * and Reset, which returns every column to its default.
  */
 export function SiteColumnsMenu({
@@ -90,13 +90,9 @@ export function SiteColumnsMenu({
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('Columns')}
-                >
-                    <Settings2 />
-                </Button>
+                <IconButton variant="ghost" size="icon-xs" label={t('Columns')}>
+                    <Columns3 />
+                </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-52">
                 <DropdownMenuLabel>{t('Show columns')}</DropdownMenuLabel>

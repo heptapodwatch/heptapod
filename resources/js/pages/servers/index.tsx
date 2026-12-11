@@ -175,7 +175,7 @@ export default function ServersIndex({
         );
     const addButton = (
         <Button onClick={() => setAdding(true)}>
-            <Plus className="size-4" />
+            <Plus />
             {t('servers.add.action')}
         </Button>
     );

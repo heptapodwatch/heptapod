@@ -7,7 +7,6 @@ import { Link } from '@/components/link';
 import { useConnectionStatus } from '@laravel/echo-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StatusDot } from '@/components/monitoring';
 import { RunLine, runProgress, useRunDetail } from '@/components/run-family';
 import { SegmentedControl } from '@/components/segmented-control';
 import { Button } from '@/components/ui/button';
@@ -53,13 +52,8 @@ function RunBoardLiveStatus() {
             data-run-live-status
             className="flex items-center gap-3 text-xs text-muted-foreground"
         >
-            <span role="status" className="inline-flex items-center gap-2">
-                <StatusDot
-                    state={live ? 'ok' : 'warning'}
-                    label={live ? 'Live' : 'Reconnecting…'}
-                />
-                {t(live ? 'Live' : 'Reconnecting…')}
-            </span>
+            {/* Words only: status shapes are for monitoring state (heptapod-ui-rules Icons). */}
+            <span role="status">{t(live ? 'Live' : 'Reconnecting…')}</span>
             {!live && reloadAvailable && (
                 <Button
                     variant="outline"

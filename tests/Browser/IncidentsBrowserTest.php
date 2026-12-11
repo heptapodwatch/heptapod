@@ -137,7 +137,7 @@ it('schedules a monthly client window with a second Sunday and cancels one occur
     $client = Client::factory()->create(['name' => 'Schedule client']);
     $this->actingAs($owner);
 
-    $page = visit('/maintenance')->assertSee('Maintenance')->click('button:text-is("New window")');
+    $page = visit('/maintenance')->assertSee('Maintenance')->click('button:text-is("Schedule maintenance")');
     $page->click('#maintenance-target-type');
     $page->click('[data-slot=select-item]:has-text("Client")');
     $page->click('#maintenance-target');
@@ -169,7 +169,7 @@ it('shows exact window hours in the window timezone and labels daily intervals',
     $this->actingAs($owner);
 
     $page = visit('/maintenance')->assertSee('15:45')->assertSee('16:45')->assertSee('1 site')
-        ->click('button:text-is("New window")')->click('#maintenance-repeat')
+        ->click('button:text-is("Schedule maintenance")')->click('#maintenance-repeat')
         ->click('[data-slot=select-item]:has-text("Daily")')->assertSee('Every N days')
         ->assertNoJavaScriptErrors();
 });

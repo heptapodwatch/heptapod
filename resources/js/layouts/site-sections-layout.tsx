@@ -1,15 +1,12 @@
 import { router } from '@inertiajs/react';
-import { ExternalLink } from 'lucide-react';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
 import { Rail, type RailEntry } from '@/components/rail';
 import { SiteAvatar } from '@/components/site-avatar';
 import { TextLink } from '@/components/text-link';
-import { TooltipHint, TruncatedText } from '@/components/truncated-text';
+import { TruncatedText } from '@/components/truncated-text';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { SidebarMenuAction } from '@/components/ui/sidebar';
 import { useFormat } from '@/hooks/use-format';
 import { checkShortState } from '@/lib/check-short-state';
 import {
@@ -98,33 +95,26 @@ function writtenTarget(siteId: number, url: URL): number | 'site' | null {
         : Number(match[2]);
 }
 
-/** The check's status shape; hidden from screen readers when the short state beside it already says the same word. */
+/** The check's status shape, named by its state word: every rail entry's name starts with it. */
 function RailDot({
     check,
-    shortState,
+    label,
     now,
     className,
 }: {
     check: Check;
-    shortState: string;
+    label: string;
     now: number;
     className?: string;
 }) {
-    const { t } = useTranslation();
-    const format = useFormat();
     const snoozed = isSnoozed(check, now);
-    const state = attentionState(check, snoozed);
-    const label = snoozed
-        ? t('Snoozed until {{time}}', {
-              time: format.timestamp(check.snoozed_until!),
-          })
-        : t(attentionLabel(check, state));
     return (
-        <span
-            className={cn('inline-flex shrink-0', className)}
-            aria-hidden={label === shortState || undefined}
-        >
-            <StatusDot state={state} snoozed={snoozed} label={label} />
+        <span className={cn('inline-flex shrink-0', className)}>
+            <StatusDot
+                state={attentionState(check, snoozed)}
+                snoozed={snoozed}
+                label={label}
+            />
         </span>
     );
 }
@@ -140,8 +130,6 @@ function SiteIdentity({
     host: string;
     maintenance: Heptapod.Data.Ui.MaintenanceSiteHeaderData | null;
 }) {
-    const { t } = useTranslation();
-
     return (
         <div className="space-y-1.5">
             {client && (
@@ -161,30 +149,11 @@ function SiteIdentity({
                     iconBacking={site.identity.icon_backing}
                 />
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                        <TruncatedText content={site.identity.name}>
-                            <span className="truncate text-section">
-                                {site.identity.name}
-                            </span>
-                        </TruncatedText>
-                        <TooltipHint content={site.identity.url}>
-                            <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                asChild
-                                className="shrink-0 text-muted-foreground"
-                            >
-                                <a
-                                    href={site.identity.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    aria-label={t('Open site')}
-                                >
-                                    <ExternalLink aria-hidden />
-                                </a>
-                            </Button>
-                        </TooltipHint>
-                    </div>
+                    <TruncatedText content={site.identity.name}>
+                        <span className="block truncate text-section">
+                            {site.identity.name}
+                        </span>
+                    </TruncatedText>
                     <p className="truncate font-mono text-xs text-muted-foreground">
                         {host}
                     </p>
@@ -294,15 +263,26 @@ export function SiteSectionsLayout({
 
     const checkEntry = (check: Check): RailEntry => {
         const shortState = checkShortState(check, t, format, now);
+        const stateWord = isSnoozed(check, now)
+            ? t('Snoozed until {{time}}', {
+                  time: format.timestamp(check.snoozed_until!),
+              })
+            : t(attentionLabel(check, attentionState(check, false)));
         return {
             key: String(check.id),
             href: checkShow.url({ site: site.id, check: check.id }),
             label: t(check.label_key),
-            detail: shortState,
+            // A short state that only repeats the state word is not read twice.
+            detail:
+                shortState === stateWord ? (
+                    <span aria-hidden="true">{shortState}</span>
+                ) : (
+                    shortState
+                ),
             mark: (
                 <RailDot
                     check={check}
-                    shortState={shortState}
+                    label={stateWord}
                     now={now}
                     className="mt-1"
                 />
@@ -337,20 +317,6 @@ export function SiteSectionsLayout({
                         />
                     ),
                     active: value === 'site',
-                    action: (
-                        <TooltipHint content={site.identity.url}>
-                            <SidebarMenuAction asChild className="top-2">
-                                <a
-                                    href={site.identity.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    aria-label={t('Open site')}
-                                >
-                                    <ExternalLink aria-hidden />
-                                </a>
-                            </SidebarMenuAction>
-                        </TooltipHint>
-                    ),
                 },
                 note: <SiteStateBadges site={site} maintenance={maintenance} />,
             }}

@@ -151,7 +151,7 @@ export default function ClientSettings({
     const page = (
         <>
             <PageHeader
-                title={t(client ? 'Client settings' : 'New client')}
+                title={t(client ? 'Client settings' : 'Add client')}
                 description={t('pages.client_settings.description')}
                 meta={
                     client?.archived_at ? (
@@ -439,8 +439,8 @@ export default function ClientSettings({
             <Head
                 title={
                     client
-                        ? `${client.name} · ${t('Settings')}`
-                        : t('New client')
+                        ? `${client.name} · ${t('Client settings')}`
+                        : t('Add client')
                 }
             />
             {/* An existing client's settings sit beside its rail; a new client has none yet. */}

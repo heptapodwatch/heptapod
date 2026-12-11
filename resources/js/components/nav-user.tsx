@@ -33,7 +33,10 @@ export function NavUser() {
                             className="group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0 data-[state=open]:bg-sidebar-accent"
                             data-test="sidebar-menu-button"
                         >
-                            <Avatar className="size-4 shrink-0 overflow-hidden rounded-full group-data-[collapsible=icon]:size-5">
+                            <Avatar
+                                aria-hidden="true"
+                                className="size-4 shrink-0 overflow-hidden rounded-full group-data-[collapsible=icon]:size-5"
+                            >
                                 <AvatarImage src={user.avatar} alt="" />
                                 <AvatarFallback className="bg-avatar-fallback text-micro text-avatar-fallback-foreground">
                                     {getInitials(user.name).slice(0, 1)}

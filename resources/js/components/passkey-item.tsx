@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyRound, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/icon-button';
 import { Badge } from '@/components/ui/badge';
 import type { Passkey } from '@/types/auth';
 
@@ -62,14 +62,14 @@ export default function PasskeyItem({ passkey, onDelete }: Props) {
                 </div>
             </div>
 
-            <Button
+            <IconButton
                 variant="ghost"
+                label={t('Remove passkey')}
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => setOpen(true)}
             >
-                <Trash2 className="h-4 w-4" />
-                <span className="sr-only">{t('Remove')}</span>
-            </Button>
+                <Trash2 />
+            </IconButton>
             <ConfirmDialog
                 open={open}
                 onOpenChange={setOpen}

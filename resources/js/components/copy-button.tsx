@@ -5,6 +5,11 @@ import { toast } from 'sonner';
 import { ActionNoteSlot } from '@/components/action-note-slot';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useClipboard } from '@/hooks/use-clipboard';
 
 /**
@@ -43,7 +48,7 @@ export function CopyButton({
     const noteId = useId();
     const showsNote = !inline && onRefused === undefined;
     const Icon = iconLabel !== undefined && copied ? Check : Copy;
-    const button = (
+    const control = (
         <Button
             type="button"
             variant={variant}
@@ -70,10 +75,20 @@ export function CopyButton({
                     {children}
                 </>
             )}
-            <Icon aria-hidden />
+            <Icon />
             {iconLabel === undefined && t(copied ? 'Copied' : 'Copy')}
         </Button>
     );
+    // Icon-only (no value inside): the name is the tooltip too (heptapod-ui-rules Icons).
+    const button =
+        iconLabel !== undefined && children === undefined ? (
+            <Tooltip>
+                <TooltipTrigger asChild>{control}</TooltipTrigger>
+                <TooltipContent>{iconLabel}</TooltipContent>
+            </Tooltip>
+        ) : (
+            control
+        );
     // Outside the button, so its name stays "Copy" / "Copied" while screen readers still hear the confirmation.
     const announcement = (
         <span role="status" className="sr-only">

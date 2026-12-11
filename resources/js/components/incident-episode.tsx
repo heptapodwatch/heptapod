@@ -47,6 +47,7 @@ import {
     RunCheckReason,
     useCheckRun,
 } from '@/components/check-run-status';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -267,16 +268,20 @@ export function IncidentEpisode({
                         : undefined
                 }
                 titleAction={
-                    <Button variant="ghost" size="icon-xs" asChild>
+                    <IconButton
+                        variant="ghost"
+                        size="icon-xs"
+                        label={t('Open site')}
+                        asChild
+                    >
                         <a
                             href={page.site.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={t('Open site')}
                         >
-                            <ExternalLink aria-hidden="true" />
+                            <ExternalLink />
                         </a>
-                    </Button>
+                    </IconButton>
                 }
                 trail={
                     <>

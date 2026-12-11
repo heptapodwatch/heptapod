@@ -396,17 +396,19 @@ function maintenance(changes: {
     );
 }
 
-it('Maintenance: first run offers New window to a manager and nothing to a Member', () => {
+it('Maintenance: first run offers Schedule maintenance to a manager and nothing to a Member', () => {
     maintenance({});
     expectFirstRun('No maintenance windows yet.');
-    expect(screen.getAllByRole('button', { name: 'New window' })).toHaveLength(
-        2,
-    );
+    expect(
+        screen.getAllByRole('button', { name: 'Schedule maintenance' }),
+    ).toHaveLength(2);
     cleanup();
 
     maintenance({ can_manage: false });
     expectFirstRun('No maintenance windows yet.');
-    expect(screen.queryByRole('button', { name: 'New window' })).toBeNull();
+    expect(
+        screen.queryByRole('button', { name: 'Schedule maintenance' }),
+    ).toBeNull();
 });
 
 it.each([

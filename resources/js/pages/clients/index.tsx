@@ -144,8 +144,8 @@ export default function ClientsIndex({
                                         href={clientCreate.url()}
                                         data-shortcut-create
                                     >
-                                        <Plus className="size-4" />
-                                        {t('New client')}
+                                        <Plus />
+                                        {t('Add client')}
                                     </Link>
                                 </Button>
                             )}
@@ -271,8 +271,8 @@ export default function ClientsIndex({
                                 can_manage && (
                                     <Button asChild>
                                         <Link href={clientCreate.url()}>
-                                            <Plus className="size-4" />
-                                            {t('New client')}
+                                            <Plus />
+                                            {t('Add client')}
                                         </Link>
                                     </Button>
                                 )

@@ -5,6 +5,7 @@ import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
 import { PageContainer } from '@/components/page-container';
 import { Head } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
 import { Link } from '@/components/link';
 import { isCoalescedStateChange, useLiveReload } from '@/hooks/use-live';
 import {
@@ -72,6 +73,7 @@ export default function ClientDetail({
                                                         },
                                                     })}
                                                 >
+                                                    <Plus />
                                                     {t('Add site')}
                                                 </Link>
                                             </Button>

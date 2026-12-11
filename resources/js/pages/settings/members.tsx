@@ -14,8 +14,8 @@ import { SheetForm } from '@/components/sheet-form';
 import { Sheet } from '@/components/ui/sheet';
 import { PageHeader } from '@/components/page-header';
 import { Head, usePage } from '@inertiajs/react';
-import { Users, Plus } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { Plus, UsersRound } from 'lucide-react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import InputError, { fieldErrorProps } from '@/components/input-error';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -611,23 +611,23 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                         roster.clients.find((client) => client.id === id),
                     )
                     .map((client, index) => (
-                        <span
-                            key={row.client_ids[index]}
-                            className="inline-flex items-center gap-2"
-                        >
+                        <Fragment key={row.client_ids[index]}>
                             {index > 0 && ', '}
-                            {client ? (
-                                <>
-                                    <ClientMark client={client} small />
-                                    {client.name}
-                                    {client.archived && ` · ${t('Archived')}`}
-                                </>
-                            ) : (
-                                t('Unavailable client #:id', {
-                                    id: row.client_ids[index],
-                                })
-                            )}
-                        </span>
+                            <span className="inline-flex items-center gap-2">
+                                {client ? (
+                                    <>
+                                        <ClientMark client={client} small />
+                                        {client.name}
+                                        {client.archived &&
+                                            ` · ${t('Archived')}`}
+                                    </>
+                                ) : (
+                                    t('Unavailable client #:id', {
+                                        id: row.client_ids[index],
+                                    })
+                                )}
+                            </span>
+                        </Fragment>
                     ));
     const activity = (date: string | null) =>
         date === null ? (
@@ -686,7 +686,7 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                                     setInviting({ returning: null });
                                 }}
                             >
-                                <Plus className="size-4" />
+                                <Plus />
                                 {t('Invite')}
                             </Button>
                         </>
@@ -728,7 +728,10 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                                 role="cell"
                                 className="flex min-w-0 items-center gap-2.5"
                             >
-                                <Avatar className="size-7 shrink-0">
+                                <Avatar
+                                    aria-hidden="true"
+                                    className="size-7 shrink-0"
+                                >
                                     <AvatarFallback className="text-label">
                                         {initials(member.name)}
                                     </AvatarFallback>
@@ -895,7 +898,7 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                         roster.invitations.length === 0 && (
                             <EmptyState
                                 bare
-                                icon={Users}
+                                icon={UsersRound}
                                 title={t('No members or invitations.')}
                                 description={t(
                                     'Invite a teammate to share access to monitored clients.',

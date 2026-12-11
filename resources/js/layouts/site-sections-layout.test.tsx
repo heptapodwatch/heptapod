@@ -209,16 +209,16 @@ it('groups checks by attention with truthful short states and one announcement p
             .getByRole('link', { name: /Broken links/ })
             .getAttribute('aria-current'),
     ).toBe('page');
-    // The short state already says "Failed": the status shape is not announced a second time.
-    expect(screen.getByRole('link', { name: /^Sitemap/ }).textContent).toBe(
-        'SitemapFailed',
-    );
+    // Every entry's name starts with its state word; a short state that only repeats it is not announced again.
     expect(
-        within(screen.getByRole('link', { name: /^Sitemap/ })).queryByRole(
-            'img',
-        ),
-    ).toBeNull();
-    // A count is not the state word, so its shape keeps its label.
+        screen.getByRole('link', { name: /^Failed\s*Sitemap$/ }).textContent,
+    ).toBe('SitemapFailed');
+    // A count is not the state word, so it is read after the name.
+    expect(
+        screen.getByRole('link', {
+            name: /^Failed\s*Broken links\s*15 broken$/,
+        }),
+    ).not.toBeNull();
     expect(
         within(screen.getByRole('link', { name: /Broken links/ })).getByRole(
             'img',
