@@ -53,7 +53,7 @@ One word per concept, in EN and DE (the glossary). State words (badges, filters,
 
 ## Content width
 
-Inside the page, everything lays out by the room it has, never by the window: the sidebar, the rail, a card, a sheet and a dialog all change that room. `PageContainer`, the rail's page column, `SheetContent` and `DialogContent` are the one `content` container: switch with `@…/content:` variants, a list with its own container, and read `useContentWidth()` only where script must choose (the rail's form, the header's overflow). Viewport breakpoints stay for app chrome, the size of a dialog or sheet, the phone's footer order and touch targets (`check-ui-primitives.php` names them).
+Inside the page, everything lays out by the room it has, never by the window: the sidebar, the rail, a card, a sheet and a dialog all change that room. `PageContainer`, the rail's page column, `SheetContent` and `DialogContent` are the one `content` container: switch with `@…/content:` variants, a list with its own container, and read `useContentWidth()` only where script must choose (the rail's form, the header's overflow); it covers the page and rail columns only, so inside a sheet or dialog switch in CSS or measure the surface (`useElementWidth`, as `CardToolbarActions` does). Viewport breakpoints stay for app chrome, the size of a dialog or sheet, the phone's footer order and touch targets (`check-ui-primitives.php` names them).
 
 ## Foundation
 
