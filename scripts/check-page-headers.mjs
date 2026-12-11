@@ -17,6 +17,8 @@ const headerOwners = {
     'resources/js/components/page-header.tsx': 'The one page header.',
     'resources/js/components/app-mobile-header.tsx':
         'The 52 px mobile shell bar (banner landmark), not a page header.',
+    'resources/js/components/app-sidebar.tsx':
+        "The sidebar's brand and search (the desktop banner landmark), not a page header.",
     'resources/js/pages/dev/components.tsx':
         'Sticky section bar of the local component catalog (/dev/components), outside the rollout.',
 };

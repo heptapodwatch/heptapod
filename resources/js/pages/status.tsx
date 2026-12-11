@@ -410,6 +410,7 @@ function SummaryBox({
                     <Button asChild variant="ghost">
                         <Link href={href}>
                             {t('Open')}
+                            <span className="sr-only"> {title}</span>
                             <ArrowRight aria-hidden="true" />
                         </Link>
                     </Button>
@@ -460,7 +461,12 @@ function SectionTitle({
                     </span>
                 )}
             </div>
-            <TextLink variant="secondary" className="text-xs" href={link.href}>
+            {/* A 16 px line: the hit area grows to 24 px on touch screens. */}
+            <TextLink
+                variant="secondary"
+                className="relative text-xs after:absolute after:-inset-1.5 sm:after:hidden"
+                href={link.href}
+            >
                 {link.label}
             </TextLink>
         </div>

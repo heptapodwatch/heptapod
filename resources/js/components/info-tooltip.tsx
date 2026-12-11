@@ -64,7 +64,7 @@ export function InfoTooltip({ children }: { children: string }) {
         <TapTooltip
             content={children}
             label={t('More information')}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full align-[-0.3em] text-muted-foreground hover:text-foreground"
+            className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-full align-[-0.3em] text-muted-foreground after:absolute after:-inset-2 hover:text-foreground sm:after:hidden"
         >
             <Info className="size-4" aria-hidden />
         </TapTooltip>

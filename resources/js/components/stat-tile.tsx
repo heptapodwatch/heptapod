@@ -11,12 +11,15 @@ export function StatTile({
     value,
     meta,
     bordered = false,
+    level = 2,
     className,
 }: {
     label: ReactNode;
     value: ReactNode;
     meta?: ReactNode;
     bordered?: boolean;
+    /** 3 inside a card that has its own heading. */
+    level?: 2 | 3;
     className?: string;
 }) {
     return (
@@ -27,7 +30,7 @@ export function StatTile({
                 className,
             )}
         >
-            <SectionHeading>{label}</SectionHeading>
+            <SectionHeading level={level}>{label}</SectionHeading>
             <div className="font-mono text-stat break-words tabular-nums">
                 {value}
             </div>

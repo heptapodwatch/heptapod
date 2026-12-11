@@ -206,11 +206,6 @@ export function IncidentsTable({
             rowKey={(row) => row.key}
             rowHref={incidentRowHref}
             rowClassName={(row) => rowEmphasisClass(rowState(row))}
-            rowProps={(row) =>
-                row.incident
-                    ? { 'aria-label': incidentLabel(row.incident) }
-                    : {}
-            }
             breakpoint="xl"
             tableClassName="table-fixed"
             columns={(

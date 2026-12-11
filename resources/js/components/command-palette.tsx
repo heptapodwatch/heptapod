@@ -139,11 +139,12 @@ export function CommandPaletteTrigger({
             )}
         </Button>
     );
-    if (compact) return button;
+    // Only the collapsed rail hides the label; elsewhere a tooltip would repeat it and take the first Escape.
+    if (compact || !collapsed) return button;
     return (
         <Tooltip>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
-            <TooltipContent side="right" align="center" hidden={!collapsed}>
+            <TooltipContent side="right" align="center">
                 {t('Search')} <Kbd>⌘K</Kbd>
             </TooltipContent>
         </Tooltip>
