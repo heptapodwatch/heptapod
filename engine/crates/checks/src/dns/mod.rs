@@ -1115,7 +1115,13 @@ mod tests {
         assert!(
             DnsConfig::from_value(&json!({"ignored_record_types": ["soa", "srv", "ptr"]})).is_ok()
         );
-        assert!(DnsConfig::from_value(&json!({"ignored_record_types": ["TYPO"]})).is_err());
+        // A type only a newer release offers is skipped, as Schema::knownValues filters it in PHP.
+        assert_eq!(
+            DnsConfig::from_value(&json!({"ignored_record_types": ["HTTPS", "MX"]}))
+                .unwrap()
+                .ignored_record_types,
+            vec!["MX".to_owned()]
+        );
         assert!(DnsConfig::from_value(&json!({"ignored_record_types": ["SOA", "soa"]})).is_err());
         assert!(DnsConfig::from_value(&json!({"extra_cnames": ["https://example.com"]})).is_err());
         assert!(DnsConfig::from_value(&json!({"monitor_main_domain": "true"})).is_err());

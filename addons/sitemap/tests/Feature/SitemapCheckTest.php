@@ -339,18 +339,62 @@ it('rejects malformed HTTP facts in retained sitemap presentations', function (m
     [999.5, 'http_999', 'Sitemap issue HTTP status is invalid.'],
 ]);
 
-it('leaves a retained failure kind only a newer release knows to the stored summary instead of failing', function (): void {
+it('reads a stored run, snapshot and findings a newer release wrote on the site, check, API and export paths', function (): void {
     fakeSitemap(sitemapXml(['http://fixtures.test/page']))
         ->respondWith(sitemapRequest('/page', 'HEAD', false), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)))
         ->respondWith(sitemapRequest('/page', operator: false), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)));
-    $run = runSitemap(sitemapContext(['speed' => 'fastest']));
-    $evidence = $run->evidence;
-    $evidence['issues'][0] = [...$evidence['issues'][0], 'kind' => 'newer_kind', 'status' => null];
-    $evidence['issue_counts'] = ['newer_kind' => 1];
+    $context = sitemapContext(['speed' => 'fastest']);
+    $run = runSitemap($context);
+    $newer = static function (array $stored): array {
+        $stored['issues'][0] = [...$stored['issues'][0], 'kind' => 'newer_kind', 'status' => null];
+        $stored['issue_counts'] = ['newer_kind' => 1];
 
-    expect(app(CheckRegistry::class)->get(CheckKey::Sitemap)->presentRun(new CheckRunPresentationInput(
-        $run->result, $evidence, $run->metrics, $run->summary, $run->summary_params,
-    )))->toBeNull();
+        return $stored;
+    };
+    DB::table('check_runs')->where('id', $run->id)->update(['evidence' => json_encode($newer($run->evidence), JSON_THROW_ON_ERROR)]);
+    $snapshot = DB::table('sitemap_snapshots')->where('run_id', $run->id)->sole();
+    DB::table('sitemap_snapshots')->where('id', $snapshot->id)->update(['snapshot' => json_encode($newer(json_decode($snapshot->snapshot, true, flags: JSON_THROW_ON_ERROR)), JSON_THROW_ON_ERROR)]);
+    DB::table('sitemap_findings')->where('snapshot_id', $snapshot->id)->update(['status' => 'newer_status']);
+    $owner = User::factory()->owner()->create();
+
+    $strip = collect($this->actingAs($owner)->get('/sites/'.$context->siteId)->assertOk()->inertiaProps()['site']['checks'])->firstWhere('key', 'sitemap');
+    expect($strip['presentation']['parts'][0]['key'])->toBe($run->summary);
+    $this->get('/sites/'.$context->siteId.'/checks/'.$context->checkId)->assertOk();
+    $api = $this->withToken($owner->createToken('findings', ['*'])->plainTextToken)->getJson('/api/findings?'.http_build_query([
+        'check_id' => $context->checkId, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
+    ]))->assertOk();
+    expect($api->json('rows'))->toBe([])
+        ->and(DB::transaction(fn (): array => iterator_to_array(app(SitemapPersistence::class)->exportFindings(CheckKey::Sitemap, $context->checkId, $run->reference()), false)))->toBe([]);
+});
+
+it('presents a stored XML problem whose reason only a newer release knows as invalid XML', function (): void {
+    fakeSitemap("<urlset>\n<url/></urlset>");
+    $context = sitemapContext();
+    $run = runSitemap($context);
+    $evidence = $run->evidence;
+    $evidence['issues'][0]['xml_reason'] = 'newer_reason';
+    DB::table('check_runs')->where('id', $run->id)->update(['evidence' => json_encode($evidence, JSON_THROW_ON_ERROR)]);
+
+    $strip = collect($this->actingAs(User::factory()->owner()->create())->get('/sites/'.$context->siteId)->assertOk()->inertiaProps()['site']['checks'])->firstWhere('key', 'sitemap');
+
+    expect($strip['presentation']['parts'][0]['key'])->toBe('sitemap.presentation.invalid_xml');
+});
+
+it('refuses an issue type this release does not know when a run stages its snapshot', function (): void {
+    fakeSitemap(sitemapXml(['http://fixtures.test/page']))->respondWith(sitemapRequest('/page', 'HEAD', false), new FetchResult(200));
+    $context = sitemapContext(['speed' => 'fastest']);
+    $type = app(CheckRegistry::class)->get(CheckKey::Sitemap);
+    $type->execute($context);
+    $snapshot = json_decode(DB::table('sitemap_snapshots')->sole()->snapshot, true, flags: JSON_THROW_ON_ERROR);
+    $snapshot = [...$snapshot, 'comparisonIssues' => null, 'not_verifiable' => [], 'totalIssuesCount' => 1, 'hasIssues' => true, 'issue_counts' => ['http_404' => 1],
+        'issues' => [['url' => 'http://fixtures.test/page', 'type' => 'sitemap.issue.newer', 'kind' => 'http_status', 'status' => 404]]];
+
+    try {
+        $type->persistence()->stage($context, 'snapshot', [$snapshot]);
+        $this->fail('An unknown issue type was staged.');
+    } catch (ValidationException $exception) {
+        expect(array_keys($exception->errors()))->toBe(['issues.0.type']);
+    }
 });
 
 it('bounds retained sitemap statuses at the persistence boundary', function (mixed $status, bool $valid, string $field): void {

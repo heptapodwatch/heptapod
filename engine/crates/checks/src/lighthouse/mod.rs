@@ -186,11 +186,8 @@ impl LighthouseConfig {
             Some(Value::String(s)) => match s.as_str() {
                 "mobile" => DeviceEmulation::Mobile,
                 "desktop" => DeviceEmulation::Desktop,
-                _ => {
-                    return Err(LighthouseError::InvalidConfig(
-                        "Invalid Lighthouse device_emulation.".to_owned(),
-                    ));
-                }
+                // An option only a newer release offers falls back to the default, like Schema::knownValues in PHP.
+                _ => DeviceEmulation::Mobile,
             },
             Some(_) => {
                 return Err(LighthouseError::InvalidConfig(
@@ -1313,7 +1310,6 @@ mod tests {
         );
 
         for invalid in [
-            json!({ "device_emulation": "tablet" }),
             json!({ "cpu_slowdown_modifier": 0 }),
             json!({ "cpu_slowdown_modifier": 21 }),
             json!({ "notification_settings": { "performance": 101 } }),
@@ -1325,6 +1321,11 @@ mod tests {
                 "expected invalid config to fail: {invalid}"
             );
         }
+        // An option only a newer release offers falls back to the default, as Schema::knownValues drops it in PHP.
+        assert_eq!(
+            LighthouseConfig::from_value(&json!({ "device_emulation": "tablet" })).unwrap(),
+            default
+        );
         // A key only a newer release stores is ignored, as Schema::knownValues drops it in PHP.
         assert_eq!(
             LighthouseConfig::from_value(

@@ -91,7 +91,8 @@ final class NotificationDestination extends Model
                 return;
             }
             if ($destination->isDirty('config') || $destination->isDirty('config_secrets')) {
-                app(ChannelRegistry::class)->get($destination->channel)->configSchema()->validateConfig($destination->destinationConfig()->values());
+                $schema = app(ChannelRegistry::class)->get($destination->channel)->configSchema();
+                $schema->validateConfig($schema->knownValues($destination->destinationConfig()->values()));
                 $destination->needs_attention = false;
                 $destination->attention_reason = null;
                 $destination->enabled = true;
@@ -142,6 +143,12 @@ final class NotificationDestination extends Model
     public function preferences(): HasMany
     {
         return $this->hasMany(NotificationPreference::class, 'destination_id');
+    }
+
+    /** The persisted config as stored, for a save that keeps what it does not edit (Schema::keepingStored). */
+    public function storedConfig(): ValidatedConfig
+    {
+        return new ValidatedConfig($this->config, $this->config_secrets ?? []);
     }
 
     public function destinationConfig(): DestinationConfig

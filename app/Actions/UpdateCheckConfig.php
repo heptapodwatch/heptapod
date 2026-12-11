@@ -12,6 +12,7 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldType;
+use Heptapod\Contracts\Schema\ValidatedConfig;
 use Heptapod\Enums\AlertSensitivity;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
 use Heptapod\Events\Notifications\NotificationLocks;
@@ -85,6 +86,8 @@ final readonly class UpdateCheckConfig
             if ($brokenLinks instanceof BrokenLinkSettings) {
                 $validated = $brokenLinks->foldExcludedUrls($validated);
             }
+            // A target change below refuses kept stored secrets too: they are in config_secrets and cannot be entered again.
+            $validated = $check->exists ? $schema->keepingStored($validated, new ValidatedConfig($check->config, $check->config_secrets ?? []), $supplied) : $validated;
             $root = new Field(FieldType::Object, properties: $schema->fields);
             $previousTargets = $root->targetUrls($previous);
             foreach ($root->targetUrls($config) as $path => $url) {

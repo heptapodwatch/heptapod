@@ -344,6 +344,16 @@ it('keeps a rotated secret when a General settings save overlaps the rotation', 
     postCanary(json_encode(canaryReport($check), JSON_THROW_ON_ERROR), ['Authorization' => 'Bearer '.$secret])->assertNoContent();
 });
 
+it('shows the check page with the default interval when the stored one is an option only a newer release offers', function (): void {
+    $owner = User::factory()->owner()->create();
+    $check = mailDeliveryCheck();
+    DB::table('checks')->where('id', $check->id)->update(['config' => json_encode(['expected_interval' => 'newer_interval'])]);
+
+    $history = $this->actingAs($owner)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->inertiaProps()['history'];
+
+    expect($history['expected_interval'] ?? $history['interval'])->toBe(app(CheckRegistry::class)->definition(CheckKey::MailDelivery)->configSchema->defaults()['expected_interval']);
+});
+
 it('shows the address only to those who may change the check and rotates it', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');

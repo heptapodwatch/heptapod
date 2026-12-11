@@ -25,6 +25,7 @@ use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Http\TargetHost;
 use Heptapod\Contracts\SiteCheckSettingsReader;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -79,6 +80,9 @@ final readonly class CrawlCollector
                 $stored = is_string($cached) ? json_decode($cached, true, flags: JSON_THROW_ON_ERROR) : null;
                 // A not-crawlable reason only a newer release knows cannot be decoded here: collect afresh instead of failing.
                 $readable = is_array($stored) && (($stored['not_crawlable_reason'] ?? null) === null || NotCrawlableReason::tryFrom($stored['not_crawlable_reason']) !== null);
+                if (is_array($stored) && ! $readable) {
+                    StoredValue::unknown('crawl_collections.not_crawlable_reason', $stored['not_crawlable_reason'] ?? '');
+                }
                 if (! $context->manualRun && ! $context->confirmsAlert && $readable) {
                     $artifact = CrawlArtifact::from($stored);
                     if ($this->fresh($artifact, $context, $fingerprint)) {

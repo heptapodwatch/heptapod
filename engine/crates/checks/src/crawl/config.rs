@@ -218,12 +218,14 @@ impl CrawlSettings {
             if list.is_empty() {
                 return Err("types must contain at least 1 resource kind".to_owned());
             }
-            for item in &list {
-                if ResourceKind::from_config_str(item).is_none() {
-                    return Err(format!("invalid crawl resource type: {item}"));
-                }
+            // Kinds only a newer release offers are skipped, and none left keeps the default, like Schema::knownValues in PHP.
+            let known: Vec<String> = list
+                .into_iter()
+                .filter(|item| ResourceKind::from_config_str(item).is_some())
+                .collect();
+            if !known.is_empty() {
+                settings.types = known;
             }
-            settings.types = list;
         }
         if let Some(v) = obj.get("new_links_only") {
             settings.new_links_only = v
@@ -388,6 +390,18 @@ mod tests {
         let tfp_slash = compute_target_fingerprint(&key, "https://example.com/").unwrap();
         assert_eq!(tfp, tfp_slash);
         assert_eq!(tfp.len(), 64);
+    }
+
+    #[test]
+    fn skips_resource_kinds_only_a_newer_release_offers() {
+        let defaults = CrawlSettings::default();
+        let mixed =
+            CrawlSettings::from_config_value(&json!({ "types": ["newer_kind", "link"] })).unwrap();
+        assert_eq!(mixed.types, vec!["link".to_owned()]);
+        let unknown_only =
+            CrawlSettings::from_config_value(&json!({ "types": ["newer_kind"] })).unwrap();
+        assert_eq!(unknown_only.types, defaults.types);
+        assert!(CrawlSettings::from_config_value(&json!({ "types": [] })).is_err());
     }
 
     #[test]

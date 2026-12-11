@@ -37,6 +37,7 @@ use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Validator;
 use Spatie\Lighthouse\LighthouseResult;
 
@@ -88,6 +89,8 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
             // A stage only a newer release reports has no label here and is left out.
             if (in_array($stage, ['browser_launch', 'navigation', 'gathering', 'auditing', 'reporting', 'unknown'], true)) {
                 $details[] = new CheckRunPresentationPartData('lighthouse.stopped_during', labels: ['stage_label' => 'lighthouse.stage.'.$stage]);
+            } elseif ($stage !== null) {
+                StoredValue::unknown('lighthouse.failure_stage', (string) $stage);
             }
             $headlineParams = $run->summaryParams;
             foreach (['browser_launch', 'navigation', 'gathering', 'auditing', 'reporting', 'unknown'] as $reachedStage) {
@@ -136,6 +139,9 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
             }
             $categories[$category] = [...($categories[$category] ?? []), 'score' => $drop['actualScore'],
                 'previous' => $drop['previousScore'], 'drop' => $drop['previousScore'] - $drop['actualScore']];
+        }
+        foreach (array_diff(array_keys($categories), array_keys(self::Categories)) as $category) {
+            StoredValue::unknown('lighthouse.category', $category);
         }
         $reasons = [];
         foreach (array_keys(self::Categories) as $position => $category) {

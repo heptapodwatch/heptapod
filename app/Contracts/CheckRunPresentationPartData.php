@@ -59,6 +59,7 @@ final class CheckRunPresentationPartData extends Data
         foreach ($lists as $name => $values) {
             // A list only a newer release stores has no localized formatter here: it reads comma-joined.
             if ($name !== 'types' || ! str_starts_with($this->key, 'dns.')) {
+                StoredValue::unknown('presentation.list', $name);
                 $params[$name] = implode(', ', $values);
 
                 continue;

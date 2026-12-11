@@ -245,11 +245,8 @@ impl SitemapConfig {
                 "slow" => SitemapSpeed::Slow,
                 "slowest" => SitemapSpeed::Slowest,
                 "fastest" => SitemapSpeed::Fastest,
-                _ => {
-                    return Err(SitemapError::InvalidConfig(
-                        "Invalid sitemap speed.".to_owned(),
-                    ));
-                }
+                // An option only a newer release offers falls back to the default, like Schema::knownValues in PHP.
+                _ => SitemapSpeed::Default,
             },
             Some(_) => {
                 return Err(SitemapError::InvalidConfig(
@@ -266,11 +263,7 @@ impl SitemapConfig {
                 "500" => UrlsPerRun::N500,
                 "1000" => UrlsPerRun::N1000,
                 "max" => UrlsPerRun::Max,
-                _ => {
-                    return Err(SitemapError::InvalidConfig(
-                        "Invalid sitemap URLs per run.".to_owned(),
-                    ));
-                }
+                _ => UrlsPerRun::N500,
             },
             Some(_) => {
                 return Err(SitemapError::InvalidConfig(
@@ -1736,6 +1729,16 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+
+    #[test]
+    fn options_only_a_newer_release_offers_fall_back_to_the_defaults() {
+        assert_eq!(
+            SitemapConfig::from_value(&json!({ "speed": "newer", "urls_per_run": "newer" }))
+                .unwrap(),
+            SitemapConfig::from_value(&json!({})).unwrap()
+        );
+        assert!(SitemapConfig::from_value(&json!({ "speed": 1 })).is_err());
+    }
 
     #[derive(Clone)]
     struct TestClock {

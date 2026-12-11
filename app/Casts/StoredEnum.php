@@ -31,7 +31,7 @@ final class StoredEnum implements CastsAttributes
             throw new \UnexpectedValueException('Stored enum values are strings.');
         }
 
-        return StoredValue::enum($value, $this->enum::from($this->fallback));
+        return StoredValue::enum($model->getTable().'.'.$key, $value, $this->enum::from($this->fallback));
     }
 
     public function set(Model $model, string $key, mixed $value, array $attributes): ?string

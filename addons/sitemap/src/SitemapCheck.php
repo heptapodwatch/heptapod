@@ -45,6 +45,7 @@ use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Config;
 use League\Uri\Uri;
 
@@ -236,6 +237,8 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 default => null,
             };
             if ($label === null) {
+                StoredValue::unknown('sitemap.retained_reason', $key);
+
                 continue;
             }
             if ($key === 'invalid') {

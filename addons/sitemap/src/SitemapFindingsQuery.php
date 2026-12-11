@@ -18,6 +18,7 @@ use Heptapod\Contracts\Findings\FindingsUnavailableStatus;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 use Heptapod\Contracts\FindingsQueryProvider;
 use Heptapod\Contracts\RunReference;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\DB;
 
 final class SitemapFindingsQuery implements FindingsQueryProvider
@@ -97,6 +98,8 @@ final class SitemapFindingsQuery implements FindingsQueryProvider
             // A status only a newer release writes (no CHECK constraint) skips the row instead of failing the findings tab.
             $status = FindingStatus::tryFrom($row->status);
             if ($status === null) {
+                StoredValue::unknown('sitemap_findings.status', $row->status);
+
                 continue;
             }
             $rows[] = new FindingsRow('sitemap:'.$id.':'.$row->id, $row->identity_hash, $status, $row->issue_code, $row->http_status, $row->kind, null,

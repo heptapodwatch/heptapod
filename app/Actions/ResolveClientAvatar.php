@@ -30,7 +30,7 @@ final readonly class ResolveClientAvatar
                 throw new \LogicException('Client logo requires the avatar conversion and backing backfill.');
             }
 
-            return new ClientAvatarData(route('clients.logo', ['client' => $client->id, 'hash' => $hash], false), StoredValue::enum($backing, SiteIconBacking::None), ClientAvatarSource::Uploaded);
+            return new ClientAvatarData(route('clients.logo', ['client' => $client->id, 'hash' => $hash], false), StoredValue::enum('media.avatar_backing', $backing, SiteIconBacking::None), ClientAvatarSource::Uploaded);
         }
         $chosen = $client->sites->first(static fn (Site $site): bool => $site->id === $client->avatar_site_id && $site->icon_hash !== null);
         $site = $chosen ?? $this->automaticSite($client);

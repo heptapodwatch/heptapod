@@ -6,6 +6,7 @@ namespace Heptapod\Addons\Sitemap;
 
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\SecretRedactor;
+use Heptapod\Contracts\StoredValue;
 
 final readonly class SitemapXmlProblem
 {
@@ -31,8 +32,13 @@ final readonly class SitemapXmlProblem
     public static function presentation(array $issue): ?CheckRunPresentationPartData
     {
         // A reason only a newer release knows reads like an issue without diagnostics.
-        $reason = isset($issue['xml_reason']) ? SitemapXmlReason::tryFrom($issue['xml_reason']) : null;
+        if (! isset($issue['xml_reason'])) {
+            return null;
+        }
+        $reason = SitemapXmlReason::tryFrom($issue['xml_reason']);
         if ($reason === null) {
+            StoredValue::unknown('sitemap.xml_reason', $issue['xml_reason']);
+
             return null;
         }
         $params = array_intersect_key($issue, array_flip(['xml_line', 'xml_element']));

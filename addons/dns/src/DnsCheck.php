@@ -39,6 +39,7 @@ use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Validator;
 use Pdp\Domain;
 use Spatie\Dns\Support\Types;
@@ -189,6 +190,8 @@ final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvid
                 default => null,
             };
             if ($key === null) {
+                StoredValue::unknown('dns.retained_issue_type', $type);
+
                 continue;
             }
             $parts[] = new CheckRunPresentationPartData($key, lists: $lists);

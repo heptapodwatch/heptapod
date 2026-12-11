@@ -97,9 +97,6 @@ impl DnsConfig {
         let ignored_record_types = match obj.and_then(|m| m.get("ignored_record_types")) {
             None => Vec::new(),
             Some(Value::Array(items)) => {
-                if items.len() > IGNORED_RECORD_TYPE_ALLOWLIST.len() {
-                    return Err("Too many ignored_record_types entries.".to_owned());
-                }
                 let mut seen = HashSet::with_capacity(items.len());
                 let mut out = Vec::with_capacity(items.len());
                 for item in items {
@@ -107,8 +104,9 @@ impl DnsConfig {
                         return Err("ignored_record_types entries must be strings.".to_owned());
                     };
                     let upper = raw.to_ascii_uppercase();
+                    // A type only a newer release offers is skipped, like Schema::knownValues in PHP.
                     if !IGNORED_RECORD_TYPE_ALLOWLIST.contains(&upper.as_str()) {
-                        return Err(format!("Unknown ignored DNS record type: {raw}."));
+                        continue;
                     }
                     if !seen.insert(upper.clone()) {
                         return Err(format!("Duplicate ignored DNS record type: {upper}."));

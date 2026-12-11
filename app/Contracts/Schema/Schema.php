@@ -40,19 +40,74 @@ final class Schema extends Data
     }
 
     /**
-     * Stored values read at send, run or merge time: root keys only a newer release writes are dropped (and logged once),
-     * so validateConfig judges only the fields this release knows. Never for input from a request or an import.
+     * Stored values read at send or run time: what only a newer release writes is dropped (and logged), so validateConfig
+     * judges only what this release knows and a dropped field falls back to its default. That is a root key this schema
+     * lacks, an option an `in:` rule does not list, and such list items (a list left empty is dropped whole). Never for
+     * input from a request or an import, and a save keeps what is dropped here (keepingStored).
      *
      * @param  array<string, mixed>  $values
      * @return array<string, mixed>
      */
     public function knownValues(#[\SensitiveParameter] array $values): array
     {
-        foreach (array_keys(array_diff_key($values, $this->fields)) as $key) {
-            StoredValue::unknown('config key', $key);
+        $known = [];
+        foreach ($values as $key => $value) {
+            $field = $this->fields[$key] ?? null;
+            if ($field === null) {
+                StoredValue::unknown('config key', $key);
+
+                continue;
+            }
+            $options = $field->options();
+            if ($options !== null && is_string($value) && ! in_array($value, $options, true)) {
+                StoredValue::unknown('config.'.$key, $value);
+
+                continue;
+            }
+            $items = $field->items;
+            $itemOptions = $items?->options();
+            if ($items instanceof Field && $itemOptions !== null && is_array($value) && array_is_list($value)) {
+                $listed = array_values(array_filter($value, static fn (mixed $item): bool => ! is_string($item) || in_array($items->normalize($item), $itemOptions, true)));
+                if (count($listed) !== count($value)) {
+                    StoredValue::unknown('config.'.$key, json_encode($value, JSON_THROW_ON_ERROR));
+                    if ($listed === []) {
+                        continue;
+                    }
+                    $value = $listed;
+                }
+            }
+            $known[$key] = $value;
         }
 
-        return array_intersect_key($values, $this->fields);
+        return $known;
+    }
+
+    /**
+     * The config a save writes: the validated fields, plus every stored root value that knownValues() would drop and the
+     * request did not set, unchanged and in its stored public or encrypted place. A save on this release never deletes
+     * or rewrites what a newer release stored and the user did not edit here.
+     *
+     * @param  ValidatedConfig  $stored  the persisted config: public part and decrypted secrets
+     * @param  array<array-key, mixed>  $incoming  the request's config fields
+     */
+    public function keepingStored(ValidatedConfig $validated, ValidatedConfig $stored, array $incoming): ValidatedConfig
+    {
+        $storedPublic = $stored->public;
+        $storedSecrets = $stored->secrets();
+        /** @var array<string, mixed> $public */
+        $public = json_decode(json_encode((object) $storedPublic, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        /** @var array<string, mixed> $values */
+        $values = array_replace_recursive($public, $storedSecrets);
+        $known = $this->knownValues($values);
+        $kept = [];
+        foreach ($values as $key => $value) {
+            if (! array_key_exists($key, $incoming) && (! array_key_exists($key, $known) || $known[$key] !== $value)) {
+                $kept[$key] = true;
+            }
+        }
+
+        return new ValidatedConfig([...$validated->public, ...array_intersect_key($storedPublic, $kept)],
+            [...$validated->secrets(), ...array_intersect_key($storedSecrets, $kept)]);
     }
 
     /**
