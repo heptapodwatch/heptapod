@@ -1620,15 +1620,15 @@ mod tests {
                             ));
                         }
                         RecordType::CAA => {
-                            resp.add_answer(Record::from_rdata(
-                                name,
-                                300,
-                                RData::CAA(CAA::new_issue(
-                                    false,
-                                    Some(Name::from_ascii("letsencrypt.org").unwrap()),
-                                    Vec::new(),
-                                )),
-                            ));
+                            let mut caa = CAA::new_issue(
+                                false,
+                                Some(Name::from_ascii("letsencrypt.org").unwrap()),
+                                Vec::new(),
+                            );
+                            if qname == "upper.example." {
+                                caa.tag = "Issue".to_owned();
+                            }
+                            resp.add_answer(Record::from_rdata(name, 300, RData::CAA(caa)));
                         }
                         RecordType::SOA => {
                             resp.add_answer(Record::from_rdata(
@@ -1706,6 +1706,12 @@ mod tests {
         let caa = resolver.resolve("ok.example", "CAA", None).await.unwrap();
         assert_eq!(caa.records[0]["flags"], json!(0));
         assert_eq!(caa.records[0]["tag"], json!("issue"));
+        // A known tag in another wire case is stored lowercase, as hickory 0.25 did.
+        let upper = resolver
+            .resolve("upper.example", "CAA", None)
+            .await
+            .unwrap();
+        assert_eq!(upper.records[0]["tag"], json!("issue"));
         assert_eq!(caa.records[0]["value"], json!("letsencrypt.org"));
         let soa = resolver.resolve("ok.example", "SOA", None).await.unwrap();
         assert_eq!(
