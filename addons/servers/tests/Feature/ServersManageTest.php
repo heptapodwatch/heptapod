@@ -565,6 +565,8 @@ it('gives Status the servers summary and every open issue in the alert\'s words,
     $full = reportingServer('files');
     $quiet = reportingServer('staging');
     reportingServer('healthy');
+    // Added, never reported: Awaiting, which the Servers ring shows as Pending, never OK.
+    Server::named('new')->issueToken();
     $opened = CarbonImmutable::parse('2026-11-27T06:30:00Z');
     ServerIssue::query()->create(['server_id' => $full->id, 'kind' => 'disk_full', 'scope' => '/data', 'opened_at' => $opened,
         'opened_values' => ['value' => 91.0, 'threshold' => 90, 'minutes' => 15]]);
@@ -575,7 +577,7 @@ it('gives Status the servers summary and every open issue in the alert\'s words,
         'opened_values' => ['value' => 95.0, 'threshold' => 90, 'minutes' => 15], 'resolved_values' => ['resolution' => 'recovered', 'resolved_value' => 40.0]]);
 
     $this->actingAs(manageUser('Owner'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('servers.total', 3)->has('servers.issues', 2)
+        ->where('servers.total', 4)->where('servers.awaiting', 1)->has('servers.issues', 2)
         // The mark and the Servers ring: "No report" alone is a Check error, any other open issue a failure.
         ->where('overallHealth.mark.servers_failed', 1)->where('overallHealth.mark.servers_check_error', 1)
         // Newest first.

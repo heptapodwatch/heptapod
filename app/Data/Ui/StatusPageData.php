@@ -31,5 +31,6 @@ final class StatusPageData extends Data
         public readonly ClosureLazy|int $attention_total,
         public readonly ClosureLazy|StatusServersData|null $servers,
         public readonly ClosureLazy|array|null $system,
+        public readonly ClosureLazy|bool $can_create,
     ) {}
 }

@@ -60,9 +60,10 @@ final class StatusController extends Controller
                 }
                 $issues = app(ServerIssues::class);
 
-                return new StatusServersData($issues->serverCount(), $issues->open(app()->getLocale(), User::viewerTimezone($user)));
+                return new StatusServersData($issues->serverCount(), $issues->awaitingCount(), $issues->open(app()->getLocale(), User::viewerTimezone($user)));
             }),
             system: Lazy::closure(static fn (): ?array => Capability::Manage->allows($user) ? SystemIssueData::open() : null),
+            can_create: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
         ));
     }
 }

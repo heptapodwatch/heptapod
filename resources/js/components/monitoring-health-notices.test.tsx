@@ -56,7 +56,7 @@ it('renders no notice when monitoring health has no causes', () => {
 it('leaves out the causes the page lists itself, so each shows once', () => {
     causes = [
         {
-            title_key: 'Disk space is low or cannot be measured',
+            title_key: 'system_issue.disk_space.unreadable.title',
             action_key: 'Open System health',
             href: '/system',
         },
@@ -72,7 +72,7 @@ it('leaves out the causes the page lists itself, so each shows once', () => {
             description=""
             notices={
                 <MonitoringHealthNotices
-                    except={['Disk space is low or cannot be measured']}
+                    except={['system_issue.disk_space.unreadable.title']}
                 />
             }
         />,

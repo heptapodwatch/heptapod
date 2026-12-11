@@ -7,7 +7,9 @@ use Heptapod\Actions\MarkBackupRunning;
 use Heptapod\Actions\ReconcileQueuedWork;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Jobs\RunBackupNow;
+use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
+use Heptapod\SystemHealth\SystemIssueKind;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Queue\Connectors\ConnectorInterface;
 use Illuminate\Queue\NullQueue;
@@ -17,6 +19,22 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Events\BackupWasSuccessful;
+
+it('calls the archive disk unreachable exactly while System health cannot measure it', function (): void {
+    Storage::fake('backups');
+    $owner = User::factory()->create();
+    $owner->assignRole('Owner');
+    $this->actingAs($owner)->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('reachable', true);
+
+    $root = config()->string('filesystems.disks.backups.root');
+    $issue = SystemIssue::query()->create(['kind' => SystemIssueKind::DiskSpaceLow, 'scope' => $root,
+        'details' => ['path' => $root, 'severity' => 'unreadable', 'reason' => 'missing'], 'opened_at' => now()]);
+    $this->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('reachable', false);
+
+    // Low space is still reachable.
+    $issue->update(['details' => ['path' => $root, 'severity' => 'warning', 'free_percent' => '15.00']]);
+    $this->getJson(route('system.backups.data'))->assertOk()->assertJsonPath('reachable', true);
+});
 
 it('queues one Owner backup and reports the observed result without exception contents', function (): void {
     Storage::fake('backups');

@@ -3,6 +3,8 @@
     "status.need_attention_other": "{{count}} of {{total}} need attention",
     "status.all_ok_one": "{{count}} of {{count}} is OK",
     "status.all_ok_other": "All {{count}} are OK",
+    "status.some_ok_one": "{{count}} of {{total}} is OK",
+    "status.some_ok_other": "{{count}} of {{total}} are OK",
     "status.no_sites": "No sites yet.",
     "status.no_servers": "No servers yet.",
     "status.servers_count_one": "{{count}} server",
@@ -10,6 +12,7 @@
     "status.sites_ok": "No site needs attention.",
     "status.servers_ok": "No server needs attention.",
     "status.system_ok": "Heptapod is running normally.",
+    "status.system_clear": "No system issue needs attention.",
     "status.all_servers": "All servers",
     "status.and_more_one": "and {{count}} more",
     "status.and_more_other": "and {{count}} more"

@@ -241,20 +241,30 @@ function ResponseCard({ page, check }: { page: Page; check: Check }) {
                 }
             />
             {/* Peaks, not averages: the caption says so, and the summary replaces the decorative line for screen readers. */}
-            <div className="space-y-1">
-                <Sparkline
-                    data={page.site.response}
-                    state={uptime ? checkState(uptime) : 'ok'}
-                    decorative
-                    color={responseLineColor(page.site.checks)}
-                />
-                <span className="sr-only">
-                    {responseTimeSummary(page.site.response, t, format)}
-                </span>
-                <p aria-hidden="true" className="text-xs text-muted-foreground">
-                    {t('site_overview.response_peaks')}
+            {page.site.response.filter((point) => point.value !== null).length <
+            2 ? (
+                <p className="text-xs text-muted-foreground">
+                    {t('No measurements in this range yet')}
                 </p>
-            </div>
+            ) : (
+                <div className="space-y-1">
+                    <Sparkline
+                        data={page.site.response}
+                        state={uptime ? checkState(uptime) : 'ok'}
+                        decorative
+                        color={responseLineColor(page.site.checks)}
+                    />
+                    <span className="sr-only">
+                        {responseTimeSummary(page.site.response, t, format)}
+                    </span>
+                    <p
+                        aria-hidden="true"
+                        className="text-xs text-muted-foreground"
+                    >
+                        {t('site_overview.response_peaks')}
+                    </p>
+                </div>
+            )}
         </LaunchpadCard>
     );
 }

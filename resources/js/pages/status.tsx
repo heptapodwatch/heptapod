@@ -1,9 +1,10 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Globe, Plus } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { AlertingNotices } from '@/components/alerting-notices';
+import { EmptyState } from '@/components/empty-state';
 import { Link } from '@/components/link';
 import { MonitoringHealthNotices } from '@/components/monitoring-health-notices';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
@@ -29,7 +30,7 @@ import { useFormat } from '@/hooks/use-format';
 import { useLiveReload } from '@/hooks/use-live';
 import { stateCountOrder, statusLabels } from '@/lib/status';
 import { index as serversIndex, show as serverShow } from '@/routes/servers';
-import { index as sitesIndex } from '@/routes/sites';
+import { create as sitesCreate, index as sitesIndex } from '@/routes/sites';
 import { health as systemHealth } from '@/routes/system';
 
 type Tiles = Heptapod.Data.Ui.DashboardTilesData;
@@ -67,6 +68,7 @@ export default function Status({
     attention_total,
     servers,
     system,
+    can_create,
 }: Heptapod.Data.Ui.StatusPageData) {
     useLiveReload(
         ['state.changed'],
@@ -110,12 +112,24 @@ export default function Status({
     const serversFailed = mark?.servers_failed ?? 0;
     const serversUnchecked = mark?.servers_check_error ?? 0;
     // `none`: what the box says while there is nothing of its kind yet.
-    const count = (total: number, attention: number, none: string) =>
+    const count = (
+        total: number,
+        attention: number,
+        ok: number,
+        none: string,
+    ) =>
         total === 0
             ? t(none)
             : attention > 0
               ? t('status.need_attention', { count: attention, total })
-              : t('status.all_ok', { count: total });
+              : ok < total
+                ? t('status.some_ok', { count: ok, total })
+                : t('status.all_ok', { count: total });
+    const serversOk =
+        (servers?.total ?? 0) -
+        serversFailed -
+        serversUnchecked -
+        (servers?.awaiting ?? 0);
     return (
         <>
             <Head title={t('Status')} />
@@ -141,6 +155,7 @@ export default function Status({
                         sentence={count(
                             tiles.sites,
                             attention_total,
+                            tiles.ok,
                             'status.no_sites',
                         )}
                         detail={stateCountOrder
@@ -152,8 +167,7 @@ export default function Status({
                             .map(
                                 (state) =>
                                     `${format.number(Number(tiles[tileColumns[state]]))} ${t(statusLabels[state])}`,
-                            )
-                            .join(' · ')}
+                            )}
                     />
                     {servers && (
                         <SummaryBox
@@ -164,14 +178,14 @@ export default function Status({
                                 sites: servers.total,
                                 check_errors: serversUnchecked,
                                 failed: serversFailed,
-                                ok:
-                                    servers.total -
-                                    serversFailed -
-                                    serversUnchecked,
+                                // As on Servers: a server awaiting its first report is Pending, never OK.
+                                pending: servers.awaiting,
+                                ok: serversOk,
                             }}
                             sentence={count(
                                 servers.total,
                                 serversFailed + serversUnchecked,
+                                serversOk,
                                 'status.no_servers',
                             )}
                             totalFact={t('status.servers_count', {
@@ -181,7 +195,12 @@ export default function Status({
                                 ...new Set(
                                     serverIssues.map((issue) => issue.name),
                                 ),
-                            ].join(' · ')}
+                                ...(servers.awaiting > 0
+                                    ? [
+                                          `${format.number(servers.awaiting)} ${t('servers.state.awaiting')}`,
+                                      ]
+                                    : []),
+                            ]}
                         />
                     )}
                     {system && (
@@ -202,10 +221,12 @@ export default function Status({
                             }
                             detail={
                                 system.length > 1
-                                    ? t('status.and_more', {
-                                          count: system.length - 1,
-                                      })
-                                    : ''
+                                    ? [
+                                          t('status.and_more', {
+                                              count: system.length - 1,
+                                          }),
+                                      ]
+                                    : []
                             }
                         />
                     )}
@@ -251,6 +272,22 @@ export default function Status({
                                 ),
                             })}
                             pagination={sites_pagination}
+                        />
+                    ) : tiles.sites === 0 ? (
+                        <EmptyState
+                            icon={Globe}
+                            title={t('No sites monitored yet')}
+                            description={t('Add a site to start monitoring.')}
+                            action={
+                                can_create && (
+                                    <Button asChild>
+                                        <Link href={sitesCreate.url()}>
+                                            <Plus />
+                                            {t('Add site')}
+                                        </Link>
+                                    </Button>
+                                )
+                            }
                         />
                     ) : (
                         <AllClear>{t('status.sites_ok')}</AllClear>
@@ -326,7 +363,7 @@ export default function Status({
                                 ))}
                             </IssueList>
                         ) : (
-                            <AllClear>{t('status.system_ok')}</AllClear>
+                            <AllClear>{t('status.system_clear')}</AllClear>
                         )}
                     </section>
                 )}
@@ -348,7 +385,8 @@ function SummaryBox({
     href: string;
     tiles: Tiles;
     sentence: string;
-    detail: string;
+    /** Facts in one muted line; each wraps only as a whole. */
+    detail: string[];
     /** See SitesStateRing. */
     totalFact?: string | null;
 }) {
@@ -376,9 +414,14 @@ function SummaryBox({
                 />
                 <div className="min-w-0 space-y-0.5">
                     <p className="font-medium break-words">{sentence}</p>
-                    {detail && (
+                    {detail.length > 0 && (
                         <p className="text-xs text-muted-foreground">
-                            {detail}
+                            {detail.map((fact, index) => (
+                                <span key={fact} className="whitespace-nowrap">
+                                    {index > 0 && ' · '}
+                                    {fact}
+                                </span>
+                            ))}
                         </p>
                     )}
                 </div>

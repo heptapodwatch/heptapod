@@ -53,7 +53,9 @@ final readonly class ShellHealthReader
                     AND (checks.latest_run_ended_at IS NULL OR checks.latest_run_ended_at < ?)) AS stale_count
                 SQL, [$staleBefore, $staleBefore, $staleBefore]);
         // The mark's sites, read through the projection behind the /sites state filter, so they are the rows on Status.
-        $siteStates = DB::query()->fromSub($this->sites->projectedForSearch($user), 'visible_sites');
+        // A viewer without sites (no instance role) reads no projection: the policy refuses it one.
+        $siteStates = DB::query()->fromSub($siteIds === [] ? DB::query()->selectRaw('NULL::text AS state')->whereRaw('false')
+            : $this->sites->projectedForSearch($user), 'visible_sites');
         foreach (SiteStatus::broken() as $status) {
             $siteStates->selectRaw('count(*) FILTER (WHERE state = ?) AS '.self::markColumn($status), [$status->value]);
         }

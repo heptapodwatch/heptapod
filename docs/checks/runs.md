@@ -9,7 +9,7 @@ Every enabled check runs on its schedule across one of Heptapod's three worker q
 
 The **Runs** page has two sections: the **Live run board** at the top, with one lane for **Queued** and one for **Running** checks, and **Attempt history** below. Finished runs are in Attempt history, which also includes skipped and cancelled runs. Upcoming scheduled due times live on **Upcoming**, not on Runs.
 
-In the sidebar, the badge next to **System** counts **Late** checks only. A check is marked **Late** when it has not started within `max(60 seconds, 10% of its interval)` after its due time, and shows **Late by** with the delay.
+A check is marked **Late** when it has not started within `max(60 seconds, 10% of its interval)` after its due time, and shows **Late by** with the delay.
 
 ### States and results
 

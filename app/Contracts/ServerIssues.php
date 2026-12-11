@@ -34,6 +34,9 @@ interface ServerIssues
     /** How many servers there are. */
     public function serverCount(): int;
 
+    /** How many servers have not reported yet ("Awaiting first report"); they have no issue until their first report. */
+    public function awaitingCount(): int;
+
     /** Until when the server's alerts are snoozed; null when they are not, or the server is gone. Read live, never cached. */
     public function snoozedUntil(int $serverId): ?CarbonImmutable;
 }

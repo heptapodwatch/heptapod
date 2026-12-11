@@ -109,6 +109,11 @@ final class DatabaseServerIssues implements ServerIssues
         return count($this->serverIds());
     }
 
+    public function awaitingCount(): int
+    {
+        return DB::table('servers')->whereNull('last_report_at')->count();
+    }
+
     public function snoozedUntil(int $serverId): ?CarbonImmutable
     {
         $until = DB::table('servers')->where('id', $serverId)->value('snoozed_until');

@@ -2359,9 +2359,11 @@ readonly tiles: Heptapod.Data.Ui.DashboardTilesData,
 readonly attention_total: number,
 readonly servers: Heptapod.Data.Ui.StatusServersData | null,
 readonly system: Heptapod.SystemHealth.SystemIssueData[] | null,
+readonly can_create: boolean,
 };
 export type StatusServersData = {
 readonly total: number,
+readonly awaiting: number,
 readonly issues: Heptapod.Contracts.ServerIssueRowData[],
 };
 export type SystemHealthPageData = {
