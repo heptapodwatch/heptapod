@@ -555,10 +555,11 @@ it('reads no server table while servers are off, none for Members and one for Ow
     config(['heptapod.features.servers' => true]);
     [$on, $serverQueriesOn] = $count();
 
-    // Off, no query touches a server table; on, Members still read none and Owners one.
+    // Off, no query touches a server table; on, Members still read none and Owners one more: the page's own read. The
+    // mark's read of the open server issues also names servers, to leave out the own host (HostServer).
     expect($serverQueriesOff)->toBe([])
         ->and($on - $off)->toBeLessThanOrEqual($role === 'Member' ? 0 : 1)
-        ->and(count($serverQueriesOn))->toBe($role === 'Member' ? 0 : 1);
+        ->and(count($serverQueriesOn))->toBe($role === 'Member' ? 0 : 2);
 })->with([['Owner', 'overview'], ['Owner', 'settings'], ['Member', 'overview']]);
 
 it('gives Status the servers summary and every open issue in the alert\'s words, and nothing to a Member or while servers are off', function (): void {

@@ -79,6 +79,8 @@ services:
             - backups:/backups
             - caddy_data:/data
             - caddy_config:/config
+            # The host agent's endpoint and token, written on start after the migrations (heptapod:host-agent).
+            - host_agent:/etc/heptapod-agent
         healthcheck:
             test: ['CMD', 'sh', '/app/docker/prod/healthcheck.sh']
             interval: 30s
@@ -132,6 +134,34 @@ services:
         volumes: []
         # In-flight checks drain on stop: the longest (a crawl) ends within its 1200 s deadline plus 15 s.
         stop_grace_period: 1275s
+
+    # Heptapod's own host (System → Server): the server agent from the app image reads the host through its / mounted
+    # read-only and reports every minute to the app's internal listener (port 8081, never published). No .env.prod, no
+    # capabilities, a read-only root and the nobody user; label=disable because SELinux hides the host's files from a
+    # labelled container. Its host mounts come from /host/proc/1/mountinfo, so it needs no host PID namespace.
+    host-agent:
+        <<: *runtime
+        image: *app-image
+        entrypoint: ['/usr/local/bin/heptapod-agent']
+        command: ['--host-root', '/host']
+        init: true
+        user: '65534:65534'
+        environment:
+            CREDENTIALS_DIRECTORY: /etc/heptapod-agent
+        mem_limit: 32m
+        memswap_limit: 32m
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true', 'label=disable']
+        read_only: true
+        networks: [backend]
+        volumes:
+            - /:/host:ro,rslave
+            - host_agent:/etc/heptapod-agent:ro
+        healthcheck:
+            disable: true
+        depends_on:
+            app:
+                condition: service_healthy
 
     reverb:
         <<: *app
@@ -242,3 +272,4 @@ volumes:
     redis:
     caddy_data:
     caddy_config:
+    host_agent:

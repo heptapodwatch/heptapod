@@ -109,6 +109,22 @@ for cold in 1; do
         dc exec -T "$service" sh /app/docker/prod/healthcheck.sh
     done
     echo 'PASS: web, Reverb, worker, dispatcher, scheduler and engine image role healthchecks'
+    # Heptapod's own host (System → Server): the bundled agent reports the host over the internal listener; the app wrote
+    # its endpoint and token on start, so nobody did anything.
+    host=
+    for attempt in $(seq 1 90); do
+        host=$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT hostname FROM servers WHERE own_host AND last_report_at IS NOT NULL"')
+        [ -z "$host" ] || break
+        sleep 1
+    done
+    if [ -z "$host" ]; then dc logs --tail=50 host-agent >&2; echo 'The host agent did not report within 90 s' >&2; exit 1; fi
+    # The listener is never published and serves nothing but the report path; the agent's container holds no secret but its token.
+    docker inspect "$(dc ps -q app)" | jq -e '.[0].HostConfig.PortBindings | has("8081/tcp") | not' >/dev/null
+    [ "$(dc exec -T app curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/login)" = 404 ]
+    if docker inspect "$(dc ps -q host-agent)" | jq -e '.[0].Config.Env[] | select(startswith("APP_KEY=") or startswith("DB_PASSWORD="))' >/dev/null; then
+        echo 'The host agent received the instance secrets' >&2; exit 1
+    fi
+    echo "PASS: the host agent reports host $host over the unpublished internal listener, without an operator step or instance secrets"
     # With HEPTAPOD_RUST_ENGINE_CHECK_TYPES empty the engine runs no PHP and advertises no type: PHP keeps every check.
     engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
     printf '%s\n' "$engine_processes" | grep -qx heptapod-engine
@@ -212,7 +228,7 @@ echo 'PASS: upgrade entry point sets shared maintenance, HTTP 503, independent S
 # Report-only: memory.peak already holds each cgroup's maximum since boot, so one read
 # after the upgrade covers the boot, probe and upgrade load without a timed sampling loop.
 total=0
-for service in app reverb worker dispatcher scheduler engine postgres redis nginx; do
+for service in app reverb worker dispatcher scheduler engine host-agent postgres redis nginx; do
     counters=$(dc exec -T "$service" cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.max)
     # Three whitespace-separated numeric counters, not one argument.
     # shellcheck disable=SC2086

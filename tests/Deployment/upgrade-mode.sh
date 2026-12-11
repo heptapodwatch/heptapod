@@ -188,7 +188,7 @@ done
 : > docker-operations.log
 PATH="$fresh/no-jq:$fresh/bin" env -u COMPOSE_FILE ./scripts/upgrade.sh > missing-jq.log 2>&1
 [ "$(grep -c 'optional host jq missing; worker stderr and container exit/OOM diagnostics are NOT captured' missing-jq.log)" = 2 ]
-grep -q '^compose.prod.yaml | --env-file .env.prod up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis lighthouse lighthouse-proxy$' docker-operations.log
+grep -q '^compose.prod.yaml | --env-file .env.prod up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis host-agent lighthouse lighthouse-proxy$' docker-operations.log
 cmp before.env .env.prod
 printf 'PASS: missing optional jq warns at both capture points; upgrade completes without configuration changes\n'
 # An RC installation lacks every Reverb setting; upgrade must supply the

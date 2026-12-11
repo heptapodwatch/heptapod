@@ -211,7 +211,7 @@ it('removes a server with its samples', function (): void {
     expect(Server::query()->count())->toBe(0)->and(DB::table('server_samples')->count())->toBe(0);
 });
 
-it('deletes only samples older than 14 days on its hourly schedule, and nothing while switched off', function (): void {
+it('deletes only samples older than 14 days on its hourly schedule, also while switched off (the own host always reports)', function (): void {
     $this->actingAs(serversUser('Owner'));
     $this->post('/servers', ['name' => 'web-1']);
     $server = Server::query()->sole();
@@ -221,8 +221,6 @@ it('deletes only samples older than 14 days on its hourly schedule, and nothing 
     expect($prune->expression)->toBe('0 * * * *');
 
     serversSwitch(false);
-    expect($prune->filtersPass(app()))->toBeFalse();
-    serversSwitch(true);
     expect($prune->filtersPass(app()))->toBeTrue();
     $prune->run(app());
 

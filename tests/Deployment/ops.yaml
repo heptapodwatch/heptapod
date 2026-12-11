@@ -16,7 +16,8 @@ services:
         pull_policy: never
         read_only: true
         tmpfs: ['/tmp:mode=1777']
-        volumes: !override ['backups:/backups']
+        volumes:
+            !override ['backups:/backups', 'host_agent:/etc/heptapod-agent']
         ports: !reset []
         env_file: !reset []
         environment: &url-environment

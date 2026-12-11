@@ -60,6 +60,25 @@ http://:8080 {
     }
 }
 
+# The bundled host agent's reports (the host-agent service), over the Compose backend network: this port is never
+# published, so the token's plain HTTP never leaves the Compose project. Nothing else answers here.
+http://:8081 {
+    header X-Content-Type-Options nosniff
+    @report path /agent/v1/report
+    handle @report {
+        request_body {
+            max_size 16KiB
+        }
+        root * /app/public
+        php_server {
+            import php-{$HEPTAPOD_WEB_MODE:worker}
+        }
+    }
+    handle {
+        respond 404
+    }
+}
+
 {$SERVER_NAME} {
     root * /app/public
     encode zstd gzip
