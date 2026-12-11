@@ -34,20 +34,3 @@ export function useIsMobile(): boolean {
         getServerSnapshot,
     );
 }
-
-const smMql =
-    typeof window === 'undefined'
-        ? undefined
-        : window.matchMedia('(max-width: 639px)');
-
-/** Below Tailwind's sm breakpoint (640 px): where card toolbars fold their actions into one menu. */
-export function useIsBelowSm(): boolean {
-    return useSyncExternalStore(
-        (callback) => {
-            smMql?.addEventListener('change', callback);
-            return () => smMql?.removeEventListener('change', callback);
-        },
-        () => smMql?.matches ?? false,
-        getServerSnapshot,
-    );
-}

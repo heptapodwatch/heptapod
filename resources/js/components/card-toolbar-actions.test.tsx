@@ -11,21 +11,14 @@ vi.mock('react-i18next', () => ({
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.resetModules();
 });
 
-/** Loads the toolbar with the viewport matching (or not) the below-640 px query its hook reads at import. */
+/** Renders the toolbar in a card of the given width: it folds by the card's width, never the window's. */
 async function toolbarAt(width: number, primaryMode = false) {
-    vi.stubGlobal(
-        'matchMedia',
-        (query: string) =>
-            ({
-                matches:
-                    query === '(max-width: 639px)' ? width < 640 : width < 768,
-                media: query,
-                addEventListener: () => {},
-                removeEventListener: () => {},
-            }) as unknown as MediaQueryList,
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(
+        width,
     );
     vi.stubGlobal(
         'ResizeObserver',
@@ -41,28 +34,30 @@ async function toolbarAt(width: number, primaryMode = false) {
     const copy = vi.fn();
     const primary = vi.fn();
     render(
-        <CardToolbarActions
-            outside={<p>fallback dialog</p>}
-            primary={
-                primaryMode ? (
-                    <PageHeaderAction onClick={primary}>
-                        Send test
-                    </PageHeaderAction>
-                ) : undefined
-            }
-        >
-            <PageHeaderAction variant="outline" onClick={copy}>
-                Copy
-            </PageHeaderAction>
-            <PageHeaderAction variant="outline" onClick={send}>
-                Send to client…
-            </PageHeaderAction>
-        </CardToolbarActions>,
+        <div data-slot="card">
+            <CardToolbarActions
+                outside={<p>fallback dialog</p>}
+                primary={
+                    primaryMode ? (
+                        <PageHeaderAction onClick={primary}>
+                            Send test
+                        </PageHeaderAction>
+                    ) : undefined
+                }
+            >
+                <PageHeaderAction variant="outline" onClick={copy}>
+                    Copy
+                </PageHeaderAction>
+                <PageHeaderAction variant="outline" onClick={send}>
+                    Send to client…
+                </PageHeaderAction>
+            </CardToolbarActions>
+        </div>,
     );
     return { send, copy, primary };
 }
 
-it('shows every card action as a button from 640 px', async () => {
+it('shows every card action as a button in a card of 512 px and wider', async () => {
     const { send } = await toolbarAt(1440);
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send to client…' }));
@@ -70,7 +65,7 @@ it('shows every card action as a button from 640 px', async () => {
     expect(screen.getByText('fallback dialog')).toBeTruthy();
 });
 
-it('keeps the primary visible and fires the overflow menu actions at 1440 px', async () => {
+it('keeps the primary visible and fires the overflow menu actions in a wide card', async () => {
     const { send, copy, primary } = await toolbarAt(1440, true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Send test' }));
@@ -90,7 +85,7 @@ it('keeps the primary visible and fires the overflow menu actions at 1440 px', a
     expect(send).toHaveBeenCalledOnce();
 });
 
-it('folds the card actions into one More actions menu below 640 px', async () => {
+it('folds the card actions into one More actions menu in a card narrower than 512 px', async () => {
     const { send } = await toolbarAt(390);
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
     fireEvent.pointerDown(
