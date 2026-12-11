@@ -18,7 +18,7 @@ import type { SiteState } from '@/types/monitoring';
 const recoveredMs = 2200;
 
 export type BrandState = {
-    /** What is broken now across sites, servers and Heptapod itself (ShellMarkData). */
+    /** What is broken now across sites, servers and Heptapod itself, plus stopped monitoring or alerting (ShellMarkData). */
     count: number;
     /** Down or Failed among it: the digit is red. During the recovered one-shot, the tone it recovered from. */
     failing: boolean;
@@ -101,7 +101,11 @@ export function BrandLink({
     return (
         <Tooltip>
             <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-            <TooltipContent side={tooltipSide} align="start">
+            {/* Below the centred phone brand, centred too: aligned to its start it ran off the right edge at 390 px. */}
+            <TooltipContent
+                side={tooltipSide}
+                align={tooltipSide === 'bottom' ? 'center' : 'start'}
+            >
                 <TooltipDetails
                     subject={
                         <>
@@ -188,6 +192,16 @@ export function useBrandState(): BrandState {
           )
               .filter(([, line]) => line !== '')
               .map(([key, line]) => t(key, { states: line }))
+              .concat(
+                  mark.monitoring === 'ok'
+                      ? []
+                      : t(
+                            mark.monitoring === 'down'
+                                ? 'Monitoring stopped'
+                                : 'Monitoring degraded',
+                        ),
+                  mark.no_alert_route ? t('No alert route') : [],
+              )
         : [];
     return {
         update,

@@ -21,6 +21,7 @@ use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Enums\Role;
+use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\AlertRule;
 use Heptapod\Events\Notifications\DeliveryDecision;
 use Heptapod\Events\Notifications\IssueAlerts;
@@ -118,6 +119,8 @@ final readonly class SystemIssueMailer implements AlertRule
     /** One opening event per issue, and one pending delivery per current recipient the kind can reach. */
     public function queueOpening(SystemIssue $issue): void
     {
+        // Every opening passes here inside its transaction; open pages reload once it commits.
+        LiveSignal::forInstanceIssue();
         $event = $this->event($issue, 'system.issue_opened', $issue->opened_at, []);
         $this->insertDeliveries($event, $this->recipients()->filter(fn (NotificationDestination $channel): bool => $this->reachesOnOpen($issue->kind, $channel)));
     }
@@ -148,6 +151,7 @@ final readonly class SystemIssueMailer implements AlertRule
      */
     public function queueRecovery(SystemIssue $issue): void
     {
+        LiveSignal::forInstanceIssue();
         $this->lockRecovery($issue->id);
         $now = CarbonImmutable::now('UTC');
         $opening = Event::query()->where('system_issue_id', $issue->id)->where('type', 'system.issue_opened')->first();

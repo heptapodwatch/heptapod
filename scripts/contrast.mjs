@@ -99,6 +99,8 @@ for (const theme of ['dark', 'light']) {
         ['Primary button', 'primary-foreground', 'primary'],
         ['Down badge', 'status-down-foreground', 'status-down'],
         ['Destructive button', 'destructive-foreground', 'destructive'],
+        // A hovered or current row (SummaryRow) keeps its meta line readable on the accent.
+        ['Row meta on accent', 'muted-foreground', 'accent'],
     ]) {
         console.log(
             `| ${label} | 4.5 | ${report(ratio(colour(foreground), colour(background)), 4.5)} | | |`,

@@ -13,6 +13,7 @@ import {
 } from '@/components/monitoring';
 import { SiteServerCard } from '@/components/server-manage';
 import { Sparkline } from '@/components/sparkline';
+import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
 import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
@@ -156,10 +157,12 @@ function UptimeCard({ page, uptime }: { page: Page; uptime: Check }) {
         <LaunchpadCard title={t('Uptime')} siteId={page.site.id} check={uptime}>
             <div className="grid grid-cols-2 gap-4">
                 <StatTile
+                    level={3}
                     label={t('24 hours')}
                     value={percentage(page.uptime_ranges.hours24)}
                 />
                 <StatTile
+                    level={3}
                     label={t('30 days')}
                     value={percentage(page.uptime_ranges.days30)}
                 />
@@ -201,7 +204,9 @@ function LaunchpadCard({
     return (
         <Card className="min-w-0" data-launchpad-card={check.key}>
             <CardHeader>
-                <CardTitle>{title}</CardTitle>
+                <CardTitle>
+                    <SectionHeading>{title}</SectionHeading>
+                </CardTitle>
                 <CardAction>
                     <Button asChild variant="ghost">
                         <Link
@@ -211,6 +216,7 @@ function LaunchpadCard({
                             })}
                         >
                             {t('Open check')}
+                            <span className="sr-only"> {title}</span>
                             <ArrowRight aria-hidden="true" />
                         </Link>
                     </Button>
@@ -233,6 +239,7 @@ function ResponseCard({ page, check }: { page: Page; check: Check }) {
             check={check}
         >
             <StatTile
+                level={3}
                 label={t('Hourly average')}
                 value={
                     page.response_ms === null

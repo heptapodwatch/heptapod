@@ -41,7 +41,7 @@ it('offers incoming webhooks in channel settings and sends the provider payload'
     Http::assertSentCount(1);
     Http::assertSent(function (Request $request) use ($channel, $url): bool {
         $title = '[Test] Heptapod test notification';
-        $link = route('sites.index');
+        $link = route('status');
         expect($request->method())->toBe('POST')->and($request->url())->toBe($url);
         $payload = $request->data();
         match ($channel) {

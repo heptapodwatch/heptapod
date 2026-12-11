@@ -33,7 +33,7 @@ export default function PasskeyVerify({
             },
         }),
         onSuccess: (response) => {
-            router.visit(response.redirect ?? '/sites');
+            router.visit(response.redirect ?? '/status');
         },
     });
 

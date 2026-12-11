@@ -319,7 +319,7 @@ export default function SiteSettings({
     };
     return (
         <>
-            <Head title={`${site.identity.name} · ${t('Settings')}`} />
+            <Head title={`${site.identity.name} · ${t('Site settings')}`} />
             <SiteSectionsLayout
                 site={site}
                 client={client}

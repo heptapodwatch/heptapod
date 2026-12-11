@@ -82,8 +82,14 @@ it('offers every destination once and navigates to it', () => {
         selector: '[cmdk-group-heading]',
     }).parentElement!;
     expect(goTo.querySelectorAll('[cmdk-item]')).toHaveLength(hrefs.size);
-    // System and System health share /system: one command that keeps the G H hint.
-    expect(option('SystemG H')).toBeTruthy();
+    // System and System health share /system, Settings and Profile their address: one command each, named after the
+    // destination as `?` names it; the rail entry's title still finds it.
+    expect(option('System healthG H')).toBeTruthy();
+    expect(option('Profile')).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Settings' })).toBeNull();
+    fireEvent.change(screen.getByRole('combobox'), {
+        target: { value: 'quiet hours' },
+    });
     fireEvent.click(option('Alerts'));
     expect(visit).toHaveBeenCalledWith('/settings/alerts');
 });

@@ -154,6 +154,5 @@ it('excludes rust engine heartbeats from php dispatcher health checks', function
 
     expect(SystemIssue::query()->where('kind', SystemIssueKind::SchedulerStale)->whereNull('resolved_at')->exists())->toBeTrue()
         ->and($health->dispatcher->status)->toBe(HealthStatus::Down)
-        ->and($shell->status)->toBe(HealthStatus::Down)
-        ->and($shell->dispatcher_at)->toBe(now()->subMinutes(10)->toIso8601String());
+        ->and($shell->status)->toBe(HealthStatus::Down);
 });

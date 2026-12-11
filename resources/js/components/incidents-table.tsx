@@ -170,7 +170,11 @@ export function IncidentsTable({
         <span key="name" className="min-w-0">
             {name(row, linked)}
         </span>,
-        <TruncatedText key="check" label={t('Check')} content={check(row)}>
+        <TruncatedText
+            key="check"
+            label={t(siteOnly ? 'Check' : 'Source')}
+            content={check(row)}
+        >
             <span className="block truncate text-xs text-muted-foreground">
                 {check(row)}
             </span>
@@ -202,11 +206,6 @@ export function IncidentsTable({
             rowKey={(row) => row.key}
             rowHref={incidentRowHref}
             rowClassName={(row) => rowEmphasisClass(rowState(row))}
-            rowProps={(row) =>
-                row.incident
-                    ? { 'aria-label': incidentLabel(row.incident) }
-                    : {}
-            }
             breakpoint="xl"
             tableClassName="table-fixed"
             columns={(
@@ -217,7 +216,11 @@ export function IncidentsTable({
                         header: t(siteOnly ? 'Site' : 'Name'),
                         className: 'w-[26%]',
                     },
-                    { id: 'check', header: t('Check'), className: 'w-40' },
+                    {
+                        id: 'check',
+                        header: t(siteOnly ? 'Check' : 'Source'),
+                        className: 'w-40',
+                    },
                     { id: 'cause', header: t('Cause') },
                     { id: 'started', header: t('Started'), className: 'w-40' },
                     {

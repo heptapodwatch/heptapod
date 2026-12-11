@@ -91,63 +91,74 @@ export function AppSidebar({
             // Collapsed: pins flush to left-0 as a 3rem icon rail; border-r is the single consistent 1px hairline.
             className="left-[max(0px,calc((100%-var(--shell-width))/2))] group-data-[collapsible=icon]:left-0 before:absolute before:inset-y-0 before:right-full before:w-screen before:bg-sidebar"
         >
-            <SidebarHeader className="group-data-[collapsible=icon]:gap-1">
-                <SidebarMenu>
-                    <SidebarMenuItem>
-                        <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-                            <SidebarMenuButton
-                                size="lg"
-                                asChild
-                                // The lockup's p descender, hover step-apart and glow extend past the button box.
-                                className="min-w-0 flex-1 overflow-visible group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center [&>span:last-child]:overflow-visible"
-                            >
-                                <BrandLink
-                                    markOnly={!isMobile && state !== 'expanded'}
-                                />
-                            </SidebarMenuButton>
-                            {/* Keyboard shortcuts do not apply on touch; the collapsed rail keeps the logo mark and toggle. */}
-                            {!isMobile && (
-                                <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1">
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="text-muted-foreground group-data-[collapsible=icon]:hidden hover:bg-transparent hover:text-foreground active:bg-transparent dark:hover:bg-transparent"
-                                                aria-label={t(
-                                                    'Keyboard shortcuts',
-                                                )}
-                                                aria-haspopup="dialog"
-                                                onClick={onOpenShortcuts}
-                                            >
-                                                <Keyboard aria-hidden />
-                                            </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent side="bottom">
-                                            {t('Keyboard shortcuts')}{' '}
-                                            <Kbd>?</Kbd>
-                                        </TooltipContent>
-                                    </Tooltip>
-                                    <SidebarCollapseButton
-                                        tooltipSide={
-                                            collapsed ? 'right' : 'bottom'
+            {/* The brand and search are the desktop banner; in the phone drawer the header clears the Close button. */}
+            <header>
+                <SidebarHeader
+                    className={
+                        isMobile
+                            ? 'pr-12'
+                            : 'group-data-[collapsible=icon]:gap-1'
+                    }
+                >
+                    <SidebarMenu>
+                        <SidebarMenuItem>
+                            <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+                                <SidebarMenuButton
+                                    size="lg"
+                                    asChild
+                                    // The lockup's p descender, hover step-apart and glow extend past the button box.
+                                    className="min-w-0 flex-1 overflow-visible group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center [&>span:last-child]:overflow-visible"
+                                >
+                                    <BrandLink
+                                        markOnly={
+                                            !isMobile && state !== 'expanded'
                                         }
                                     />
-                                </div>
-                            )}
-                        </div>
-                    </SidebarMenuItem>
-                </SidebarMenu>
-                {props.auth.user && (
-                    <CommandPaletteTrigger
-                        collapsed={collapsed}
-                        onClick={(trigger) => {
-                            setOpenMobile(false);
-                            onOpenSearch(trigger);
-                        }}
-                    />
-                )}
-            </SidebarHeader>
+                                </SidebarMenuButton>
+                                {/* Keyboard shortcuts do not apply on touch; the collapsed rail keeps the logo mark and toggle. */}
+                                {!isMobile && (
+                                    <div className="flex shrink-0 items-center gap-0.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1">
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="text-muted-foreground group-data-[collapsible=icon]:hidden hover:bg-transparent hover:text-foreground active:bg-transparent dark:hover:bg-transparent"
+                                                    aria-label={t(
+                                                        'Keyboard shortcuts',
+                                                    )}
+                                                    aria-haspopup="dialog"
+                                                    onClick={onOpenShortcuts}
+                                                >
+                                                    <Keyboard aria-hidden />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="bottom">
+                                                {t('Keyboard shortcuts')}{' '}
+                                                <Kbd>?</Kbd>
+                                            </TooltipContent>
+                                        </Tooltip>
+                                        <SidebarCollapseButton
+                                            tooltipSide={
+                                                collapsed ? 'right' : 'bottom'
+                                            }
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </SidebarMenuItem>
+                    </SidebarMenu>
+                    {props.auth.user && (
+                        <CommandPaletteTrigger
+                            collapsed={collapsed}
+                            onClick={(trigger) => {
+                                setOpenMobile(false);
+                                onOpenSearch(trigger);
+                            }}
+                        />
+                    )}
+                </SidebarHeader>
+            </header>
             <SidebarSeparator className="hidden group-data-[collapsible=icon]:block" />
             {/* The one landmark of the main navigation: every group, Settings and the user. */}
             <nav

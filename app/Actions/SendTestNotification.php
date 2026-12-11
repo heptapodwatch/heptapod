@@ -39,7 +39,7 @@ final readonly class SendTestNotification
             summaryKey: 'notifications.test_summary', summaryParams: [],
             siteId: 0, siteLabel: 'Heptapod', siteUrl: config()->string('app.url'),
             checkType: null, since: CarbonImmutable::now('UTC'), downtimeSeconds: null,
-            cause: null, link: route('sites.index'), isTest: true,
+            cause: null, link: route('status'), isTest: true,
             mail: $connection->channel === 'mail' ? $this->accountMails->test($connection, $actor, CarbonImmutable::now('UTC')) : null,
         );
 

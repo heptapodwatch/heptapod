@@ -24,7 +24,10 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { useBufferedPage } from '@/hooks/use-buffered-changes';
+import {
+    useBufferedChanges,
+    useBufferedPage,
+} from '@/hooks/use-buffered-changes';
 import { useFlip } from '@/hooks/use-flip';
 import { useFormat } from '@/hooks/use-format';
 import { useLiveReload } from '@/hooks/use-live';
@@ -107,8 +110,20 @@ export default function Status({
     const sites_pagination = buffered.pagination;
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     const serverIssues = servers?.issues ?? [];
+    // The issue lists wait behind "N new changes" like Sites; the boxes above and the mark stay live.
+    const bufferedServers = useBufferedChanges(
+        serverIssues,
+        (issue) => issue.id,
+    );
+    const bufferedSystem = useBufferedChanges(
+        system ?? [],
+        (issue) => `${issue.kind}:${issue.scope}`,
+    );
     // The servers ring counts what the Heptapod mark counts (ShellMarkData), so the two never disagree.
-    const mark = usePage().props.overallHealth?.mark;
+    const health = usePage().props.overallHealth;
+    const mark = health?.mark;
+    // Stopped or degraded monitoring is Heptapod's own state: the System box and list name it, as the notices do.
+    const monitoring = health?.status ?? 'ok';
     const serversFailed = mark?.servers_failed ?? 0;
     const serversUnchecked = mark?.servers_check_error ?? 0;
     // `none`: what the box says while there is nothing of its kind yet.
@@ -139,10 +154,7 @@ export default function Status({
                     description=""
                     notices={
                         <>
-                            {/* The open system issues are listed below; the other causes (dispatcher, late checks) show here. */}
-                            <MonitoringHealthNotices
-                                except={system?.map((issue) => issue.title_key)}
-                            />
+                            <MonitoringHealthNotices />
                             <AlertingNotices />
                         </>
                     }
@@ -152,12 +164,17 @@ export default function Status({
                         title={t('Sites')}
                         href={sitesIndex.url()}
                         tiles={tiles}
-                        sentence={count(
-                            tiles.sites,
-                            attention_total,
-                            tiles.ok,
-                            'status.no_sites',
-                        )}
+                        sentence={
+                            // While monitoring is stopped, the states are only the last known ones.
+                            health?.status === 'down' && tiles.sites > 0
+                                ? t('We cannot confirm the current state.')
+                                : count(
+                                      tiles.sites,
+                                      attention_total,
+                                      tiles.ok,
+                                      'status.no_sites',
+                                  )
+                        }
                         detail={stateCountOrder
                             .filter(
                                 (state) =>
@@ -209,24 +226,58 @@ export default function Status({
                             href={systemHealth.url()}
                             tiles={{
                                 ...noStates,
-                                sites: 1,
-                                check_errors: system.length,
-                                ok: system.length > 0 ? 0 : 1,
+                                sites: Math.max(
+                                    1,
+                                    system.length +
+                                        (monitoring === 'ok' ? 0 : 1),
+                                ),
+                                check_errors:
+                                    system.length +
+                                    (monitoring === 'down' ? 1 : 0),
+                                warning: monitoring === 'warn' ? 1 : 0,
+                                ok:
+                                    system.length > 0 || monitoring !== 'ok'
+                                        ? 0
+                                        : 1,
                             }}
                             totalFact={null}
                             sentence={
-                                system[0]
-                                    ? t(system[0].title_key, system[0].details)
-                                    : t('status.system_ok')
+                                monitoring !== 'ok'
+                                    ? t(
+                                          monitoring === 'down'
+                                              ? 'Monitoring stopped'
+                                              : 'Monitoring degraded',
+                                      )
+                                    : system[0]
+                                      ? t(
+                                            system[0].title_key,
+                                            system[0].details,
+                                        )
+                                      : t('status.system_ok')
                             }
                             detail={
-                                system.length > 1
+                                monitoring !== 'ok' && system[0]
                                     ? [
-                                          t('status.and_more', {
-                                              count: system.length - 1,
-                                          }),
+                                          t(
+                                              system[0].title_key,
+                                              system[0].details,
+                                          ),
+                                          ...(system.length > 1
+                                              ? [
+                                                    t('status.and_more', {
+                                                        count:
+                                                            system.length - 1,
+                                                    }),
+                                                ]
+                                              : []),
                                       ]
-                                    : []
+                                    : system.length > 1
+                                      ? [
+                                            t('status.and_more', {
+                                                count: system.length - 1,
+                                            }),
+                                        ]
+                                      : []
                             }
                         />
                     )}
@@ -289,7 +340,7 @@ export default function Status({
                                 )
                             }
                         />
-                    ) : (
+                    ) : buffered.pendingCount > 0 ? null : (
                         <AllClear>{t('status.sites_ok')}</AllClear>
                     )}
                 </section>
@@ -297,15 +348,19 @@ export default function Status({
                     <section className="space-y-3" data-status-servers>
                         <SectionTitle
                             title={t('servers.title')}
-                            count={serverIssues.length}
+                            count={bufferedServers.rows.length}
                             link={{
                                 href: serversIndex.url(),
                                 label: t('status.all_servers'),
                             }}
                         />
-                        {serverIssues.length > 0 ? (
+                        <PendingChanges
+                            count={bufferedServers.pendingCount}
+                            apply={bufferedServers.apply}
+                        />
+                        {bufferedServers.rows.length > 0 ? (
                             <IssueList>
-                                {serverIssues.map((issue) => (
+                                {bufferedServers.rows.map((issue) => (
                                     <IssueRow
                                         key={issue.id}
                                         href={
@@ -331,7 +386,7 @@ export default function Status({
                                     />
                                 ))}
                             </IssueList>
-                        ) : (
+                        ) : bufferedServers.pendingCount > 0 ? null : (
                             <AllClear>{t('status.servers_ok')}</AllClear>
                         )}
                     </section>
@@ -340,15 +395,19 @@ export default function Status({
                     <section className="space-y-3" data-status-system>
                         <SectionTitle
                             title={t('System')}
-                            count={system.length}
+                            count={bufferedSystem.rows.length}
                             link={{
                                 href: systemHealth.url(),
                                 label: t('System health'),
                             }}
                         />
-                        {system.length > 0 ? (
+                        <PendingChanges
+                            count={bufferedSystem.pendingCount}
+                            apply={bufferedSystem.apply}
+                        />
+                        {bufferedSystem.rows.length > 0 ? (
                             <IssueList>
-                                {system.map((issue) => (
+                                {bufferedSystem.rows.map((issue) => (
                                     <IssueRow
                                         key={`${issue.kind}:${issue.scope}`}
                                         href={systemHealth.url()}
@@ -368,6 +427,22 @@ export default function Status({
                                     />
                                 ))}
                             </IssueList>
+                        ) : bufferedSystem.pendingCount >
+                          0 ? null : monitoring !== 'ok' ? (
+                            // While monitoring is not running normally, no new system issue can open.
+                            <AllClear
+                                state={
+                                    monitoring === 'down'
+                                        ? 'check-error'
+                                        : 'warning'
+                                }
+                            >
+                                {t(
+                                    monitoring === 'down'
+                                        ? 'status.system_stopped'
+                                        : 'status.system_degraded',
+                                )}
+                            </AllClear>
                         ) : (
                             <AllClear>{t('status.system_clear')}</AllClear>
                         )}
@@ -407,6 +482,7 @@ function SummaryBox({
                     <Button asChild variant="ghost">
                         <Link href={href}>
                             {t('Open')}
+                            <span className="sr-only"> {title}</span>
                             <ArrowRight aria-hidden="true" />
                         </Link>
                     </Button>
@@ -457,7 +533,12 @@ function SectionTitle({
                     </span>
                 )}
             </div>
-            <TextLink variant="secondary" className="text-xs" href={link.href}>
+            {/* A 16 px line: the hit area grows to 24 px on touch screens. */}
+            <TextLink
+                variant="secondary"
+                className="relative text-xs after:absolute after:-inset-1.5 sm:after:hidden"
+                href={link.href}
+            >
                 {link.label}
             </TextLink>
         </div>
@@ -500,11 +581,17 @@ function IssueRow({
     );
 }
 
-/** A kind with nothing to report takes one quiet line. */
-function AllClear({ children }: { children: ReactNode }) {
+/** A kind with nothing to report takes one quiet line; a list that cannot be confirmed says so in its state. */
+function AllClear({
+    children,
+    state = 'ok',
+}: {
+    children: ReactNode;
+    state?: 'ok' | 'check-error' | 'warning';
+}) {
     return (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <StatusDot state="ok" />
+            <StatusDot state={state} />
             {children}
         </p>
     );

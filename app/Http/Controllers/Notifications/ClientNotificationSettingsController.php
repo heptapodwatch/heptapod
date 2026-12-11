@@ -36,6 +36,8 @@ final class ClientNotificationSettingsController extends Controller
     private function data(User $user, Client $client, NotificationSettingsReader $reader, NotificationDestinationPolicy $policy): NotificationSettingsPageData
     {
         $policy->manageClient($user, $client->id)->authorize();
+        // "No client" has no customer to notify; its sites alert through the team's and members' channels.
+        abort_if($client->is_internal, 404);
 
         return $reader->client($user, $client);
     }

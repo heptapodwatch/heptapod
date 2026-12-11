@@ -25,9 +25,6 @@ it('matches monitoring action labels and destinations to the viewers access on t
     if ($source !== 'heartbeat') {
         DispatcherHeartbeat::query()->create(['id' => '00000000-0000-0000-0000-000000000099', 'last_seen_at' => now()]);
     }
-    if ($source === 'issue') {
-        SystemIssue::query()->create(['kind' => 'mail_log_only', 'scope' => '', 'details' => ['mailer' => 'log'], 'opened_at' => now()]);
-    }
     if ($source === 'availability') {
         config(['heptapod.browser.enabled' => false]);
         $check = Check::factory()->create(['type' => CheckKey::Lighthouse, 'enabled' => true, 'next_run_at' => now()->addDay()]);
@@ -38,21 +35,15 @@ it('matches monitoring action labels and destinations to the viewers access on t
         $user->clients()->attach($check->site->client_id);
     }
 
-    $this->actingAs($user)->get(route('sites.index'))->assertInertia(function (AssertableInertia $page) use ($source, $title, $role, $healthAction, $healthPath, $mailAction, $mailPath): void {
+    $this->actingAs($user)->get(route('sites.index'))->assertInertia(function (AssertableInertia $page) use ($title, $healthAction, $healthPath, $mailAction, $mailPath): void {
         $page->where('mailConfigurationAction.action_key', $mailAction)->where('mailConfigurationAction.href', url($mailPath));
-        if ($source === 'issue' && $role === 'Member') {
-            $page->has('overallHealth.causes', 0);
-
-            return;
-        }
         $page->where('overallHealth.causes.0.title_key', $title)
-            ->where('overallHealth.causes.0.action_key', $source === 'issue' ? $mailAction : $healthAction)
-            ->where('overallHealth.causes.0.href', url($source === 'issue' ? $mailPath : $healthPath));
+            ->where('overallHealth.causes.0.action_key', $healthAction)
+            ->where('overallHealth.causes.0.href', url($healthPath));
     });
 })->with([
     'heartbeat' => ['heartbeat', 'The check dispatcher has not reported recently'],
     'late check' => ['late', 'Scheduled checks have no recent result'],
-    'persisted mail issue' => ['issue', 'Email delivery is not configured'],
     'unavailable enabled check' => ['availability', 'lighthouse.browser_unavailable'],
 ])->with([
     'Owner' => ['Owner', 'Open System health', '/system', 'Open mail settings', '/settings/email'],
@@ -60,14 +51,14 @@ it('matches monitoring action labels and destinations to the viewers access on t
     'Member' => ['Member', 'Learn more', 'https://heptapod.app/docs/deploy/hetzner', 'Learn more', 'https://heptapod.app/docs/notifications#email-setup'],
 ]);
 
-it('puts critical causes first and caps the list without changing check-health status', function (): void {
+it('leaves open system issues to the Status list, so no number of them pushes a monitoring cause out', function (): void {
     $owner = User::factory()->owner()->create();
-    DispatcherHeartbeat::query()->create(['id' => '00000000-0000-0000-0000-000000000099', 'last_seen_at' => now()]);
+    DispatcherHeartbeat::query()->create(['id' => '00000000-0000-0000-0000-000000000099', 'last_seen_at' => now()->subSeconds(90)]);
     foreach (['mail_log_only', 'backup_failed', 'backup_stale', 'mail_transport_dead'] as $kind) {
         SystemIssue::query()->create(['kind' => $kind, 'scope' => '', 'details' => [], 'opened_at' => now()]);
     }
 
-    $this->actingAs($owner)->get(route('sites.index'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('overallHealth.status', 'ok')->has('overallHealth.causes', 3)
-        ->where('overallHealth.causes.0.title_key', 'Email delivery is failing'));
+    $this->actingAs($owner)->get(route('status'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('overallHealth.status', 'warn')->has('system', 4)->has('overallHealth.causes', 1)
+        ->where('overallHealth.causes.0.title_key', 'The check dispatcher has not reported recently'));
 });

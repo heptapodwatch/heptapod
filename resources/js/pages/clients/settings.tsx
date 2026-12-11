@@ -152,7 +152,11 @@ export default function ClientSettings({
         <>
             <PageHeader
                 title={t(client ? 'Client settings' : 'Add client')}
-                description={t('pages.client_settings.description')}
+                description={t(
+                    client
+                        ? 'pages.client_settings.description'
+                        : 'pages.client_create.description',
+                )}
                 meta={
                     client?.archived_at ? (
                         <span>
@@ -213,7 +217,7 @@ export default function ClientSettings({
                         form="client-settings-form"
                         disabled={!form.isDirty || form.processing}
                     >
-                        {t(creating ? 'Create client' : 'Save')}
+                        {t(creating ? 'Add client' : 'Save')}
                     </Button>
                 </FormActions>
             </form>

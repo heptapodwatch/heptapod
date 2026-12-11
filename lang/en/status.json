@@ -15,5 +15,8 @@
     "status.system_clear": "No system issue needs attention.",
     "status.all_servers": "All servers",
     "status.and_more_one": "and {{count}} more",
-    "status.and_more_other": "and {{count}} more"
+    "status.and_more_other": "and {{count}} more",
+    "We cannot confirm the current state.": "We cannot confirm the current state.",
+    "status.system_stopped": "Monitoring stopped. This list may be incomplete.",
+    "status.system_degraded": "Monitoring degraded. This list may be incomplete."
 }

@@ -148,7 +148,8 @@ export function SitesStateRing({
                             cy="18"
                             r={RADIUS}
                             fill="none"
-                            stroke="var(--muted)"
+                            // The empty track is the only shape while nothing is counted: 3:1 on the card.
+                            stroke="var(--status-disabled)"
                             strokeWidth="3.5"
                         />
                         {next.map((arc, index) => (

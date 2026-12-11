@@ -20,5 +20,7 @@
     "pages.security.description": "Protect access to your account.",
     "pages.system.description": "Check whether monitoring itself is healthy.",
     "pages.updates.description": "Keep your install current and backed up.",
-    "pages.add_site.description": "Set up monitoring for a website."
+    "pages.add_site.description": "Set up monitoring for a website.",
+    "pages.client.internal_description": "Sites that belong to no client.",
+    "pages.client_create.description": "Name the client and set its language and timezone."
 }

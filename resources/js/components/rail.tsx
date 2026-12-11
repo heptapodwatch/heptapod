@@ -80,9 +80,15 @@ const DrawerContext = createContext<((navigates: boolean) => void) | null>(
     null,
 );
 
-/** The new page's heading takes focus after a drawer visit: the drawer and its trigger belonged to the old page. */
-function focusHeading(): void {
+/**
+ * The new page's heading takes focus after a drawer visit: the drawer and its trigger belonged to the old page. After a
+ * visit from the wide rail it does so only when the focus was lost (a layout that remounts with the page); a persistent
+ * layout keeps it on the rail link.
+ */
+function focusHeading(onlyIfLost = false): void {
     requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        if (onlyIfLost && focused !== null && focused !== document.body) return;
         const heading = document.querySelector<HTMLElement>(
             '[data-page-header] h1',
         );
@@ -105,13 +111,15 @@ export function RailLink({
         <Link
             aria-current={active ? 'page' : undefined}
             {...props}
-            {...(closeDrawer && {
-                onClick: (event: { preventDefault: () => void }) => {
-                    if (active) event.preventDefault();
-                    closeDrawer(!active);
-                },
-                onSuccess: active ? undefined : focusHeading,
-            })}
+            {...(closeDrawer
+                ? {
+                      onClick: (event: { preventDefault: () => void }) => {
+                          if (active) event.preventDefault();
+                          closeDrawer(!active);
+                      },
+                      onSuccess: active ? undefined : () => focusHeading(),
+                  }
+                : { onSuccess: () => focusHeading(true) })}
         />
     );
 }
@@ -220,7 +228,7 @@ export function Rail({
     return (
         <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
             {wide ? (
-                <aside className="-mx-2 w-[248px] shrink-0">{navigation}</aside>
+                <div className="-mx-2 w-[248px] shrink-0">{navigation}</div>
             ) : (
                 <div className="space-y-3">
                     {phoneHead}
@@ -285,7 +293,8 @@ export function Rail({
                                 </SheetTrigger>
                                 <SheetContent
                                     side="left"
-                                    className="w-[300px] overflow-y-auto p-4 sm:w-[320px]"
+                                    // pt-14 keeps the first row clear of the Close button in the corner.
+                                    className="w-[300px] overflow-y-auto p-4 pt-14 sm:w-[320px]"
                                     aria-describedby={undefined}
                                     onCloseAutoFocus={(event) => {
                                         if (!navigatingAway.current) return;

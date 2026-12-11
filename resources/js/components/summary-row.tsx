@@ -46,7 +46,7 @@ export function SummaryRow({
                 <span className="min-w-0">{badge}</span>
                 <span className="min-w-0">{children}</span>
                 {meta !== undefined && (
-                    <span className="col-start-2 row-start-2 font-mono text-xs text-foreground-faint tabular-nums sm:col-start-3 sm:row-start-1">
+                    <span className="col-start-2 row-start-2 font-mono text-xs text-muted-foreground tabular-nums sm:col-start-3 sm:row-start-1">
                         {meta}
                     </span>
                 )}

@@ -73,6 +73,7 @@ export function StatusDot({
     color,
     strip = false,
     snoozed = false,
+    decorative = false,
 }: {
     state: SiteState;
     label?: string;
@@ -80,12 +81,18 @@ export function StatusDot({
     strip?: boolean;
     /** Alerts snoozed: the pause bars cut out of a disc in the result's colour. */
     snoozed?: boolean;
+    /** Beside its visible word (StatusBadge): no name of its own, or a link around both says the state twice. */
+    decorative?: boolean;
 }) {
     const { t } = useTranslation();
     return (
         <span
-            role="img"
-            aria-label={t(label ?? statusLabels[state])}
+            {...(decorative
+                ? { 'aria-hidden': true }
+                : {
+                      role: 'img',
+                      'aria-label': t(label ?? statusLabels[state]),
+                  })}
             data-state={state}
             data-strip={strip || undefined}
             data-snoozed={snoozed || undefined}
@@ -132,11 +139,12 @@ export function StatusBadge({
             data-state={state}
             className={statusBadgeClass[state]}
         >
-            <span aria-hidden className="inline-flex">
+            <span className="inline-flex">
                 <StatusDot
                     state={state}
                     color={state === 'down' ? 'currentColor' : undefined}
                     snoozed={snoozed}
+                    decorative
                 />
             </span>
             {t(label ?? statusLabels[state])}

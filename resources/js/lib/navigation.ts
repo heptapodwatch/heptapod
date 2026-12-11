@@ -43,7 +43,6 @@ export type NavigationGroup =
     | 'Watched'
     | 'Clients'
     | 'When'
-    | 'More'
     | 'Footer'
     | 'You'
     | 'Alerts'
@@ -65,6 +64,8 @@ export type NavigationEntry = {
     owns?: string[];
     /** Second key of the `G` then key navigation shortcut. */
     shortcut?: string;
+    /** Translation keys the command palette also finds the entry by. */
+    keywords?: string[];
 };
 
 /**
@@ -154,6 +155,8 @@ export const navigation: NavigationEntry[] = [
         href: alertsEdit.url(),
         icon: BellRing,
         group: 'Alerts',
+        // The words of the pages it replaced.
+        keywords: ['Notifications', 'Channels', 'Quiet hours'],
     },
     {
         title: 'Members',

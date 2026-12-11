@@ -197,7 +197,7 @@ Fehlgeschlagen am: 2026-10-30 09:15 CET
 
 Systemzustand öffnen: http://monitor.example.test/system
 
-Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.
+Dieser Kanal erhält diese Nachricht, weil für ihn unter Einstellungen › Alarme bei den Team-Kanälen Systemwarnungen eingeschaltet sind.
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -218,7 +218,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Fehlgeschlagen am: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Systemzustand öffnen →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.</p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn unter Einstellungen › Alarme bei den Team-Kanälen Systemwarnungen eingeschaltet sind.</p>
 </div>
 </body></html>
 
@@ -240,7 +240,7 @@ Fehlgeschlagen am: 2026-10-30 09:15 CET
 
 Systemzustand öffnen: http://monitor.example.test/system
 
-Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.
+Dieser Kanal erhält diese Nachricht, weil für ihn unter Einstellungen › Alarme bei den Team-Kanälen Systemwarnungen eingeschaltet sind.
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -262,7 +262,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Fehlgeschlagen am: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">2026-10-30 09:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/system">Systemzustand öffnen →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn in den Benachrichtigungseinstellungen des Teams Systemwarnungen eingeschaltet sind.</p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Dieser Kanal erhält diese Nachricht, weil für ihn unter Einstellungen › Alarme bei den Team-Kanälen Systemwarnungen eingeschaltet sind.</p>
 </div>
 </body></html>
 

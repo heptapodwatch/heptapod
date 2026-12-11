@@ -124,11 +124,8 @@ it('serves scoped schedule, live attempts, actors and late tolerance without lea
     $this->get("/sites/{$hidden->site_id}/checks/{$hidden->id}")->assertNotFound();
     $this->actingAs($user);
 
-    $attempt->update(['due_at' => now()->subSeconds(359)]);
-    expect(app(RunsReader::class)->lateCount($user))->toBe(0);
     $attempt->update(['due_at' => now()->subSeconds(361)]);
     $runs = app(RunsReader::class)->history($user, 50)->toArray();
-    expect(app(RunsReader::class)->lateCount($user))->toBe(0);
     expect($runs['runs'][0]['run']['phase'])->toBe('queued')
         ->and($runs['runs'][0]['run']['queue_position'])->toBe(1);
     $attempt->update(['phase' => RunPhase::Skipped]);
@@ -148,7 +145,6 @@ it('retains history for paused and disabled checks without counting them as acti
     }
     $this->get('/system/runs?check='.$check->id)->assertInertia(fn (Assert $page): Assert => $page
         ->component('system/runs')->has('runs', 1)->where('runs.0.check_id', $check->id)->has('current', 0));
-    expect(app(RunsReader::class)->lateCount($user))->toBe(0);
 })->with([true, false]);
 
 it('requires confirmation for run all, keeps cadence and cancels queued heavy work before execution', function (): void {

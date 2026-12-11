@@ -8,8 +8,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
@@ -27,7 +25,6 @@ use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 final readonly class RunsReader
@@ -38,7 +35,7 @@ final readonly class RunsReader
     /** Newest finished runs on the board, within the last day; older ones are in the history. */
     private const int BOARD_FINISHED = 20;
 
-    public function __construct(private SitePolicy $policy, private CheckRunsReader $checkRuns, private CauseSummary $summaries, private CheckRunPresentations $presentations, private CheckRegistry $registry) {}
+    public function __construct(private SitePolicy $policy, private CheckRunsReader $checkRuns, private CauseSummary $summaries, private CheckRunPresentations $presentations) {}
 
     public function history(User $user, int $perPage, ?int $checkId = null, ?int $before = null, ?int $clientId = null, ?string $type = null, ?RunPhase $phase = null, bool $showSameResult = true, ?CarbonImmutable $since = null, bool $manualOnly = false): RunsHistoryData
     {
@@ -237,26 +234,6 @@ final readonly class RunsReader
             ->orderByDesc('ended_at')->orderByDesc('id');
 
         return $this->finishedRows($runQuery->get(), $attempts);
-    }
-
-    /**
-     * CheckRunsReader::state()'s Late rule as one count, because every page's sidebar asks it: an enabled check of an active
-     * site, of an available type, past its due time plus grace, with no attempt it is waiting on (none queued or running,
-     * and none holding its claim). Queue positions play no part, so a backlog adds no work.
-     */
-    public function lateCount(User $user): int
-    {
-        $available = array_values(array_map(static fn (CheckKey $key): string => $key->value,
-            array_filter($this->registry->keys(), fn (CheckKey $key): bool => $this->registry->availability($key)->reason === null)));
-        $query = DB::table('checks')->whereIntegerInRaw('site_id', $this->policy->activeVisibleSiteIds($user))->where('enabled', true)
-            ->whereIn('type', $available)
-            ->whereRaw("next_run_at + greatest(60, ceil(interval_seconds * 0.1)) * interval '1 second' < ?::timestamptz", [CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.uP')])
-            ->whereNotExists(static fn (QueryBuilder $attempt): QueryBuilder => $attempt->from('check_run_attempts')->whereColumn('check_run_attempts.check_id', 'checks.id')
-                ->whereIn('check_run_attempts.phase', [RunPhase::Queued->value, RunPhase::Running->value]))
-            // checks.claim_token is a uuid, the attempt's a string.
-            ->whereNotExists(static fn (QueryBuilder $claim): QueryBuilder => $claim->from('check_run_attempts')->whereRaw('check_run_attempts.claim_token = checks.claim_token::text'));
-
-        return $query->count();
     }
 
     public function findVisibleCheck(User $user, int $checkId): ?Check

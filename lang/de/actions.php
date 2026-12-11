@@ -100,7 +100,7 @@ return [
     'switch' => 'Umschalten',
     'switch_to_role' => 'Zur Rolle wechseln',
     'tag' => 'Schlagwort',
-    'tags' => 'Stichworte',
+    'tags' => 'Tags',
     'target_link' => [
         'blank' => 'In einem neuen Fenster öffnen',
         'parent' => 'In einem übergeordneten Frame öffnen',

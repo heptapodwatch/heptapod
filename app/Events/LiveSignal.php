@@ -52,6 +52,16 @@ final readonly class LiveSignal
         self::afterCommit(new self('backup.changed', [], now()->toIso8601String(), null));
     }
 
+    /**
+     * A server or system issue opened or resolved: no ids and no details, only on the instance channel, whose members
+     * (Owners and Admins) are the ones who see those issues. The mark, Status and Incidents reload; their endpoints decide
+     * what the viewer may see.
+     */
+    public static function forInstanceIssue(): void
+    {
+        self::afterCommit(new self('state.changed', [], now()->toIso8601String(), null));
+    }
+
     public static function forClient(Client $client): void
     {
         self::forClients([$client->id]);

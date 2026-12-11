@@ -161,6 +161,12 @@ function Sidebar({
 }) {
   const { t } = useTranslation()
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  // The page the drawer opened on: closing on it returns focus to the menu button, closing after a visit (a nav link
+  // closes the drawer once the page loaded) hands it to the new page's heading.
+  const openedOn = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (openMobile) openedOn.current = window.location.href
+  }, [openMobile])
 
   if (collapsible === "none") {
     return (
@@ -184,7 +190,16 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar"
           data-mobile="true"
-          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+          className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground"
+          onCloseAutoFocus={(event) => {
+            const target = document.querySelector<HTMLElement>(
+              window.location.href === openedOn.current ? '[data-sidebar="trigger"]' : "[data-page-header] h1"
+            )
+            if (!target) return
+            event.preventDefault()
+            if (target.tagName === "H1") target.tabIndex = -1
+            target.focus({ preventScroll: true })
+          }}
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -277,9 +292,9 @@ function SidebarTrigger({
   )
 }
 
-function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
+function SidebarInset({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <main
+    <div
       data-slot="sidebar-inset"
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",

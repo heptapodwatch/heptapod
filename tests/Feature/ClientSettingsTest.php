@@ -64,3 +64,18 @@ it('names No client in invitation mail in the mail language rather than exposing
     $mail = $transport->messages()->sole()->getOriginalMessage();
     expect($mail->getTextBody())->toContain($label)->not->toContain('Previously renamed');
 })->with(['en' => ['en', 'No client'], 'de' => ['de', 'Ohne Kunde']]);
+
+it('sends the bookmarks of the old client tabs to their sections, only after the client is in reach', function (): void {
+    $client = Client::factory()->create();
+    $internal = Client::query()->where('is_internal', true)->sole();
+    $this->actingAs(User::factory()->owner()->create());
+
+    $this->get('/clients/'.$client->id.'?tab=incidents')->assertRedirect('/clients/'.$client->id.'#incidents');
+    $this->get('/clients/'.$client->id.'?tab=messages&page=2')->assertRedirect('/clients/'.$client->id.'?page=2#messages');
+    // "No client" has no Messages section.
+    $this->get('/clients/'.$internal->id.'?tab=messages')->assertRedirect('/clients/'.$internal->id);
+
+    $member = User::factory()->create(['client_scope' => ClientScope::Restricted]);
+    $member->assignRole('Member');
+    $this->actingAs($member)->get('/clients/'.$client->id.'?tab=messages')->assertNotFound();
+});

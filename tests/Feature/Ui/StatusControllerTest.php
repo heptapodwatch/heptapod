@@ -9,6 +9,7 @@ use Heptapod\Enums\ClientScope;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
+use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\SystemIssue;
@@ -17,6 +18,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
+    // Monitoring runs: the dispatcher has just reported.
+    DispatcherHeartbeat::factory()->create(['last_seen_at' => now()]);
 });
 
 /** One site per result, named after it; Failed also gets its open incident, so it counts as Down. */
@@ -60,9 +63,11 @@ it('lists only the sites that need attention, worst first, and sums up every sit
         ->where('sites.0.name', 'Down')->where('sites.1.name', 'Error')->where('sites.2.name', 'Warning')
         // The Sites box sums up every site, healthy ones included.
         ->where('tiles.sites', 5)->where('tiles.down', 1)->where('tiles.check_errors', 1)->where('tiles.warning', 1)->where('tiles.ok', 2)
-        // The Heptapod mark counts what is broken now: Down and Check error, not Warning; red for the Down site.
+        // The Heptapod mark counts what is broken now: Down and Check error, not Warning; red for the Down site. With no
+        // channel, the missing alert route counts as well, as Status warns about it.
         ->where('overallHealth.mark.sites_down', 1)->where('overallHealth.mark.sites_failed', 0)->where('overallHealth.mark.sites_check_error', 1)
-        ->where('overallHealth.mark.count', 2)->where('overallHealth.mark.state', 'down'));
+        ->where('overallHealth.mark.monitoring', 'ok')->where('overallHealth.mark.no_alert_route', true)
+        ->where('overallHealth.mark.count', 3)->where('overallHealth.mark.state', 'down'));
 
     // The viewer may sort the list; it still holds only what needs attention.
     $this->get('/status?sort=name')->assertInertia(fn (Assert $page): Assert => $page
@@ -104,5 +109,15 @@ it('shows a Member with restricted clients only the sites of those clients', fun
 
     $this->actingAs($member)->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->has('sites', 1)->where('sites.0.name', 'Mine down')->where('attention_total', 1)->where('tiles.sites', 1)
-        ->where('overallHealth.mark.sites_down', 1)->where('overallHealth.mark.count', 1));
+        ->where('overallHealth.mark.sites_down', 1)->where('overallHealth.mark.no_alert_route', true)->where('overallHealth.mark.count', 2));
+});
+
+it('counts stopped monitoring on the mark in the ink, and holds the alert route warning back while it lasts', function (): void {
+    DispatcherHeartbeat::query()->update(['last_seen_at' => now()->subHour()]);
+    Check::factory()->for(Site::factory()->for(Client::factory())->create())->create(['latest_run_result' => CheckResult::Succeeded]);
+
+    $this->actingAs(User::factory()->owner()->create())->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('overallHealth.status', 'down')->where('tiles.sites', 1)->where('tiles.ok', 1)
+        ->where('overallHealth.mark.monitoring', 'down')->where('overallHealth.mark.no_alert_route', false)
+        ->where('overallHealth.mark.count', 1)->where('overallHealth.mark.state', 'check-error'));
 });

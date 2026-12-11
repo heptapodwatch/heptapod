@@ -136,6 +136,7 @@ function SiteIdentity({
                 <div className="text-xs text-muted-foreground">
                     <TextLink
                         variant="secondary"
+                        className="relative after:absolute after:-inset-1.5 sm:after:hidden"
                         href={clientShow.url(client.id)}
                     >
                         {client.name}

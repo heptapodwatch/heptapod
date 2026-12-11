@@ -52,35 +52,3 @@ it('renders no notice when monitoring health has no causes', () => {
     renderHeader();
     expect(screen.queryByRole('alert')).toBeNull();
 });
-
-it('leaves out the causes the page lists itself, so each shows once', () => {
-    causes = [
-        {
-            title_key: 'system_issue.disk_space.unreadable.title',
-            action_key: 'Open System health',
-            href: '/system',
-        },
-        {
-            title_key: 'The check dispatcher has not reported recently',
-            action_key: 'Open System health',
-            href: '/system',
-        },
-    ];
-    render(
-        <PageHeader
-            title="Status"
-            description=""
-            notices={
-                <MonitoringHealthNotices
-                    except={['system_issue.disk_space.unreadable.title']}
-                />
-            }
-        />,
-    );
-    expect(
-        screen.getAllByRole('alert').map((alert) => alert.textContent),
-    ).toHaveLength(1);
-    expect(screen.getByRole('alert').textContent).toContain(
-        'The check dispatcher has not reported recently',
-    );
-});

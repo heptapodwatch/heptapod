@@ -278,7 +278,7 @@ export default function Instance({
                 <FormSection
                     title={t('Timezone')}
                     description={t(
-                        'Team notifications and everything without its own timezone use this one.',
+                        'Team channels and everything without its own timezone use this one.',
                     )}
                     detail={t(
                         'Members, clients and channels can choose their own timezone. New members start with their browser timezone.',

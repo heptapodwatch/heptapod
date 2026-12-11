@@ -99,6 +99,6 @@ it('keeps security reachable for members without advertising unavailable setting
     visit('/settings/profile')->assertDontSee('Members')->assertSee('API tokens')
         ->click('main a[href="/settings/security"]')->assertPathIs('/settings/security')
         ->assertSee('Update password')->assertSee('Passkeys')->assertSee('Two-factor authentication')
-        ->click('aside a[data-sidebar="menu-button"][href="/settings/profile"]')
+        ->click('nav[aria-label="Settings"] a[data-sidebar="menu-button"][href="/settings/profile"]')
         ->assertPathIs('/settings/profile')->assertNoJavaScriptErrors();
 });

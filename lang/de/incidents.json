@@ -135,5 +135,7 @@
     "preview.latest_incidents_other": "Letzte {{formattedCount}} Störungen",
     "preview.all_client_incidents": "Alle Störungen dieses Kunden",
     "Past incidents": "Frühere Störungen",
-    "Unknown system issue": "Unbekanntes Systemproblem"
+    "Unknown system issue": "Unbekanntes Systemproblem",
+    "incidents.empty.with_system": "Eine Störung erscheint hier, wenn eine Website ausgefallen ist, eine Prüfung fehlschlägt oder Heptapod selbst ein Problem hat.",
+    "incidents.empty.with_servers": "Eine Störung erscheint hier, wenn eine Website ausgefallen ist, eine Prüfung fehlschlägt, ein Server ein Problem meldet oder Heptapod selbst ein Problem hat."
 }

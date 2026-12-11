@@ -21,6 +21,7 @@ use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Enums\Role;
+use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\AlertRule;
 use Heptapod\Events\Notifications\DeliveryDecision;
 use Heptapod\Events\Notifications\IssueAlerts;
@@ -103,6 +104,8 @@ final readonly class ServerIssueMailer implements AlertRule, ServerIssueAlerts
 
     public function opened(int $issueId, int $serverId, string $serverName, CarbonImmutable $at, array $facts): void
     {
+        // Every server issue opening and resolution passes here; open pages reload once it commits.
+        LiveSignal::forInstanceIssue();
         $now = CarbonImmutable::now('UTC');
         $recipients = $this->recipients();
         // NotificationLocks: the issue (the caller's), the channels in ascending id, then their new deliveries.
@@ -121,6 +124,7 @@ final readonly class ServerIssueMailer implements AlertRule, ServerIssueAlerts
 
     public function resolved(int $issueId, int $serverId, string $serverName, CarbonImmutable $at, array $facts, ?string $silencedBy): void
     {
+        LiveSignal::forInstanceIssue();
         $now = CarbonImmutable::now('UTC');
         $openingId = DB::table('events')->where('server_issue_id', $issueId)->where('type', self::OpenedType)->value('id');
         $openings = $openingId === null ? collect() : DB::table('deliveries')->where('event_id', $openingId)->get(['id', 'destination_id']);

@@ -14,15 +14,11 @@ final class ShellHealthData extends Data
     /** @param list<array{title_key: string, action_key: string, href: string}> $causes */
     public function __construct(
         public readonly HealthStatus $status,
-        public readonly ?string $dispatcher_at,
         public readonly ?string $last_result_at,
         public readonly int $check_errors,
         public readonly int $active_checks,
         public readonly int $site_count,
-        public readonly int $open_incident_count,
         public readonly bool $notifications_covered,
-        /** Worst severity of open system issues; null when there are none or the user cannot open System health. */
-        public readonly ?HealthStatus $system_issue_status,
         public readonly ShellMarkData $mark,
         public readonly array $causes = [],
     ) {}

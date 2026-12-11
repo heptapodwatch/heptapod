@@ -11,12 +11,14 @@ import { StreamLostStrip } from '@/components/stream-lost-strip';
 import { useShellLiveReload } from '@/hooks/use-live';
 import { useRef, useState, type ComponentProps } from 'react';
 import { usePage } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 import { visibleNavigation } from '@/lib/navigation';
 import { shortcutList, useGlobalShortcuts } from '@/lib/shortcuts';
 import type { AppLayoutProps } from '@/types';
 
 export default function AppSidebarLayout({ children }: AppLayoutProps) {
     const { props } = usePage();
+    const { t } = useTranslation();
     const [searchOpen, setSearchOpen] = useState(false);
     const [shortcutsOpen, setShortcutsOpen] = useState(false);
     // Every destination the user may open; the G shortcuts include the System rail's pages.
@@ -62,6 +64,13 @@ export default function AppSidebarLayout({ children }: AppLayoutProps) {
             <ShellHealthLive />
             {props.runningNow !== undefined && <RunningNowShell />}
             <AppShell variant="sidebar">
+                {/* The first stop of the keyboard: past the sidebar and a page's rail, straight to the page. */}
+                <a
+                    href="#main-content"
+                    className="sr-only rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md focus-ring focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+                >
+                    {t('Skip to main content')}
+                </a>
                 <AppSidebar
                     onOpenSearch={openSearch}
                     onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -70,9 +79,16 @@ export default function AppSidebarLayout({ children }: AppLayoutProps) {
                     variant="sidebar"
                     className="min-w-0 overflow-x-clip"
                 >
+                    {/* The phone bar is the page's banner, outside main. */}
                     <AppMobileHeader onOpenSearch={openSearch} />
-                    <StreamLostStrip />
-                    <FormActionsDock>{children}</FormActionsDock>
+                    <main
+                        id="main-content"
+                        tabIndex={-1}
+                        className="flex min-w-0 flex-1 flex-col outline-none"
+                    >
+                        <StreamLostStrip />
+                        <FormActionsDock>{children}</FormActionsDock>
+                    </main>
                 </AppContent>
                 {props.auth.user && (
                     <CommandPalette
