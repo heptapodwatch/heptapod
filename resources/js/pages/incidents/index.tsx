@@ -4,7 +4,7 @@ import {
     ListFilterBar,
 } from '@/components/list-filter-bar';
 import { IncidentsTable } from '@/components/incidents-table';
-import { CircleAlert } from 'lucide-react';
+import { Siren } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
 import { PageContainer } from '@/components/page-container';
@@ -159,7 +159,7 @@ export default function IncidentsIndex({
                 siteOnly={types.length === 1 && types[0] === 'site'}
                 empty={
                     <EmptyState
-                        icon={CircleAlert}
+                        icon={Siren}
                         title={t('No incidents in the last 30 days')}
                         description={t(
                             'An incident opens here when a site is down or a check fails.',

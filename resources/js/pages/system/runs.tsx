@@ -2,7 +2,7 @@ import { ListFooter } from '@/components/list-footer';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { SectionHeading } from '@/components/section-heading';
 import { SiteAvatar } from '@/components/site-avatar';
-import { Clock } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { Head, router } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef } from 'react';
@@ -142,7 +142,7 @@ export default function Runs({
                     </p>
                 </div>
                 {runs.length > 0 && (
-                    <ListHeader className="grid-cols-[9rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:grid">
+                    <ListHeader className="grid-cols-[11rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:grid">
                         {[
                             t('Time'),
                             t('State'),
@@ -157,7 +157,7 @@ export default function Runs({
                 {runs.length === 0 ? (
                     <EmptyState
                         bare
-                        icon={Clock}
+                        icon={RotateCw}
                         title={t('No attempts in the last 24 hours.')}
                         description={t(
                             'Every check run appears here with its result.',
@@ -174,13 +174,13 @@ export default function Runs({
                     runs.map((row) => (
                         <ListRow
                             key={row.id}
-                            className="gap-3 lg:grid-cols-[9rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:items-center"
+                            className="gap-3 lg:grid-cols-[11rem_7rem_minmax(0,1fr)_5rem_minmax(0,1.3fr)] lg:items-center"
                         >
                             <AbsoluteTime
                                 value={row.requested_at}
                                 label={t('Time')}
                                 mode="eventTimestamp"
-                                className="font-mono text-xs text-muted-foreground tabular-nums"
+                                className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                             />
                             <div>
                                 {row.result !== null ? (

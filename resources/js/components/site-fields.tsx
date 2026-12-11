@@ -1,5 +1,5 @@
 import { AbsoluteTime } from '@/components/absolute-time';
-import { StatusDot } from '@/components/monitoring';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/text-link';
@@ -13,6 +13,8 @@ import { listRowPadding } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
 type InputFieldProps = ComponentProps<typeof Input> & { error?: string };
+
+const probeIconClass = 'size-4 shrink-0';
 
 export function SiteNameField({
     error,
@@ -85,24 +87,21 @@ export function SiteUrlField({
                         <div className="flex items-start gap-2">
                             {probeState === 'loading' ? (
                                 <Spinner aria-hidden="true" />
-                            ) : (
-                                <StatusDot
-                                    state={
-                                        probeState === 'error'
-                                            ? 'check-error'
-                                            : (probe?.status ?? 0) >= 400
-                                              ? 'warning'
-                                              : 'ok'
-                                    }
-                                    label={
-                                        probeState === 'error'
-                                            ? 'Check error'
-                                            : (probe?.status ?? 0) >= 400
-                                              ? 'Warning'
-                                              : 'sites.url_reachable'
-                                    }
+                            ) : probeState === 'error' ? (
+                                <CircleAlert
+                                    className={cn(
+                                        probeIconClass,
+                                        'text-status-error',
+                                    )}
                                 />
-                            )}
+                            ) : (probe?.status ?? 0) >= 400 ? (
+                                <TriangleAlert
+                                    className={cn(
+                                        probeIconClass,
+                                        'text-status-warn',
+                                    )}
+                                />
+                            ) : null}
                             <span>
                                 {probeState === 'loading'
                                     ? t('sites.url_checking')
@@ -145,7 +144,12 @@ export function SiteUrlField({
                         )}
                     {probe?.duplicate_message && (
                         <div className="flex items-start gap-2">
-                            <StatusDot state="warning" label="Warning" />
+                            <TriangleAlert
+                                className={cn(
+                                    probeIconClass,
+                                    'text-status-warn',
+                                )}
+                            />
                             {probe.duplicate_site_id ? (
                                 <TextLink
                                     href={siteShow.url(probe.duplicate_site_id)}
@@ -159,7 +163,12 @@ export function SiteUrlField({
                     )}
                     {probe?.warning_site_name && (
                         <div className="flex items-start gap-2">
-                            <StatusDot state="warning" label="Warning" />
+                            <TriangleAlert
+                                className={cn(
+                                    probeIconClass,
+                                    'text-status-warn',
+                                )}
+                            />
                             <span>
                                 {t('sites.url_host_warning', {
                                     name: probe.warning_site_name,

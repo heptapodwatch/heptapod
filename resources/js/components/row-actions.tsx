@@ -1,5 +1,6 @@
 import { MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -47,14 +48,13 @@ export function RowActions({
     return (
         <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-                <Button
+                <IconButton
                     type="button"
-                    size="icon"
                     variant="ghost"
-                    aria-label={t('More actions for :name', { name: label })}
+                    label={t('More actions for :name', { name: label })}
                 >
                     <MoreHorizontal />
-                </Button>
+                </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
                 {actions.map((action) => (

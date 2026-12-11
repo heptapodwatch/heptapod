@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/command';
 import { selectTriggerClassName } from '@/components/ui/select';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 export type ComboboxOption = {
@@ -397,17 +398,30 @@ export function MultiCombobox({
                             className="inline-flex items-center gap-1 rounded-full border bg-muted/50 py-0.5 pr-1 pl-2.5 text-xs"
                         >
                             {option.selectedLabel ?? option.label}
-                            <button
-                                type="button"
-                                disabled={disabled}
-                                aria-label={t('combobox.remove', {
-                                    name: option.selectedLabel ?? option.label,
-                                })}
-                                className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent disabled:opacity-50"
-                                onClick={() => toggle(option)}
-                            >
-                                <X className="size-3" />
-                            </button>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button
+                                        type="button"
+                                        disabled={disabled}
+                                        aria-label={t('combobox.remove', {
+                                            name:
+                                                option.selectedLabel ??
+                                                option.label,
+                                        })}
+                                        className="flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent disabled:opacity-50"
+                                        onClick={() => toggle(option)}
+                                    >
+                                        <X className="size-3" />
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    {t('combobox.remove', {
+                                        name:
+                                            option.selectedLabel ??
+                                            option.label,
+                                    })}
+                                </TooltipContent>
+                            </Tooltip>
                         </span>
                     ))}
                 </div>

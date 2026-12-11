@@ -28,7 +28,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
                 {({ processing }) => (
                     <>
                         <Button disabled={processing} variant="outline">
-                            {processing && <Spinner />}
+                            {processing && <Spinner aria-hidden />}
                             {t('Resend verification email')}
                         </Button>
 

@@ -1,6 +1,5 @@
 import type { ActionNoteDescriptor } from '@/components/action-note-slot';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
-import { Send } from 'lucide-react';
 import { SendToClientSheet } from '@/components/send-to-client-sheet';
 import { PageHeaderAction } from '@/components/page-header-actions';
 import type { RequestedRun } from '@/hooks/use-requested-run';
@@ -136,7 +135,6 @@ export function CheckDetail({
                                     variant="outline"
                                     onClick={() => setSendOpen(true)}
                                 >
-                                    <Send aria-hidden />
                                     {t('client_messages.send_action')}
                                 </PageHeaderAction>
                             ) : undefined

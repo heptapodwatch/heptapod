@@ -111,7 +111,7 @@ export default function Login({
                             disabled={refreshing}
                             onClick={refreshSession}
                         >
-                            {refreshing && <Spinner />}
+                            {refreshing && <Spinner aria-hidden />}
                             {t('Refresh session')}
                         </Button>
                     )}
@@ -229,7 +229,7 @@ export default function Login({
                             disabled={processing || loginError === 'expired'}
                             data-test="login-button"
                         >
-                            {processing && <Spinner />}
+                            {processing && <Spinner aria-hidden />}
                             {processing ? t('Signing in…') : t('Sign in')}
                         </Button>
                     </fieldset>
@@ -255,7 +255,7 @@ export default function Login({
                                 className="w-full"
                                 disabled={processing}
                             >
-                                {processing && <Spinner />}
+                                {processing && <Spinner aria-hidden />}
                                 {t('Sign in as demo')}
                             </Button>
                             <p className="text-xs leading-[1.45] text-muted-foreground">

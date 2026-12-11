@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { router, usePage } from '@inertiajs/react';
-import { ExternalLink, LogOut } from 'lucide-react';
 import {
     DropdownMenuLabel,
     DropdownMenuItem,
@@ -66,12 +65,10 @@ export function UserMenuContent({ user }: { user: User }) {
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
                 <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink />
                     {t('Source code')}
                 </a>
             </DropdownMenuItem>
             <DropdownMenuItem data-test="logout-button" onSelect={handleLogout}>
-                <LogOut />
                 {t('Log out')}
             </DropdownMenuItem>
         </>

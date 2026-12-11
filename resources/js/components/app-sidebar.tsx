@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { CircleHelp, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { CommandPaletteTrigger } from '@/components/command-palette';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -120,7 +120,7 @@ export function AppSidebar({
                                                 aria-haspopup="dialog"
                                                 onClick={onOpenShortcuts}
                                             >
-                                                <CircleHelp aria-hidden />
+                                                <Keyboard aria-hidden />
                                             </Button>
                                         </TooltipTrigger>
                                         <TooltipContent side="bottom">

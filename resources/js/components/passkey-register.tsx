@@ -3,6 +3,7 @@ import { usePasskeyRegister } from '@laravel/passkeys/react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { SheetForm } from '@/components/sheet-form';
+import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -63,6 +64,7 @@ export default function PasskeyRegistration({ onSuccess }: Props) {
     return (
         <>
             <Button variant="outline" onClick={() => setOpen(true)}>
+                <Plus />
                 {t('Add passkey')}
             </Button>
             <Sheet

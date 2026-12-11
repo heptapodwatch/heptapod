@@ -3,7 +3,6 @@ import { IncidentEpisode } from '@/components/incident-episode';
 import { PageContainer } from '@/components/page-container';
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { Send } from 'lucide-react';
 import { PageHeaderAction } from '@/components/page-header-actions';
 import { SendToClientSheet } from '@/components/send-to-client-sheet';
 import { useTranslation } from 'react-i18next';
@@ -211,7 +210,6 @@ export default function IncidentDetail(
                                 variant="outline"
                                 onClick={() => setSendOpen(true)}
                             >
-                                <Send aria-hidden />
                                 {t('client_messages.send_action')}
                             </PageHeaderAction>
                         ) : undefined

@@ -9,7 +9,7 @@ A maintenance window marks planned work on a single site, all sites for a client
 
 Owners and Admins can create maintenance windows.
 
-1. Open **Maintenance** and select **New window** (or select **Schedule maintenance** from any site's header to prefill that site).
+1. Open **Maintenance** and select **Schedule maintenance** (the same action in any site's header prefills that site).
 2. Choose the **Target**: **Site**, **Client**, or **Tag**, then pick the record.
 3. Enter **Starts** and **Ends** in 24-hour format and pick the **Timezone**. Site and client windows default to the client's time zone; tag windows default to your profile time zone.
 4. Optionally enter a **Reason** describing the planned work.

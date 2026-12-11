@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/use-format';
+import { cn } from '@/lib/utils';
 
 /** A pager target: an Inertia link (optionally a partial reload that keeps page state), or null when there is no such page. */
 type PageLink = {
@@ -218,7 +219,13 @@ export function ListFooter({
             className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-3"
         >
             <div className="flex items-center justify-between gap-3 sm:contents">
-                <span className="font-mono tabular-nums">
+                {/* A range is numbers (mono); a count is a sentence ("1 person or invitation"), so it stays in the text face. */}
+                <span
+                    className={cn(
+                        'tabular-nums',
+                        pagination && pagination.last_page > 1 && 'font-mono',
+                    )}
+                >
                     {pagination && pagination.last_page > 1
                         ? t('{{from}}–{{to}} of {{total}}', {
                               from: format.number(

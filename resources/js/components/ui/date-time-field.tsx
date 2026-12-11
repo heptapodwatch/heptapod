@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Popover } from 'radix-ui';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { zoneCity } from '@/lib/date-time';
@@ -414,16 +415,16 @@ export function DateTimeField({
             )}
             <Popover.Root open={open} onOpenChange={setOpen}>
                 <Popover.Trigger asChild>
-                    <Button
+                    <IconButton
                         type="button"
                         variant="ghost"
                         size="icon-xs"
                         disabled={disabled}
-                        aria-label={t('Select date')}
+                        label={t('Select date')}
                         className="absolute top-1/2 right-0 -translate-y-1/2 sm:right-1"
                     >
                         <CalendarDays />
-                    </Button>
+                    </IconButton>
                 </Popover.Trigger>
                 <Popover.Portal>
                     <Popover.Content
@@ -449,12 +450,12 @@ export function DateTimeField({
                                 }).format(monthStart)}
                             </span>
                             <span className="flex gap-1">
-                                <Button type="button" variant="ghost" size="icon-xs" aria-label={t('Previous month')} onClick={() => moveMonth(-1)}>
+                                <IconButton type="button" variant="ghost" size="icon-xs" label={t('Previous month')} onClick={() => moveMonth(-1)}>
                                     <ChevronLeft />
-                                </Button>
-                                <Button type="button" variant="ghost" size="icon-xs" aria-label={t('Next month')} onClick={() => moveMonth(1)}>
+                                </IconButton>
+                                <IconButton type="button" variant="ghost" size="icon-xs" label={t('Next month')} onClick={() => moveMonth(1)}>
                                     <ChevronRight />
-                                </Button>
+                                </IconButton>
                             </span>
                         </div>
                         <div

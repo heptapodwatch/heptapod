@@ -51,7 +51,7 @@ export default function PasskeyVerify({
                     onClick={verify}
                     disabled={isLoading}
                 >
-                    {isLoading ? <Spinner /> : <KeyRound className="h-4 w-4" />}
+                    {isLoading ? <Spinner aria-hidden /> : <KeyRound />}
                     {isLoading
                         ? (loadingLabel ?? t('Signing in with a passkey…'))
                         : (label ?? t('Sign in with a passkey'))}

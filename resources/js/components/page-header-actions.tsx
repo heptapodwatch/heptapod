@@ -9,6 +9,7 @@ import {
     type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -188,14 +189,13 @@ export function ActionsOverflowMenu({
         // A retained, closed modal menu would hide the page from assistive technology.
         <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
             <DropdownMenuTrigger asChild>
-                <Button
+                <IconButton
                     variant="outline"
-                    size="icon"
-                    aria-label={t('More actions')}
+                    label={t('More actions')}
                     ref={trigger}
                 >
-                    <MoreHorizontal aria-hidden />
-                </Button>
+                    <MoreHorizontal />
+                </IconButton>
             </DropdownMenuTrigger>
             {/* Keep action dialogs and async errors mounted after the menu closes. */}
             <DropdownMenuContent

@@ -32,7 +32,7 @@ export function StatTile({
                 {value}
             </div>
             {meta !== undefined && (
-                <div className="text-xs leading-relaxed text-muted-foreground">
+                <div className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
                     {meta}
                 </div>
             )}

@@ -172,7 +172,7 @@ function SortHeaderButton({ direction, className, children, ...props }: React.Co
   return (
     <Button variant="header" className={cn("max-w-full gap-1 px-1 text-xs has-[>svg]:px-1", className)} {...props}>
       <span className="whitespace-nowrap">{children}</span>
-      <Icon className="size-3" />
+      <Icon />
     </Button>
   )
 }

@@ -44,7 +44,7 @@ export function ClientField({
                         label: (name) =>
                             name
                                 ? t('clients.create_inline', { name })
-                                : t('New client'),
+                                : t('Add client'),
                         onCreate: onCreateClient,
                     }
                 }

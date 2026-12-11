@@ -217,7 +217,14 @@ export function RunResultChip({ outcome }: { outcome: RunOutcome }) {
     const { t } = useTranslation();
     return (
         <Badge variant="outline" className="gap-1.5">
-            <RunGlyph phase="finished" outcome={outcome} className="size-3" />
+            {/* The word names the result; the glyph would repeat it. */}
+            <span aria-hidden="true" className="inline-flex">
+                <RunGlyph
+                    phase="finished"
+                    outcome={outcome}
+                    className="size-3"
+                />
+            </span>
             {t(runOutcomeWord[outcome])}
         </Badge>
     );

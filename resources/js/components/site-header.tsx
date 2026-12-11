@@ -4,6 +4,7 @@ import { SettingsGear } from '@/components/settings-gear';
 import { PageHeaderAction } from '@/components/page-header-actions';
 import { router } from '@inertiajs/react';
 import { Link } from '@/components/link';
+import { TextLink } from '@/components/text-link';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MonitoringTime, StatusBadge } from '@/components/monitoring';
@@ -234,6 +235,15 @@ export function SiteOverviewHeader({
                             />
                         </span>
                     )}
+                    <TextLink
+                        external
+                        url
+                        variant="secondary"
+                        href={site.identity.url}
+                        className="text-xs"
+                    >
+                        {new URL(site.identity.url).host}
+                    </TextLink>
                     {site.tags.map((tag) => (
                         <Badge key={tag} variant="outline">
                             {tag}

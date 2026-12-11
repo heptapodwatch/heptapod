@@ -247,7 +247,7 @@ export default function Invitation({
                                     className="w-full"
                                     disabled={processing || uncertain}
                                 >
-                                    {processing && <Spinner />}
+                                    {processing && <Spinner aria-hidden />}
                                     {t('Join')}
                                 </Button>
                                 {uncertain && (

@@ -8,7 +8,7 @@ import { TruncatedText } from '@/components/truncated-text';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { ClientMark } from '@/components/client-mark';
-import { CalendarDays } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { RowActions } from '@/components/row-actions';
 import {
@@ -643,7 +643,8 @@ export default function MaintenanceIndex({
                                 data-shortcut-create
                                 onClick={() => openSheet(null)}
                             >
-                                {t('New window')}
+                                <Plus />
+                                {t('Schedule maintenance')}
                             </Button>
                         )}
                     </>
@@ -676,7 +677,7 @@ export default function MaintenanceIndex({
             />
             {rows.length === 0 ? (
                 <EmptyState
-                    icon={CalendarDays}
+                    icon={Wrench}
                     title={t('No maintenance windows yet.')}
                     description={t(
                         'Plan a window to mark planned work on your sites.',
@@ -684,7 +685,8 @@ export default function MaintenanceIndex({
                     action={
                         can_manage && (
                             <Button onClick={() => openSheet(null)}>
-                                {t('New window')}
+                                <Plus />
+                                {t('Schedule maintenance')}
                             </Button>
                         )
                     }

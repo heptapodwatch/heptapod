@@ -67,7 +67,7 @@ export default function ConfirmPassword() {
                                 disabled={processing}
                                 data-test="confirm-password-button"
                             >
-                                {processing && <Spinner />}
+                                {processing && <Spinner aria-hidden />}
                                 {t('Confirm password')}
                             </Button>
                         </div>

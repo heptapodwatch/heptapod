@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import InputError, { fieldErrorProps } from '@/components/input-error';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -223,18 +224,17 @@ export function ReplicatorField<Key extends string>({
                                         );
                                     })}
                                 </div>
-                                <Button
+                                <IconButton
                                     type="button"
                                     variant="ghost"
-                                    size="icon"
                                     disabled={disabled}
-                                    aria-label={t('replicator.remove', {
+                                    label={t('replicator.remove', {
                                         name: rowName(index),
                                     })}
                                     onClick={() => remove(index)}
                                 >
-                                    <X aria-hidden="true" />
-                                </Button>
+                                    <X />
+                                </IconButton>
                             </li>
                         ))}
                     </ul>

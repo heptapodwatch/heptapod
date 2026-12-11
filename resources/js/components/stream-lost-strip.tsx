@@ -1,6 +1,6 @@
 import { TooltipHint } from '@/components/truncated-text';
 import { useTranslation } from 'react-i18next';
-import { StatusDot } from '@/components/monitoring';
+import { TriangleAlert } from 'lucide-react';
 import { useFormat } from '@/hooks/use-format';
 import { useStreamState } from '@/hooks/use-live';
 
@@ -17,9 +17,7 @@ export function StreamLostStrip() {
             role="status"
             className="flex h-8 shrink-0 items-center gap-2 border-b border-status-warn/25 bg-status-warn/8 px-4 text-xs text-status-warn md:px-6"
         >
-            <span aria-hidden="true" className="inline-flex">
-                <StatusDot state="warning" />
-            </span>
+            <TriangleAlert className="size-4 shrink-0" />
             <TooltipHint content={format.exact(dataFrom)}>
                 <span className="font-mono tabular-nums">
                     {t('Reconnecting · showing data from {{time}}', {

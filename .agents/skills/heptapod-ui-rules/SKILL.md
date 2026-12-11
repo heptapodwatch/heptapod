@@ -192,8 +192,12 @@ The second level of a site, a client's settings, System and Settings is the one 
 ## Icons
 
 - Main nav entries have an icon. Rail entries have none; a check keeps its status mark (see Rail).
+- One destination, one icon, from `lib/navigation.ts`; its empty state reuses it. One action, one icon: remove a form row is X, delete a stored record is the trash can.
+- Status shapes (dots, rings, halo) mean monitoring state only: never a connection, an unsaved form or a probe result.
 - The gear means "settings of what you look at": icon-only, with a tooltip. Global Settings is the labelled nav entry.
-- Every icon-only control has an accessible name and a tooltip; every decorative icon is hidden from screen readers.
+- Menus are text-only. A create button carries a plus and reads "Add [thing]"; a specific action keeps its verb ("Invite teammate").
+- An icon-only control is `IconButton`: its label is the accessible name and the tooltip. Decorative icons are hidden from screen readers (Lucide does this unless the icon gets a name).
+- A button's size sets its icon's size; callers never size an icon inside a `Button`.
 
 ### Navigation feels instant
 

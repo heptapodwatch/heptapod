@@ -46,12 +46,12 @@ export function ClientSettingsLayout({
             groups={[
                 {
                     key: 'settings',
-                    label: t('Client settings'),
                     entries: [
                         {
                             key: 'settings',
                             href: clientSettings.url(client.id),
-                            label: t('Settings'),
+                            // The entry, the button that opens it and the page title share one label.
+                            label: t('Client settings'),
                             active: current === 'settings',
                         },
                         {

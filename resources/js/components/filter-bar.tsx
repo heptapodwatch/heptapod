@@ -17,6 +17,11 @@ import {
 } from '@/components/search-combobox';
 import { Button } from '@/components/ui/button';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     Sheet,
     SheetContent,
     SheetHeader,
@@ -315,16 +320,29 @@ function FilterClearButton({
     clearHref,
 }: { label: string } & FilterClearAction) {
     const { t } = useTranslation();
+    const name = t('Clear :label filter', { label });
     const props = {
-        'aria-label': t('Clear :label filter', { label }),
+        'aria-label': name,
         className:
             'absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:w-8',
-        children: <X aria-hidden="true" className="size-4" />,
+        children: <X className="size-4" />,
     };
-    return clearHref !== undefined ? (
-        <Link {...props} href={clearHref} preserveScroll preserveState />
-    ) : (
-        <button {...props} type="button" onClick={onClear} />
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                {clearHref !== undefined ? (
+                    <Link
+                        {...props}
+                        href={clearHref}
+                        preserveScroll
+                        preserveState
+                    />
+                ) : (
+                    <button {...props} type="button" onClick={onClear} />
+                )}
+            </TooltipTrigger>
+            <TooltipContent>{name}</TooltipContent>
+        </Tooltip>
     );
 }
 

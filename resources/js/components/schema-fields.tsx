@@ -1,12 +1,13 @@
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import cronstrue from 'cronstrue';
 import 'cronstrue/locales/de';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useId, useState, type ComponentProps } from 'react';
 import { FormSection } from '@/components/form-section';
 import { useTranslation } from 'react-i18next';
 import PasswordInput from '@/components/password-input';
 import InputError, { fieldErrorProps } from '@/components/input-error';
+import { IconButton } from '@/components/icon-button';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
@@ -643,12 +644,11 @@ function SchemaFieldGrid({
                                                 )}
                                             </div>
                                         ))}
-                                        <Button
+                                        <IconButton
                                             type="button"
                                             variant="ghost"
-                                            size="icon"
                                             className="shrink-0"
-                                            aria-label={`${t('Remove pair')} ${index + 1}`}
+                                            label={`${t('Remove pair')} ${index + 1}`}
                                             onClick={() =>
                                                 onChange(
                                                     field.name,
@@ -658,8 +658,8 @@ function SchemaFieldGrid({
                                                 )
                                             }
                                         >
-                                            <Trash2 />
-                                        </Button>
+                                            <X />
+                                        </IconButton>
                                     </div>
                                 ))}
                                 <Button
