@@ -83,14 +83,13 @@ it('names each channel that needs attention; a member is led to their own channe
     );
 });
 
-it('says that monitoring is not current when the dispatcher stopped, and holds the route warning back', () => {
+it('holds the route warning back while the dispatcher is stopped: the states may be old', () => {
     show({
         overallHealth: health({
             status: 'down',
             notifications_covered: false,
         }),
     });
-    expect(screen.getByText('Monitoring is not current.')).toBeTruthy();
     expect(
         screen.queryByText('No monitored check has an alert route.'),
     ).toBeNull();

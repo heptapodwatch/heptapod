@@ -1,11 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowRight, ChevronRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { AlertingNotices } from '@/components/alerting-notices';
-import { rowTargetClass } from '@/components/entity-link';
 import { Link } from '@/components/link';
+import { MonitoringHealthNotices } from '@/components/monitoring-health-notices';
 import { StatusBadge, StatusDot } from '@/components/monitoring';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
@@ -13,6 +13,7 @@ import { PendingChanges } from '@/components/pending-changes';
 import { SectionHeading } from '@/components/section-heading';
 import { SitesStateRing, tileColumns } from '@/components/sites-state-ring';
 import { SitesTable } from '@/components/sites-table';
+import { SummaryList, SummaryRow } from '@/components/summary-row';
 import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,7 +28,6 @@ import { useFlip } from '@/hooks/use-flip';
 import { useFormat } from '@/hooks/use-format';
 import { useLiveReload } from '@/hooks/use-live';
 import { stateCountOrder, statusLabels } from '@/lib/status';
-import { cn } from '@/lib/utils';
 import { index as serversIndex, show as serverShow } from '@/routes/servers';
 import { index as sitesIndex } from '@/routes/sites';
 import { health as systemHealth } from '@/routes/system';
@@ -130,7 +130,15 @@ export default function Status({
                 <PageHeader
                     title={t('Status')}
                     description=""
-                    notices={<AlertingNotices />}
+                    notices={
+                        <>
+                            {/* The open system issues are listed below; the other causes (dispatcher, late checks) show here. */}
+                            <MonitoringHealthNotices
+                                except={system?.map((issue) => issue.title_key)}
+                            />
+                            <AlertingNotices />
+                        </>
+                    }
                 />
                 <div data-status-boxes className="grid gap-4 md:grid-cols-3">
                     <SummaryBox
@@ -393,7 +401,7 @@ function SectionTitle({
 function IssueList({ children }: { children: ReactNode }) {
     return (
         <Card className="overflow-hidden">
-            <ul className="divide-y divide-border-soft">{children}</ul>
+            <SummaryList>{children}</SummaryList>
         </Card>
     );
 }
@@ -413,34 +421,17 @@ function IssueRow({
     since: string;
 }) {
     return (
-        <li>
-            {/* The row body does not prefetch: sweeping the pointer over a list would request one page per row. */}
-            <Link
-                href={href}
-                prefetch={false}
-                className={cn(
-                    rowTargetClass,
-                    'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3',
-                )}
-            >
-                <span className="shrink-0 sm:w-36">{badge}</span>
-                <span className="min-w-0 flex-1 basis-48 space-y-0.5">
-                    <span className="block font-medium break-words">
-                        {title}
-                    </span>
-                    <span className="block text-xs break-words text-muted-foreground">
-                        {detail}
-                    </span>
-                </span>
-                <span className="shrink-0 font-mono text-xs text-foreground-faint tabular-nums">
-                    <AbsoluteTime value={since} mode="listTime" />
-                </span>
-                <ChevronRight
-                    aria-hidden
-                    className="size-4 shrink-0 text-muted-foreground"
-                />
-            </Link>
-        </li>
+        <SummaryRow
+            href={href}
+            badge={badge}
+            wideBadge
+            meta={<AbsoluteTime value={since} mode="listTime" />}
+        >
+            <span className="block font-medium break-words">{title}</span>
+            <span className="mt-0.5 block text-xs break-words text-muted-foreground">
+                {detail}
+            </span>
+        </SummaryRow>
     );
 }
 

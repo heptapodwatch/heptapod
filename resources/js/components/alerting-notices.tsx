@@ -2,7 +2,6 @@ import { usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { TextLink } from '@/components/text-link';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFormat } from '@/hooks/use-format';
 import { index as sitesIndex } from '@/routes/sites';
 import {
     edit as ownNotifications,
@@ -10,34 +9,21 @@ import {
 } from '@/routes/settings/notifications';
 
 /**
- * What keeps Heptapod from checking, or from telling anyone: the dispatcher stopped, no alert route, nothing checked,
- * channels that need attention. Each shows only while it is true.
+ * What keeps Heptapod from telling anyone, or from checking at all: no alert route, nothing checked, channels that
+ * need attention. Each shows only while it is true. That the dispatcher stopped is a monitoring-health cause
+ * (MonitoringHealthNotices); while it lasts, the states may be old and the route warning waits.
  */
 export function AlertingNotices() {
     const { t } = useTranslation();
-    const format = useFormat();
     const {
         overallHealth: health,
         notificationAttention: channels,
         auth,
     } = usePage().props;
     if (!health) return null;
-    // The states on the page may be old: say so first, and leave the route warning to a moment the states can be trusted.
     const stale = health.status === 'down' && health.active_checks > 0;
     return (
         <>
-            {stale && (
-                <Alert tone="danger">
-                    <AlertTitle>{t('Monitoring is not current.')}</AlertTitle>
-                    <AlertDescription>
-                        {t('Last dispatcher heartbeat: {{time}}.', {
-                            time: health.dispatcher_at
-                                ? format.relative(health.dispatcher_at)
-                                : '—',
-                        })}
-                    </AlertDescription>
-                </Alert>
-            )}
             {!stale &&
                 health.active_checks > 0 &&
                 !health.notifications_covered && (

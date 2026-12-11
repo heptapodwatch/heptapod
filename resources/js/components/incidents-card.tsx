@@ -1,17 +1,14 @@
-import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
-import { rowTargetClass } from '@/components/entity-link';
-import { Link } from '@/components/link';
 import { ListFooter } from '@/components/list-footer';
 import { StatusBadge } from '@/components/monitoring';
 import { SectionHeading } from '@/components/section-heading';
+import { SummaryList, SummaryRow } from '@/components/summary-row';
 import { TextLink } from '@/components/text-link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormat } from '@/hooks/use-format';
 import { checkTypes } from '@/lib/check-types';
 import { incidentCauseState } from '@/lib/status';
-import { cn } from '@/lib/utils';
 import {
     index as incidentsIndex,
     show as incidentShow,
@@ -40,50 +37,39 @@ export function IncidentsCard({
                     <SectionHeading>{t('Incidents')}</SectionHeading>
                 </CardTitle>
             </CardHeader>
-            <ul className="divide-y divide-border-soft">
+            <SummaryList>
                 {incidents.rows.map((incident) => (
-                    <li key={incident.id}>
-                        <Link
-                            href={incidentShow.url(incident.id)}
-                            prefetch={false}
-                            className={cn(
-                                rowTargetClass,
-                                'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5',
-                            )}
-                        >
-                            <span className="shrink-0 sm:w-28">
-                                {incident.resolved_at ? (
-                                    <StatusBadge state="ok" label="Resolved" />
-                                ) : (
-                                    <StatusBadge
-                                        state={incidentCauseState(incident)}
-                                    />
-                                )}
-                            </span>
+                    <SummaryRow
+                        key={incident.id}
+                        dense
+                        href={incidentShow.url(incident.id)}
+                        badge={
+                            incident.resolved_at ? (
+                                <StatusBadge state="ok" label="Resolved" />
+                            ) : (
+                                <StatusBadge
+                                    state={incidentCauseState(incident)}
+                                />
+                            )
+                        }
+                        meta={format.compactDuration(incident.duration_seconds)}
+                    >
+                        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                             {scope === 'site' && (
-                                <span className="shrink-0 truncate font-medium sm:w-44">
+                                <span className="truncate font-medium sm:w-44">
                                     {t(checkTypes[incident.check].label)}
                                 </span>
                             )}
-                            <span className="min-w-0 flex-1 basis-32 font-mono text-xs text-muted-foreground tabular-nums">
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
                                 <AbsoluteTime
                                     value={incident.started_at}
                                     mode="listTime"
                                 />
                             </span>
-                            <span className="shrink-0 font-mono text-xs text-foreground-faint tabular-nums">
-                                {format.compactDuration(
-                                    incident.duration_seconds,
-                                )}
-                            </span>
-                            <ChevronRight
-                                aria-hidden
-                                className="size-4 shrink-0 text-muted-foreground"
-                            />
-                        </Link>
-                    </li>
+                        </span>
+                    </SummaryRow>
                 ))}
-            </ul>
+            </SummaryList>
             {incidents.more && (
                 <div className="border-t px-4 py-3">
                     <ListFooter

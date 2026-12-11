@@ -196,7 +196,7 @@ export function Rail({
                     {head.label !== undefined && (
                         <SidebarGroupLabel>{head.label}</SidebarGroupLabel>
                     )}
-                    <SidebarMenu>
+                    <SidebarMenu className="font-medium">
                         <RailItem entry={head.entry} />
                     </SidebarMenu>
                     {head.note}

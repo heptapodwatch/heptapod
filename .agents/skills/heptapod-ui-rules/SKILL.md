@@ -178,14 +178,15 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 
 ### Rail
 
-The second level of a site, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
+The second level of a site, a client's settings, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
 - A rail entry for a watched thing has a leading mark: a check its status mark, the site row its avatar. A rail entry for a page (System, Settings) is text only, no icon.
-- Below `lg` a rail of watched things (a site's checks) is a section picker: a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer. A rail of a few fixed pages (System, Settings) is a row of tabs.
+- Comparable things get the comparable shape: a thing with a rail (site, client settings) has itself as the rail's first row, in medium weight, and that row leads to its page.
+- The rail's navigation is in the page once: the list from `lg` up; below `lg` a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
 
 ### Settings of a thing
 
 - The gear in the header cluster opens the settings of the thing you look at (site, check). On a site the rail stays beside the settings, so one click leads back, and the gear shows as current.
-- A client's settings open from the labelled **Client settings** button; the client's name beside the settings tabs leads back.
+- A client's settings open from the labelled **Client settings** button on its page. The settings area has a rail like a site's: the client row (avatar and name) on top leads back to the client, then Settings and Notifications.
 - Instance settings are pages of Settings (group Instance), not of System.
 - Settings never sit inside a More menu.
 
