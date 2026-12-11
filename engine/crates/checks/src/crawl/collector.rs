@@ -236,10 +236,10 @@ impl SiteLockProvider for RedisSiteLock {
 
             loop {
                 check_active(control).await?;
-                let acquired: Option<String> = conn
-                    .set_options(&key, &token, opts)
-                    .await
-                    .map_err(|e| CollectorError::Lock(format!("redis lock SET failed: {e}")))?;
+                let acquired: Option<String> =
+                    conn.set_options(&key, &token, opts.clone())
+                        .await
+                        .map_err(|e| CollectorError::Lock(format!("redis lock SET failed: {e}")))?;
                 if acquired.is_some() {
                     return Ok(
                         Box::new(RedisSiteLockGuard { conn, key, token }) as Box<dyn SiteLockGuard>

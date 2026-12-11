@@ -3,8 +3,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cbc::Decryptor;
 use cbc::cipher::block_padding::Pkcs7;
-use cbc::cipher::{BlockDecryptMut, KeyIvInit};
-use hmac::{Hmac, Mac};
+use cbc::cipher::{BlockModeDecrypt, KeyIvInit};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::Sha256;
@@ -106,7 +106,7 @@ impl LaravelEncrypter {
             {
                 let mut buf = ciphertext;
                 let plaintext = Aes256CbcDec::new(key.into(), &iv.into())
-                    .decrypt_padded_mut::<Pkcs7>(&mut buf)
+                    .decrypt_padded::<Pkcs7>(&mut buf)
                     .map_err(|_| CryptError::DecryptFailed)?;
                 return String::from_utf8(plaintext.to_vec())
                     .map_err(|_| CryptError::DecryptFailed);
@@ -140,7 +140,7 @@ fn parse_laravel_key(raw: &str) -> Result<[u8; 32], CryptError> {
 mod tests {
     use super::*;
     use cbc::Encryptor;
-    use cbc::cipher::BlockEncryptMut;
+    use cbc::cipher::BlockModeEncrypt;
 
     type Aes256CbcEnc = Encryptor<Aes256>;
 
@@ -148,7 +148,7 @@ mod tests {
         let mut buf = vec![0u8; plaintext.len() + 16];
         buf[..plaintext.len()].copy_from_slice(plaintext.as_bytes());
         let ct = Aes256CbcEnc::new(key.into(), &iv.into())
-            .encrypt_padded_mut::<Pkcs7>(&mut buf, plaintext.len())
+            .encrypt_padded::<Pkcs7>(&mut buf, plaintext.len())
             .unwrap();
         let iv_b64 = STANDARD.encode(iv);
         let val_b64 = STANDARD.encode(ct);

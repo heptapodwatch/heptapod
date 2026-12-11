@@ -10,7 +10,7 @@ use heptapod_db::{
 };
 use heptapod_http::{GuardedHttpClient, GuardedTlsFetcher, TargetAddressPolicy, TargetResolver};
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{AssertSqlSafe, PgPool};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -819,7 +819,7 @@ impl PersistenceFinalizer for AllAddonsDiscardFinalizer {
                 let sql = format!(
                     "DELETE FROM {table} WHERE run_id = $1 AND claim_token = $2 AND run_ended_at IS NULL"
                 );
-                sqlx::query(&sql)
+                sqlx::query(AssertSqlSafe(sql.as_str()))
                     .bind(run_id)
                     .bind(claim_token)
                     .execute(&mut **tx)

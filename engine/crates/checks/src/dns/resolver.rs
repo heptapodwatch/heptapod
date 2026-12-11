@@ -362,11 +362,8 @@ async fn query_udp(
         let attempt_deadline = overall_deadline.min(now + ATTEMPT_TIMEOUT);
         let tx_id = random_tx_id();
 
-        let mut msg = Message::new();
-        msg.set_id(tx_id)
-            .set_message_type(MessageType::Query)
-            .set_op_code(OpCode::Query)
-            .set_recursion_desired(true);
+        let mut msg = Message::new(tx_id, MessageType::Query, OpCode::Query);
+        msg.metadata.recursion_desired = true;
         msg.add_query(Query::query(name.clone(), rtype));
         let mut edns = Edns::new();
         edns.set_max_payload(EDNS_MAX_PAYLOAD);
@@ -397,10 +394,10 @@ async fn query_udp(
                     let parsed = Message::from_vec(&buf[..len]).map_err(|_| {
                         DnsResolveError::Network("Malformed DNS answer.".to_owned())
                     })?;
-                    if parsed.id() != tx_id || parsed.message_type() != MessageType::Response {
+                    if parsed.id != tx_id || parsed.message_type != MessageType::Response {
                         continue;
                     }
-                    if parsed.truncated()
+                    if parsed.truncation
                         && let Ok(tcp_parsed) = query_tcp(addr, &wire, overall_deadline).await
                     {
                         return Ok(tcp_parsed);
@@ -462,13 +459,13 @@ pub fn parse_dns_response(
     nameserver: Option<&str>,
 ) -> Result<DnsLookupResult, DnsResolveError> {
     // Check TC before response code, matching CheckedDig.php.
-    if response.truncated() {
+    if response.truncation {
         return Err(DnsResolveError::Network(
             "DNS response was truncated.".to_owned(),
         ));
     }
 
-    match response.response_code() {
+    match response.response_code {
         ResponseCode::NoError | ResponseCode::NXDomain => {}
         ResponseCode::ServFail => return Err(DnsResolveError::Status("SERVFAIL".to_owned())),
         ResponseCode::Refused => return Err(DnsResolveError::Status("REFUSED".to_owned())),
@@ -478,7 +475,7 @@ pub fn parse_dns_response(
     }
 
     // Referrals and recursive replies are not observations from this zone's authority.
-    if require_authoritative && !response.authoritative() {
+    if require_authoritative && !response.authoritative {
         return Err(DnsResolveError::Network(
             "DNS response is not authoritative.".to_owned(),
         ));
@@ -488,7 +485,7 @@ pub fn parse_dns_response(
     let mut raw_lines = Vec::new();
     let mut raw_bytes = 0usize;
 
-    for record in response.answers() {
+    for record in &response.answers {
         // A query for a type may also include the CNAME chain; its own query owns that set.
         if record.record_type() != expected_rtype {
             continue;
@@ -515,10 +512,10 @@ fn convert_record(
     record: &Record,
     expected_type: &str,
 ) -> Result<(DnsRecordMap, String), DnsResolveError> {
-    let host_fqdn = record.name().to_ascii();
+    let host_fqdn = record.name.to_ascii();
     let host = host_fqdn.trim_end_matches('.').to_owned();
-    let ttl = record.ttl();
-    let class = match record.dns_class() {
+    let ttl = record.ttl;
+    let class = match record.dns_class {
         DNSClass::IN => "IN".to_owned(),
         other => other.to_string(),
     };
@@ -529,7 +526,7 @@ fn convert_record(
     map.insert("class".to_owned(), Value::String(class.clone()));
     map.insert("type".to_owned(), Value::String(expected_type.to_owned()));
 
-    let rdata_text = match record.data() {
+    let rdata_text = match &record.data {
         RData::A(a) if expected_type == "A" => {
             let ip = a.0.to_string();
             map.insert("ip".to_owned(), Value::String(ip.clone()));
@@ -553,8 +550,8 @@ fn convert_record(
             fqdn
         }
         RData::MX(mx) if expected_type == "MX" => {
-            let pri = mx.preference();
-            let fqdn = mx.exchange().to_ascii();
+            let pri = mx.preference;
+            let fqdn = mx.exchange.to_ascii();
             let target = fqdn.trim_end_matches('.').to_owned();
             map.insert("pri".to_owned(), Value::from(pri));
             map.insert("target".to_owned(), Value::String(target));
@@ -562,8 +559,8 @@ fn convert_record(
         }
         RData::TXT(txt) if expected_type == "TXT" => {
             let mut combined = String::new();
-            let mut quoted_parts = Vec::with_capacity(txt.txt_data().len());
-            for chunk in txt.txt_data() {
+            let mut quoted_parts = Vec::with_capacity(txt.txt_data.len());
+            for chunk in &txt.txt_data {
                 let text = String::from_utf8_lossy(chunk);
                 combined.push_str(&text);
                 quoted_parts.push(format!("\"{}\"", text.replace('"', "\\\"")));
@@ -573,23 +570,27 @@ fn convert_record(
         }
         RData::CAA(caa) if expected_type == "CAA" => {
             let flags = caa.flags();
-            let tag = caa.tag().as_str().to_owned();
-            let value = String::from_utf8_lossy(caa.raw_value()).into_owned();
+            // hickory 0.26 keeps the wire case; 0.25 stored the known tags lowercase, so stored observations keep that.
+            let tag = match caa.tag.to_ascii_lowercase().as_str() {
+                known @ ("issue" | "issuewild" | "iodef") => known.to_owned(),
+                _ => caa.tag.clone(),
+            };
+            let value = String::from_utf8_lossy(&caa.value).into_owned();
             map.insert("flags".to_owned(), Value::from(flags));
             map.insert("tag".to_owned(), Value::String(tag.clone()));
             map.insert("value".to_owned(), Value::String(value.clone()));
             format!("{flags} {tag} \"{value}\"")
         }
         RData::SOA(soa) if expected_type == "SOA" => {
-            let mname_fqdn = soa.mname().to_ascii();
-            let rname_fqdn = soa.rname().to_ascii();
+            let mname_fqdn = soa.mname.to_ascii();
+            let rname_fqdn = soa.rname.to_ascii();
             let mname = mname_fqdn.trim_end_matches('.').to_owned();
             let rname = rname_fqdn.trim_end_matches('.').to_owned();
-            let serial = soa.serial();
-            let refresh = soa.refresh();
-            let retry = soa.retry();
-            let expire = soa.expire();
-            let minimum = soa.minimum();
+            let serial = soa.serial;
+            let refresh = soa.refresh;
+            let retry = soa.retry;
+            let expire = soa.expire;
+            let minimum = soa.minimum;
             map.insert("mname".to_owned(), Value::String(mname));
             map.insert("rname".to_owned(), Value::String(rname));
             map.insert("serial".to_owned(), Value::from(serial));

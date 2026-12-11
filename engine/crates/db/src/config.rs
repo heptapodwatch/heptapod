@@ -157,15 +157,7 @@ impl RedisConfig {
     }
 
     pub fn cache_connection_info(&self) -> redis::ConnectionInfo {
-        redis::ConnectionInfo {
-            addr: redis::ConnectionAddr::Tcp(self.host.clone(), self.port),
-            redis: redis::RedisConnectionInfo {
-                db: self.cache_db,
-                username: self.username.clone(),
-                password: self.password.clone(),
-                protocol: redis::ProtocolVersion::RESP2,
-            },
-        }
+        self.connection_info(self.cache_db)
     }
 
     pub fn cache_key(&self, key: &str) -> String {
@@ -173,15 +165,25 @@ impl RedisConfig {
     }
 
     pub fn queue_connection_info(&self) -> redis::ConnectionInfo {
-        redis::ConnectionInfo {
-            addr: redis::ConnectionAddr::Tcp(self.host.clone(), self.port),
-            redis: redis::RedisConnectionInfo {
-                db: self.db,
-                username: self.username.clone(),
-                password: self.password.clone(),
-                protocol: redis::ProtocolVersion::RESP2,
-            },
+        self.connection_info(self.db)
+    }
+
+    fn connection_info(&self, db: i64) -> redis::ConnectionInfo {
+        let mut settings = redis::RedisConnectionInfo::default()
+            .set_db(db)
+            .set_protocol(redis::ProtocolVersion::RESP2);
+        if let Some(username) = &self.username {
+            settings = settings.set_username(username);
         }
+        if let Some(password) = &self.password {
+            settings = settings.set_password(password);
+        }
+        redis::IntoConnectionInfo::into_connection_info(redis::ConnectionAddr::Tcp(
+            self.host.clone(),
+            self.port,
+        ))
+        .expect("a TCP address converts to connection info")
+        .set_redis_settings(settings)
     }
 
     pub fn queue_key(&self, queue: &str) -> String {

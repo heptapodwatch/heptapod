@@ -508,7 +508,7 @@ async fn stage_snapshot_pg(pool: &PgPool, input: &StageSnapshotInput) -> Result<
         .collect();
 
     for chunk in non_ok.chunks(1000) {
-        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO crawl_findings (\
                 snapshot_id, crawled_url, relative_crawled_url, status_code, \
                 found_on_url, relative_found_on_url, link_text, type, error_message, \
@@ -552,7 +552,7 @@ async fn stage_snapshot_pg(pool: &PgPool, input: &StageSnapshotInput) -> Result<
     }
 
     for chunk in artifact.mixed_content.chunks(1000) {
-        let mut qb: QueryBuilder<'_, Postgres> = QueryBuilder::new(
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
             "INSERT INTO mixed_content_findings (\
                 snapshot_id, element_name, mixed_content_url, found_on_url, \
                 source_url, carried_forward\
