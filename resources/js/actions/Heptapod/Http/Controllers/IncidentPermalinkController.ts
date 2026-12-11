@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 const IncidentPermalinkController = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ IncidentPermalinkController.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 IncidentPermalinkController.url = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ IncidentPermalinkController.url = (args: { incident: string | number } | [incide
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 IncidentPermalinkController.get = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -53,7 +53,7 @@ IncidentPermalinkController.get = (args: { incident: string | number } | [incide
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 IncidentPermalinkController.head = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -63,7 +63,7 @@ IncidentPermalinkController.head = (args: { incident: string | number } | [incid
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 const IncidentPermalinkControllerForm = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -73,7 +73,7 @@ const IncidentPermalinkControllerForm = (args: { incident: string | number } | [
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 IncidentPermalinkControllerForm.get = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -83,7 +83,7 @@ IncidentPermalinkControllerForm.get = (args: { incident: string | number } | [in
 
 /**
 * @see \Heptapod\Http\Controllers\IncidentPermalinkController::__invoke
-* @see app/Http/Controllers/IncidentPermalinkController.php:15
+* @see app/Http/Controllers/IncidentPermalinkController.php:19
 * @route '/incidents/{incident}'
 */
 IncidentPermalinkControllerForm.head = (args: { incident: string | number } | [incident: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

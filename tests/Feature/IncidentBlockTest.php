@@ -126,6 +126,26 @@ it('redirects the permalink of an incident of an archived client to its check pa
     $this->actingAs($member)->get('/incidents/'.$incident->id)->assertNotFound();
 });
 
+it('keeps an old incident bookmark\'s expanded notifications and paging through the permalink', function (): void {
+    $check = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
+    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5)]);
+    $other = Incident::factory()->create();
+    $opened = Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened', 'cause' => 'failed', 'occurred_at' => $incident->opened_at, 'to_result' => CheckResult::Failed]);
+    Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => NotificationDestination::factory()->create()->id, 'state' => 'sent',
+        'sent_at' => $opened->occurred_at, 'next_attempt_at' => $opened->occurred_at, 'suppression_evaluated_at' => $opened->occurred_at]);
+    $group = $this->actingAs(User::factory()->owner()->create())->getIncidentPage($incident)->inertiaProps()['incident_block']['timeline'][1]['notification_group']['id'];
+
+    // The URL the old incident page wrote, plus keys that must not travel: another incident and an unrelated parameter.
+    $location = $this->get('/incidents/'.$incident->id.'?'.http_build_query(['notification_group' => $group, 'incident_notifications_page' => 1,
+        'incident_notifications_per_page' => 20, 'incident' => $other->id, 'tab' => 'messages']))->assertFound()->headers->get('Location');
+    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+    expect(parse_url((string) $location, PHP_URL_PATH))->toBe('/sites/'.$check->site_id.'/checks/'.$check->id)
+        ->and($query)->toBe(['notification_group' => $group, 'incident_notifications_page' => '1', 'incident_notifications_per_page' => '20', 'incident' => (string) $incident->id]);
+    $this->get((string) $location)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.id', $incident->id)->where('incident_block.expanded_notifications.group_id', $group)
+        ->where('incident_block.other_deliveries_pagination.per_page', 20));
+});
+
 it('refuses the check page of a site the viewer cannot see alike for a real and an unknown incident', function (string $incident): void {
     $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
     $check = Check::factory()->create(['type' => CheckKey::Uptime]);
