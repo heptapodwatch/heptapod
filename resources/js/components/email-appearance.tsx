@@ -3,6 +3,7 @@
  * templates on the server from the draft; logo images never leave the browser before Save: the preview carries only
  * their rendered size and the page swaps its own copy into the HTML.
  */
+import type { TFunction } from 'i18next';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -160,7 +161,7 @@ export function useSavedLogo(url: string | null): File | null {
 export function localErrors(
     text: AppearanceText,
     limits: { senderNameMax: number; footerMax: number },
-    t: (key: string, values?: Record<string, unknown>) => string,
+    t: TFunction,
 ): Partial<Record<keyof AppearanceText, string>> {
     const errors: Partial<Record<keyof AppearanceText, string>> = {};
     if (characters(text.sender_name) > limits.senderNameMax) {

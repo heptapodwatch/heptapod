@@ -11,16 +11,18 @@ import { formatUptimePercentage } from '@/lib/uptime-percentage';
 
 export function useFormat() {
     const { i18n } = useTranslation();
+    // Formatters may run after the shared instance switched language; they keep this render's language.
+    const language = i18n.language;
     const timezone = useViewerTimezone();
     // A dependency of every day label, so memoized rows re-render at the viewer's midnight.
     const viewerToday = useViewerToday();
     // German uses the familiar "Std." instead of Intl's narrow hour symbol.
     const hours =
-        new Intl.Locale(i18n.language).language === 'de'
+        new Intl.Locale(language).language === 'de'
             ? ('short' as const)
             : undefined;
     const number = (value: number, options?: Intl.NumberFormatOptions) =>
-        numberFormat(i18n.language, options).format(value);
+        numberFormat(language, options).format(value);
     const milliseconds = (value: number) =>
         number(value, { maximumFractionDigits: 0 });
     const responseTime = (value: number) =>
@@ -28,13 +30,13 @@ export function useFormat() {
             ? `${milliseconds(value)} ${i18n.t('ms')}`
             : `${number(value / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
     const date = (value: string, options?: Intl.DateTimeFormatOptions) =>
-        dateTimeFormat(i18n.language, {
+        dateTimeFormat(language, {
             timeZone: timezone,
             hourCycle: 'h23',
             ...(options ?? { dateStyle: 'medium' }),
         }).format(new Date(value));
     const timestamp = (value: string, displayTimezone = timezone) =>
-        formatDateTime(value, i18n.language, displayTimezone, 'timestamp');
+        formatDateTime(value, language, displayTimezone, 'timestamp');
     const listTime = (
         value: string,
         {
@@ -70,7 +72,7 @@ export function useFormat() {
         const clock = (instant: string) =>
             formatDateTime(
                 instant,
-                i18n.language,
+                language,
                 displayTimezone,
                 seconds ? 'eventTime' : 'time',
             );
@@ -88,7 +90,7 @@ export function useFormat() {
         to: string,
         options?: Intl.DateTimeFormatOptions,
     ) =>
-        dateTimeFormat(i18n.language, {
+        dateTimeFormat(language, {
             timeZone: timezone,
             hourCycle: 'h23',
             ...options,
@@ -111,7 +113,7 @@ export function useFormat() {
                 .slice(0, 2),
         );
         const zero = Object.keys(values).length === 0;
-        return durationFormat(i18n.language, {
+        return durationFormat(language, {
             style: 'narrow',
             hours,
             hoursDisplay: 'auto',
@@ -135,7 +137,7 @@ export function useFormat() {
                 return value ? [[unit, value]] : [];
             }),
         );
-        return durationFormat(i18n.language, { style: 'short' }).format(values);
+        return durationFormat(language, { style: 'short' }).format(values);
     };
     const intervalPhrase = (seconds: number) => {
         const units = [
@@ -165,7 +167,7 @@ export function useFormat() {
             ] as const
         ).find(([, size]) => Math.round(seconds) >= size) ?? ['seconds', 1];
         const value = Math.floor(Math.round(seconds) / size);
-        return durationFormat(i18n.language, {
+        return durationFormat(language, {
             style: 'narrow',
             hours,
             hoursDisplay: 'auto',
@@ -211,7 +213,7 @@ export function useFormat() {
         value: string,
         mode: MonitoringTimeMode = 'relative',
         now = Date.now(),
-    ) => formatMonitorTime(value, i18n.language, timezone, now, mode);
+    ) => formatMonitorTime(value, language, timezone, now, mode);
     const rawSummary = (
         message: string,
         params: Heptapod.Data.Ui.CheckStripData['summary_params'],
@@ -336,7 +338,7 @@ export function useFormat() {
             });
         },
         uptimePercentage: (percentage: number, precision = 2) =>
-            formatUptimePercentage(percentage, i18n.language, precision),
+            formatUptimePercentage(percentage, language, precision),
         milliseconds,
         responseTime,
         date,
@@ -351,20 +353,15 @@ export function useFormat() {
                 ? i18n.t(key, { ...params, time: timestamp(params.time) })
                 : i18n.t(key),
         exact: (value: string, displayTimezone = timezone) =>
-            formatDateTime(value, i18n.language, displayTimezone, 'exact'),
+            formatDateTime(value, language, displayTimezone, 'exact'),
         calendarDate: (value: string, displayTimezone = timezone) =>
-            formatDateTime(value, i18n.language, displayTimezone, 'date'),
+            formatDateTime(value, language, displayTimezone, 'date'),
         time: (value: string, displayTimezone = timezone) =>
-            formatDateTime(value, i18n.language, displayTimezone, 'time'),
+            formatDateTime(value, language, displayTimezone, 'time'),
         eventTime: (value: string, displayTimezone = timezone) =>
-            formatDateTime(value, i18n.language, displayTimezone, 'eventTime'),
+            formatDateTime(value, language, displayTimezone, 'eventTime'),
         eventTimestamp: (value: string, displayTimezone = timezone) =>
-            formatDateTime(
-                value,
-                i18n.language,
-                displayTimezone,
-                'eventTimestamp',
-            ),
+            formatDateTime(value, language, displayTimezone, 'eventTimestamp'),
         /** Wall time of an instant in its own zone when that zone differs from the viewer's ("(09:00 New York)"). */
         instantSourceTime: (
             value: string,
@@ -372,12 +369,12 @@ export function useFormat() {
         ): string | null => {
             if (!sourceTimezone || sourceTimezone === timezone) return null;
             const sameDay =
-                formatDateTime(value, i18n.language, timezone, 'date') ===
-                formatDateTime(value, i18n.language, sourceTimezone, 'date');
+                formatDateTime(value, language, timezone, 'date') ===
+                formatDateTime(value, language, sourceTimezone, 'date');
             return i18n.t('timezone.wall_time', {
                 time: formatDateTime(
                     value,
-                    i18n.language,
+                    language,
                     sourceTimezone,
                     sameDay ? 'time' : 'timestamp',
                 ),
@@ -393,25 +390,25 @@ export function useFormat() {
             if (!windowTimezone || windowTimezone === timezone) return null;
             const viewerStartDay = formatDateTime(
                 startsAt,
-                i18n.language,
+                language,
                 timezone,
                 'date',
             );
             const viewerEndDay = formatDateTime(
                 endsAt,
-                i18n.language,
+                language,
                 timezone,
                 'date',
             );
             const windowStartDay = formatDateTime(
                 startsAt,
-                i18n.language,
+                language,
                 windowTimezone,
                 'date',
             );
             const windowEndDay = formatDateTime(
                 endsAt,
-                i18n.language,
+                language,
                 windowTimezone,
                 'date',
             );
@@ -419,9 +416,9 @@ export function useFormat() {
                 windowStartDay === windowEndDay
                     ? windowStartDay === viewerStartDay &&
                       windowEndDay === viewerEndDay
-                        ? `${formatDateTime(startsAt, i18n.language, windowTimezone, 'time')}–${formatDateTime(endsAt, i18n.language, windowTimezone, 'time')}`
-                        : `${formatDateTime(startsAt, i18n.language, windowTimezone, 'timestamp')}–${formatDateTime(endsAt, i18n.language, windowTimezone, 'time')}`
-                    : `${formatDateTime(startsAt, i18n.language, windowTimezone, 'timestamp')} – ${formatDateTime(endsAt, i18n.language, windowTimezone, 'timestamp')}`;
+                        ? `${formatDateTime(startsAt, language, windowTimezone, 'time')}–${formatDateTime(endsAt, language, windowTimezone, 'time')}`
+                        : `${formatDateTime(startsAt, language, windowTimezone, 'timestamp')}–${formatDateTime(endsAt, language, windowTimezone, 'time')}`
+                    : `${formatDateTime(startsAt, language, windowTimezone, 'timestamp')} – ${formatDateTime(endsAt, language, windowTimezone, 'timestamp')}`;
             return i18n.t('timezone.wall_time', {
                 time: range,
                 zone: zoneCity(windowTimezone),
@@ -443,7 +440,7 @@ export function useFormat() {
                 const value = presentationDate(part);
                 return value === null
                     ? []
-                    : [formatDateTime(value, i18n.language, timezone, 'exact')];
+                    : [formatDateTime(value, language, timezone, 'exact')];
             });
             return dates.length === 0 ? undefined : dates.join(' · ');
         },

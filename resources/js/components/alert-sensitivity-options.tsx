@@ -1,6 +1,7 @@
 import { EASE_OUT } from '@/lib/motion';
 import { InfoTooltip } from '@/components/info-tooltip';
 import { SectionHeading } from '@/components/section-heading';
+import type { TFunction } from 'i18next';
 import { ArrowRight } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -88,10 +89,7 @@ export function validSensitivity(
     );
 }
 
-export function sensitivityLabel(
-    value: Sensitivity,
-    t: (key: string, params?: Record<string, unknown>) => string,
-): string {
+export function sensitivityLabel(value: Sensitivity, t: TFunction): string {
     return value.preset
         ? t(`alert_sensitivity.preset.${value.preset}.label`)
         : t('alert_sensitivity.custom_summary', {
