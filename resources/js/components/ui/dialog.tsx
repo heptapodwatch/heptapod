@@ -74,7 +74,8 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-popover p-6 shadow-overlay outline-none sm:max-w-lg",
+          // The surface is its content's `content` container: fields inside lay out by the dialog's width.
+          "@container/content fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-popover p-6 shadow-overlay outline-none sm:max-w-lg",
           !instant && "motion-pop",
           className
         )}

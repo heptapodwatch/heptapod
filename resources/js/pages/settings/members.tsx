@@ -651,8 +651,8 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
             </TooltipHint>
         );
     };
-    const rowClass =
-        'xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.5fr)] xl:items-center';
+    const memberColumns =
+        'minmax(0,2fr) minmax(0,1fr) minmax(0,2fr) minmax(0,1.5fr)';
     const busy = pending !== null || reader.processing;
     return (
         <>
@@ -707,7 +707,8 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                         roster.invitations.length > 0) && (
                         <ListHeader
                             role="row"
-                            className="grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.5fr)] xl:grid"
+                            columns={memberColumns}
+                            from="2xl"
                         >
                             {['Person', 'Role', 'Clients', 'Last active'].map(
                                 (label) => (
@@ -722,7 +723,9 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                         <ListRow
                             role="row"
                             key={member.id}
-                            className={rowClass}
+                            columns={memberColumns}
+                            from="2xl"
+                            className="@2xl/table:items-center"
                         >
                             <div
                                 role="cell"
@@ -769,7 +772,7 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                                 className="flex flex-wrap items-center justify-between gap-2"
                             >
                                 <span className="text-xs text-muted-foreground">
-                                    <span className="xl:hidden">
+                                    <span className="@2xl/table:hidden">
                                         {t('Last active')}:{' '}
                                     </span>
                                     {activity(member.last_active_at)}
@@ -818,7 +821,9 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
                         <ListRow
                             role="row"
                             key={`invite-${invitation.id}`}
-                            className={rowClass}
+                            columns={memberColumns}
+                            from="2xl"
+                            className="@2xl/table:items-center"
                         >
                             <div role="cell" className="min-w-0">
                                 <TruncatedText

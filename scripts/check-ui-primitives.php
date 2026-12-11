@@ -13,6 +13,7 @@ set_error_handler(static function (int $severity, string $message, string $file,
  * - text links use TextLink or EntityLink, never an underline class on a hand-styled <Link>/<a>;
  * - link hover never changes the text colour: no hover:text-* on a <Link>/<a> or in the link primitives;
  * - only the link primitives style their [data-link-text] span; callers use props (truncate);
+ * - page content lays out by its container, never by a viewport breakpoint (outside the named chrome);
  * - keyboard focus uses the one ring (focus-visible:ring-2 ring-ring, optionally ring-inset): no 3 px or translucent rings,
  *   offsets, outlines, ring removal or focus: (non-visible) rings.
  * Each allowlist entry names a reviewed exception and its reason.
@@ -69,12 +70,27 @@ $filledDotExceptionCounts = [];
 $calloutTintExceptions = [
     'resources/js/components/stream-lost-strip.tsx' => 'The 32 px app-shell connection strip, not a page callout.',
 ];
+/**
+ * Files whose layout may follow the viewport (heptapod-ui-rules Content width): app chrome and surfaces sized by the
+ * window, never page content.
+ */
+$viewportLayoutOwners = [
+    'resources/js/components/ui/sidebar.tsx' => 'The app sidebar and its phone drawer: chrome beside the content.',
+    'resources/js/components/app-mobile-header.tsx' => 'The phone bar above the content: chrome.',
+    'resources/js/layouts/auth/login-layout.tsx' => 'Sign-in screen without the sidebar: the window is its content.',
+    'resources/js/layouts/auth/invitation-layout.tsx' => 'Invitation screen without the sidebar: the window is its content.',
+    'resources/js/components/ui/dialog.tsx' => 'Dialog footer: the phone puts the primary action first.',
+    'resources/js/components/ui/sheet.tsx' => 'Sheet footer: the phone puts the primary action first.',
+    'resources/js/components/sheet-form.tsx' => 'SheetForm footer: the phone puts the primary action first.',
+    'resources/js/components/server-manage.tsx' => 'Server detail controls: not yet moved to the content container.',
+    'resources/js/components/server-metrics.tsx' => 'Server metric grid: not yet moved to the content container.',
+];
 /** Sheets that are not a SheetForm record editor (heptapod-ui-rules Containers). */
 $sheetContentOwners = [
     'resources/js/components/sheet-form.tsx' => 'The record create/edit sheet primitive.',
     'resources/js/components/ui/sidebar.tsx' => 'The mobile sidebar drawer, not a form.',
     // Its own Sheet, not the sidebar's: a second SidebarProvider would shadow the app sidebar and register a second ⌘B.
-    'resources/js/components/rail.tsx' => 'The rail drawer below lg: navigation, not a form.',
+    'resources/js/components/rail.tsx' => 'The rail drawer in a narrow content area: navigation, not a form.',
     'resources/js/components/filter-bar.tsx' => 'The Filters menu on the phone: live list filters, not a record form.',
     'resources/js/pages/dev/components.tsx' => 'Design-preview sheet on /dev/components, not routed.',
 ];
@@ -233,7 +249,7 @@ $failures = [];
 $navigationOwners = [
     'resources/js/components/section-tabs.tsx',
     'resources/js/components/app-sidebar.tsx', // App sidebar: the one landmark of the main navigation.
-    'resources/js/components/rail.tsx', // The one Rail (site, System, Settings): vertical; below lg the same list in a drawer.
+    'resources/js/components/rail.tsx', // The one Rail (site, System, Settings): vertical; in a narrow content area the same list in a drawer.
 ];
 /** Per allowlisted file: how many link tags carry its marker attribute. */
 $markedLinkCounts = [];
@@ -917,6 +933,30 @@ if ($hasLayerComponents === 1) {
     $failures[] = 'resources/css/app.css: @layer components block found; put tokens in @theme, shared utilities in @utility, and component states in TSX with Tailwind variants';
 }
 
+/*
+ * Page content lays out by the room it has (heptapod-ui-rules Content width): a layout utility under a viewport breakpoint
+ * (sm: … 2xl:, max-sm:, min-[…]:, max-[…]:, also after another variant such as dark:md:) switches by the window, so outside the chrome it must use a container variant (`@lg/content:`, a list's
+ * `@…/table:`). Sizes, spacing, type and touch targets may still follow the viewport.
+ */
+$viewportLayout = '~(?<![\w@/\[-])(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]]+\]):(?:grid-cols-|col-(?:span|start|end)|row-(?:span|start|end)|flex-(?:row|col)\b|(?:grid|flex|hidden|block|inline|inline-flex|contents)\b|order-|justify-|items-|self-|basis-|(?:not-)?sr-only\b|line-clamp-|m[lr]-auto\b)~';
+foreach ($files as $path) {
+    if (! preg_match('~^resources/js/(components|pages|layouts)/~', $path) || isset($viewportLayoutOwners[$path])) {
+        continue;
+    }
+    $source = (string) file_get_contents($root.'/'.$path);
+    if (preg_match_all($viewportLayout, $source, $matches, PREG_OFFSET_CAPTURE) > 0) {
+        foreach ($matches[0] as [$match, $offset]) {
+            $failures[] = sprintf('%s:%d: %s switches page content by the viewport; use a container variant (@…/content:, @…/table:)', $path, substr_count($source, "\n", 0, $offset) + 1, $match);
+        }
+    }
+}
+foreach (array_keys($viewportLayoutOwners) as $owner) {
+    $source = (string) file_get_contents($root.'/'.$owner);
+    if (preg_match($viewportLayout, $source) !== 1) {
+        $failures[] = "{$owner}: listed in \$viewportLayoutOwners but has no viewport layout utility; remove the entry";
+    }
+}
+
 if (preg_last_error() !== PREG_NO_ERROR) {
     throw new RuntimeException('UI primitive guard encountered a PCRE error: '.preg_last_error_msg());
 }
@@ -933,4 +973,4 @@ passthru('cd '.escapeshellarg($root).' && node scripts/check-page-headers.mjs', 
 if ($pageHeaderStatus !== 0) {
     exit($pageHeaderStatus);
 }
-printf("UI primitives: %d files checked; 0 native prompts, 0 hand-styled link underlines, 0 link hover colour changes, 0 other focus rings, 0 hand-rolled disabled opacity recipes, 0 local filled status dots, 0 local section titles or typography overrides, 0 local display-time presets, 0 large action buttons, 0 local horizontal navigation or step progress, 0 enabled cursor overrides, 0 local row density overrides or raw tables, 0 native date/time inputs, 0 hand-tinted callouts or notices above the page header, 0 raw palette text colours, 0 local spinners, 0 irreversible confirmations without destructive, 0 native checkbox/radio/number/details/select controls or raw inputs/textareas/buttons, 0 forms with browser validation, 0 hand-rolled error lines, 0 off-token control heights, 0 arbitrary or off-scale font sizes, 0 native title tooltips, 0 local list pagers, 0 local motion, 0 local tooltip providers, 0 multi-line picker triggers, 0 local row emphasis, 0 switch rows without a row label, 0 inline action notes outside ActionNoteSlot.\n", count($files));
+printf("UI primitives: %d files checked; 0 native prompts, 0 hand-styled link underlines, 0 link hover colour changes, 0 other focus rings, 0 hand-rolled disabled opacity recipes, 0 local filled status dots, 0 local section titles or typography overrides, 0 local display-time presets, 0 large action buttons, 0 local horizontal navigation or step progress, 0 enabled cursor overrides, 0 local row density overrides or raw tables, 0 native date/time inputs, 0 hand-tinted callouts or notices above the page header, 0 raw palette text colours, 0 local spinners, 0 irreversible confirmations without destructive, 0 native checkbox/radio/number/details/select controls or raw inputs/textareas/buttons, 0 forms with browser validation, 0 hand-rolled error lines, 0 off-token control heights, 0 arbitrary or off-scale font sizes, 0 native title tooltips, 0 local list pagers, 0 local motion, 0 local tooltip providers, 0 multi-line picker triggers, 0 local row emphasis, 0 switch rows without a row label, 0 inline action notes outside ActionNoteSlot, 0 viewport layout switches in page content.\n", count($files));

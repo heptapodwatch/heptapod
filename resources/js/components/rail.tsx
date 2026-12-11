@@ -4,7 +4,6 @@ import {
     useContext,
     useRef,
     useState,
-    useSyncExternalStore,
     type ComponentProps,
     type PropsWithChildren,
     type ReactNode,
@@ -28,25 +27,6 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
-
-/** Tailwind's lg breakpoint; undefined without matchMedia (tests, server), where the rail renders its wide form. */
-const wideQuery = () =>
-    typeof window === 'undefined' || !window.matchMedia
-        ? undefined
-        : window.matchMedia('(min-width: 1024px)');
-
-/** From lg up the rail is a list beside the page; below it is a picker or tabs above the page. */
-function useWide(): boolean {
-    return useSyncExternalStore(
-        (callback) => {
-            const query = wideQuery();
-            query?.addEventListener('change', callback);
-            return () => query?.removeEventListener('change', callback);
-        },
-        () => wideQuery()?.matches ?? true,
-        () => true,
-    );
-}
 
 export type RailEntry = {
     key: string;
@@ -160,8 +140,8 @@ function RailItem({ entry }: { entry: RailEntry }) {
 
 /**
  * The second level of a site, System and Settings (heptapod-ui-rules Rail): one width and one gap to the content, a head
- * (the site row) and named groups. Below lg the same entries open from a section picker that names the current entry
- * (a site) or show as tabs (System, Settings).
+ * (the site row) and named groups. Without room for the list beside the page (the content width) the same entries
+ * open from a section picker that names the current entry (a site) or show as tabs (System, Settings).
  */
 export function Rail({
     label,
@@ -177,9 +157,9 @@ export function Rail({
     label: string;
     head?: RailHead;
     groups: RailGroup[];
-    /** Below lg: a section picker (a site, whose entries are many and two lines high) or tabs (System, Settings). */
+    /** Without room for the list: a section picker (a site, whose entries are many and two lines high) or tabs (System, Settings). */
     phone?: 'picker' | 'tabs';
-    /** Above the picker below lg (the site's identity). */
+    /** Above the picker (the site's identity). */
     phoneHead?: ReactNode;
     /** Beside the picker's chevron (the site's attention count). */
     pickerBadge?: ReactNode;
@@ -187,8 +167,6 @@ export function Rail({
     pickerFallback?: ReactNode;
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
-    // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
-    const wide = useWide();
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
@@ -225,12 +203,16 @@ export function Rail({
         </nav>
     );
 
+    // Both forms are in the page and the content width picks one (heptapod-ui-rules Rail): the list from 57rem, its
+    // 248 px less the 2 × 8 px bleed into the page padding plus the 40 px gap, beside a page column of at least 640 px.
+    // The other form is display:none, so it is outside the accessibility tree and the tab order: one navigation at a time.
     return (
-        <PageContainer className="lg:flex-row lg:items-start lg:gap-10">
-            {wide ? (
-                <div className="-mx-2 w-[248px] shrink-0">{navigation}</div>
-            ) : (
-                <div className="space-y-3">
+        <PageContainer>
+            <div className="flex flex-col gap-6 @[57rem]/content:flex-row @[57rem]/content:items-start @[57rem]/content:gap-10">
+                <div className="-mx-2 hidden w-[248px] shrink-0 @[57rem]/content:block">
+                    {navigation}
+                </div>
+                <div className="space-y-3 @[57rem]/content:hidden">
                     {phoneHead}
                     {phone === 'tabs' ? (
                         <SectionTabs
@@ -318,9 +300,12 @@ export function Rail({
                         </>
                     )}
                 </div>
-            )}
 
-            <div className="min-w-0 flex-1 space-y-6">{children}</div>
+                {/* The page's own content container: the room left beside the list. */}
+                <div className="@container/content min-w-0 flex-1 space-y-6">
+                    {children}
+                </div>
+            </div>
         </PageContainer>
     );
 }

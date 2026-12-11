@@ -60,7 +60,7 @@ export function IncidentsCard({
                     >
                         <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
                             {scope === 'site' && (
-                                <span className="truncate font-medium sm:w-44">
+                                <span className="truncate font-medium @md/summary:w-44">
                                     {t(checkTypes[incident.check].label)}
                                 </span>
                             )}

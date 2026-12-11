@@ -49,7 +49,6 @@ vi.mock('@inertiajs/react', () => ({
 }));
 vi.mock('@/hooks/use-mobile', () => ({
     useIsMobile: () => false,
-    useIsBelowSm: () => false,
 }));
 
 afterEach(cleanup);

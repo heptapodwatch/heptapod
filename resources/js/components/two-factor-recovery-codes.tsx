@@ -68,7 +68,7 @@ export default function TwoFactorRecoveryCodes({
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <div className="flex flex-col gap-3 select-none sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 select-none @lg/content:flex-row @lg/content:items-center @lg/content:justify-between">
                     <Button
                         onClick={toggleCodesVisibility}
                         className="w-fit"

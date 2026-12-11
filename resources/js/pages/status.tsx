@@ -159,7 +159,10 @@ export default function Status({
                         </>
                     }
                 />
-                <div data-status-boxes className="grid gap-4 md:grid-cols-3">
+                <div
+                    data-status-boxes
+                    className="grid gap-4 @2xl/content:grid-cols-3"
+                >
                     <SummaryBox
                         title={t('Sites')}
                         href={sitesIndex.url()}

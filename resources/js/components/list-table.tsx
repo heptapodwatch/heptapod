@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openRowTarget, rowTargetClass } from '@/components/entity-link';
-import { FilterSelectTrigger } from '@/components/filter-bar';
+import { FilterSelectTrigger, useFilterInRow } from '@/components/filter-bar';
 import { ListFooter } from '@/components/list-footer';
 import {
     Select,
@@ -350,6 +350,7 @@ export function ListSortSelect({
     breakpoint?: ListBreakpoint;
 }) {
     const { t } = useTranslation();
+    const inRow = useFilterInRow();
     const sortOptions = columns.flatMap(
         ({ header, title, sort: columnSort }) => {
             if (!columnSort) return [];
@@ -369,7 +370,7 @@ export function ListSortSelect({
     return (
         <div
             className={cn(
-                'order-1 flex min-w-0 flex-1 md:order-none md:flex-none',
+                inRow ? 'flex min-w-0' : 'order-1 flex min-w-0 flex-1',
                 listBreakpoints[breakpoint].cards,
             )}
         >

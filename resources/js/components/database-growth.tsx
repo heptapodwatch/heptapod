@@ -21,13 +21,8 @@ import {
     ChartTooltip,
     ChartTooltipContent,
 } from '@/components/ui/chart';
-import {
-    ListHeader,
-    listRowPadding,
-    tableRowStyle,
-} from '@/components/ui/table';
+import { ListHeader, ListRow } from '@/components/ui/table';
 import { useFormat } from '@/hooks/use-format';
-import { cn } from '@/lib/utils';
 
 type Growth = Heptapod.SystemHealth.DatabaseGrowthData;
 
@@ -40,6 +35,7 @@ const classLabels: Record<Heptapod.Enums.DatabaseDataClass, string> = {
     other: 'system.data_class.other',
 };
 const MeasuredSampleCount = 7;
+const growthColumns = 'minmax(0,1fr) 6rem 6rem minmax(0,20rem)';
 
 /** Sample dates are UTC calendar days; they are plotted and labelled as such, independent of the account timezone. */
 const day = (date: string) => Date.parse(`${date}T00:00:00Z`);
@@ -103,7 +99,7 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                       })
             }
         >
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                 <StatTile
                     bordered
                     label={t('Now')}
@@ -270,7 +266,8 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
             </Card>
             <div className="@container/table overflow-hidden rounded-lg border">
                 <ListHeader
-                    className="@[48rem]/table:grid @[48rem]/table:grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,20rem)]"
+                    columns={growthColumns}
+                    from="3xl"
                     aria-hidden="true"
                 >
                     <span>{t('Data')}</span>
@@ -280,13 +277,12 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                 </ListHeader>
                 <ul>
                     {growth.classes.map((item) => (
-                        <li
+                        <ListRow
+                            as="li"
                             key={item.dataClass}
-                            className={cn(
-                                listRowPadding,
-                                tableRowStyle,
-                                'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 last:border-b-0 @[48rem]/table:grid-cols-[minmax(0,1fr)_6rem_6rem_minmax(0,20rem)]',
-                            )}
+                            columns={growthColumns}
+                            from="3xl"
+                            className="grid-cols-[minmax(0,1fr)_auto] items-start gap-y-1"
                         >
                             <span className="min-w-0 text-cell">
                                 {t(classLabels[item.dataClass])}
@@ -295,13 +291,13 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                                 <span className="sr-only">{t('Now')}: </span>
                                 {format.bytes(item.bytes)}
                             </span>
-                            <span className="col-span-2 font-mono text-cell tabular-nums @[48rem]/table:col-span-1">
-                                <span className="font-sans text-xs text-muted-foreground @[48rem]/table:sr-only">
+                            <span className="col-span-2 font-mono text-cell tabular-nums @3xl/table:col-span-1">
+                                <span className="font-sans text-xs text-muted-foreground @3xl/table:sr-only">
                                     {t('In one year')}:{' '}
                                 </span>
                                 {format.bytes(item.in365DaysBytes)}
                             </span>
-                            <span className="col-span-2 min-w-0 text-xs text-muted-foreground @[48rem]/table:col-span-1">
+                            <span className="col-span-2 min-w-0 text-xs text-muted-foreground @3xl/table:col-span-1">
                                 <span className="sr-only">
                                     {t('Retention')}:{' '}
                                 </span>
@@ -336,7 +332,7 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                                     </span>
                                 )}
                             </span>
-                        </li>
+                        </ListRow>
                     ))}
                 </ul>
             </div>

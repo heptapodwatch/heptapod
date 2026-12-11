@@ -50,7 +50,8 @@ export function ImportChannelSection({
                             return (
                                 <ListRow
                                     key={row.source_id}
-                                    className="@xl/table:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+                                    columns="minmax(0,1fr) minmax(0,2fr)"
+                                    from="xl"
                                 >
                                     <div className="space-y-1">
                                         <p className="font-medium">

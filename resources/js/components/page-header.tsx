@@ -9,6 +9,7 @@ import { PageHeaderActions } from '@/components/page-header-actions';
 import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useWidthProbe } from '@/hooks/use-width-probe';
 
 type PageHeaderActionSlots =
     | {
@@ -24,6 +25,9 @@ type PageHeaderActionSlots =
           gear?: ReactNode;
           secondaryActions?: ReactNode;
       };
+
+/** Below this width the header stacks and its secondary actions move into More (its `@2xl/content` row). */
+const narrowHeaderWidth = 672;
 
 export function PageHeader({
     title,
@@ -86,13 +90,21 @@ export function PageHeader({
     const { t } = useTranslation();
     const Heading = headingLevel === 1 ? 'h1' : 'h2';
     const hasActionNoteSlot = actionNote !== undefined;
+    // Measured, not a container query: the actions own dialogs and open state, so they render once, as buttons or in
+    // More, chosen by the header's width (the `@2xl/content` row).
+    const [widthProbe, width] = useWidthProbe();
+    const narrow = width !== null && width < narrowHeaderWidth;
     return (
-        <header data-page-header className="flex min-w-0 flex-col gap-4">
+        <header
+            data-page-header
+            className="relative flex min-w-0 flex-col gap-4"
+        >
+            {widthProbe}
             <div
                 className={
                     headingLevel === 1
-                        ? 'flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between'
-                        : 'flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:justify-between'
+                        ? 'flex min-w-0 flex-col gap-4 @xl/content:flex-row @xl/content:items-start @xl/content:justify-between'
+                        : 'flex min-w-0 flex-col gap-4 @2xl/content:flex-row @2xl/content:items-start @2xl/content:justify-between'
                 }
             >
                 <div className="min-w-0 flex-1 space-y-2">
@@ -152,7 +164,7 @@ export function PageHeader({
                             )}
                             {description && (
                                 <TruncatedText content={description}>
-                                    <p className="line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1">
+                                    <p className="line-clamp-2 text-sm text-muted-foreground @xl/content:line-clamp-1">
                                         {description}
                                     </p>
                                 </TruncatedText>
@@ -168,8 +180,8 @@ export function PageHeader({
                         <div
                             className={
                                 headingLevel === 1
-                                    ? 'flex min-w-0 flex-col gap-1.5 sm:max-w-[60%] sm:min-w-64 sm:shrink-0 sm:items-end'
-                                    : 'flex min-w-0 flex-col gap-1.5 md:max-w-[60%] md:min-w-64 md:shrink-0 md:items-end'
+                                    ? 'flex min-w-0 flex-col gap-1.5 @xl/content:max-w-[60%] @xl/content:min-w-64 @xl/content:shrink-0 @xl/content:items-end'
+                                    : 'flex min-w-0 flex-col gap-1.5 @2xl/content:max-w-[60%] @2xl/content:min-w-64 @2xl/content:shrink-0 @2xl/content:items-end'
                             }
                         >
                             {(primaryAction || gear || secondaryActions) && (
@@ -184,16 +196,17 @@ export function PageHeader({
                                         onSecondaryOpenChange
                                     }
                                     secondaryActionCount={secondaryActionCount}
-                                    className="md:ml-0 md:max-w-full"
+                                    narrow={narrow}
+                                    className="@2xl/content:ml-0 @2xl/content:max-w-full"
                                 />
                             )}
                             <ActionNoteSlot
                                 id={actionNote.id}
-                                align={headingLevel === 1 ? 'end-sm' : 'end-md'}
+                                align="end"
                                 className={
                                     headingLevel === 1
-                                        ? 'w-full sm:w-0 sm:min-w-full'
-                                        : 'w-full md:w-0 md:min-w-full'
+                                        ? 'w-full @xl/content:w-0 @xl/content:min-w-full @xl/content:justify-end'
+                                        : 'w-full @2xl/content:w-0 @2xl/content:min-w-full @2xl/content:justify-end'
                                 }
                             >
                                 {actionNote.content}
@@ -209,10 +222,11 @@ export function PageHeader({
                             secondaryOpen={secondaryOpen}
                             onSecondaryOpenChange={onSecondaryOpenChange}
                             secondaryActionCount={secondaryActionCount}
+                            narrow={narrow}
                         />
                     ))}
                 {(actions || refresh) && (
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto sm:max-w-[60%] sm:justify-end">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 @xl/content:ml-auto @xl/content:max-w-[60%] @xl/content:justify-end">
                         {refresh && (
                             <Button
                                 variant="outline"

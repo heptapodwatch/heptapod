@@ -117,11 +117,15 @@ export function CheckHistory({
         time: ReactNode,
         action?: ReactNode,
     ) => (
-        <ListRow className="grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[150px_10px_minmax(0,1fr)_auto]">
-            <span className="col-start-2 col-end-4 font-mono text-xs text-foreground-faint tabular-nums sm:col-start-auto sm:col-end-auto">
+        <ListRow
+            columns="150px 10px minmax(0,1fr) auto"
+            from="xl"
+            className="grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1"
+        >
+            <span className="col-start-2 col-end-4 font-mono text-xs text-foreground-faint tabular-nums @xl/table:col-start-auto @xl/table:col-end-auto">
                 {time}
             </span>
-            <span className="col-start-1 row-start-1 row-end-3 sm:col-start-auto sm:row-start-auto sm:row-end-auto">
+            <span className="col-start-1 row-start-1 row-end-3 @xl/table:col-start-auto @xl/table:row-start-auto @xl/table:row-end-auto">
                 <StatusDot state={runState(page.check.key, run.result)} />
             </span>
             <span className="min-w-0 break-words">
@@ -150,7 +154,7 @@ export function CheckHistory({
                 </CardTitle>
             </CardHeader>
             {historyRows.length ? (
-                <ol>
+                <ol className="@container/table">
                     {historyRows.map((item) => (
                         <li
                             key={`${item.kind}:${item.run.id}`}

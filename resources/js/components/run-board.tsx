@@ -239,7 +239,7 @@ function BoardColumn({
             data-run-column={column}
             aria-labelledby={`run-column-${column}`}
             className={cn(
-                'min-w-0 flex-col gap-2 sm:flex',
+                'min-w-0 flex-col gap-2 @lg/content:flex',
                 active ? 'flex' : 'hidden',
             )}
         >
@@ -305,7 +305,7 @@ export function RunBoard({
             className="space-y-3"
         >
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="sm:hidden">
+                <div className="@lg/content:hidden">
                     <SegmentedControl
                         label={t('runs.board.columns')}
                         value={tab}
@@ -346,7 +346,7 @@ export function RunBoard({
             </div>
             <div
                 ref={ref}
-                className="relative grid gap-4 sm:grid-cols-2 sm:items-start"
+                className="relative grid gap-4 @lg/content:grid-cols-2 @lg/content:items-start"
             >
                 <BoardColumn
                     column="queued"

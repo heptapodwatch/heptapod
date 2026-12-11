@@ -325,7 +325,7 @@ function LighthouseCard({
             {metrics ? (
                 <LighthouseScoreGrid
                     metrics={metrics}
-                    className="grid-cols-2 gap-4 sm:grid-cols-4"
+                    className="grid-cols-2 gap-4 @xl/content:grid-cols-4"
                 />
             ) : (
                 <p className="text-sm text-muted-foreground">

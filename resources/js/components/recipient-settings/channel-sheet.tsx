@@ -65,9 +65,9 @@ import {
     test as sendTest,
 } from '@/routes/notification-channels';
 
-/** The grid's mode columns at sm and above: the header row and every category row share them. */
+/** The grid's mode columns from 28rem of sheet width: the header row and every category row share them. */
 const modeColumns =
-    'sm:grid sm:grid-cols-[5.5rem_8rem_3rem] sm:justify-items-center sm:gap-x-2';
+    '@md/content:grid @md/content:grid-cols-[5.5rem_8rem_3rem] @md/content:justify-items-center @md/content:gap-x-2';
 
 type PauseResult = { id: number; enabled: boolean; suppressed_count: number };
 
@@ -528,7 +528,7 @@ export function ChannelSheet({
                     <div className="divide-y overflow-hidden rounded-lg border">
                         <div
                             aria-hidden
-                            className="hidden px-3 py-1.5 text-label text-muted-foreground sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4"
+                            className="hidden px-3 py-1.5 text-label text-muted-foreground @md/content:grid @md/content:grid-cols-[minmax(0,1fr)_auto] @md/content:gap-4"
                         >
                             <span />
                             <span className={modeColumns}>
@@ -554,7 +554,7 @@ export function ChannelSheet({
                                     data-category={row.category}
                                     data-differs={differs || undefined}
                                     className={cn(
-                                        'grid gap-1 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4',
+                                        'grid gap-1 px-3 py-2 @md/content:grid-cols-[minmax(0,1fr)_auto] @md/content:items-center @md/content:gap-4',
                                         // The sheet sits on the popover surface; dark accent equals it, so dark mode shades with the border tone.
                                         differs && 'bg-accent dark:bg-border',
                                     )}
@@ -621,7 +621,7 @@ export function ChannelSheet({
                                                     value={mode}
                                                     className="bg-secondary"
                                                 >
-                                                    <span className="text-cell sm:sr-only">
+                                                    <span className="text-cell @md/content:sr-only">
                                                         {t(modeLabel[mode])}
                                                     </span>
                                                 </RadioGroupItem>
@@ -630,7 +630,7 @@ export function ChannelSheet({
                                                 <span
                                                     key={mode}
                                                     aria-hidden
-                                                    className="hidden sm:block"
+                                                    className="hidden @md/content:block"
                                                 />
                                             ),
                                         )}

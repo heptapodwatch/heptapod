@@ -225,33 +225,20 @@ it('groups checks by attention with truthful short states and one announcement p
             { name: 'Failed' },
         ),
     ).not.toBeNull();
-    // From lg up the list is the only navigation: no picker beside it.
-    expect(
-        screen.queryByRole('button', { name: /^Site sections:/ }),
-    ).toBeNull();
 });
 
-it('shows a picker in place of the list below lg; it opens the same sections in a drawer', () => {
-    const matchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-        matches: !query.includes('min-width: 1024px'),
-        addEventListener() {},
-        removeEventListener() {},
-    })) as unknown as typeof window.matchMedia;
-    try {
-        render(layout([uptime, certificate, brokenLinks]), {
-            wrapper: Wrapper,
-        });
-        // One navigation at a time: the list is not in the page beside the picker.
-        expect(
-            screen.queryByRole('navigation', { name: 'Site sections' }),
-        ).toBeNull();
-        fireEvent.click(
-            screen.getByRole('button', { name: /^Site sections:/ }),
-        );
-    } finally {
-        window.matchMedia = matchMedia;
-    }
+it('renders the list and the picker, each shown by the content width; the picker opens the same sections in a drawer', () => {
+    render(layout([uptime, certificate, brokenLinks]), { wrapper: Wrapper });
+    // jsdom has no container queries: check that each form carries its switch (heptapod-ui-rules Rail).
+    const list = screen.getByRole('navigation', { name: 'Site sections' });
+    expect(list.parentElement!.className).toContain(
+        'hidden w-[248px] shrink-0 @[57rem]/content:block',
+    );
+    const picker = screen.getByRole('button', { name: /^Site sections:/ });
+    expect(picker.closest('.space-y-3')!.className).toContain(
+        '@[57rem]/content:hidden',
+    );
+    fireEvent.click(picker);
     expect(
         within(screen.getByRole('dialog')).getByRole('navigation', {
             name: 'Site sections',

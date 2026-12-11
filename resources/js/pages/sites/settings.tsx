@@ -351,7 +351,7 @@ export default function SiteSettings({
                                 )}
                             </p>
                         )}
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-4 @lg/content:grid-cols-2">
                             <SiteNameField
                                 readOnly={archivedClient}
                                 value={form.data.friendly_name}
@@ -387,7 +387,7 @@ export default function SiteSettings({
                                     </InfoTooltip>
                                 </p>
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="@lg/content:col-span-2">
                                 <SiteUrlField
                                     readOnly={archivedClient}
                                     type="text"
@@ -426,7 +426,7 @@ export default function SiteSettings({
                                         </p>
                                     )}
                             </div>
-                            <div className="sm:col-span-2">
+                            <div className="@lg/content:col-span-2">
                                 <SiteTagsField
                                     readOnly={archivedClient}
                                     value={form.data.tags}

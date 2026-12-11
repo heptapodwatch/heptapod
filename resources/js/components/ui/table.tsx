@@ -29,19 +29,44 @@ export const listCardPadding = cn(tableHorizontalPadding, "min-h-10 py-2", rowTe
 export const listRowPadding = cn(listCardPadding, "sm:min-h-9 sm:py-1")
 export const tableRowStyle = "border-b border-border-soft transition-colors hover:bg-accent has-aria-expanded:bg-accent data-[state=selected]:bg-primary-soft"
 
-function ListHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("hidden items-center gap-4", tableHeaderBackground, tableHeaderText, tableHeaderPadding, tableRowStyle, className)} {...props} />
+/**
+ * A ListHeader/ListRow list lays its rows out in the header's `columns` from its own width (the `@container/table`
+ * around it, Tailwind's container sizes: md 28rem, xl 36rem, 2xl 42rem, 3xl 48rem, 4xl 56rem), never from the viewport;
+ * below it each row is a stacked card. Pick the smallest width at which the columns fit; a row's cells switch with the
+ * same `@<from>/table:` variant.
+ */
+const listColumnsFrom = {
+  md: { header: "@md/table:grid", row: "@md/table:grid-cols-(--list-columns)" },
+  xl: { header: "@xl/table:grid", row: "@xl/table:grid-cols-(--list-columns)" },
+  "2xl": { header: "@2xl/table:grid", row: "@2xl/table:grid-cols-(--list-columns)" },
+  "3xl": { header: "@3xl/table:grid", row: "@3xl/table:grid-cols-(--list-columns)" },
+  "4xl": { header: "@4xl/table:grid", row: "@4xl/table:grid-cols-(--list-columns)" },
+} as const
+type ListColumns = {
+  /** The grid-template-columns of the header and its rows, e.g. "minmax(0,1fr) 8rem". */
+  columns: string
+  from: keyof typeof listColumnsFrom
+}
+const listColumnsStyle = (columns: string, style?: React.CSSProperties) => ({ ...style, "--list-columns": columns }) as React.CSSProperties
+
+function ListHeader({ columns, from, className, style, ...props }: React.ComponentProps<"div"> & ListColumns) {
+  return <div className={cn("hidden grid-cols-(--list-columns) items-center gap-4", listColumnsFrom[from].header, tableHeaderBackground, tableHeaderText, tableHeaderPadding, tableRowStyle, className)} style={listColumnsStyle(columns, style)} {...props} />
 }
 
-/** Rows own the keyboard hint tooltip: focusing the row's link lists the row's TooltipHint/TruncatedText values. */
-function ListRow({ as = "div", className, onFocus, onBlur, onKeyDown, onPointerDown, ...props }: React.ComponentProps<"div"> & { as?: "div" | "article" }) {
-  const Component = as
+/**
+ * Rows own the keyboard hint tooltip: focusing the row's link lists the row's TooltipHint/TruncatedText values. A row
+ * under a ListHeader takes the same `columns` and `from`; its className holds the card layout below that width.
+ */
+function ListRow({ as = "div", columns, from, className, style, onFocus, onBlur, onKeyDown, onPointerDown, ...props }: React.ComponentProps<"div"> & { as?: "div" | "article" | "li" } & (ListColumns | { columns?: never; from?: never })) {
+  // Typed as a div: the handlers are the same DOM events on every element it renders.
+  const Component = as as "div"
   const hints = useRowHints()
   return (
     <RowHintProvider value={hints.context}>
       <Component
         data-slot="list-row"
-        className={cn("grid min-w-0 gap-4 last:border-b-0", listRowPadding, tableRowStyle, className)}
+        className={cn("grid min-w-0 gap-4 last:border-b-0", listRowPadding, tableRowStyle, from && listColumnsFrom[from].row, className)}
+        style={columns === undefined ? style : listColumnsStyle(columns, style)}
         onFocus={(event: React.FocusEvent<HTMLDivElement>) => { onFocus?.(event); hints.handlers.onFocus(event) }}
         onBlur={(event: React.FocusEvent<HTMLDivElement>) => { onBlur?.(event); hints.handlers.onBlur() }}
         onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => { onKeyDown?.(event); hints.handlers.onKeyDown(event) }}

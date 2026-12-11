@@ -11,7 +11,7 @@ import {
 
 /**
  * A client's settings area (Settings, Notifications; "No client" has only Settings). Like a site, the client is the rail's first row: avatar and
- * name, and the whole row leads back to the client's page. Below lg the row sits above the two pages as tabs.
+ * name, and the whole row leads back to the client's page. In a narrow content area the row sits above the two pages as tabs.
  */
 export function ClientSettingsLayout({
     client,

@@ -51,6 +51,10 @@ One word per concept, in EN and DE (the glossary). State words (badges, filters,
 - Overflow reads "Show all N" or, in prose, "and N more".
 - Copy that names a nav destination uses its nav label ("Systemzustand öffnen").
 
+## Content width
+
+Inside the page, everything lays out by the room it has, never by the window: the sidebar, the rail, a card, a sheet and a dialog all change that room. `PageContainer`, the rail's page column, `SheetContent` and `DialogContent` are the one `content` container: switch with `@…/content:` variants, a list with its own container. Prefer a container query, even with two copies of the markup (a `display:none` copy is outside the accessibility tree and the tab order). Measure only inside the one component whose choice depends on its content or whose controls own state and must render once: the filter bar (do its filters fit), page header and card toolbar actions (`useElementWidth`). Viewport breakpoints stay for app chrome, the size of a dialog or sheet, the phone's footer order and touch targets (`check-ui-primitives.php` names them).
+
 ## Foundation
 
 - Geist Mono only for numbers, timestamps, URLs, IDs and evidence. Off-scale sizes round to the nearest existing size; never add a size for one page.
@@ -179,7 +183,7 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 The second level of a site, a client's settings, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
 - A rail entry for a watched thing has a leading mark: a check its status mark, the site row its avatar. A rail entry for a page (System, Settings) is text only, no icon.
 - Comparable things get the comparable shape: a thing with a rail (site, client settings) has itself as the rail's first row, in medium weight, and that row leads to its page.
-- The rail's navigation is in the page once: the list from `lg` up; below `lg` a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
+- The rail renders both forms and the content width shows one: the list while it leaves the page a readable column beside it; otherwise a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
 
 ### Settings of a thing
 
@@ -236,6 +240,7 @@ A site incident lives in its check page: `/sites/{site}/checks/{check}?incident=
 
 - A short summary list inside a card (what needs attention, open issues, the newest incidents) is `SummaryList` with `SummaryRow`: state badge, text, time, and the whole row opens the thing. Never hand-build such a row.
 - `Table` for aligned columns, `ListHeader` / `ListRow` for responsive rows with rich actions. A data table never scrolls sideways: fold a short value into the primary cell or switch to cards by container width.
+- A list switches between cards and columns by its own width: `ListTable` by its `breakpoint`, `ListHeader` / `ListRow` by `columns` and `from` inside `@container/table`.
 - `EmptyState`: first-run copy says what the list holds and offers the create action; the filtered variant points to Clear filters. A control that only widens the list is not a filter.
 - Row emphasis is only for rows that need action now; never for Warning.
 - Row actions are `RowActions`; never mix ghost and outline buttons in a row.
@@ -254,7 +259,7 @@ Admin-curated configuration lists (members, tokens, channels) show in full. Neve
 
 - Declare list filters once on the server; `ListFilterBar` renders the resulting controls. Keep paging and sorting in their existing helpers.
 - `FilterBar`: search first, then selects, then the segmented control. Its `actions` slot holds filter actions only, never page actions.
-- A list with more filters than its primary cuts keeps the search and those cuts in the bar and declares the rest in the `menu` slot: one Filters button opens them (a popover from md, a bottom sheet on the phone that holds every filter but the search), and each active one shows in the bar as a `FilterChip`. Adopting it is more than tagging filters: a segmented filter still stays outside the sheet, a chip for a server-searched combobox (Client) needs its label, not the ID, and a page that keys anything on the `bar` slot (Runs' live scope) must include `menu`.
+- A list with more filters than its primary cuts keeps the search and those cuts in the bar and declares the rest in the `menu` slot: one Filters button opens them (a popover, a bottom sheet on the phone), and each active one shows in the bar as a `FilterChip`. The bar keeps its filters in one row while they fit its width and otherwise folds them behind Filters too. Adopting it is more than tagging filters: a segmented filter still stays outside the sheet, a chip for a server-searched combobox (Client) needs its label, not the ID, and a page that keys anything on the `bar` slot (Runs' live scope) must include `menu`.
 - Filters apply live (no submit button), push to browser history and survive Back.
 - An active select or combobox filter shows that it is active and has its own clear button; a search or segmented control shows its value.
 - Use `FilterChip` for an active filter that can be cleared but is not changed from the bar.

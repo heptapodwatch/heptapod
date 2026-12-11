@@ -573,10 +573,10 @@ export function AlertSensitivityOptions({
             >
                 <div
                     data-sensitivity-fields
-                    className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+                    className="grid gap-4 rounded-lg border p-4 @lg/content:grid-cols-2"
                 >
                     {keepsExistingMinutes && (
-                        <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                        <p className="text-xs leading-relaxed text-muted-foreground @lg/content:col-span-2">
                             {t('alert_sensitivity.existing_custom', {
                                 min: bounds.minutes_min,
                                 max: bounds.minutes_max,

@@ -113,7 +113,7 @@ export default function Profile({
                                     {initials(user.name)}
                                 </AvatarFallback>
                             </Avatar>
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid gap-4 @lg/content:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label htmlFor="name">{t('Name')}</Label>
                                     <Input
@@ -170,7 +170,7 @@ export default function Profile({
                                     />
                                 </div>
                                 {emailChanged && (
-                                    <div className="space-y-1.5 sm:col-start-2">
+                                    <div className="space-y-1.5 @lg/content:col-start-2">
                                         <Label htmlFor="current_password">
                                             {t('Current password')}
                                         </Label>
@@ -255,7 +255,7 @@ export default function Profile({
                                 timezones={timezones}
                                 onUse={(zone) => form.setData('timezone', zone)}
                             />
-                            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
+                            <div className="grid gap-4 @lg/content:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
                                 <LanguageSelect
                                     id="locale"
                                     name="locale"

@@ -233,7 +233,7 @@ function ScheduleSheet({
                         </TextLink>
                     )}
                 </p>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @lg/content:grid-cols-2">
                     <ScheduleTimeField
                         id={`${id}-from`}
                         label={t('recipient_settings.schedule.quiet_from')}
@@ -269,7 +269,7 @@ function ScheduleSheet({
                 >
                     {t('recipient_settings.schedule.weekends')}
                 </CheckboxField>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @lg/content:grid-cols-2">
                     <ScheduleTimeField
                         id={`${id}-digest`}
                         label={t('recipient_settings.schedule.digest_time')}

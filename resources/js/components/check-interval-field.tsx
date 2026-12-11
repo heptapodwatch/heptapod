@@ -100,7 +100,7 @@ export function CheckIntervalField({
                 <InputError field={id} message={presetError} />
             </div>
             {choice === 'custom' && (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 @lg/content:grid-cols-2">
                     <div className="space-y-2">
                         <Label htmlFor={`${id}-amount`}>
                             {t('Interval amount')}

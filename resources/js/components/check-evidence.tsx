@@ -105,7 +105,7 @@ export function LighthouseScores({
             {metrics && (
                 <LighthouseScoreGrid
                     metrics={metrics}
-                    className="grid-cols-2 gap-4 sm:grid-cols-4"
+                    className="grid-cols-2 gap-4 @xl/content:grid-cols-4"
                 />
             )}
             {evidence && (

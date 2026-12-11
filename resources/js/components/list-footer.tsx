@@ -216,9 +216,9 @@ export function ListFooter({
     return (
         <div
             data-list-footer
-            className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-3"
+            className="flex flex-col gap-2 text-xs text-muted-foreground @lg/content:flex-row @lg/content:flex-wrap @lg/content:items-center @lg/content:gap-3"
         >
-            <div className="flex items-center justify-between gap-3 sm:contents">
+            <div className="flex items-center justify-between gap-3 @lg/content:contents">
                 {/* A range is numbers (mono); a count is a sentence ("1 person or invitation"), so it stays in the text face. */}
                 <span
                     className={cn(
@@ -245,7 +245,7 @@ export function ListFooter({
                         : count}
                 </span>
                 {size !== undefined && (
-                    <span className="flex items-center gap-2 sm:ml-auto">
+                    <span className="flex items-center gap-2 @lg/content:ml-auto">
                         <span>{t('Rows')}</span>
                         <SegmentedControl
                             label={t('Rows per page')}
@@ -265,8 +265,8 @@ export function ListFooter({
                 <div
                     className={
                         size === undefined
-                            ? 'flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:justify-end'
-                            : 'flex flex-wrap items-center justify-between gap-2 sm:justify-end'
+                            ? 'flex flex-wrap items-center justify-between gap-2 @lg/content:ml-auto @lg/content:justify-end'
+                            : 'flex flex-wrap items-center justify-between gap-2 @lg/content:justify-end'
                     }
                 >
                     {extra}

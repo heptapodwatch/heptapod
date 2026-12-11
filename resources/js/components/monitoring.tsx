@@ -169,6 +169,9 @@ export const bucketColors: Record<Heptapod.Enums.BucketStatus, string> = {
     maintenance: 'var(--status-info)',
     no_data: 'var(--status-pending)',
 };
+/** The narrowest a day of the uptime bar gets, gap included; a narrower bar shows only its newest `mobileDays`. */
+const uptimeDayMinWidth = 4;
+
 export function UptimeBar({
     buckets,
     mobileDays = 30,
@@ -180,20 +183,25 @@ export function UptimeBar({
     const format = useFormat();
     const [selected, setSelected] = useState(buckets.length - 1);
     const [anchorOffset, setAnchorOffset] = useState(0);
+    // The first day shown: every day while the bar has room for them, else the newest `mobileDays`.
+    const [start, setStart] = useState(0);
     const bar = useRef<HTMLButtonElement>(null);
     const days = useRef<(HTMLSpanElement | null)[]>([]);
     useLayoutEffect(() => {
         const measure = () => {
-            const start = matchMedia('(min-width: 640px)').matches
-                ? 0
-                : Math.max(0, buckets.length - mobileDays);
-            if (selected < start) {
-                setSelected(start);
+            const trigger = bar.current;
+            if (!trigger || trigger.clientWidth === 0) return;
+            const first =
+                trigger.clientWidth >= buckets.length * uptimeDayMinWidth
+                    ? 0
+                    : Math.max(0, buckets.length - mobileDays);
+            setStart(first);
+            if (selected < first) {
+                setSelected(first);
                 return;
             }
-            const trigger = bar.current;
             const day = days.current[Math.min(selected, buckets.length - 1)];
-            if (!trigger || !day) return;
+            if (!day) return;
             const rect = day.getBoundingClientRect();
             setAnchorOffset(
                 rect.left -
@@ -220,9 +228,6 @@ export function UptimeBar({
                     aria-label={`${t('Uptime history')}. ${format.calendarDate(bucket.date)}: ${t(bucketLabels[bucket.status])}`}
                     onPointerMove={(event) => {
                         const box = event.currentTarget.getBoundingClientRect();
-                        const start = matchMedia('(min-width: 640px)').matches
-                            ? 0
-                            : Math.max(0, buckets.length - mobileDays);
                         setSelected(
                             Math.min(
                                 buckets.length - 1,
@@ -248,12 +253,7 @@ export function UptimeBar({
                                 Math.min(
                                     buckets.length - 1,
                                     Math.max(
-                                        matchMedia('(min-width: 640px)').matches
-                                            ? 0
-                                            : Math.max(
-                                                  0,
-                                                  buckets.length - mobileDays,
-                                              ),
+                                        start,
                                         value +
                                             (event.key === 'ArrowRight'
                                                 ? 1
@@ -275,8 +275,7 @@ export function UptimeBar({
                             aria-hidden
                             className={cn(
                                 'h-6 min-w-0 flex-1 rounded-xs',
-                                index < buckets.length - mobileDays &&
-                                    'hidden sm:block',
+                                index < start && 'hidden',
                                 (item.status === 'ok' ||
                                     item.status === 'no_data') &&
                                     'opacity-35',
@@ -682,7 +681,7 @@ export function SiteNameCell({
                         tabIndex={href ? -1 : 0}
                         className={cn(
                             'hidden max-w-full min-w-0 truncate font-mono text-xs text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                            compact ? 'block' : 'xl:inline',
+                            compact ? 'block' : '@4xl/content:inline',
                         )}
                     >
                         {site.url}
@@ -756,7 +755,7 @@ export function TableSkeleton({
             className="@container/table rounded-lg border"
         >
             <span className="sr-only">{t('Loading sites')}</span>
-            <div className="hidden sm:block">
+            <div className="hidden @[720px]/table:block">
                 <div
                     className={cn(
                         'grid h-10 items-center border-b text-xs text-muted-foreground',
@@ -824,7 +823,7 @@ export function TableSkeleton({
                     </div>
                 ))}
             </div>
-            <ul className="divide-y sm:hidden">
+            <ul className="divide-y @[720px]/table:hidden">
                 {Array.from({ length: rows }, (_, index) => (
                     <li key={index} className="relative">
                         <Skeleton className="absolute top-3 right-3 size-4" />

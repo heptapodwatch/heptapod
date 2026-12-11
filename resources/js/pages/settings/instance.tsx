@@ -88,7 +88,7 @@ function CanaryMailSecret({
         : t('instance.canary_mail.generate_secret');
     return (
         <>
-            <dl className="grid gap-4 sm:grid-cols-2">
+            <dl className="grid gap-4 @lg/content:grid-cols-2">
                 <ConfigValue
                     label={t('instance.canary_mail.endpoint')}
                     value={endpoint}
@@ -242,7 +242,7 @@ export default function Instance({
                         'The instance name identifies this installation.',
                     )}
                 >
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-4 @lg/content:grid-cols-2">
                         <div className="space-y-1.5">
                             <Label htmlFor="instance-name">{t('Name')}</Label>
                             <Input
@@ -292,7 +292,7 @@ export default function Instance({
                             timezones={instancePage.timezones}
                             onUse={(zone) => form.setData('timezone', zone)}
                         />
-                        <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="grid gap-4 @lg/content:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="instance-timezone">
                                     {t('Timezone')}
@@ -352,7 +352,7 @@ export default function Instance({
                         detail={t('instance.canary_mail.detail')}
                     >
                         <div className="space-y-4">
-                            <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="grid gap-4 @lg/content:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label htmlFor="instance-canary-mail-address">
                                         {t('instance.canary_mail.address')}
@@ -423,7 +423,7 @@ export default function Instance({
                         'These values do not describe monitoring history retention.',
                     )}
                 >
-                    <dl className="grid gap-4 sm:grid-cols-3">
+                    <dl className="grid gap-4 @lg/content:grid-cols-3">
                         <ConfigValue
                             label={t('All backups')}
                             value={t('{{count}} days', {

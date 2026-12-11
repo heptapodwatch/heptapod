@@ -119,12 +119,12 @@ export function AbilityMatrix({
                 </span>
             </span>
         ) : (
-            <span className="hidden sm:block" />
+            <span className="hidden @sm/content:block" />
         );
     const checked = value.filter((ability) => abilityConsequences[ability]);
     return (
         <div className="space-y-2">
-            <div className="sm:grid sm:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_max-content] sm:gap-x-4">
+            <div className="@sm/content:grid @sm/content:grid-cols-[minmax(0,1fr)_5.5rem_5.5rem_max-content] @sm/content:gap-x-4">
                 {areas.map((area) => {
                     const own = available.filter(
                         (ability) => areaOf(ability) === area,
@@ -135,17 +135,17 @@ export function AbilityMatrix({
                             key={area}
                             role="group"
                             aria-labelledby={`${baseId}-${area}`}
-                            className="flex flex-col gap-x-4 border-t border-border-soft py-1.5 first:border-t-0 sm:col-span-4 sm:grid sm:grid-cols-subgrid sm:items-center"
+                            className="flex flex-col gap-x-4 border-t border-border-soft py-1.5 first:border-t-0 @sm/content:col-span-4 @sm/content:grid @sm/content:grid-cols-subgrid @sm/content:items-center"
                         >
                             <TooltipHint content={own.join(' · ')}>
                                 <span
                                     id={`${baseId}-${area}`}
-                                    className="w-fit text-cell font-medium sm:font-normal"
+                                    className="w-fit text-cell font-medium @sm/content:font-normal"
                                 >
                                     {t(`api_tokens.area.${area}`)}
                                 </span>
                             </TooltipHint>
-                            <div className="flex gap-6 sm:contents">
+                            <div className="flex gap-6 @sm/content:contents">
                                 {cell(
                                     own.find((a) => verbOf(a) === 'read'),
                                     t('api_tokens.matrix.read'),
@@ -243,7 +243,7 @@ export function TokenGrant({
     return (
         <span
             className={cn(
-                'flex min-w-0 items-center justify-end gap-1 min-[87.5rem]:justify-start',
+                'flex min-w-0 items-center justify-end gap-1 @3xl/table:justify-start',
                 expanded && 'flex-wrap',
             )}
         >

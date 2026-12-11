@@ -24,7 +24,6 @@ vi.mock('react-i18next', () => {
 });
 vi.mock('@/hooks/use-mobile', () => ({
     useIsMobile: () => false,
-    useIsBelowSm: () => false,
 }));
 afterEach(cleanup);
 

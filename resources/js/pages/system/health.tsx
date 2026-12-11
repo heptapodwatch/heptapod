@@ -14,11 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { InfoTooltip } from '@/components/info-tooltip';
 import { ListFooter } from '@/components/list-footer';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import {
-    ListHeader,
-    listRowPadding,
-    tableRowStyle,
-} from '@/components/ui/table';
+import { ListHeader, ListRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { focusRingClass } from '@/lib/interaction';
 import { StatTile } from '@/components/stat-tile';
@@ -36,6 +32,7 @@ import {
 type Metric = Heptapod.SystemHealth.HealthMetric;
 type Page = Heptapod.Data.Ui.SystemHealthPageData;
 
+const queueColumns = 'minmax(0,1fr) 5rem 12rem';
 /** Human names for the configured queues (`connection:queue` keys) and browser services; the technical name stays in the tooltip. */
 const queueLabels: Record<string, string> = {
     'checks-fast': 'system.queue.checks_fast',
@@ -394,7 +391,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     )}
                 </section>
             )}
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-4 @lg/content:grid-cols-2 @3xl/content:grid-cols-4">
                 <StatTile
                     bordered
                     label={t('Scheduler')}
@@ -476,7 +473,8 @@ export default function System({ systemPage }: { systemPage: Page }) {
                 <div className="@container/table overflow-hidden rounded-lg border">
                     {Object.keys(health.queues).length > 0 && (
                         <ListHeader
-                            className="grid-cols-[minmax(0,1fr)_5rem_12rem] sm:grid"
+                            columns={queueColumns}
+                            from="xl"
                             aria-hidden="true"
                         >
                             <span>{t('Queue')}</span>
@@ -486,13 +484,12 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     )}
                     <ul>
                         {Object.entries(health.queues).map(([name, metric]) => (
-                            <li
+                            <ListRow
+                                as="li"
                                 key={name}
-                                className={cn(
-                                    listRowPadding,
-                                    tableRowStyle,
-                                    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_5rem_12rem]',
-                                )}
+                                columns={queueColumns}
+                                from="xl"
+                                className="grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2"
                             >
                                 <span className="min-w-0 text-cell">
                                     <TechnicalName
@@ -515,10 +512,10 @@ export default function System({ systemPage }: { systemPage: Page }) {
                                         ? t('Unknown')
                                         : number(metric.value)}
                                 </span>
-                                <span className="col-span-2 sm:col-span-1">
+                                <span className="col-span-2 @xl/table:col-span-1">
                                     <HealthState metric={metric} kind="queue" />
                                 </span>
-                            </li>
+                            </ListRow>
                         ))}
                     </ul>
                     {Object.keys(health.queues).length === 0 && (
@@ -564,7 +561,7 @@ export default function System({ systemPage }: { systemPage: Page }) {
                 <SectionHeading id="conditions-heading">
                     {t('Service conditions at sample time')}
                 </SectionHeading>
-                <dl className="grid gap-x-6 sm:grid-cols-2">
+                <dl className="grid gap-x-6 @lg/content:grid-cols-2">
                     <div className="space-y-1 border-b border-border-soft py-3">
                         <dt className="text-cell font-medium">
                             {t('Dispatcher')}

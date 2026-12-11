@@ -89,6 +89,53 @@ function Toolbar({ check = 'all', client = 'all', scope = '' }) {
     );
 }
 
+it('keeps the filters in the row while they fit, and folds them behind Filters when the bar is too narrow', () => {
+    const box = (width: number) =>
+        ({ width, top: 0, bottom: 32, left: 0, right: width }) as DOMRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+        box(160),
+    );
+    const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockReturnValue(1000);
+    render(<Toolbar />);
+    expect(
+        screen.getByRole('button', { name: /^Filters/ }).className,
+    ).toContain('hidden');
+    cleanup();
+    width.mockReturnValue(100);
+    render(<Toolbar />);
+    expect(
+        screen.getByRole('button', { name: /^Filters/ }).className,
+    ).not.toContain('hidden');
+    vi.restoreAllMocks();
+});
+
+it('unfolds the bar again once clearing the filters frees the room', () => {
+    // Only Clear filters makes the controls too wide for the 400 px bar.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+        function (this: HTMLElement) {
+            const width = this.textContent?.includes('Clear filters')
+                ? 500
+                : 160;
+            return {
+                width,
+                top: 0,
+                bottom: 32,
+                left: 0,
+                right: width,
+            } as DOMRect;
+        },
+    );
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(400);
+    render(<Toolbar check="uptime" />);
+    const filters = () => screen.getByRole('button', { name: /^Filter/ });
+    expect(filters().className).not.toContain('hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(filters().className).toContain('hidden');
+    vi.restoreAllMocks();
+});
+
 it('shows no clear controls while every filter is at its default', () => {
     render(<Toolbar />);
     expect(screen.queryByRole('button', { name: /^Clear/ })).toBeNull();

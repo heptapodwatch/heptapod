@@ -499,7 +499,7 @@ function SecretDialog({
 }
 
 const tokenColumns =
-    'min-[87.5rem]:grid-cols-[minmax(8rem,1fr)_minmax(0,1.4fr)_8rem_7.5rem_9.5rem_4.5rem] min-[87.5rem]:gap-x-3';
+    'minmax(8rem,1fr) minmax(0,1.4fr) 8rem 7.5rem 9.5rem 4.5rem';
 
 export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
     const { t } = useTranslation();
@@ -644,7 +644,9 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
             <div className="@container/table overflow-hidden rounded-lg border">
                 {page.tokens.length > 0 && (
                     <ListHeader
-                        className={`${tokenColumns} min-[87.5rem]:grid`}
+                        columns={tokenColumns}
+                        from="3xl"
+                        className="@3xl/table:gap-x-3"
                     >
                         {[
                             'Name',
@@ -765,7 +767,9 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                         <ListRow
                             as="article"
                             key={token.id}
-                            className={`${tokenColumns} gap-y-2 min-[87.5rem]:items-center`}
+                            columns={tokenColumns}
+                            from="3xl"
+                            className="gap-y-2 @3xl/table:items-center @3xl/table:gap-x-3"
                         >
                             {/* Created sits in the name's tooltip so the row stays on one line. */}
                             <TooltipHint
@@ -778,12 +782,12 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             {cells.map(({ label, value }) => (
                                 <div
                                     key={label}
-                                    className="flex min-w-0 items-center justify-between gap-3 text-cell min-[87.5rem]:block"
+                                    className="flex min-w-0 items-center justify-between gap-3 text-cell @3xl/table:block"
                                 >
-                                    <span className="shrink-0 text-xs text-muted-foreground min-[87.5rem]:hidden">
+                                    <span className="shrink-0 text-xs text-muted-foreground @3xl/table:hidden">
                                         {t(label)}
                                     </span>
-                                    <div className="flex min-w-0 justify-end min-[87.5rem]:justify-start">
+                                    <div className="flex min-w-0 justify-end @3xl/table:justify-start">
                                         {value}
                                     </div>
                                 </div>

@@ -60,6 +60,7 @@ type ImportRun = {
     cron_pagination: Heptapod.Contracts.PaginationData;
 };
 
+const notImportedColumns = 'minmax(0,16rem) minmax(0,1fr)';
 /** A planned import has not started yet; from Queued on it is a run (UI rules, Runs). */
 const statusRuns = {
     queued: { phase: 'queued' },
@@ -318,14 +319,16 @@ export default function ImportOhDearRun({
                 <ImportAlertTimingSummary counts={importRun.alert_timing} />
                 {importRun.rows.length > 0 && (
                     <div className="@container/table overflow-hidden rounded-[10px] border">
-                        <ListHeader className="@3xl/table:grid @3xl/table:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+                        <ListHeader columns={notImportedColumns} from="3xl">
                             <span>{t('Site')}</span>
                             <span>{t('Not imported')}</span>
                         </ListHeader>
                         {importRun.rows.map((row) => (
                             <ListRow
                                 key={row.source_id}
-                                className="items-start @3xl/table:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]"
+                                columns={notImportedColumns}
+                                from="3xl"
+                                className="items-start"
                             >
                                 <div className="min-w-0 space-y-1">
                                     <TruncatedText

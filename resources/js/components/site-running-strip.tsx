@@ -47,7 +47,7 @@ export function SiteRunningStrip({
                 {t('run.onThisSite')}
             </p>
             {runs.length > 0 && (
-                <div className="grid gap-x-6 md:grid-cols-2">
+                <div className="grid gap-x-6 @2xl/content:grid-cols-2">
                     {runs.map(({ check, run }) => (
                         <RunLine
                             key={check.id}

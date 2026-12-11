@@ -17,7 +17,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 
 const InHeaderMenu = createContext(false);
@@ -103,6 +102,7 @@ export function PageHeaderActions({
     secondaryOpen,
     onSecondaryOpenChange,
     secondaryActionCount,
+    narrow = false,
     className,
 }: {
     primary?: ReactNode;
@@ -117,22 +117,23 @@ export function PageHeaderActions({
     secondaryOpen?: boolean;
     onSecondaryOpenChange?: (open: boolean) => void;
     secondaryActionCount?: number;
+    /** The header is narrow (PageHeader measures it): the secondary actions move into More. */
+    narrow?: boolean;
     className?: string;
 }) {
-    const isMobile = useIsMobile();
     const [localOpen, setLocalOpen] = useState(false);
     const open = secondaryOpen ?? localOpen;
     const setOpen = onSecondaryOpenChange ?? setLocalOpen;
     return (
         <div
             className={cn(
-                'flex shrink-0 flex-wrap items-center gap-2 md:ml-auto md:max-w-[60%] md:min-w-0 md:justify-end',
-                fullWidthOnMobile && 'w-full md:w-auto',
+                'flex shrink-0 flex-wrap items-center gap-2 @2xl/content:ml-auto @2xl/content:max-w-[60%] @2xl/content:min-w-0 @2xl/content:justify-end',
+                fullWidthOnMobile && 'w-full @2xl/content:w-auto',
                 className,
             )}
         >
             {overflowSecondary === 'always' ||
-            ((isMobile || overflowSecondary) &&
+            ((narrow || overflowSecondary) &&
                 (secondaryActionCount === undefined ||
                     secondaryActionCount > 1)) ? (
                 <>

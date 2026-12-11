@@ -85,12 +85,12 @@ export function SiteRunAll({
                             <div
                                 key={plan.check_id}
                                 className={cn(
-                                    'grid gap-1 border-b last:border-b-0 sm:grid-cols-[minmax(0,1fr)_auto]',
+                                    'grid gap-1 border-b last:border-b-0 @sm/content:grid-cols-[minmax(0,1fr)_auto]',
                                     listRowPadding,
                                 )}
                             >
                                 <span>{t(check.label_key)}</span>
-                                <span className="text-xs text-muted-foreground sm:text-right">
+                                <span className="text-xs text-muted-foreground @sm/content:text-right">
                                     {!plan.available ? (
                                         t('Unavailable')
                                     ) : skippedForSpeed ? (

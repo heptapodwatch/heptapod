@@ -17,7 +17,7 @@ const groupLabels: Record<(typeof settingsGroups)[number], string | null> = {
     Instance: 'Instance',
 };
 
-/** Every /settings page: the Settings rail (You, Alerts, Team, Instance); tabs below lg. */
+/** Every /settings page: the Settings rail (You, Alerts, Team, Instance); tabs in a narrow content area. */
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
     const { currentUrl } = useCurrentUrl();

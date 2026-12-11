@@ -89,7 +89,7 @@ export default function ClientDetail({
                         }
                     />
                     <Card>
-                        <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <CardContent className="grid grid-cols-2 gap-3 @xl/content:grid-cols-4">
                             {(
                                 [
                                     ['Sites monitored', summary.sites],

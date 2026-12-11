@@ -12,6 +12,7 @@ import type { HttpResponse } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import ClientSettings from '@/pages/clients/settings';
 import { clients } from '@/fixtures/design';
@@ -112,18 +113,20 @@ function page(
     overrides: Partial<Heptapod.Data.Ui.ClientSettingsPageData> = {},
 ) {
     return (
-        <TooltipProvider>
-            <ClientSettings
-                client={clients[0]!}
-                members={[]}
-                has_icon_sites={false}
-                timezones={['UTC']}
-                internal_client_id={clients[1]!.id}
-                site_count={3}
-                archive_paused_site_count={2}
-                {...overrides}
-            />
-        </TooltipProvider>
+        <SidebarProvider>
+            <TooltipProvider>
+                <ClientSettings
+                    client={clients[0]!}
+                    members={[]}
+                    has_icon_sites={false}
+                    timezones={['UTC']}
+                    internal_client_id={clients[1]!.id}
+                    site_count={3}
+                    archive_paused_site_count={2}
+                    {...overrides}
+                />
+            </TooltipProvider>
+        </SidebarProvider>
     );
 }
 

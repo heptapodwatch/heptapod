@@ -251,7 +251,9 @@ function SchemaFieldGrid({
     return (
         <div
             className={
-                columns === 1 ? 'grid gap-6' : 'grid gap-6 sm:grid-cols-2'
+                columns === 1
+                    ? 'grid gap-6'
+                    : 'grid gap-6 @lg/content:grid-cols-2'
             }
         >
             {schema.map((field) => {
@@ -762,7 +764,7 @@ function SchemaFieldGrid({
                                 field.type === 'object-list' ||
                                 field.type === 'multi-select' ||
                                 field.type === 'string-list')
-                                ? 'min-w-0 space-y-2 sm:col-span-2'
+                                ? 'min-w-0 space-y-2 @lg/content:col-span-2'
                                 : 'min-w-0 space-y-2'
                         }
                     >
