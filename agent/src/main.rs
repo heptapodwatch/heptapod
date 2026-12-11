@@ -31,6 +31,7 @@ struct CliOptions {
     print_unit: bool,
     print_version: bool,
     check_config: Option<PathBuf>,
+    host_root: Option<PathBuf>,
 }
 
 fn parse_args<I>(args: I) -> Result<CliOptions, String>
@@ -50,6 +51,12 @@ where
                     .next()
                     .ok_or_else(|| "flag needs an argument: --check-config".to_owned())?;
                 opts.check_config = Some(PathBuf::from(dir));
+            }
+            "--host-root" | "-host-root" => {
+                let dir = iter
+                    .next()
+                    .ok_or_else(|| "flag needs an argument: --host-root".to_owned())?;
+                opts.host_root = Some(PathBuf::from(dir));
             }
             "--help" | "-h" | "-help" => {
                 print_usage();
@@ -80,6 +87,9 @@ fn print_usage() {
     eprintln!(
         "  --dry-run             with --once: print the sample as JSON instead of sending it"
     );
+    eprintln!(
+        "  --host-root <dir>     in a container: read the host through its / mounted read-only at <dir>"
+    );
     eprintln!("  --once                with --dry-run: collect a single sample");
     eprintln!("  --print-unit          print the systemd unit this binary expects and exit");
     eprintln!("  --version             print the version and exit");
@@ -99,8 +109,9 @@ fn main() {
         print!("{UNIT_FILE}");
         return;
     }
+    let internal = opts.host_root.is_some();
     if let Some(dir) = opts.check_config {
-        match load_config(&dir.join("endpoint"), Some(dir.as_path())) {
+        match load_config(&dir.join("endpoint"), Some(dir.as_path()), internal) {
             Ok((endpoint, _)) => println!("config ok: reporting to {endpoint}"),
             Err(err) => fatal(&err),
         }
@@ -109,9 +120,13 @@ fn main() {
     if opts.once != opts.dry_run {
         fatal("--once and --dry-run go together; without both the agent runs as a service");
     }
+    let system = || match &opts.host_root {
+        Some(root) => collect::System::mounted_host(root.clone()),
+        None => collect::System::host(),
+    };
     if opts.once {
         let mut stdout = io::stdout().lock();
-        if let Err(err) = print_sample(&mut stdout) {
+        if let Err(err) = print_sample(&mut stdout, system()) {
             fatal(&err);
         }
         return;
@@ -120,10 +135,11 @@ fn main() {
     let creds_dir = env::var_os("CREDENTIALS_DIRECTORY")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    let (endpoint, token) = match load_config(Path::new(ENDPOINT_PATH), creds_dir.as_deref()) {
-        Ok(cfg) => cfg,
-        Err(err) => fatal(&err),
-    };
+    let (endpoint, token) =
+        match load_config(Path::new(ENDPOINT_PATH), creds_dir.as_deref(), internal) {
+            Ok(cfg) => cfg,
+            Err(err) => fatal(&err),
+        };
 
     let shutdown = match send::ShutdownSignal::install() {
         Ok(sig) => sig,
@@ -131,15 +147,14 @@ fn main() {
     };
 
     log_err(&format!("heptapod-agent {VERSION} reporting to {endpoint}"));
-    let mut sys = collect::System::host();
+    let mut sys = system();
     let sender = send::HttpSender::new(endpoint, token);
     if let Err(err) = send::run(&shutdown, &mut sys, &sender) {
         fatal(&err);
     }
 }
 
-pub(crate) fn print_sample<W: Write>(out: &mut W) -> Result<(), String> {
-    let mut sys = collect::System::host();
+pub(crate) fn print_sample<W: Write>(out: &mut W, mut sys: collect::System) -> Result<(), String> {
     let (before, _) = sys.cpu()?;
     let _ = sys.pressure();
     thread::sleep(Duration::from_secs(1));
@@ -148,15 +163,17 @@ pub(crate) fn print_sample<W: Write>(out: &mut W) -> Result<(), String> {
     out.write_all(b"\n").map_err(|e| e.to_string())
 }
 
-/// Reads the endpoint file and the token from systemd's credentials directory (`LoadCredential=token:…`).
+/// Reads the endpoint file and the token from systemd's credentials directory (`LoadCredential=token:…`). `internal`
+/// (`--host-root`) also allows plain HTTP to a Compose service (validate_endpoint).
 pub(crate) fn load_config(
     endpoint_file: &Path,
     credentials_dir: Option<&Path>,
+    internal: bool,
 ) -> Result<(String, String), String> {
     let raw_endpoint = fs::read_to_string(endpoint_file)
         .map_err(|e| format!("endpoint {}: {e}", endpoint_file.display()))?;
     let endpoint = raw_endpoint.trim().to_owned();
-    if let Err(err) = validate_endpoint(&endpoint) {
+    if let Err(err) = validate_endpoint(&endpoint, internal) {
         return Err(format!("endpoint {}: {err}", endpoint_file.display()));
     }
     let creds = credentials_dir
@@ -180,8 +197,10 @@ pub(crate) fn load_config(
     Ok((endpoint, token))
 }
 
-/// Allows plain HTTP only to loopback, for local testing; the token must never cross a network in clear text.
-pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
+/// Allows plain HTTP only to loopback, for local testing; the token must never cross a network in clear text. The one
+/// exception is `internal`: the agent in Heptapod's own Compose project (`--host-root`) reports over the project's private
+/// network to a single-label service name such as `app`, which no public DNS name or IP address can be.
+pub(crate) fn validate_endpoint(endpoint: &str, internal: bool) -> Result<(), String> {
     let parsed = Url::parse(endpoint).map_err(|e| e.to_string())?;
     let host = parsed.host_str().unwrap_or("");
     if host.is_empty()
@@ -194,9 +213,17 @@ pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     }
     match parsed.scheme() {
         "https" => Ok(()),
-        "http" if loopback_host(host) => Ok(()),
+        "http" if loopback_host(host) || (internal && compose_service_host(host)) => Ok(()),
         _ => Err("must use https".to_owned()),
     }
+}
+
+/// A Compose service name: one lowercase label of letters, digits, `-` and `_`; never a dotted name or an IP address.
+fn compose_service_host(host: &str) -> bool {
+    host.starts_with(|c: char| c.is_ascii_lowercase())
+        && host
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
 }
 
 /// True for an endpoint on this machine (`localhost` or a loopback IP); requests to it never go through a proxy.
@@ -235,7 +262,10 @@ mod tests {
             "http://[::1]:8080/agent/v1/report",
         ] {
             assert!(loopback_endpoint(endpoint), "{endpoint} is loopback");
-            assert!(validate_endpoint(endpoint).is_ok(), "{endpoint} is allowed");
+            assert!(
+                validate_endpoint(endpoint, false).is_ok(),
+                "{endpoint} is allowed"
+            );
         }
         for endpoint in [
             "https://heptapod.example.com/agent/v1/report",
@@ -244,6 +274,22 @@ mod tests {
         ] {
             assert!(!loopback_endpoint(endpoint), "{endpoint} is not loopback");
         }
-        assert!(validate_endpoint("http://127.0.0.1.example.com/agent/v1/report").is_err());
+        assert!(validate_endpoint("http://127.0.0.1.example.com/agent/v1/report", false).is_err());
+    }
+
+    #[test]
+    fn test_plain_http_to_a_compose_service_only_with_host_root() {
+        assert!(validate_endpoint("http://app:8081/agent/v1/report", true).is_ok());
+        assert!(validate_endpoint("http://app:8081/agent/v1/report", false).is_err());
+        for endpoint in [
+            "http://heptapod.example.com/agent/v1/report",
+            "http://203.0.113.10/agent/v1/report",
+            "http://[2001:db8::1]/agent/v1/report",
+        ] {
+            assert!(
+                validate_endpoint(endpoint, true).is_err(),
+                "{endpoint} is refused"
+            );
+        }
     }
 }

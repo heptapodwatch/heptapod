@@ -839,7 +839,7 @@ mod tests {
         ];
         for (url, ok) in cases {
             fs::write(&endpoint, url).unwrap();
-            let res = crate::load_config(&endpoint, Some(&credentials));
+            let res = crate::load_config(&endpoint, Some(&credentials), false);
             assert_eq!(res.is_ok(), ok, "endpoint {url:?}: got {res:?}");
             if let Ok((got_ep, got_tok)) = res {
                 assert_eq!(got_ep, url.trim());
@@ -848,11 +848,11 @@ mod tests {
         }
 
         fs::write(&endpoint, "https://heptapod.example.com/agent/v1/report").unwrap();
-        assert!(crate::load_config(&endpoint, None).is_err());
-        assert!(crate::load_config(&endpoint, Some(std::path::Path::new(""))).is_err());
+        assert!(crate::load_config(&endpoint, None, false).is_err());
+        assert!(crate::load_config(&endpoint, Some(std::path::Path::new("")), false).is_err());
 
         fs::write(credentials.join("token"), "hpa_one\nhpa_two").unwrap();
-        assert!(crate::load_config(&endpoint, Some(&credentials)).is_err());
+        assert!(crate::load_config(&endpoint, Some(&credentials), false).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

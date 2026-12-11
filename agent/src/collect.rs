@@ -204,6 +204,8 @@ type ClockFn = Box<dyn Fn() -> Instant>;
 /// The machine the agent reads. Production reads `/`; tests point `root` at a fixture tree.
 pub struct System {
     root: PathBuf,
+    /// `--host-root`: the agent runs in a container and `root` is the host's `/`, mounted read-only (System::mounted_host).
+    mounted: bool,
     uname: UnameFn,
     statfs: StatfsFn,
     interface_addrs: InterfaceAddrsFn,
@@ -221,6 +223,7 @@ impl System {
     pub fn host() -> Self {
         Self {
             root: PathBuf::from("/"),
+            mounted: false,
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(Instant::now),
             uname: Box::new(host_uname),
@@ -229,6 +232,18 @@ impl System {
             stuck_mounts: Arc::new(Mutex::new(HashSet::new())),
             last_pressure: None,
             apt_check: AptCheckResult::default(),
+        }
+    }
+
+    /// The host seen from a container through `root`, its `/` mounted read-only with its submounts (/proc among them).
+    /// Its mounts come from the host init's mount table, since the agent's own (`proc/self`) is the container's; its
+    /// host name from `etc/hostname`, since uname names the container. apt-check is never run: it would run the
+    /// container's interpreter, if any, against the host's package lists.
+    pub fn mounted_host(root: PathBuf) -> Self {
+        Self {
+            root,
+            mounted: true,
+            ..Self::host()
         }
     }
 
@@ -258,7 +273,17 @@ impl System {
         shutdown: Option<&ShutdownSignal>,
     ) -> Result<(Sample, CpuTimes), String> {
         let (after, cores) = self.cpu()?;
-        let (hostname, kernel) = (self.uname)().map_err(|e| format!("uname: {e}"))?;
+        let (mut hostname, kernel) = (self.uname)().map_err(|e| format!("uname: {e}"))?;
+        if self.mounted
+            && let Ok(data) = self.read("etc/hostname")
+            && let Some(name) = String::from_utf8_lossy(&data)
+                .lines()
+                .next()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+        {
+            hostname = name.to_owned();
+        }
         let os_release = self.os_release()?;
         let distro = os_release
             .get("PRETTY_NAME")
@@ -459,7 +484,11 @@ impl System {
     }
 
     fn filesystems(&self) -> Result<Vec<Filesystem>, String> {
-        let data = self.read_checked("proc/self/mountinfo")?;
+        let data = self.read_checked(if self.mounted {
+            "proc/1/mountinfo"
+        } else {
+            "proc/self/mountinfo"
+        })?;
         let mounts = real_mounts(parse_mountinfo(&data));
         let paths: Vec<PathBuf> = mounts
             .iter()
@@ -591,7 +620,7 @@ impl System {
 
     /// Runs Ubuntu's `apt-check`, the only update count available without root or network.
     fn updates(&mut self, distro_id: &str, shutdown: Option<&ShutdownSignal>) -> Updates {
-        if distro_id != "ubuntu" {
+        if distro_id != "ubuntu" || self.mounted {
             return Updates::default();
         }
         let key = format!(
@@ -1238,6 +1267,7 @@ mod tests {
 
         let sys = System {
             root: temp.path().to_path_buf(),
+            mounted: false,
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(move || base_instant),
             uname: Box::new(move || Ok(("web-1".to_owned(), kernel_owned.clone()))),
@@ -1624,6 +1654,39 @@ mod tests {
     }
 
     #[test]
+    fn test_mounted_host_reads_the_host_init_mounts_and_name_and_runs_no_apt_check() {
+        let disks = HashMap::from([
+            ("/".to_owned(), (40_000_000_000, 30_000_000_000)),
+            ("/srv".to_owned(), (20_000_000_000, 1_000_000_000)),
+        ]);
+        let (_tmp, mut sys) = fixture_system("ubuntu2404", "6.8.0-88-generic", disks);
+        sys.mounted = true;
+        fs::create_dir_all(sys.root.join("proc/1")).unwrap();
+        fs::write(
+            sys.root.join("proc/1/mountinfo"),
+            "24 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n\
+             30 24 8:17 / /srv rw,relatime shared:9 - ext4 /dev/sdb1 rw\n\
+             31 24 0:50 / /var/lib/docker/overlay2/abc/merged rw - overlay overlay rw\n",
+        )
+        .unwrap();
+        fs::write(sys.root.join("etc/hostname"), "heptapod-host\n").unwrap();
+
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(
+            &got.filesystems,
+            r#"[{"mount":"/","total_bytes":40000000000,"free_bytes":30000000000},
+                {"mount":"/srv","total_bytes":20000000000,"free_bytes":1000000000}]"#,
+        );
+        assert_eq!(got.host.hostname, "heptapod-host");
+        assert_json(&got.host.reboot_required, "true");
+        assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
+        assert!(
+            !sys.root.join("usr/lib/update-notifier/runs").exists(),
+            "apt-check ran against the mounted host"
+        );
+    }
+
+    #[test]
     fn test_failed_apt_check_is_retried_after_fifteen_minutes() {
         let (_tmp, mut sys) = fixture_system("ubuntu2404", "6.8.0-88-generic", HashMap::new());
         let script = sys.root.join("usr/lib/update-notifier/apt-check");
@@ -1790,7 +1853,7 @@ mod tests {
     #[test]
     fn test_host_sample_matches_contract() {
         let mut out = Vec::new();
-        crate::print_sample(&mut out).expect("print_sample");
+        crate::print_sample(&mut out, System::host()).expect("print_sample");
         let problems = contract_problems(&out);
         assert!(
             problems.is_empty(),
