@@ -23,7 +23,7 @@
     "alert_sensitivity.recovery_confirmed_other": "Die Wiederherstellung gilt nach :count erfolgreichen Prüfungen als bestätigt.",
     "alert_sensitivity.footer": "Alarmverzögerung und Wiederherstellungsprüfungen gelten für neue Ausfälle, Bestätigung und Erinnerungen sofort; Störungen und Prüfergebnisse bleiben vollständig.",
     "alert_sensitivity.team_default": "Teamstandard · :preset",
-    "alert_sensitivity.inherit_description": "Die Einstellungen aus Einstellungen · Alarm-Empfindlichkeit übernehmen, auch bei künftigen Änderungen.",
+    "alert_sensitivity.inherit_description": "Die Einstellung des Teams aus Einstellungen › Alarme übernehmen, auch bei künftigen Änderungen.",
     "alert_sensitivity.override": ":preset · eigene Einstellung",
     "alert_sensitivity.saved": "Alarm-Empfindlichkeit gespeichert.",
     "alert_sensitivity.preview_title": "Was Sie erhalten würden",
@@ -50,7 +50,7 @@
     "notifications.opening_snoozed_no_catch_up": "Alarme für diesen Ausfall waren stummgeschaltet. Nach Ende der Stummschaltung wird kein Eröffnungsalarm gesendet.",
     "notifications.preview_maintenance_catch_up_disabled": "Dieser Ausfall begann während einer Wartung. Nachholalarme und Erinnerungen sind ausgeschaltet.",
     "alert_sensitivity.intro_detail": "Status, Störungen und Erreichbarkeit zeigen weiterhin jede fehlgeschlagene Prüfung.",
-    "site_settings.alerts_description": "Wann Alarme für diese Website ausgelöst werden und wer sie erhält.",
+    "site_settings.alerts_description": "Wann für diese Website ein Alarm hinausgeht.",
     "alert_sensitivity.confirm_label": "Andere Prüfungen",
     "alert_sensitivity.confirm_option": "Auf eine bestätigende Prüfung warten",
     "alert_sensitivity.confirm_description": "Fehlgeschlagen oder Prüffehler alarmiert nur, wenn die nächste Prüfung dasselbe Ergebnis zeigt. Stündliche und tägliche Prüfungen laufen nach 10 Min. erneut.",
@@ -77,5 +77,6 @@
     "alert_sensitivity.example.confirming_passes": "Bestätigende Prüfung ist erfolgreich, daher wird nichts gesendet",
     "alert_sensitivity.summary": ":preset · :consequence",
     "alert_sensitivity.set_by_team": "Das legen Personen mit der Rolle Inhaber oder Admin für das Team fest.",
-    "alert_sensitivity.custom_disclosure": "Eigene Zeiten und Beispiel"
+    "alert_sensitivity.custom_disclosure": "Eigene Zeiten und Beispiel",
+    "site_settings.alerts_routing": "Wohin Alarme gehen, legen Sie in den Einstellungen fest:"
 }

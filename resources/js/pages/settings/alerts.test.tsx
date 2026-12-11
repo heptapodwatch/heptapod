@@ -51,6 +51,7 @@ const channel = (id: number, label: string): Channel => ({
     locale: 'en',
     timezone: null,
     scope_client_id: null,
+    scope_client_name: null,
     check_types: null,
     attention_reason: null,
     last_outcome: null,

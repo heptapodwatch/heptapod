@@ -497,15 +497,13 @@ export function AlertSensitivityOptions({
         value.alert_after_minutes === savedMinutes &&
         (savedMinutes < bounds.minutes_min ||
             savedMinutes > bounds.minutes_max);
-    // The custom fields and the example start open while Custom is saved, and open when a field gets an error.
+    // The custom fields and the example start open while Custom is saved, and open on every refusal that names a field:
+    // each server answer is a new errors object, so a repeated refusal reopens a disclosure the user closed.
     const [showCustom, setShowCustom] = useState(choice === 'custom');
-    const fieldErrors = (Object.keys(errors) as (keyof SensitivityDraft)[])
-        .filter((field) => errors[field])
-        .join();
-    const [shownErrors, setShownErrors] = useState(fieldErrors);
-    if (fieldErrors !== shownErrors) {
-        setShownErrors(fieldErrors);
-        if (fieldErrors !== '') setShowCustom(true);
+    const [shownErrors, setShownErrors] = useState(errors);
+    if (errors !== shownErrors) {
+        setShownErrors(errors);
+        if (Object.values(errors).some(Boolean)) setShowCustom(true);
     }
     const select = (next: SensitivityChoice) => {
         if (next === 'custom') return;

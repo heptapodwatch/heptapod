@@ -52,6 +52,23 @@ export function differsFromDefaults(grid: Grid, defaults: Grid | null) {
     );
 }
 
+/** What a channel is limited to, for its sentence: the one client of a team channel and the check types it hears. */
+export function channelLimits(
+    channel: Channel,
+    page: SettingsPage,
+    t: TFunction,
+): { client: string | null; checkTypes: string[] } {
+    const names = new Map(
+        page.check_types.map((type) => [type.value, t(type.label_key)]),
+    );
+    return {
+        client: channel.scope_client_name,
+        checkTypes: (channel.check_types ?? []).map(
+            (type) => names.get(type) ?? type,
+        ),
+    };
+}
+
 /** "a, b and c": running-text lists without a serial comma, in EN and DE alike. */
 export function joinList(items: string[], and: string): string {
     if (items.length <= 1) return items.join('');
@@ -59,8 +76,9 @@ export function joinList(items: string[], and: string): string {
 }
 
 /**
- * The channel's summary as one display-only sentence built from its grid:
- * "Gets outages, failures and recoveries immediately; warnings in the 08:00 digest. Not for shop.example."
+ * The channel's summary as one display-only sentence built from its grid and limits:
+ * "Gets outages, failures and recoveries immediately; warnings in the 08:00 digest. Only for sites of Kestrel. Only for
+ * Uptime and Certificate checks. Not for shop.example."
  * Client channels name only their opted-in categories; everything else reaches a client only by hand.
  */
 export function channelSentence({
@@ -69,12 +87,18 @@ export function channelSentence({
     grid,
     digestTime,
     mutedSites,
+    client = null,
+    checkTypes = [],
 }: {
     t: TFunction;
     kind: Heptapod.Enums.RecipientKind;
     grid: Grid;
     digestTime: string;
     mutedSites: string[];
+    /** The one client a team channel is limited to. */
+    client?: string | null;
+    /** The check types a channel is limited to, by name; empty hears every type. */
+    checkTypes?: string[];
 }): string {
     const names = (mode: Mode) =>
         Object.keys(grid)
@@ -106,6 +130,10 @@ export function channelSentence({
                   );
     if (kind === 'client' && (now || digest))
         sentence += ` ${t('recipient_settings.sentence.client_rest')}`;
+    if (client !== null)
+        sentence += ` ${t('recipient_settings.sentence.only_client', { client })}`;
+    if (checkTypes.length > 0)
+        sentence += ` ${t('recipient_settings.sentence.only_types', { types: joinList(checkTypes, and), count: checkTypes.length })}`;
     if (mutedSites.length === 0) return sentence;
     return `${sentence} ${t('recipient_settings.sentence.not_for', {
         sites:

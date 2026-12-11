@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import {
     AlertSensitivityOptions,
@@ -93,17 +93,24 @@ it('keeps the custom timing and example closed for a preset and open for a saved
     ).not.toBeNull();
 });
 
-it('opens the custom timing when the server refuses a field, and shows the error at it', () => {
+it('opens the custom timing on every refusal of a field, and shows the error at it', () => {
     const value = draftOf(presets[1]!);
+    const refusal = () => ({ alert_after_minutes: 'Enter 2 to 1440 minutes.' });
     const { rerender } = render(options(value));
     expect(customShown().getAttribute('aria-expanded')).toBe('false');
 
-    rerender(
-        options(value, { alert_after_minutes: 'Enter 2 to 1440 minutes.' }),
-    );
+    const first = refusal();
+    rerender(options(value, first));
     expect(customShown().getAttribute('aria-expanded')).toBe('true');
     const minutes = screen.getByLabelText('Alert after (failed minutes)');
     expect(minutes.getAttribute('aria-describedby')).toContain(
         screen.getByText('Enter 2 to 1440 minutes.').id,
     );
+
+    // Closed by hand, it stays closed until the server refuses again, even with the same error.
+    fireEvent.click(customShown());
+    rerender(options(value, first));
+    expect(customShown().getAttribute('aria-expanded')).toBe('false');
+    rerender(options(value, refusal()));
+    expect(customShown().getAttribute('aria-expanded')).toBe('true');
 });

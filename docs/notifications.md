@@ -117,7 +117,7 @@ Daily digests are in beta. They can occasionally repeat warnings, include outdat
 
 ## Sites without an alert route
 
-Status and the Add site page warn you if monitored sites have no outage or failure channel. That warning does not account for per-channel **Check types** filters. To see where a check's alerts go, open **Settings → Notifications** (team channels), the client's **Notifications** and each channel's sheet: it lists the categories, sites and check types the channel hears about.
+Status and the Add site page warn you if monitored sites have no outage or failure channel. That warning does not account for per-channel **Check types** filters. To see where a check's alerts go, open **Settings → Alerts** and read each channel's sentence. It names what the channel gets, the client and check types it is limited to, and the sites it leaves out. A client's channels are on the client's **Notifications**.
 
 ## Delivery outcomes
 

@@ -12,6 +12,7 @@ import { ChannelSheet } from '@/components/recipient-settings/channel-sheet';
 import {
     channelDefaults,
     channelGrid,
+    channelLimits,
     channelSentence,
     channelTarget,
     differsFromDefaults,
@@ -177,6 +178,11 @@ export function RecipientSettings({
                                                     `${t(channel.system_bypasses_pause ? 'recipient_settings.paused_prefix_system' : 'recipient_settings.paused_prefix')} `}
                                                 {channelSentence({
                                                     t,
+                                                    ...channelLimits(
+                                                        channel,
+                                                        page,
+                                                        t,
+                                                    ),
                                                     kind: page.recipient_kind,
                                                     grid,
                                                     digestTime:

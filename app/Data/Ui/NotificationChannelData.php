@@ -26,6 +26,8 @@ final class NotificationChannelData extends Data
         /** The channel's own zone; null follows its recipient (the page's schedule zone). */
         public readonly ?string $timezone,
         public readonly ?int $scope_client_id,
+        /** The name of that client, for the channel's summary sentence. */
+        public readonly ?string $scope_client_name,
         /** @var list<string>|null */
         public readonly ?array $check_types,
         public readonly ?string $attention_reason,

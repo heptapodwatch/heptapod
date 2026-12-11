@@ -229,5 +229,8 @@
     "recipient_settings.schedule.summary.no_digest": "Keine Zusammenfassung.",
     "recipient_settings.schedule.sheet_team": "Gilt für alle Team-Kanäle.",
     "recipient_settings.schedule.sheet_user": "Gilt für alle Ihre Kanäle.",
-    "recipient_settings.schedule.sheet_client": "Wann dieser Kunde von Ihnen hört."
+    "recipient_settings.schedule.sheet_client": "Wann dieser Kunde von Ihnen hört.",
+    "recipient_settings.sentence.only_client": "Nur für Websites von :client.",
+    "recipient_settings.sentence.only_types_one": "Nur für die Prüfung :types.",
+    "recipient_settings.sentence.only_types_other": "Nur für die Prüfungen :types."
 }

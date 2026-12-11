@@ -113,7 +113,7 @@ beforeEach(() => {
     toast.mockClear();
     toast.success.mockClear();
     toast.error.mockClear();
-    window.history.replaceState(null, '', '/settings/notifications/team');
+    window.history.replaceState(null, '', '/settings/alerts');
     vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -150,6 +150,7 @@ function channel(overrides: Partial<Channel> = {}): Channel {
         locale: 'en',
         timezone: null,
         scope_client_id: null,
+        scope_client_name: null,
         check_types: null,
         attention_reason: null,
         last_outcome: null,
@@ -206,6 +207,37 @@ const openSchedule = () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
     return screen.getByRole('dialog');
 };
+
+it('names the one client and the check types a channel is limited to in its sentence', () => {
+    render(
+        <RecipientSettings
+            page={{
+                ...page([
+                    channel({
+                        scope_client_id: 4,
+                        scope_client_name: 'Kestrel Mobility',
+                        check_types: ['uptime', 'certificate_health'],
+                    }),
+                    channel({ id: 8, label: 'Ops hook' }),
+                ]),
+                check_types: [
+                    { value: 'uptime', label_key: 'Uptime' },
+                    { value: 'certificate_health', label_key: 'Certificate' },
+                ],
+            }}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
+    );
+    const row = (label: string) =>
+        screen.getByText(label).closest('[data-channel]')!.textContent;
+    expect(row('Slack #alerts')).toContain(
+        'recipient_settings.sentence.only_client(client=Kestrel Mobility) recipient_settings.sentence.only_types(types=Uptime recipient_settings.and Certificate,count=2)',
+    );
+    expect(row('Ops hook')).not.toContain('only_client');
+    expect(row('Ops hook')).not.toContain('only_types');
+});
 
 it('summarises each channel from its grid and marks a changed one Custom', () => {
     show([channel()]);
@@ -773,8 +805,8 @@ it('saves channel preference and site-mute changes in a single atomic request', 
 });
 
 it('reads ?channel= from the Inertia page URL rather than window.location.search', async () => {
-    window.history.replaceState(null, '', '/settings/notifications/team');
-    mockedPageUrl = '/settings/notifications/team?channel=7';
+    window.history.replaceState(null, '', '/settings/alerts');
+    mockedPageUrl = '/settings/alerts?channel=7';
     show([channel()]);
     expect(await screen.findByRole('dialog')).toBeTruthy();
 });
