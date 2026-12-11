@@ -8,7 +8,6 @@ use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
-use rand::RngCore;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::future::Future;
@@ -259,7 +258,7 @@ async fn handle_control(
     };
 
     let mut raw_token = [0u8; 32];
-    rand::rng().fill_bytes(&mut raw_token);
+    rand::fill(&mut raw_token);
     let token: String = raw_token.iter().map(|b| format!("{b:02x}")).collect();
 
     {
