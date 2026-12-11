@@ -227,8 +227,21 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "reference=$reference" >> "$GITHUB_OUTPUT"
       - name: Attest the published manifest
+        id: attest
         # Private repositories require Enterprise Cloud for GitHub attestations.
         if: github.event.repository.visibility == 'public'
+        # The Sigstore transparency log answers 500 during its own outages; one later attempt below covers that.
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.manifest.outputs.reference }}
+          subject-digest: ${{ steps.manifest.outputs.digest }}
+          push-to-registry: true
+      - name: Wait before attesting again
+        if: steps.attest.outcome == 'failure'
+        run: sleep 90
+      - name: Attest the published manifest again
+        if: steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.manifest.outputs.reference }}
