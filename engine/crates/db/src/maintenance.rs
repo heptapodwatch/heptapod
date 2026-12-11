@@ -1331,7 +1331,7 @@ async fn open_redis_cache(
         client.get_multiplexed_async_connection(),
     )
     .await
-    .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout")))?
+    .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))?
 }
 
 async fn read_outcome(
@@ -1340,7 +1340,7 @@ async fn read_outcome(
 ) -> Result<StoredMaintenanceOutcome, redis::RedisError> {
     let raw: Option<String> = tokio::time::timeout(StdDuration::from_secs(2), conn.get(key))
         .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis get timeout")))??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis get timeout")))??;
     Ok(raw
         .as_deref()
         .and_then(parse_php_outcome)
@@ -1364,7 +1364,7 @@ async fn record_outcome_success(
         conn.set::<_, _, ()>(&key, payload),
     )
     .await
-    .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis set timeout")))??;
+    .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis set timeout")))??;
     Ok(())
 }
 
@@ -1384,7 +1384,7 @@ async fn record_outcome_failure(
         conn.set::<_, _, ()>(&key, payload),
     )
     .await
-    .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis set timeout")))??;
+    .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis set timeout")))??;
     Ok(failures)
 }
 

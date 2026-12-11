@@ -250,9 +250,7 @@ impl LiveSignalPublisher {
             client.get_multiplexed_async_connection(),
         )
         .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
-        })??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
         *guard = Some(conn.clone());
         Ok(conn)
     }
@@ -272,7 +270,7 @@ impl LiveSignalPublisher {
         )
         .await
         .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis queue connect timeout"))
+            redis::RedisError::from((redis::ErrorKind::Io, "redis queue connect timeout"))
         })??;
         *guard = Some(conn.clone());
         Ok(conn)
@@ -296,7 +294,7 @@ impl LiveSignalPublisher {
                 .query_async(&mut queue_conn),
         )
         .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis lock timeout")))?
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis lock timeout")))?
         .inspect_err(|_| {
             if let Ok(mut g) = self.queue_conn.try_lock() {
                 *g = None;
@@ -315,7 +313,7 @@ impl LiveSignalPublisher {
             queue_conn.rpush::<_, _, ()>(&queue_key, payload),
         )
         .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::IoError, "redis rpush timeout")))?;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis rpush timeout")))?;
         if push_res.is_err() {
             let mut g = self.queue_conn.lock().await;
             *g = None;
@@ -344,9 +342,7 @@ impl LiveSignalPublisher {
 
         let res = tokio::time::timeout(Duration::from_secs(2), conn.mset::<_, _, ()>(&pairs))
             .await
-            .map_err(|_| {
-                redis::RedisError::from((redis::ErrorKind::IoError, "redis mset timeout"))
-            })?;
+            .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis mset timeout")))?;
         if res.is_err() {
             let mut g = self.cache_conn.lock().await;
             *g = None;

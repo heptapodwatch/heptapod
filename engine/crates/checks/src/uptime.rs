@@ -183,9 +183,7 @@ impl RedisRetryBudget {
             client.get_multiplexed_async_connection(),
         )
         .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
-        })??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
 
         let full_key = self.redis.cache_key(key);
         let script = redis::Script::new(SCRIPT);
@@ -197,9 +195,7 @@ impl RedisRetryBudget {
                 .invoke_async(&mut conn),
         )
         .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis eval timeout"))
-        })??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis eval timeout")))??;
         Ok(count)
     }
 }
@@ -331,9 +327,7 @@ impl RedisMonitorOutageGuard {
             client.get_multiplexed_async_connection(),
         )
         .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
-        })??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
 
         let lock_key = format!("{}{}", self.redis.redis_prefix, Self::PROBE_LOCK_KEY);
         let acquired: Option<String> = redis::cmd("SET")
@@ -413,9 +407,7 @@ impl RedisMonitorOutageGuard {
             client.get_multiplexed_async_connection(),
         )
         .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis connect timeout"))
-        })??;
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
 
         let ts = now.timestamp();
         let cutoff = ts - Self::WINDOW_SECONDS;
@@ -438,7 +430,7 @@ impl RedisMonitorOutageGuard {
         )
         .await
         .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis burst eval timeout"))
+            redis::RedisError::from((redis::ErrorKind::Io, "redis burst eval timeout"))
         })??;
 
         if burst_count < Self::BURST_MIN_CHECKS {
@@ -452,7 +444,7 @@ impl RedisMonitorOutageGuard {
         )
         .await
         .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::IoError, "redis verdict read timeout"))
+            redis::RedisError::from((redis::ErrorKind::Io, "redis verdict read timeout"))
         })??;
 
         let Some(raw) = raw_verdict else {
