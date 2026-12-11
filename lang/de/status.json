@@ -16,5 +16,7 @@
     "status.all_servers": "Alle Server",
     "status.and_more_one": "und {{count}} weiteres",
     "status.and_more_other": "und {{count}} weitere",
-    "We cannot confirm the current state.": "Wir können den aktuellen Zustand nicht bestätigen."
+    "We cannot confirm the current state.": "Wir können den aktuellen Zustand nicht bestätigen.",
+    "status.system_stopped": "Monitoring angehalten. Diese Liste ist möglicherweise unvollständig.",
+    "status.system_degraded": "Monitoring eingeschränkt. Diese Liste ist möglicherweise unvollständig."
 }

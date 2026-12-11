@@ -42,8 +42,9 @@ it('keeps every page working for Owners while a system issue of an unknown kind 
     SystemIssue::query()->create(['kind' => 'mail_log_only', 'scope' => '', 'details' => ['mailer' => 'log'], 'opened_at' => now()]);
     DB::table('system_issues')->insert(['kind' => 'future_kind', 'scope' => '', 'details' => '{}', 'opened_at' => now()]);
 
-    $this->actingAs($owner)->get(route('sites.index'))->assertOk()->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->has('overallHealth.causes', 1)->where('overallHealth.causes.0.title_key', 'Email delivery is not configured'));
+    $this->actingAs($owner)->get(route('sites.index'))->assertOk();
+    $this->get(route('status'))->assertOk()->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->has('system', 1)->where('system.0.title_key', 'Email delivery is not configured')->where('overallHealth.mark.system_issues', 1));
     $this->get(route('system.health'))->assertOk();
 });
 

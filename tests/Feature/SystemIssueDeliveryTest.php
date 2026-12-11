@@ -15,6 +15,7 @@ use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationMode;
+use Heptapod\Events\LiveSignal;
 use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\DispatcherHeartbeat;
@@ -27,6 +28,7 @@ use Heptapod\SystemHealth\EvaluateSystemIssues;
 use Heptapod\SystemHealth\MailTransportRecord;
 use Heptapod\SystemHealth\SystemIssueMailer;
 use Heptapod\Testing\FakeSmtpTransport;
+use Illuminate\Broadcasting\PresenceChannel;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -35,6 +37,7 @@ use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Redis;
@@ -816,4 +819,19 @@ it('opens scheduler_stale when the scheduled evaluation stops succeeding while b
     evaluateSystemIssues();
     evaluateSystemIssues();
     expect(SystemIssue::open()->where('kind', 'scheduler_stale')->exists())->toBeFalse();
+});
+
+it('tells open pages once a system issue opens or resolves, with no site change and no details', function (): void {
+    Event::fake([LiveSignal::class]);
+
+    staleScheduler();
+    Event::assertDispatchedTimes(LiveSignal::class, 1);
+    Event::assertDispatched(LiveSignal::class, static fn (LiveSignal $signal): bool => $signal->topic === 'state.changed' && $signal->ids === []
+        && array_map(static fn (PresenceChannel $channel): string => $channel->name, $signal->broadcastOn()) === ['presence-instance']);
+
+    freshScheduler();
+    evaluateSystemIssues();
+    evaluateSystemIssues();
+    expect(SystemIssue::open()->where('kind', 'scheduler_stale')->exists())->toBeFalse();
+    Event::assertDispatchedTimes(LiveSignal::class, 2);
 });

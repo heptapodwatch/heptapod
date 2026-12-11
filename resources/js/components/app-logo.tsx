@@ -101,7 +101,11 @@ export function BrandLink({
     return (
         <Tooltip>
             <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-            <TooltipContent side={tooltipSide} align="start">
+            {/* Below the centred phone brand, centred too: aligned to its start it ran off the right edge at 390 px. */}
+            <TooltipContent
+                side={tooltipSide}
+                align={tooltipSide === 'bottom' ? 'center' : 'start'}
+            >
                 <TooltipDetails
                     subject={
                         <>

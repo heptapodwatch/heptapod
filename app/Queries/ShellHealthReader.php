@@ -84,7 +84,9 @@ final readonly class ShellHealthReader
         $age = $heartbeat === null ? null : (int) $heartbeat->diffInSeconds(CarbonImmutable::now('UTC'));
         // Separate from the status: a system issue does not make current check results doubtful.
         // Only Owners and Admins count them, because only they can open System health; Status lists them.
-        $systemIssues = Capability::Manage->allows($user) ? SystemIssue::open()->getQuery()->count() : 0;
+        // Known kinds only, as Status lists them: after a rollback a newer release's kind is neither listed nor counted.
+        $systemIssues = Capability::Manage->allows($user)
+            ? SystemIssue::open()->getQuery()->whereIn('kind', array_column(SystemIssueKind::cases(), 'value'))->count() : 0;
         $status = match (true) {
             $age === null || $age > config()->integer('heptapod.health.dispatcher_warn_seconds') => HealthStatus::Down,
             $age > config()->integer('heptapod.health.dispatcher_ok_seconds') || $stale => HealthStatus::Warn,

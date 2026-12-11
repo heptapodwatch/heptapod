@@ -150,7 +150,7 @@ export default function ClientDetail({
                         pagination={sites_pagination}
                     />
                 </div>
-                <div className="space-y-3">
+                <div id="incidents" className="scroll-mt-6 space-y-3">
                     <SectionHeading>{t('Incidents')}</SectionHeading>
                     <PendingChanges
                         count={bufferedIncidents.pendingCount}
