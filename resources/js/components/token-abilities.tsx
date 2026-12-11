@@ -243,7 +243,7 @@ export function TokenGrant({
     return (
         <span
             className={cn(
-                'flex min-w-0 items-center justify-end gap-1 min-[87.5rem]:justify-start',
+                'flex min-w-0 items-center justify-end gap-1 @3xl/table:justify-start',
                 expanded && 'flex-wrap',
             )}
         >

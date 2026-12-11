@@ -935,10 +935,10 @@ if ($hasLayerComponents === 1) {
 
 /*
  * Page content lays out by the room it has (heptapod-ui-rules Content width): a layout utility under a viewport breakpoint
- * (sm: … 2xl:) switches by the window, so outside the chrome it must use a container variant (`@lg/content:`, a list's
+ * (sm: … 2xl:, max-sm:, min-[…]:, max-[…]:, also after another variant such as dark:md:) switches by the window, so outside the chrome it must use a container variant (`@lg/content:`, a list's
  * `@…/table:`). Sizes, spacing, type and touch targets may still follow the viewport.
  */
-$viewportLayout = '~(?<![\w@/:\[-])(?:sm|md|lg|xl|2xl):(?:grid-cols-|col-(?:span|start|end)|row-(?:span|start|end)|flex-(?:row|col)\b|(?:grid|flex|hidden|block|inline|inline-flex|contents)\b|order-|justify-|items-|self-|basis-|(?:not-)?sr-only\b|line-clamp-|m[lr]-auto\b)~';
+$viewportLayout = '~(?<![\w@/\[-])(?:(?:max-)?(?:sm|md|lg|xl|2xl)|(?:min|max)-\[[^\]]+\]):(?:grid-cols-|col-(?:span|start|end)|row-(?:span|start|end)|flex-(?:row|col)\b|(?:grid|flex|hidden|block|inline|inline-flex|contents)\b|order-|justify-|items-|self-|basis-|(?:not-)?sr-only\b|line-clamp-|m[lr]-auto\b)~';
 foreach ($files as $path) {
     if (! preg_match('~^resources/js/(components|pages|layouts)/~', $path) || isset($viewportLayoutOwners[$path])) {
         continue;
