@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { ActionsOverflowMenu } from '@/components/page-header-actions';
-import { useElementWidth } from '@/hooks/use-element-width';
+import { useWidthProbe } from '@/hooks/use-width-probe';
 
-/** Below this width of its card (or sheet, dialog, page) the toolbar folds its actions into More. */
-const narrowCardWidth = 512;
+/** Below this width of its card header the toolbar folds its actions into More: a 512 px card less its 2 × 16 px padding. */
+const narrowHeaderWidth = 480;
 
 /**
  * A card header's action row (heptapod-ui-rules Cards). In a card of 512 px and wider every action is a plain button;
@@ -26,21 +26,17 @@ export function CardToolbarActions({
     /** The More menu's state, for a deep link that opens an action inside it (`#snooze`). */
     menu?: { open: boolean; setOpen: (open: boolean) => void };
 }) {
-    // The toolbar's own row changes with its form, so it measures the card around it.
-    const [row, setRow] = useState<HTMLDivElement | null>(null);
-    const width = useElementWidth(
-        row?.closest(
-            '[data-slot="card"], [data-slot="sheet-content"], [data-slot="dialog-content"], [data-page-container]',
-        ) ?? null,
-    );
-    const narrow = width !== null && width < narrowCardWidth;
+    // Measured, not a container query: the actions own dialogs and open state (a snooze menu, a deep link that opens
+    // More), so they render once, as buttons or in More. The probe spans the card header (`CardHeader` is positioned).
+    const [widthProbe, width] = useWidthProbe();
+    const narrow = width !== null && width < narrowHeaderWidth;
     const [ownOpen, setOwnOpen] = useState(false);
     const open = menu?.open ?? ownOpen;
     const setOpen = menu?.setOpen ?? setOwnOpen;
     return (
         <>
             {primary ? (
-                <div ref={setRow} className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                     {primary}
                     {children && (
                         <ActionsOverflowMenu open={open} onOpenChange={setOpen}>
@@ -49,7 +45,7 @@ export function CardToolbarActions({
                     )}
                 </div>
             ) : narrow ? (
-                <div ref={setRow} className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                     {exportAction}
                     {children && (
                         <ActionsOverflowMenu open={open} onOpenChange={setOpen}>
@@ -58,15 +54,13 @@ export function CardToolbarActions({
                     )}
                 </div>
             ) : (
-                <div
-                    ref={setRow}
-                    className="flex flex-wrap items-center justify-end gap-2"
-                >
+                <div className="flex flex-wrap items-center justify-end gap-2">
                     {exportAction}
                     {children}
                 </div>
             )}
             {outside}
+            {widthProbe}
         </>
     );
 }

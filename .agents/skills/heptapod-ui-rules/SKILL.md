@@ -53,7 +53,7 @@ One word per concept, in EN and DE (the glossary). State words (badges, filters,
 
 ## Content width
 
-Inside the page, everything lays out by the room it has, never by the window: the sidebar, the rail, a card, a sheet and a dialog all change that room. `PageContainer`, the rail's page column, `SheetContent` and `DialogContent` are the one `content` container: switch with `@…/content:` variants, a list with its own container, and read `useContentWidth()` only where script must choose (the rail's form, the header's overflow); it covers the page and rail columns only, so inside a sheet or dialog switch in CSS or measure the surface (`useElementWidth`, as `CardToolbarActions` does). Viewport breakpoints stay for app chrome, the size of a dialog or sheet, the phone's footer order and touch targets (`check-ui-primitives.php` names them).
+Inside the page, everything lays out by the room it has, never by the window: the sidebar, the rail, a card, a sheet and a dialog all change that room. `PageContainer`, the rail's page column, `SheetContent` and `DialogContent` are the one `content` container: switch with `@…/content:` variants, a list with its own container. Prefer a container query, even with two copies of the markup (a `display:none` copy is outside the accessibility tree and the tab order). Measure only inside the one component whose choice depends on its content or whose controls own state and must render once: the filter bar (do its filters fit), page header and card toolbar actions (`useElementWidth`). Viewport breakpoints stay for app chrome, the size of a dialog or sheet, the phone's footer order and touch targets (`check-ui-primitives.php` names them).
 
 ## Foundation
 
@@ -183,7 +183,7 @@ Motion marks state transitions only, moves only transform and opacity, never ani
 The second level of a site, a client's settings, System and Settings is the one `Rail` (`resources/js/components/rail.tsx`): one width, one gap to the content, named groups of entries. Never build another side navigation.
 - A rail entry for a watched thing has a leading mark: a check its status mark, the site row its avatar. A rail entry for a page (System, Settings) is text only, no icon.
 - Comparable things get the comparable shape: a thing with a rail (site, client settings) has itself as the rail's first row, in medium weight, and that row leads to its page.
-- The rail's navigation is in the page once: the list while the content width leaves the page a readable column beside it; otherwise a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
+- The rail renders both forms and the content width shows one: the list while it leaves the page a readable column beside it; otherwise a rail of watched things (a site's checks) is a section picker (a button naming the current entry, or the site while its own page or its settings are open, that opens the entries in a drawer), and a rail of a few fixed pages (System, Settings, a client's settings) is a row of tabs under the thing's row.
 
 ### Settings of a thing
 

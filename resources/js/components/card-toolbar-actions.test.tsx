@@ -15,10 +15,14 @@ afterEach(() => {
     vi.resetModules();
 });
 
-/** Renders the toolbar in a card of the given width: it folds by the card's width, never the window's. */
+/** Renders the toolbar in a card header of the given width: it folds by the header's width, never the window's. */
 async function toolbarAt(width: number, primaryMode = false) {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(
         width,
+    );
+    // jsdom has no layout: the probe's positioned ancestor is the document body.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(
+        document.body,
     );
     vi.stubGlobal(
         'ResizeObserver',
@@ -57,7 +61,7 @@ async function toolbarAt(width: number, primaryMode = false) {
     return { send, copy, primary };
 }
 
-it('shows every card action as a button in a card of 512 px and wider', async () => {
+it('shows every card action as a button in a card header of 480 px and wider', async () => {
     const { send } = await toolbarAt(1440);
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send to client…' }));
@@ -85,7 +89,7 @@ it('keeps the primary visible and fires the overflow menu actions in a wide card
     expect(send).toHaveBeenCalledOnce();
 });
 
-it('folds the card actions into one More actions menu in a card narrower than 512 px', async () => {
+it('folds the card actions into one More actions menu in a card header narrower than 480 px', async () => {
     const { send } = await toolbarAt(390);
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
     fireEvent.pointerDown(

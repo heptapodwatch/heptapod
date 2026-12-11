@@ -9,6 +9,7 @@ import { PageHeaderActions } from '@/components/page-header-actions';
 import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useWidthProbe } from '@/hooks/use-width-probe';
 
 type PageHeaderActionSlots =
     | {
@@ -24,6 +25,9 @@ type PageHeaderActionSlots =
           gear?: ReactNode;
           secondaryActions?: ReactNode;
       };
+
+/** Below this width the header stacks and its secondary actions move into More (its `@2xl/content` row). */
+const narrowHeaderWidth = 672;
 
 export function PageHeader({
     title,
@@ -86,8 +90,16 @@ export function PageHeader({
     const { t } = useTranslation();
     const Heading = headingLevel === 1 ? 'h1' : 'h2';
     const hasActionNoteSlot = actionNote !== undefined;
+    // Measured, not a container query: the actions own dialogs and open state, so they render once, as buttons or in
+    // More, chosen by the header's width (the `@2xl/content` row).
+    const [widthProbe, width] = useWidthProbe();
+    const narrow = width !== null && width < narrowHeaderWidth;
     return (
-        <header data-page-header className="flex min-w-0 flex-col gap-4">
+        <header
+            data-page-header
+            className="relative flex min-w-0 flex-col gap-4"
+        >
+            {widthProbe}
             <div
                 className={
                     headingLevel === 1
@@ -184,6 +196,7 @@ export function PageHeader({
                                         onSecondaryOpenChange
                                     }
                                     secondaryActionCount={secondaryActionCount}
+                                    narrow={narrow}
                                     className="@2xl/content:ml-0 @2xl/content:max-w-full"
                                 />
                             )}
@@ -209,6 +222,7 @@ export function PageHeader({
                             secondaryOpen={secondaryOpen}
                             onSecondaryOpenChange={onSecondaryOpenChange}
                             secondaryActionCount={secondaryActionCount}
+                            narrow={narrow}
                         />
                     ))}
                 {(actions || refresh) && (

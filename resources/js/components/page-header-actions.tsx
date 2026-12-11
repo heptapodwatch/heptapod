@@ -17,12 +17,9 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useContentWidth } from '@/components/page-container';
 import { cn } from '@/lib/utils';
 
 const InHeaderMenu = createContext(false);
-/** Below this content width the header stacks and the secondary actions overflow (the header's `@2xl/content` row). */
-const narrowContentWidth = 672;
 
 type PageHeaderActionProps = Omit<ComponentProps<typeof Button>, 'onClick'> & {
     onClick?: () => void;
@@ -105,6 +102,7 @@ export function PageHeaderActions({
     secondaryOpen,
     onSecondaryOpenChange,
     secondaryActionCount,
+    narrow = false,
     className,
 }: {
     primary?: ReactNode;
@@ -119,10 +117,10 @@ export function PageHeaderActions({
     secondaryOpen?: boolean;
     onSecondaryOpenChange?: (open: boolean) => void;
     secondaryActionCount?: number;
+    /** The header is narrow (PageHeader measures it): the secondary actions move into More. */
+    narrow?: boolean;
     className?: string;
 }) {
-    // A narrow content area (the phone, a sidebar beside a small window) moves the secondary actions into More.
-    const narrow = (useContentWidth() ?? Infinity) < narrowContentWidth;
     const [localOpen, setLocalOpen] = useState(false);
     const open = secondaryOpen ?? localOpen;
     const setOpen = onSecondaryOpenChange ?? setLocalOpen;

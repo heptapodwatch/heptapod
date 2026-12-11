@@ -32,7 +32,7 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
-import { useWidthProbe } from '@/hooks/use-element-width';
+import { useWidthProbe } from '@/hooks/use-width-probe';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { SelectTrigger } from '@/components/ui/select';

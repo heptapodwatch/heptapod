@@ -9,11 +9,7 @@ import {
     type ReactNode,
 } from 'react';
 import { Link } from '@/components/link';
-import {
-    ContentWidthProvider,
-    PageContainer,
-    useContentWidth,
-} from '@/components/page-container';
+import { PageContainer } from '@/components/page-container';
 import { SectionTabs } from '@/components/section-tabs';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,15 +27,6 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
-
-/**
- * The list's box: 248 px wide, bleeding 8 px into the page padding on each side (the menu items' own inset), and 40 px
- * from the page. The layout below uses these numbers, so the width the page column is given (useContentWidth) is the
- * width of its `@container/content` box. The page keeps at least 640 px beside the list, or the rail turns compact.
- */
-const railList = { width: 248, bleed: 8, gap: 40 };
-const railListWidth = railList.width - 2 * railList.bleed + railList.gap;
-const railListMinWidth = railListWidth + 640;
 
 export type RailEntry = {
     key: string;
@@ -156,15 +143,7 @@ function RailItem({ entry }: { entry: RailEntry }) {
  * (the site row) and named groups. Without room for the list beside the page (the content width) the same entries
  * open from a section picker that names the current entry (a site) or show as tabs (System, Settings).
  */
-export function Rail(props: ComponentProps<typeof RailFrame>) {
-    return (
-        <PageContainer>
-            <RailFrame {...props} />
-        </PageContainer>
-    );
-}
-
-function RailFrame({
+export function Rail({
     label,
     head,
     groups,
@@ -188,9 +167,6 @@ function RailFrame({
     pickerFallback?: ReactNode;
 }>) {
     const [drawerOpen, setDrawerOpen] = useState(false);
-    // One navigation in the page at a time: a hidden second copy would give every entry two links with one name.
-    const width = useContentWidth();
-    const wide = width === null || width >= railListMinWidth;
     // A drawer link to another page: the layout stays mounted across the visit, so the closing drawer must not hand
     // focus back to its trigger; the new page's heading takes it (focusHeading).
     const navigatingAway = useRef(false);
@@ -227,26 +203,16 @@ function RailFrame({
         </nav>
     );
 
+    // Both forms are in the page and the content width picks one (heptapod-ui-rules Rail): the list from 57rem, its
+    // 248 px less the 2 × 8 px bleed into the page padding plus the 40 px gap, beside a page column of at least 640 px.
+    // The other form is display:none, so it is outside the accessibility tree and the tab order: one navigation at a time.
     return (
-        <div
-            className={cn(
-                'flex flex-col gap-6',
-                wide && 'flex-row items-start',
-            )}
-            style={wide ? { columnGap: railList.gap } : undefined}
-        >
-            {wide ? (
-                <div
-                    className="shrink-0"
-                    style={{
-                        width: railList.width,
-                        marginInline: -railList.bleed,
-                    }}
-                >
+        <PageContainer>
+            <div className="flex flex-col gap-6 @[57rem]/content:flex-row @[57rem]/content:items-start @[57rem]/content:gap-10">
+                <div className="-mx-2 hidden w-[248px] shrink-0 @[57rem]/content:block">
                     {navigation}
                 </div>
-            ) : (
-                <div className="space-y-3">
+                <div className="space-y-3 @[57rem]/content:hidden">
                     {phoneHead}
                     {phone === 'tabs' ? (
                         <SectionTabs
@@ -334,18 +300,12 @@ function RailFrame({
                         </>
                     )}
                 </div>
-            )}
 
-            {/* The page's own content container: the room left beside the list. */}
-            <div className="@container/content min-w-0 flex-1 space-y-6">
-                <ContentWidthProvider
-                    value={
-                        width === null || !wide ? width : width - railListWidth
-                    }
-                >
+                {/* The page's own content container: the room left beside the list. */}
+                <div className="@container/content min-w-0 flex-1 space-y-6">
                     {children}
-                </ContentWidthProvider>
+                </div>
             </div>
-        </div>
+        </PageContainer>
     );
 }
