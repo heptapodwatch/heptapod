@@ -74,7 +74,7 @@ cleanup() {
     fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone"; fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone-undersized" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone-undersized"; fi
-    dc --profile worker-recovery down -v
+    dc --profile worker-recovery --profile host-agent down -v
     rm -f "$envfile"
     if [ -n "${fixture_registry_name:-}" ]; then stop_release_fixture; fi
     rm -rf "$upgrade_root"
@@ -89,13 +89,12 @@ fi
 # One cold boot is the current bounded acceptance contract.
 # shellcheck disable=SC2043
 for cold in 1; do
-    dc down -v
+    dc --profile host-agent down -v
     if [ "${1:-}" = --web-probes-only ] || [ "${1:-}" = --public-probe-only ]; then
         dc up -d --wait --wait-timeout 180 app nginx outbound-fixture
     else
-        # As install.sh: the core services, then the host agent apart.
-        # shellcheck disable=SC2046
-        dc up -d --wait --wait-timeout 180 $(dc config --services | grep -vx host-agent)
+        # As install.sh: the core services (the host agent is in its own profile), then the host agent apart.
+        dc up -d --wait --wait-timeout 180
     fi
     dc exec -T app php -r 'require "vendor/autoload.php"; $php = (new Symfony\Component\Process\PhpExecutableFinder)->find(false); if ($php === false || !is_file($php) || !is_executable($php)) { throw new RuntimeException("PHP CLI not available in production image"); } echo "PHP_CLI=".$php."\n"; passthru(escapeshellarg($php)." --version", $status); if ($status !== 0) { exit($status); }'
     fixture_network=$(docker inspect "$(dc ps -q outbound-fixture)" | jq -er '.[0].NetworkSettings.Networks | to_entries | if length == 1 then .[0].value.NetworkID else error("Fixture must have exactly one network") end')
@@ -113,7 +112,7 @@ for cold in 1; do
     echo 'PASS: web, Reverb, worker, dispatcher, scheduler and engine image role healthchecks'
     # Heptapod's own host (System → Server): the lifecycle scripts' step provisions its token and starts it apart; then it
     # reports the host over the internal listener, so nobody did anything.
-    (release_dir=$root; . "$root/scripts/lifecycle-lock.sh"; start_host_agent dc) 2>&1 | tee "$upgrade_root/host-agent-start.log"
+    (release_dir=$root; . "$root/scripts/lifecycle-lock.sh"; start_host_agent docker compose --env-file "$envfile") 2>&1 | tee "$upgrade_root/host-agent-start.log"
     if [ -s "$upgrade_root/host-agent-start.log" ]; then echo 'The host agent did not start' >&2; exit 1; fi
     host=
     for attempt in $(seq 1 90); do

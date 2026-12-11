@@ -49,7 +49,7 @@ cleanup() {
         kill "$events"
         wait "$events" || [ "$?" = 143 ]
     fi
-    dc down -v
+    dc --profile host-agent down -v
     if [ -n "${fixture_registry_name:-}" ]; then stop_release_fixture; fi
     rm -rf "$fresh"
 }

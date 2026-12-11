@@ -67,7 +67,7 @@ cleanup() {
     result=$?
     trap - EXIT
     if [ "$result" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: cannot retain failure logs' >&2; fi
-    if [ -f .env.prod ]; then dc down -v --remove-orphans; fi
+    if [ -f .env.prod ]; then dc --profile host-agent down -v --remove-orphans; fi
     if [ -f "$fresh/fixture.refs" ]; then stop_release_fixture; fi
     rm -rf "$fresh"
     exit "$result"

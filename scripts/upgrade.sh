@@ -572,7 +572,6 @@ fi
 write_phase starting-writers
 dc up -d --wait --wait-timeout 300 worker scheduler dispatcher engine
 require_workers_running
-start_host_agent dc
 printf 'releasing\n' > "$state/release-intent.tmp"
 persist_lifecycle_file "$state/release-intent"
 write_phase releasing
@@ -592,6 +591,8 @@ if [ "$bundle_install" = true ] && [ "$(cat "$state/deployed-release" 2>/dev/nul
 fi
 write_phase committed
 mv "$state/candidate.env" "$state/current.env"
+# The optional host agent only after maintenance has ended and the upgrade is committed; it never fails the upgrade.
+start_host_agent docker compose --env-file .env.prod
 # Cleanup cannot turn an accepted, healthy upgrade into a failure.
 # The host lock stays held: no upgrade or rollback can change the references during expiry.
 if ! sh -ec 'release_dir=$1; . "$1/scripts/lifecycle-lock.sh"; . "$1/scripts/upgrade-backup-retention.sh"; expire_upgrade_backups --dry-run; expire_upgrade_backups --apply' sh "$release_dir"; then

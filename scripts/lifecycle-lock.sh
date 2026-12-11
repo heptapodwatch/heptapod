@@ -192,21 +192,31 @@ guard_preparation_container() {
     if [ "$prepare_exists" = true ]; then docker rm "$prepare_container"; fi
 }
 
-# Every service of the compose model but the host agent: what install waits for. Usage: core_services <compose command…>
-core_services() {
-    "$@" config --services | grep -vx host-agent
+# Each step of the optional host agent (its token run, its start) ends within this many seconds; the token command also
+# limits its own database waits (ProvisionHostAgentCommand).
+host_agent_timeout_seconds=60
+
+# The host agent (System → Server, the host-agent profile) never blocks an install, upgrade or rollback. Called with the
+# compose command, not a shell function, once the core services are up and maintenance has ended: a one-off run writes
+# its token (the host-agent-token service), then the agent is (re)started on its own, so it reads that token. Nothing
+# waits on it; a failure or a timeout is one warning line, the caller goes on, and System → Server shows "No report". A
+# release whose compose file has no host agent has nothing to start. This is the one command that (re)starts it.
+start_host_agent() {
+    "$@" --profile host-agent config --services 2>/dev/null | grep -qx host-agent || return 0
+    host_agent_step "$@" --profile host-agent run --rm --no-deps -T host-agent-token &&
+        host_agent_step "$@" --profile host-agent up -d --no-deps --force-recreate host-agent && return 0
+    printf 'WARNING: the host agent (System → Server) did not start; Heptapod runs without it and shows "No report" there: %s\n' \
+        "$host_agent_failure" >&2
 }
 
-# The host agent (System → Server) never blocks an install, upgrade or rollback. Called with the compose command once the
-# core services are up: a one-off run writes its token (the host-agent-token service, after the migrations), then the
-# agent is (re)started on its own, so it reads that token. Nothing waits on it; a failure is one warning line and System →
-# Server shows "No report". A release whose compose file has no host agent has nothing to start.
-start_host_agent() {
-    "$@" config --services 2>/dev/null | grep -qx host-agent || return 0
-    if host_agent_output=$("$@" run --rm --no-deps -T host-agent-token 2>&1) &&
-        host_agent_output=$("$@" up -d --no-deps --force-recreate host-agent 2>&1); then
-        return 0
+# One step of start_host_agent under its time limit; on failure, host_agent_failure names why in one line.
+host_agent_step() {
+    host_agent_output=$(timeout --kill-after=10 "$host_agent_timeout_seconds" "$@" 2>&1) && return 0
+    host_agent_status=$?
+    if [ "$host_agent_status" -eq 124 ] || [ "$host_agent_status" -eq 137 ]; then
+        host_agent_failure="no result within $host_agent_timeout_seconds s"
+    else
+        host_agent_failure=$(printf '%s\n' "$host_agent_output" | awk 'NF { last = $0 } END { print last }')
     fi
-    printf 'WARNING: the host agent (System → Server) did not start; Heptapod runs without it and shows "No report" there: %s\n' \
-        "$(printf '%s\n' "$host_agent_output" | awk 'NF { last = $0 } END { print last }')" >&2
+    return 1
 }

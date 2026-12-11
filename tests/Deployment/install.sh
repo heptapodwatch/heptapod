@@ -38,7 +38,7 @@ cleanup() {
         if [ "$status" -ne 0 ]; then
             dc logs app >&2 || cleanup_status=$?
         fi
-        dc down -v || cleanup_status=$?
+        dc --profile host-agent down -v || cleanup_status=$?
     fi
     if [ -n "${fixture_registry_name:-}" ]; then
         stop_release_fixture || cleanup_status=$?
@@ -100,7 +100,7 @@ if grep -q SERVER_START_PROBE failed-start.log; then
     exit 1
 fi
 # Verify the real proxy installer after the own-TLS matrix, on the same own port.
-dc down -v
+dc --profile host-agent down -v
 rm .env.prod
 unset HTTP_PORT HTTPS_PORT
 export COMPOSE_FILE="$fresh/compose.prod.yaml:$fresh/compose.proxy.yaml"
@@ -134,7 +134,7 @@ export_archive=${INSTALL_EXPORT_ARCHIVE:-$fresh/release-export.tar}
 if [ -z "${INSTALL_EXPORT_ARCHIVE:-}" ]; then
     git -C "$root" archive --worktree-attributes HEAD > "$export_archive"
 fi
-dc down -v
+dc --profile host-agent down -v
 rm .env.prod
 mv .git fixture.git
 tar -xf "$export_archive" -C "$fresh"
@@ -151,7 +151,7 @@ grep -q '^APP_IMAGE=.*@sha256:' .env.prod
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: proxy.example.com' "http://localhost:${INSTALL_TEST_PORT:-8382}/login")" = 200 ]
 printf 'PASS: git archive export includes installer assets and installs a pinned release with --revision and no .git\n'
 
-dc down -v
+dc --profile host-agent down -v
 rm .env.prod
 if ./scripts/install.sh --domain proxy.example.com --behind-proxy --port "${INSTALL_TEST_PORT:-8382}" --without-browser --owner-email recovery@example.com > export-recovery.log 2>&1; then
     echo 'Export without revision unexpectedly installed' >&2; exit 1

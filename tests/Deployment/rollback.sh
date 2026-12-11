@@ -73,7 +73,7 @@ cleanup() {
             docker volume rm "$cleanup_volume"
         fi
     fi
-    if [ -f .env.prod ]; then dc --profile browser down -v --remove-orphans; fi
+    if [ -f .env.prod ]; then dc --profile browser --profile host-agent down -v --remove-orphans; fi
     stop_release_fixture
     rm -rf "$fresh"
     echo "Deployment proof output: $evidence"

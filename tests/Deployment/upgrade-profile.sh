@@ -39,7 +39,7 @@ dc() { docker compose --env-file .env.prod "$@"; }
 cleanup() {
     status=$?
     if [ "$status" != 0 ]; then dc logs --tail=30 >&2; fi
-    dc --profile browser down -v --remove-orphans
+    dc --profile browser --profile host-agent down -v --remove-orphans
     if [ -n "${fixture_registry_name:-}" ]; then stop_release_fixture; fi
     rm -rf "$fresh"
 }

@@ -30,7 +30,7 @@ services:
 YAML
 dc() { docker compose --env-file .env.prod "$@"; }
 cleanup() {
-    if [ -f .env.prod ]; then dc down -v; fi
+    if [ -f .env.prod ]; then dc --profile host-agent down -v; fi
     if [ -n "${fixture_registry_name:-}" ]; then stop_release_fixture; fi
     rm -rf "$fresh"
 }
@@ -214,7 +214,7 @@ for memory in small default; do
     cp .env.prod profile-before.env
     HEPTAPOD_HOST_MEMINFO="$PWD/small.meminfo" ./scripts/install.sh --domain monitor.example.com > profile-rerun.log 2>&1
     cmp profile-before.env .env.prod
-    dc down -v
+    dc --profile host-agent down -v
     rm .env.prod
     printf 'PASS: %s host memory installs the %s profile; rerun preserves it\n' "$memory" "$memory"
 done
@@ -279,7 +279,7 @@ STUB_SS_LISTENERS='LISTEN 0 4096 0.0.0.0:8080 0.0.0.0:*
 LISTEN 0 4096 [::]:4430 [::]:*
 LISTEN 0 4096 127.0.0.1:1443 0.0.0.0:*
 ' ./scripts/install.sh --domain monitor.example.com > port.log 2>&1 || { cat port.log >&2; exit 1; }
-dc down -v
+dc --profile host-agent down -v
 rm .env.prod
 printf 'PASS: a listener on port 80 or 443 (IPv4, IPv6, any address) stops a fresh install before anything is created; other ports do not\n'
 # A host without the optional ss tool still installs; keep the real Docker/Compose entry point.
@@ -290,7 +290,7 @@ done
 PATH="$fresh/no-ss" ./scripts/install.sh --domain monitor.example.com > no-ss.log 2>&1 || { cat no-ss.log >&2; exit 1; }
 [ -n "$(dc ps -q --status running app)" ]
 if grep -q 'ss:.*not found' no-ss.log; then cat no-ss.log >&2; exit 1; fi
-dc down -v
+dc --profile host-agent down -v
 rm .env.prod
 printf 'PASS: a host without ss installs without a missing-command warning\n'
 ./scripts/install.sh --domain monitor.example.com --app-url https://monitor.example.com:8443

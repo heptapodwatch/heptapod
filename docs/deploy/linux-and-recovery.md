@@ -105,6 +105,9 @@ Run from `/opt/heptapod` with `sudo` (or `$HOME/heptapod` without `sudo` on a Gi
 sudo sh -ec '. ./scripts/worker-memory-preflight.sh; require_worker_memory'
 sudo docker compose --env-file .env.prod up -d --wait
 sudo docker compose --env-file .env.prod exec -T app php artisan heptapod:user:create-owner --email=you@example.com --if-missing --no-interaction
+sudo sh -ec '. ./scripts/lifecycle-lock.sh; start_host_agent docker compose --env-file .env.prod'
 ```
+
+The last command starts the agent that measures this server for **System → Server**. If it cannot start, it prints one warning and leaves the other services as they are.
 
 On a running installation, rerunning the installer validates `.env.prod`, lists any newly appended default keys, and prints the `./scripts/upgrade.sh` command.

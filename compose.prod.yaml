@@ -136,9 +136,10 @@ services:
 
     # Heptapod's own host (System → Server): the server agent from the app image reads the host through its / and reports
     # every minute to http://app:8081 over the host-agent network, which has no egress. It never blocks the app, an
-    # install or an upgrade: nothing depends on it, the lifecycle scripts start the core services without it and then it
-    # apart (start_host_agent), waiting for nothing, and it waits for its token instead of exiting (a host that never
-    # reports shows as "No report").
+    # install, an upgrade or maintenance: in the host-agent profile, no plain `up` starts or waits for it; the lifecycle
+    # scripts start it alone after the core services are up and maintenance has ended (start_host_agent), with a time
+    # limit and waiting for nothing; and it waits for its token instead of exiting (a host that never reports shows as
+    # "No report"). Docker restarts it with the daemon like any other container.
     # - The host's / with every submount, recursively read-only (Docker 25+, kernel 5.12+; elsewhere its start fails and
     #   is reported, the app runs on) and private, so / need not be a shared mount. It is the whole tree because a disk
     #   can be mounted anywhere; the agent reads its mounts from its own mount table.
@@ -146,6 +147,7 @@ services:
     #   namespace. label=disable only because SELinux hides the host's files from a labelled container.
     host-agent:
         <<: *runtime
+        profiles: [host-agent]
         image: *app-image
         entrypoint: ['/usr/local/bin/heptapod-agent']
         command: ['--host-root', '/host']
@@ -177,7 +179,7 @@ services:
     # of the host_agent volume, as the agent's group, so the token file is 0640.
     host-agent-token:
         <<: *app
-        profiles: [provision]
+        profiles: [host-agent]
         user: '33:65534'
         restart: 'no'
         mem_limit: 192m

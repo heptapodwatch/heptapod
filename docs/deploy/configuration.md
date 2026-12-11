@@ -26,6 +26,8 @@ sudo docker compose --env-file .env.prod up -d --wait
 
 On a Git checkout (`$HOME/heptapod`, as a user in the `docker` group), run the same command without `sudo`.
 
+This command leaves the agent of **System → Server** as it is; it reads nothing from `.env.prod`. To restart that agent, run `sudo sh -ec '. ./scripts/lifecycle-lock.sh; start_host_agent docker compose --env-file .env.prod'`.
+
 Verify service status from the server at any time:
 
 ```sh
