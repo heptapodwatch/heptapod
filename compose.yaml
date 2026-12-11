@@ -45,7 +45,7 @@ services:
             - '127.0.0.1:${DNS_FIXTURES_PORT:-0}:53/tcp'
 
     fixtures:
-        image: openresty/openresty:1.31.9.1-1-alpine
+        image: openresty/openresty:1.31.9.1-2-alpine
         profiles: [fixtures]
         command:
             [
@@ -93,7 +93,7 @@ services:
             retries: 5
 
     fixtures-alt:
-        image: openresty/openresty:1.31.9.1-1-alpine
+        image: openresty/openresty:1.31.9.1-2-alpine
         profiles: [fixtures]
         command:
             [
