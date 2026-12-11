@@ -133,7 +133,7 @@ final readonly class IncidentsReader
             }
             $check->setRelation('site', $site);
             $presentation = $this->presentations->forIncident($incident, $latestRuns->get($check->id), isset($held[$incident->id]));
-            $rows[] = new IncidentData($incident->id, $site->id, $site->displayName(), $site->client_id, $check->type, $incident->cause,
+            $rows[] = new IncidentData($incident->id, $site->id, $site->displayName(), $site->client_id, $check->type, $check->id, $incident->cause,
                 (int) $incident->first_failure_at->diffInSeconds($incident->resolved_at ?? now()), $incident->first_failure_at->toIso8601String(),
                 $incident->resolved_at?->toIso8601String(), null, $incident->snoozed_until?->toIso8601String(),
                 $summary, $params, $site->iconUrl(),
@@ -352,14 +352,14 @@ final readonly class IncidentsReader
         }
         $now = CarbonImmutable::now('UTC');
         $rows = [];
-        foreach ($query->get(['incidents.id', 'checks.type', 'incidents.cause', 'incidents.first_failure_at', 'incidents.resolved_at']) as $row) {
-            if (! is_int($row->id) || ! is_string($row->type) || ! is_string($row->cause) || ! is_string($row->first_failure_at)
+        foreach ($query->get(['incidents.id', 'checks.type', 'incidents.check_id', 'incidents.cause', 'incidents.first_failure_at', 'incidents.resolved_at']) as $row) {
+            if (! is_int($row->id) || ! is_string($row->type) || ! is_int($row->check_id) || ! is_string($row->cause) || ! is_string($row->first_failure_at)
                 || ($row->resolved_at !== null && ! is_string($row->resolved_at))) {
                 throw new \LogicException('An incident row must have its id, check, cause and times.');
             }
             $started = CarbonImmutable::parse($row->first_failure_at);
             $resolved = $row->resolved_at === null ? null : CarbonImmutable::parse($row->resolved_at);
-            $rows[] = new IncidentBriefData($row->id, CheckKey::from($row->type), IncidentCause::from($row->cause), $started->toIso8601String(),
+            $rows[] = new IncidentBriefData($row->id, CheckKey::from($row->type), $row->check_id, IncidentCause::from($row->cause), $started->toIso8601String(),
                 $resolved?->toIso8601String(), (int) $started->diffInSeconds($resolved ?? $now));
         }
 

@@ -21,6 +21,7 @@ export function SummaryRow({
     children,
     meta,
     dense = false,
+    current = false,
 }: {
     href: string;
     badge: ReactNode;
@@ -30,6 +31,8 @@ export function SummaryRow({
     meta?: ReactNode;
     /** One-line rows (incidents) are lower than two-line rows. */
     dense?: boolean;
+    /** The row of the thing the page shows (the incident in its check page). */
+    current?: boolean;
 }) {
     return (
         <li>
@@ -37,8 +40,10 @@ export function SummaryRow({
             <Link
                 href={href}
                 prefetch={false}
+                aria-current={current || undefined}
                 className={cn(
                     rowTargetClass,
+                    current && 'bg-accent',
                     'grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto_auto]',
                     dense ? 'py-2.5' : 'py-3',
                 )}

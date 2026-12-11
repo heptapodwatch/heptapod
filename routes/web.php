@@ -23,8 +23,8 @@ use Heptapod\Http\Controllers\FindingsExportController;
 use Heptapod\Http\Controllers\HealthSettingsProbeController;
 use Heptapod\Http\Controllers\IncidentActionsController;
 use Heptapod\Http\Controllers\IncidentAlertPreviewController;
-use Heptapod\Http\Controllers\IncidentDetailController;
 use Heptapod\Http\Controllers\IncidentExportController;
+use Heptapod\Http\Controllers\IncidentPermalinkController;
 use Heptapod\Http\Controllers\IncidentsIndexController;
 use Heptapod\Http\Controllers\InvitationController;
 use Heptapod\Http\Controllers\LiveChangesController;
@@ -119,7 +119,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('incidents', IncidentsIndexController::class)->name('incidents.index');
     Route::get('incidents/export.{format}', IncidentExportController::class)->name('incidents.export');
     Route::get('incidents/{incident}/alerts/{event}', IncidentAlertPreviewController::class)->whereNumber(['incident', 'event'])->can(Capability::Manage)->name('incidents.alert-preview');
-    Route::get('incidents/{incident}', IncidentDetailController::class)->whereNumber('incident')->name('incidents.show');
+    Route::get('incidents/{incident}', IncidentPermalinkController::class)->whereNumber('incident')->name('incidents.show');
     Route::put('incidents/{incident}/note', [IncidentActionsController::class, 'update'])->whereNumber('incident')->name('incidents.note');
     Route::post('incidents/{incident}/snooze', [IncidentActionsController::class, 'store'])->whereNumber('incident')->name('incidents.snooze');
     Route::delete('incidents/{incident}/snooze', [IncidentActionsController::class, 'destroy'])->whereNumber('incident')->name('incidents.unsnooze');

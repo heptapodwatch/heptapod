@@ -71,13 +71,13 @@ it('records local mail as logged without accepting the incident or retrying it',
     expect(app(MailTransportRecord::class)->read()->lastSuccessAt)->toBeNull();
     expect($event->incident->fresh()->evidence['notification_opening_accepted'] ?? false)->toBeFalse();
     $owner = User::factory()->owner()->create();
-    $page = $this->actingAs($owner)->get(route('incidents.show', $event->incident_id))
+    $page = $this->actingAs($owner)->getIncidentPage($event->incident_id)
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('timeline.1.notification_group.state', 'logged')
-            ->where('timeline.1.notification_group.logged_count', 1))->inertiaProps();
-    $this->get(route('incidents.show', ['incident' => $event->incident_id, 'notification_group' => $page['timeline'][1]['notification_group']['id']]))
+            ->where('incident_block.timeline.1.notification_group.state', 'logged')
+            ->where('incident_block.timeline.1.notification_group.logged_count', 1))->inertiaProps();
+    $this->getIncidentPage($event->incident_id, ['notification_group' => $page['incident_block']['timeline'][1]['notification_group']['id']])
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('expanded_notifications.deliveries.0.state', 'logged'));
+            ->where('incident_block.expanded_notifications.deliveries.0.state', 'logged'));
     $this->travel(2)->hours();
     dispatchNotifications();
     expect($delivery->fresh()->attempts)->toBe(1);

@@ -32,7 +32,7 @@ A few layout rules to keep in mind:
 
 Even when automatic client alerts are turned off, Owners and Admins with access to a client can send a curated email update for a specific incident or check findings. Members can view the sent history on the client page.
 
-1. Open an incident or a [Broken links, Mixed content](./checks/broken-links-and-mixed-content.md), or [Sitemap](./checks/sitemap.md) check with current findings, then select **Send to client…**.
+1. Open an incident and select **Send incident to client…** in its block, or open a [Broken links, Mixed content](./checks/broken-links-and-mixed-content.md), or [Sitemap](./checks/sitemap.md) check with current findings and select **Send to client…** on the findings.
 2. Pick one or more of the client's email channels (paused channels are still selectable; non-email channels are shown as unavailable).
 3. Optionally add **Another address (this time only)**. That address receives one delivery attempt and is not saved as a channel.
 4. Optionally write a **Note** (up to 2,000 characters) to appear above the details in your own words.

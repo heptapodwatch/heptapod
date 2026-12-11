@@ -48,7 +48,6 @@
     "notifications.also_affected": "Also affected: :checks",
     "notifications.suppression.uptime_dependency": "Included in the uptime outage",
     "Affected by the uptime outage": "Affected by the uptime outage",
-    "{{site}}: affected by the uptime outage": "{{site}}: affected by the uptime outage",
     "View the uptime incident": "Open the uptime incident",
     "notifications.rechecking": "Re-checking: :checks",
     "Re-checking after uptime recovery": "Re-checking after uptime recovery",

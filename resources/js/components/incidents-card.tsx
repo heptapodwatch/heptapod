@@ -9,10 +9,8 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormat } from '@/hooks/use-format';
 import { checkTypes } from '@/lib/check-types';
 import { incidentCauseState } from '@/lib/status';
-import {
-    index as incidentsIndex,
-    show as incidentShow,
-} from '@/routes/incidents';
+import { incidentUrl } from '@/lib/incident-url';
+import { index as incidentsIndex } from '@/routes/incidents';
 
 /**
  * The newest incidents of a site (with the check each belongs to) or of one check: what broke here before, without
@@ -21,11 +19,16 @@ import {
 export function IncidentsCard({
     incidents,
     scope,
+    siteId,
     clientId,
+    currentIncidentId = null,
 }: {
     incidents: { rows: Heptapod.Data.Ui.IncidentBriefData[]; more: boolean };
     scope: 'site' | 'check';
+    siteId: number;
     clientId: number | null;
+    /** The incident the check page shows in its block. */
+    currentIncidentId?: number | null;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -42,7 +45,8 @@ export function IncidentsCard({
                     <SummaryRow
                         key={incident.id}
                         dense
-                        href={incidentShow.url(incident.id)}
+                        href={incidentUrl(siteId, incident)}
+                        current={incident.id === currentIncidentId}
                         badge={
                             incident.resolved_at ? (
                                 <StatusBadge state="ok" label="Resolved" />

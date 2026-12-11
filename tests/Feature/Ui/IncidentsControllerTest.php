@@ -59,10 +59,10 @@ it('scopes incident list filters and detail timelines without exposing stored se
 
     $list = $this->get('/incidents?filter[status]=open&filter[cause]=errored&filter[check]=dns&filter[client_id]='.$client->id.'&filter[started_after]='.now()->subHour()->toDateString())->assertInertia(fn (Assert $page): Assert => $page
         ->component('incidents/index')->has('incidents', 1)->where('incidents.0.incident.id', $incident->id)->where('incidents.0.incident.cause', 'errored')->where('incidents_pagination.total', 1)->where('incidents.0.client_name', $client->name));
-    $detail = $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->component('incidents/show')->where('incident.id', $incident->id)->where('site.checks.0.open_incident_id', $incident->id)
-        ->where('evidence.facts.error', '[redacted]')->where('alert_preview_available', false)
-        ->where('timeline.0.event.id', $event->id)->has('runs', 1)->where('runs.0.id', $run->id)->where('runs.0.started_at', null));
+    $detail = $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->component('sites/show')->where('incident_block.incident.id', $incident->id)->where('site.checks.0.open_incident_id', $incident->id)
+        ->where('incident_block.evidence.facts.error', '[redacted]')->where('incident_block.alert_preview_available', false)
+        ->where('incident_block.timeline.0.event.id', $event->id)->has('incident_block.runs', 1)->where('incident_block.runs.0.id', $run->id)->where('incident_block.runs.0.started_at', null));
     foreach ([$list, $detail] as $response) {
         expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
     }
@@ -93,12 +93,12 @@ it('shows each recipient only the observed SMTP acceptance or rejection for an i
                 diagnosis: $index === 0 ? null : 'SMTP 550 RCPT'));
     }
 
-    $group = $this->actingAs($user)->get('/incidents/'.$incident->id)->inertiaProps()['timeline'][1]['notification_group'];
+    $group = $this->actingAs($user)->getIncidentPage($incident)->inertiaProps()['incident_block']['timeline'][1]['notification_group'];
     expect($group['state'])->toBe('mixed')->and($group['accepted_count'])->toBe(1)->and($group['failed_count'])->toBe(1);
-    $this->get('/incidents/'.$incident->id.'?notification_group='.$group['id'])->assertInertia(fn (Assert $page): Assert => $page
-        ->where('expanded_notifications.deliveries.0.address', 'rejected@example.test')->where('expanded_notifications.deliveries.0.state', 'rejected')
-        ->where('expanded_notifications.deliveries.0.diagnosis', 'SMTP 550 RCPT')->where('expanded_notifications.deliveries.0.event_type', 'incident.opened')
-        ->where('expanded_notifications.deliveries.1.address', 'accepted@example.test')->where('expanded_notifications.deliveries.1.state', 'accepted'));
+    $this->getIncidentPage($incident, ['notification_group' => $group['id']])->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.expanded_notifications.deliveries.0.address', 'rejected@example.test')->where('incident_block.expanded_notifications.deliveries.0.state', 'rejected')
+        ->where('incident_block.expanded_notifications.deliveries.0.diagnosis', 'SMTP 550 RCPT')->where('incident_block.expanded_notifications.deliveries.0.event_type', 'incident.opened')
+        ->where('incident_block.expanded_notifications.deliveries.1.address', 'accepted@example.test')->where('incident_block.expanded_notifications.deliveries.1.state', 'accepted'));
 });
 
 it('shares a deferred incident notification deadline as an instant for the viewer to format', function (): void {
@@ -113,9 +113,9 @@ it('shares a deferred incident notification deadline as an instant for the viewe
         'state' => DeliveryState::Pending, 'last_reason' => 'deferred_by_snooze',
         'next_attempt_at' => now()->addMinutes(15), 'suppression_evaluated_at' => now()]);
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('other_deliveries.0.diagnosis', 'notifications.deferred_by_snooze')
-        ->where('other_deliveries.0.diagnosis_params.time', '2026-10-05T00:45:00+00:00'));
+    $this->actingAs($owner)->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.other_deliveries.0.diagnosis', 'notifications.deferred_by_snooze')
+        ->where('incident_block.other_deliveries.0.diagnosis_params.time', '2026-10-05T00:45:00+00:00'));
 });
 
 it('pages the other incident mail deliveries newest first and remembers the page size', function (): void {
@@ -131,18 +131,18 @@ it('pages the other incident mail deliveries newest first and remembers the page
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
     }
     $ids = Delivery::query()->orderBy('id')->pluck('id');
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->has('other_deliveries', 50)->where('other_deliveries.0.id', $ids->last())
-        ->where('other_deliveries.0.event_type', 'check.result_changed')
-        ->where('other_deliveries.49.id', $ids[2])
-        ->where('other_deliveries_pagination.total', 52)->where('other_deliveries_pagination.last_page', 2));
-    $this->get('/incidents/'.$incident->id.'?incident_notifications_page=2')->assertInertia(fn (Assert $page): Assert => $page
-        ->has('other_deliveries', 2)->where('other_deliveries.0.id', $ids[1])->where('other_deliveries.1.id', $ids[0]));
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->has('incident_block.other_deliveries', 50)->where('incident_block.other_deliveries.0.id', $ids->last())
+        ->where('incident_block.other_deliveries.0.event_type', 'check.result_changed')
+        ->where('incident_block.other_deliveries.49.id', $ids[2])
+        ->where('incident_block.other_deliveries_pagination.total', 52)->where('incident_block.other_deliveries_pagination.last_page', 2));
+    $this->getIncidentPage($incident, ['incident_notifications_page' => 2])->assertInertia(fn (Assert $page): Assert => $page
+        ->has('incident_block.other_deliveries', 2)->where('incident_block.other_deliveries.0.id', $ids[1])->where('incident_block.other_deliveries.1.id', $ids[0]));
 
-    $this->get('/incidents/'.$incident->id.'?incident_notifications_per_page=20')
+    $this->getIncidentPage($incident, ['incident_notifications_per_page' => 20])
         ->assertCookie(ListPageSize::Cookie, json_encode(['incident_notifications' => 20]), false)
-        ->assertInertia(fn (Assert $page): Assert => $page->has('other_deliveries', 20)->where('other_deliveries_pagination.last_page', 3));
-    $this->get('/incidents/'.$incident->id.'?incident_notifications_per_page=30')->assertSessionHasErrors('incident_notifications_per_page');
+        ->assertInertia(fn (Assert $page): Assert => $page->has('incident_block.other_deliveries', 20)->where('incident_block.other_deliveries_pagination.last_page', 3));
+    $this->getIncidentPage($incident, ['incident_notifications_per_page' => 30])->assertSessionHasErrors('incident_notifications_per_page');
 });
 
 it('masks other recipients for Members and exposes suppressed deliveries honestly', function (): void {
@@ -161,13 +161,13 @@ it('masks other recipients for Members and exposes suppressed deliveries honestl
             'suppression_reason' => $destination->id === $team->id ? 'destination_disabled' : null,
             'suppression_evaluated_at' => now()]);
     }
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('other_deliveries.0.address', 'Hidden recipient')->where('other_deliveries.0.state', 'suppressed')
-        ->where('other_deliveries.1.address', $member->email)->where('other_deliveries.1.state', 'pending'));
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.other_deliveries.0.address', 'Hidden recipient')->where('incident_block.other_deliveries.0.state', 'suppressed')
+        ->where('incident_block.other_deliveries.1.address', $member->email)->where('incident_block.other_deliveries.1.state', 'pending'));
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('other_deliveries.0.address', 'team-secret@example.test'));
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.other_deliveries.0.address', 'team-secret@example.test'));
 });
 
 it('lists unresolved incidents first with real duration data', function (): void {
@@ -285,11 +285,11 @@ it('shows the site maintenance window on an incident to every role', function ()
     $incident = Incident::factory()->create();
     $window = MaintenancePeriod::factory()->create(['site_id' => $incident->site_id,
         'starts_at' => now()->subHour(), 'ends_at' => now()->addHour()]);
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
         ->where('maintenance.id', $window->id)->missing('can_manage'));
     $member = User::factory()->create();
     $member->assignRole('Member');
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
         ->where('maintenance.id', $window->id)->missing('can_manage'));
 });
 
@@ -312,10 +312,10 @@ it('shows actual recovery facts and only open incidents in the incident client',
     CheckRun::factory()->for($check)->create(['started_at' => now()->subMinutes(18)->subSecond(), 'ended_at' => now()->subMinutes(18)]);
     CheckRun::factory()->for($check)->create(['started_at' => now()->subMinutes(17)->subSecond(), 'ended_at' => now()->subMinutes(17)]);
 
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('evidence.recovery_summary', 'checks.uptime.succeeded')
-        ->where('evidence.retained_good_results_since_recovery', 2)
-        ->where('evidence.good_results_capped', false)->missing('related_incidents'));
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.evidence.recovery_summary', 'checks.uptime.succeeded')
+        ->where('incident_block.evidence.retained_good_results_since_recovery', 2)
+        ->where('incident_block.evidence.good_results_capped', false)->missing('related_incidents'));
 });
 
 it('uses bounded query plans for recovery, summary and retained good runs', function (): void {
@@ -360,8 +360,8 @@ it('uses bounded query plans for recovery, summary and retained good runs', func
     DB::enableQueryLog();
     DB::flushQueryLog();
     $this->actingAs($member)->get('/incidents')->assertInertia(fn (Assert $page): Assert => $page->where('summary.count', 1));
-    $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('evidence.retained_good_results_since_recovery', 1));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.evidence.retained_good_results_since_recovery', 1));
     $queries = DB::getQueryLog();
     DB::disableQueryLog();
     $plans = [
@@ -502,16 +502,16 @@ it('renders only actual incident mail for operators using the mail renderer', fu
         'sent_at' => now(), 'next_attempt_at' => now(), 'suppression_evaluated_at' => now(), 'digest' => true]);
     $this->get('/incidents/'.$incident->id.'/alerts/'.$digest->id)->assertNotFound();
 
-    $groups = collect($this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('alert_preview_available', true))->inertiaProps()['timeline'])->pluck('notification_group')->filter()->keyBy('event_type');
+    $groups = collect($this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.alert_preview_available', true))->inertiaProps()['incident_block']['timeline'])->pluck('notification_group')->filter()->keyBy('event_type');
     // Only the first accepted delivery of the opener (the one the preview renders) offers the preview; never a digest.
-    $opener = collect($this->get('/incidents/'.$incident->id.'?notification_group='.$groups['incident.opened']['id'])
-        ->inertiaProps()['expanded_notifications']['deliveries'])->keyBy('id');
+    $opener = collect($this->getIncidentPage($incident, ['notification_group' => $groups['incident.opened']['id']])
+        ->inertiaProps()['incident_block']['expanded_notifications']['deliveries'])->keyBy('id');
     $firstOpener = Delivery::query()->where('event_id', $event->id)->min('id');
     expect($opener)->toHaveCount(2)->and($opener[$firstOpener]['can_preview'])->toBeTrue()->and($opener[$firstOpener]['digest'])->toBeFalse()
         ->and($opener->except($firstOpener)->first()['can_preview'])->toBeFalse();
-    $reminders = collect($this->get('/incidents/'.$incident->id.'?notification_group='.$groups['incident.still_down']['id'])
-        ->inertiaProps()['expanded_notifications']['deliveries']);
+    $reminders = collect($this->getIncidentPage($incident, ['notification_group' => $groups['incident.still_down']['id']])
+        ->inertiaProps()['incident_block']['expanded_notifications']['deliveries']);
     expect($reminders->firstWhere('event_id', $digest->id))->toMatchArray(['digest' => true, 'can_preview' => false]);
     $preview = $this->get('/incidents/'.$incident->id.'/alerts/'.$event->id)
         ->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff')
@@ -521,12 +521,12 @@ it('renders only actual incident mail for operators using the mail renderer', fu
         ->and($preview->json('html'))->not->toContain('<script>alert(1)</script>')
         ->and($preview->headers->has('X-Alert-Subject'))->toBeFalse();
     $this->get('/incidents/'.$incident->id.'/alerts/'.$foreign->id)->assertNotFound();
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page->where('alert_preview_available', false));
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page->where('incident_block.alert_preview_available', false));
     $this->get('/incidents/'.$incident->id.'/alerts/'.$event->id)->assertForbidden();
     $binding = app()->getBindings()[AlertPreviewRenderer::class];
     app()->offsetUnset(AlertPreviewRenderer::class);
     try {
-        $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page->where('alert_preview_available', false));
+        $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page->where('incident_block.alert_preview_available', false));
         $this->get('/incidents/'.$incident->id.'/alerts/'.$event->id)->assertNotFound();
     } finally {
         app()->bind(AlertPreviewRenderer::class, $binding['concrete']);

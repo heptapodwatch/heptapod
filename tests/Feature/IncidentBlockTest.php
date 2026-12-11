@@ -49,44 +49,112 @@ function resolvedEpisode(CheckKey $type, IncidentCause $cause): Incident
     return $incident;
 }
 
-it('renders a resolved incident as the episode page with evidence at close and the recovery in its timeline', function (CheckKey $type, IncidentCause $cause): void {
+it('opens a resolved incident in its check page with evidence at close and the recovery in its timeline', function (CheckKey $type, IncidentCause $cause): void {
     $owner = User::factory()->owner()->create();
     $incident = resolvedEpisode($type, $cause);
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->component('incidents/show')
-        ->where('incident.resolved_at', $incident->resolved_at->toIso8601String())
+    $this->actingAs($owner)->get('/incidents/'.$incident->id)
+        ->assertRedirect('/sites/'.$incident->site_id.'/checks/'.$incident->check_id.'?incident='.$incident->id);
+    $this->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->component('sites/show')->where('check.id', $incident->check_id)
+        ->where('incident_block.incident.id', $incident->id)
+        ->where('incident_block.incident.resolved_at', $incident->resolved_at->toIso8601String())
         // The same presented headline as the incidents list and the API: the opening run's presentation.
-        ->has('incident.presentation.parts', 1)
+        ->has('incident_block.incident.presentation.parts', 1)
         // Evidence at close comes only from the episode: opening snapshot, recovery event and the runs between them.
-        ->where('evidence.summary', 'causes.http')->where('evidence.recovered_at', $incident->resolved_at->toIso8601String())
-        ->where('evidence.recovery_summary', 'causes.http')
-        ->has('runs', 2)->where('runs.0.result', 'succeeded')->where('runs.1.result', $cause === IncidentCause::Errored ? 'errored-or-timed-out' : 'failed')
-        // Never the check's current state on a resolved incident.
-        ->where('current_evidence', null)->where('current_findings', null)->where('current_presentation', null)
-        ->where('timeline', fn ($timeline): bool => collect($timeline)->pluck('event.type')->filter()->values()->all() === ['incident.opened', 'incident.resolved'])
-        ->where('can_snooze', false)->where('can_unsnooze', false)
-        ->missing('events')->missing('deliveries')->missing('sibling_sites')->missing('can_manage')->missing('episode_available'));
+        ->where('incident_block.evidence.summary', 'causes.http')->where('incident_block.evidence.recovered_at', $incident->resolved_at->toIso8601String())
+        ->where('incident_block.evidence.recovery_summary', 'causes.http')
+        ->has('incident_block.runs', 2)->where('incident_block.runs.0.result', 'succeeded')
+        ->where('incident_block.runs.1.result', $cause === IncidentCause::Errored ? 'errored-or-timed-out' : 'failed')
+        ->where('incident_block.timeline', fn ($timeline): bool => collect($timeline)->pluck('event.type')->filter()->values()->all() === ['incident.opened', 'incident.resolved'])
+        ->where('incident_block.can_snooze', false)->where('incident_block.can_unsnooze', false));
 })->with([
     'resolved Down' => [CheckKey::Uptime, IncidentCause::Failed],
     'resolved Failed' => [CheckKey::Dns, IncidentCause::Failed],
     'resolved Check error' => [CheckKey::Uptime, IncidentCause::Errored],
 ]);
 
-it('shows an open incident of every type with the same current evidence as its check page', function (CheckKey $type): void {
+it('shows the open incident of every check type in its check page, with or without the incident in the address', function (CheckKey $type): void {
     $owner = User::factory()->owner()->create();
     $check = Check::factory()->create(['type' => $type, 'latest_run_result' => CheckResult::Failed]);
+    $resolved = Incident::factory()->for($check)->create(['first_failure_at' => now()->subHour(), 'opened_at' => now()->subHour(), 'resolved_at' => now()->subMinutes(30)]);
     $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5)]);
     Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened', 'cause' => 'failed', 'occurred_at' => $incident->opened_at, 'to_result' => CheckResult::Failed]);
-    $checkPage = $this->actingAs($owner)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->inertiaProps();
+    $checkPath = '/sites/'.$check->site_id.'/checks/'.$check->id;
 
-    $props = $this->get('/incidents/'.$incident->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->component('incidents/show')->where('incident.resolved_at', null)->where('timeline.0.event.type', 'incident.opened')
-        ->missing('events')->missing('episode_available'))->inertiaProps();
-
-    expect($props['current_findings'])->toEqual($checkPage['history'])
-        ->and($props['current_evidence'])->toEqual($checkPage['detail']);
+    $plain = $this->actingAs($owner)->get($checkPath)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.id', $incident->id)->where('incident_block.incident.resolved_at', null)
+        ->where('incident_block.timeline.0.event.type', 'incident.opened'))->inertiaProps();
+    expect($this->getIncidentPage($incident)->assertOk()->inertiaProps())->toEqual($plain);
+    // An address names any incident of the check, the resolved one too.
+    $this->get($checkPath.'?incident='.$resolved->id)->assertInertia(fn (Assert $page): Assert => $page->where('incident_block.incident.id', $resolved->id));
 })->with([CheckKey::Cron, CheckKey::Dns, CheckKey::ApplicationHealth, CheckKey::Domain, CheckKey::MixedContent, CheckKey::Performance]);
+
+it('shows no incident block on the page of a check without an open incident', function (): void {
+    $check = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Succeeded]);
+    Incident::factory()->for($check)->create(['first_failure_at' => now()->subHour(), 'opened_at' => now()->subHour(), 'resolved_at' => now()->subMinutes(30)]);
+
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)
+        ->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('incident_block', null));
+});
+
+it('opens the check itself with a warning for an address naming no incident of this check', function (string $incident): void {
+    $check = Check::factory()->create(['type' => CheckKey::Uptime]);
+    $other = Incident::factory()->create();
+    $checkPath = '/sites/'.$check->site_id.'/checks/'.$check->id;
+
+    $this->actingAs(User::factory()->owner()->create())->get($checkPath.'?incident='.str_replace('{other}', (string) $other->id, $incident))
+        ->assertRedirect($checkPath)->assertInertiaFlash('toast.message', __('history.unknown_incident'));
+})->with(['another check' => ['{other}'], 'not a number' => ['abc'], 'zero' => ['0']]);
+
+it('redirects the permalink of an incident of an archived client to its check page, and refuses an unknown or invisible one', function (): void {
+    $owner = User::factory()->owner()->create();
+    $check = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
+    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5), 'evidence' => [
+        'summary' => 'causes.http', 'summary_params' => ['status' => 503], 'evidence' => [], 'metrics' => null, 'run_ended_at' => now()->subMinutes(5)->toIso8601String()]]);
+    $opened = Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened', 'cause' => 'failed', 'occurred_at' => $incident->opened_at, 'to_result' => CheckResult::Failed]);
+    Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => NotificationDestination::factory()->create()->id, 'state' => 'sent',
+        'sent_at' => $opened->occurred_at, 'next_attempt_at' => $opened->occurred_at, 'suppression_evaluated_at' => $opened->occurred_at]);
+    $check->site->client->update(['archived_at' => now()]);
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
+
+    $this->actingAs($owner)->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.id', $incident->id)->where('incident_block.alert_preview_available', true));
+    // The block offers the alert preview of an archived client's incident, so the preview answers it.
+    $this->get('/incidents/'.$incident->id.'/alerts/'.$opened->id)->assertOk()->assertJsonStructure(['subject', 'html']);
+    $this->get('/incidents/'.($incident->id + 1000))->assertNotFound();
+    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertNotFound();
+});
+
+it('keeps an old incident bookmark\'s expanded notifications and paging through the permalink', function (): void {
+    $check = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
+    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5)]);
+    $other = Incident::factory()->create();
+    $opened = Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened', 'cause' => 'failed', 'occurred_at' => $incident->opened_at, 'to_result' => CheckResult::Failed]);
+    Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => NotificationDestination::factory()->create()->id, 'state' => 'sent',
+        'sent_at' => $opened->occurred_at, 'next_attempt_at' => $opened->occurred_at, 'suppression_evaluated_at' => $opened->occurred_at]);
+    $group = $this->actingAs(User::factory()->owner()->create())->getIncidentPage($incident)->inertiaProps()['incident_block']['timeline'][1]['notification_group']['id'];
+
+    // The URL the old incident page wrote, plus keys that must not travel: another incident and an unrelated parameter.
+    $location = $this->get('/incidents/'.$incident->id.'?'.http_build_query(['notification_group' => $group, 'incident_notifications_page' => 1,
+        'incident_notifications_per_page' => 20, 'incident' => $other->id, 'tab' => 'messages']))->assertFound()->headers->get('Location');
+    parse_str((string) parse_url((string) $location, PHP_URL_QUERY), $query);
+    expect(parse_url((string) $location, PHP_URL_PATH))->toBe('/sites/'.$check->site_id.'/checks/'.$check->id)
+        ->and($query)->toBe(['notification_group' => $group, 'incident_notifications_page' => '1', 'incident_notifications_per_page' => '20', 'incident' => (string) $incident->id]);
+    $this->get((string) $location)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.id', $incident->id)->where('incident_block.expanded_notifications.group_id', $group)
+        ->where('incident_block.other_deliveries_pagination.per_page', 20));
+});
+
+it('refuses the check page of a site the viewer cannot see alike for a real and an unknown incident', function (string $incident): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
+    $check = Check::factory()->create(['type' => CheckKey::Uptime]);
+    $hidden = Incident::factory()->for($check)->create();
+    $checkPath = '/sites/'.$check->site_id.'/checks/'.$check->id;
+
+    // A redirect for an unknown incident next to a 404 for a real one would tell a hidden client's incidents apart.
+    $this->actingAs($member)->get($checkPath.'?incident='.str_replace('{hidden}', (string) $hidden->id, $incident))->assertNotFound();
+})->with(['real incident' => ['{hidden}'], 'unknown incident' => ['999999'], 'not a number' => ['abc']]);
 
 it('lists mail of incident events outside the timeline once, with the event named and the preview for Owners only', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::Cron, 'latest_run_result' => CheckResult::Failed]);
@@ -103,14 +171,14 @@ it('lists mail of incident events outside the timeline once, with the event name
     $owner = User::factory()->owner()->create();
     $member = User::factory()->member()->create();
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->has('other_deliveries', 1)->where('other_deliveries.0.event_id', $missed->id)
-        ->where('other_deliveries.0.event_label', 'Nightly backup: Failed')->where('other_deliveries.0.state', 'accepted')
-        ->where('other_deliveries.0.can_preview', false)->where('alert_preview_available', true)
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->has('incident_block.other_deliveries', 1)->where('incident_block.other_deliveries.0.event_id', $missed->id)
+        ->where('incident_block.other_deliveries.0.event_label', 'Nightly backup: Failed')->where('incident_block.other_deliveries.0.state', 'accepted')
+        ->where('incident_block.other_deliveries.0.can_preview', false)->where('incident_block.alert_preview_available', true)
         // The opening mail stays in its timeline group, not in the other list.
-        ->where('timeline.1.notification_group.event_type', 'incident.opened')->where('timeline.1.notification_group.accepted_count', 1));
-    $this->actingAs($member)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('alert_preview_available', false)->where('other_deliveries.0.address', 'Hidden recipient'));
+        ->where('incident_block.timeline.1.notification_group.event_type', 'incident.opened')->where('incident_block.timeline.1.notification_group.accepted_count', 1));
+    $this->actingAs($member)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.alert_preview_available', false)->where('incident_block.other_deliveries.0.address', 'Hidden recipient'));
 });
 
 it('shows raw delivery errors only to viewers who may see the recipient', function (): void {
@@ -125,7 +193,7 @@ it('shows raw delivery errors only to viewers who may see the recipient', functi
         Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $destination->id, 'state' => $state, 'last_diagnosis' => $raw,
             'suppressed' => $suppression !== null, 'suppression_reason' => $suppression, 'next_attempt_at' => $event->occurred_at, 'suppression_evaluated_at' => $event->occurred_at]);
     }
-    $diagnoses = fn (User $viewer): array => array_column($this->actingAs($viewer)->get('/incidents/'.$incident->id)->inertiaProps()['other_deliveries'], 'diagnosis');
+    $diagnoses = fn (User $viewer): array => array_column($this->actingAs($viewer)->getIncidentPage($incident)->inertiaProps()['incident_block']['other_deliveries'], 'diagnosis');
 
     expect($diagnoses(User::factory()->owner()->create()))->each->toContain($raw)
         ->and($diagnoses(User::factory()->member()->create()))->toBe([__('notifications.given_up', ['diagnosis' => '—']), null]);
@@ -138,9 +206,9 @@ it('names an active maintenance window and an opening during muted maintenance',
     $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5),
         'opened_during_maintenance_window_id' => $window->id]);
 
-    $this->actingAs($owner)->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
+    $this->actingAs($owner)->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
         ->where('maintenance.id', $window->id)->where('maintenance.state', 'active')->where('maintenance.muteAlerts', true)
-        ->where('opened_during_maintenance', true));
+        ->where('incident_block.opened_during_maintenance', true));
 });
 
 it('ends the API incident timeline of a resolved incident with its recovery, valid against the published contract', function (): void {
@@ -159,7 +227,7 @@ it('ends the API incident timeline of a resolved incident with its recovery, val
         ->and(array_column($data['timeline'], 'kind'))->toBe(['event', 'event']);
 });
 
-it('names an open uptime-dependent incident by the outage on the incident page, the Status sites list and the API alike', function (): void {
+it('names an open uptime-dependent incident by the outage in its block, the Status sites list and the API alike', function (): void {
     $owner = User::factory()->owner()->create();
     $uptime = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
     $outage = Incident::factory()->for($uptime)->create(['first_failure_at' => now()->subMinutes(10), 'opened_at' => now()->subMinutes(10)]);
@@ -167,8 +235,8 @@ it('names an open uptime-dependent incident by the outage on the incident page, 
     $dependent = Incident::factory()->for($sitemap)->create(['cause' => IncidentCause::Errored, 'first_failure_at' => now()->subMinutes(5),
         'opened_at' => now()->subMinutes(5), 'evidence' => ['uptime_parent_incident_id' => $outage->id]]);
 
-    $this->actingAs($owner)->get('/incidents/'.$dependent->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('incident.dependency_headline_key', 'Affected by the uptime outage'));
+    $this->actingAs($owner)->getIncidentPage($dependent)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.dependency_headline_key', 'Affected by the uptime outage'));
     $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
         ->where('sites.0.checks', fn ($checks): bool => collect($checks)->firstWhere('id', $sitemap->id)['dependency_headline_key'] === 'Affected by the uptime outage'));
     $response = app(HttpKernel::class)->handle(Request::create('/api/incidents/'.$dependent->id, server: [
@@ -177,7 +245,7 @@ it('names an open uptime-dependent incident by the outage on the incident page, 
     expect($data['headline_status'])->toBe('uptime_dependency')->and($data['headline'])->toBe('Affected by the uptime outage');
 
     $dependent->update(['resolved_at' => now()]);
-    $this->get('/incidents/'.$dependent->id)->assertInertia(fn (Assert $page): Assert => $page->where('incident.dependency_headline_key', null));
+    $this->getIncidentPage($dependent)->assertInertia(fn (Assert $page): Assert => $page->where('incident_block.incident.dependency_headline_key', null));
 });
 
 it('lets a scoped Member snooze and clear reminders and write the note but not run checks, and hides other clients incidents on both routes', function (): void {
@@ -189,8 +257,9 @@ it('lets a scoped Member snooze and clear reminders and write the note but not r
     $hidden = Incident::factory()->create(['first_failure_at' => now()->subMinutes(5), 'opened_at' => now()->subMinutes(5)]);
 
     // The decided H2 policy: Members with client access may snooze, clear a snooze and write the internal note; only Owner/Admin run checks.
-    $this->actingAs($member)->get('/incidents/'.$visible->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('can_run', false)->where('can_snooze', true)->where('can_unsnooze', true)->where('alert_preview_available', false));
+    $this->actingAs($member)->getIncidentPage($visible)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('can_run', false)->where('incident_block.can_snooze', true)->where('incident_block.can_unsnooze', true)
+        ->where('incident_block.alert_preview_available', false));
     $this->put('/incidents/'.$visible->id.'/note', ['note' => 'Member note'])->assertRedirect();
     expect($visible->refresh()->notes)->toBe('Member note');
 

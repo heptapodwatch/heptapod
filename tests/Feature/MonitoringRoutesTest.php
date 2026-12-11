@@ -28,7 +28,7 @@ it('serves real monitoring DTOs without a deployment flag', function (): void {
     $this->get('/sites/'.$site->id.'/checks/'.$check->id)->assertInertia(fn (Assert $page): Assert => $page->component('sites/show')->where('check.id', $check->id));
     $this->get('/sites/create')->assertInertia(fn (Assert $page): Assert => $page->component('sites/create')->has('checks'));
     $this->get('/incidents')->assertInertia(fn (Assert $page): Assert => $page->component('incidents/index')->has('incidents'));
-    $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page->component('incidents/show')->where('incident.id', $incident->id));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page->component('sites/show')->where('incident_block.incident.id', $incident->id));
     // CI run 41561079596 failed here with a bare "Not a valid Inertia response"; name what came back instead.
     $clients = $this->get('/clients');
     expect($clients->status())->toBe(200, sprintf('GET /clients answered %d, Location %s, exception %s', $clients->status(), $clients->headers->get('Location') ?? 'none', $clients->exception?->getMessage() ?? 'none'));

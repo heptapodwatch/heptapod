@@ -844,6 +844,7 @@ export const incidentSnapshot: DesignIncidentDto[] = [
                     site_name: site.name,
                     client_id: site.client_id,
                     check: check.key,
+                    check_id: check.id,
                     snoozed_until: null,
                     cause:
                         check.result === 'errored-or-timed-out'
@@ -873,6 +874,9 @@ export const incidentSnapshot: DesignIncidentDto[] = [
         site_name: 'api.northwind.example',
         client_id: 2,
         check: 'uptime',
+        check_id: sites
+            .find((site) => site.id === 23)!
+            .checks.find((check) => check.key === 'uptime')!.id,
         snoozed_until: null,
         cause: 'failed',
         duration_seconds: 192,
@@ -1177,41 +1181,50 @@ export const addSitePage: Heptapod.Data.Ui.AddSitePageData = {
         unavailable_reason: null,
     })),
 };
-export function incidentPageFixture(
+export function incidentBlockFixture(
     id: number,
     state: DesignPageProps['state'],
-): Heptapod.Data.Ui.IncidentDetailPageData {
+): {
+    block: Heptapod.Data.Ui.IncidentBlockData;
+    site: SiteDto;
+    client: Heptapod.Data.Ui.ClientData;
+} {
     const incident = incidentFixture(id, state);
     const site = sites.find((site) => site.id === incident.site_id);
     if (!site) throw new Error('Incident requires a snapshot site');
     return {
         site,
-        header: site.identity,
-        incident,
         client: clients.find((client) => client.id === site.client_id)!,
-        runs: checkTabPageFixture(
-            site,
-            site.checks.find((check) => check.key === incident.check)!,
-        ).runs,
-        internal_note: null,
-        note_author: null,
-        note_updated_at: null,
-        other_deliveries: [],
-        other_deliveries_pagination: pagination(0),
-        evidence: null,
-        opening_presentation: null,
-        current_presentation: null,
-        current_evidence: null,
-        current_findings: null,
-        timeline: [],
-        expanded_notifications: null,
-        can_run: false,
-        can_snooze: false,
-        can_unsnooze: false,
-        alert_preview_available: false,
-        maintenance: null,
-        opened_during_maintenance: false,
-        mail_design: 'branded',
+        block: {
+            incident,
+            runs: checkTabPageFixture(
+                site,
+                site.checks.find((check) => check.key === incident.check)!,
+            ).runs,
+            internal_note: null,
+            note_author: null,
+            note_updated_at: null,
+            other_deliveries: [],
+            other_deliveries_pagination: pagination(0),
+            evidence: {
+                facts: {},
+                summary: null,
+                summary_params: {},
+                opened_at: null,
+                recovered_at: null,
+                recovery_summary: null,
+                recovery_summary_params: {},
+                retained_good_results_since_recovery: null,
+                good_results_capped: false,
+            },
+            opening_presentation: null,
+            timeline: [],
+            expanded_notifications: null,
+            can_snooze: false,
+            can_unsnooze: false,
+            alert_preview_available: false,
+            opened_during_maintenance: false,
+        },
     };
 }
 function responseTimeSeries(
@@ -1322,6 +1335,7 @@ export function checkTabPageFixture(
         can_run: true,
         can_move: true,
         incidents: { rows: [], more: false },
+        incident_block: null,
         maintenance: null,
         performance_noise: null,
         performance_slow_responses: null,

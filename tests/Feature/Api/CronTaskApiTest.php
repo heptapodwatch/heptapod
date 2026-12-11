@@ -165,8 +165,8 @@ it('resolves a failed parent through the engine after empty sync even during an 
     app(CheckExecutor::class)->execute($check->id, $claim, 30);
     expect($check->refresh()->summary)->toBe('cron.no_tasks')->and($check->latest_run_result)->toBe(CheckResult::Succeeded);
     expect($incident->refresh()->resolved_at)->not->toBeNull();
-    $this->actingAs($this->owner)->get('/incidents/'.$incident->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('timeline', fn (Collection $entries): bool => $entries->contains(fn (array $entry): bool => ($entry['event']['type'] ?? null) === 'incident.resolved'
+    $this->actingAs($this->owner)->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.timeline', fn (Collection $entries): bool => $entries->contains(fn (array $entry): bool => ($entry['event']['type'] ?? null) === 'incident.resolved'
             && $entry['event']['message'] === $message && $entry['event']['duration_seconds'] === null)));
 })->with([
     ['en', 'Resolved — no scheduled tasks'],

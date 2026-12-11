@@ -45,7 +45,7 @@
             <file>tests/Feature/WorkerMemoryBudgetTest.php</file>
             <file>tests/Feature/UptimeEvidenceReasonsTest.php</file>
             <file>tests/Feature/CountHeadlinePluralTest.php</file>
-            <file>tests/Feature/IncidentEpisodePageTest.php</file>
+            <file>tests/Feature/IncidentBlockTest.php</file>
             <file>tests/Feature/IncidentsDefaultStatusTest.php</file>
             <file>tests/Feature/EventPayloadRedactionTest.php</file>
             <file>tests/Feature/OhDearClientFactoryTest.php</file>

@@ -12,6 +12,7 @@ use Heptapod\Checks\FreshnessSuppressionState;
 use Heptapod\Checks\History\RollupReader;
 use Heptapod\Checks\NoResultFreshness;
 use Heptapod\Checks\PerformanceAvailability;
+use Heptapod\Contracts\AlertPreviewRenderer;
 use Heptapod\Contracts\BrokenLinkSettings;
 use Heptapod\Contracts\CheckConfigAttention;
 use Heptapod\Contracts\CheckDetailData;
@@ -28,6 +29,7 @@ use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\Mail\MailDesign;
+use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\ServersAccess;
@@ -41,6 +43,11 @@ use Heptapod\Data\Ui\CheckStripData;
 use Heptapod\Data\Ui\CheckTabPageData;
 use Heptapod\Data\Ui\ClientData;
 use Heptapod\Data\Ui\DailyMetricHistoryData;
+use Heptapod\Data\Ui\IncidentBlockData;
+use Heptapod\Data\Ui\IncidentData;
+use Heptapod\Data\Ui\IncidentDeliveryData;
+use Heptapod\Data\Ui\IncidentEvidenceData;
+use Heptapod\Data\Ui\IncidentNotificationPageData;
 use Heptapod\Data\Ui\MaintenanceSiteHeaderData;
 use Heptapod\Data\Ui\MetricSeriesData;
 use Heptapod\Data\Ui\MonthlyUptimeData;
@@ -55,13 +62,17 @@ use Heptapod\Data\Ui\SiteRepositoryData;
 use Heptapod\Data\Ui\SiteRowData;
 use Heptapod\Data\Ui\SiteSettingsPageData;
 use Heptapod\Enums\AlertSensitivity;
+use Heptapod\Enums\Capability;
 use Heptapod\Enums\DailyMetricRange;
 use Heptapod\Enums\FreshnessSuppression;
+use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\ResponseTimeRange;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
+use Heptapod\Exceptions\UnknownCheckIncident;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
+use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
@@ -289,13 +300,23 @@ final readonly class SiteDetailReader
         return ['hours24' => $ranges['hours24'], 'days7' => $ranges['days7'], 'days30' => $site->uptime, 'days90' => $ranges['days90']];
     }
 
-    public function checkPage(User $user, int $siteId, int $checkId, ResponseTimeRange $responseRange = ResponseTimeRange::Hours24, DailyMetricRange $metricRange = DailyMetricRange::Days30, FindingsView $findingsView = FindingsView::Current): CheckTabPageData
+    /**
+     * @param  ?int  $incidentId  An incident of this check (`?incident=`); without it the block shows the check's open incident.
+     * @param  array{group: string, cursor: ?string, required: bool}|null  $notifications  The expanded notification group of the block's timeline.
+     *
+     * @throws UnknownCheckIncident when `$incidentId` names no incident of this check
+     */
+    public function checkPage(User $user, int $siteId, int $checkId, ResponseTimeRange $responseRange = ResponseTimeRange::Hours24, DailyMetricRange $metricRange = DailyMetricRange::Days30, FindingsView $findingsView = FindingsView::Current, ?int $incidentId = null, ?array $notifications = null): CheckTabPageData
     {
         $storedSite = $this->storedSite($user, $siteId);
-        $site = $this->sites->rows(collect([$storedSite]), includePresentations: true)[0];
         $checkQuery = Check::query();
         $checkQuery->getQuery()->where('site_id', $siteId)->where('id', $checkId);
         $check = $checkQuery->firstOrFail();
+        // Only after the site and check are authorized: an unknown incident must not tell a hidden site from a missing one.
+        $incident = $incidentId === null ? null
+            : Incident::query()->where('site_id', $siteId)->where('check_id', $checkId)->whereKey($incidentId)->first() ?? throw new UnknownCheckIncident;
+        $site = $this->sites->rows(collect([$storedSite]), includePresentations: true)[0];
+        $blockIncident = $incident ?? array_find($site->checks, static fn (CheckStripData $item): bool => $item->id === $checkId)?->open_incident_id;
         // Performance is derived from uptime observations, so its percentile must use that same source.
         $p95CheckId = $check->type === CheckKey::Performance
             ? array_find($site->checks, static fn (CheckStripData $item): bool => $item->key === CheckKey::Uptime)?->id
@@ -372,6 +393,55 @@ final readonly class SiteDetailReader
             mail_design: Lazy::closure(fn (): MailDesign => $this->instanceSettings->mail_design),
             incidents: Lazy::closure(fn (): array => $this->incidents->recent($storedSite->id, $check->id)),
             can_move: Lazy::closure(static fn (): bool => Gate::forUser($user)->allows('move', $storedSite)),
+            incident_block: $blockIncident === null ? null : $this->incidentBlock($user, $storedSite, $check, $blockIncident, $notifications),
+        );
+    }
+
+    /**
+     * @param  Incident|int  $incident  The incident, or the id of the check's open incident.
+     * @param  array{group: string, cursor: ?string, required: bool}|null  $notifications
+     */
+    private function incidentBlock(User $user, Site $site, Check $check, Incident|int $incident, ?array $notifications): IncidentBlockData
+    {
+        $checkId = $check->id;
+        // The page already holds the site and the check: the block's copies reuse them instead of loading them again.
+        $check = (clone $check)->setRelation('site', $site);
+        $loaded = null;
+        $getIncident = static function () use ($incident, $site, $check, &$loaded): Incident {
+            if (! $loaded instanceof Incident) {
+                $loaded = $incident instanceof Incident ? $incident : Incident::query()->where('check_id', $check->id)->findOrFail($incident);
+                $loaded->setRelation('site', $site)->setRelation('check', $check);
+            }
+
+            return $loaded;
+        };
+        $getCheck = static fn (): Check => $check;
+        $isOpen = static fn (): bool => $getIncident()->resolved_at === null;
+        $otherDeliveries = null;
+        /** @return array{rows: list<IncidentDeliveryData>, pagination: PaginationData} */
+        $getOtherDeliveries = function () use ($user, $getIncident, &$otherDeliveries): array {
+            return $otherDeliveries ??= $this->incidents->deliveries($user, $getIncident(), IncidentsReader::TimelineEventTypes);
+        };
+
+        return new IncidentBlockData(
+            incident: Lazy::closure(fn (): IncidentData => $this->incidents->presentedRows(collect([$getIncident()]))[0]),
+            runs: Lazy::closure(fn (): array => $this->runs($checkId, $getIncident()->first_failure_at, $getIncident()->resolved_at)),
+            internal_note: Lazy::closure(static fn (): ?string => $getIncident()->notes),
+            note_author: Lazy::closure(static fn (): ?string => $getIncident()->noteAuthor?->name),
+            note_updated_at: Lazy::closure(static fn (): ?string => $getIncident()->note_updated_at?->toIso8601String()),
+            other_deliveries: Lazy::closure(static fn (): array => $getOtherDeliveries()['rows']),
+            other_deliveries_pagination: Lazy::closure(static fn (): PaginationData => $getOtherDeliveries()['pagination']),
+            evidence: Lazy::closure(fn (): IncidentEvidenceData => $this->incidents->evidence($getIncident())),
+            alert_preview_available: Lazy::closure(static fn (): bool => Capability::Manage->allows($user) && app()->bound(AlertPreviewRenderer::class)),
+            opened_during_maintenance: Lazy::closure(static fn (): bool => $getIncident()->opened_during_maintenance_window_id !== null),
+            opening_presentation: Lazy::closure(fn (): ?CheckRunPresentationData => $this->presentations->atOpening($getIncident())),
+            timeline: Lazy::closure(fn (): array => $this->incidents->timeline($user, $getIncident())),
+            expanded_notifications: Lazy::closure(fn (): ?IncidentNotificationPageData => $notifications === null ? null
+                : $this->incidents->expandedNotifications($user, $getIncident(), $notifications['group'], $notifications['cursor'], requireGroup: $notifications['required'])),
+            can_snooze: Lazy::closure(static fn (): bool => $isOpen() && $getCheck()->type === CheckKey::Uptime && $getIncident()->cause === IncidentCause::Failed
+                && $getCheck()->latest_run_result === CheckResult::Failed && $getCheck()->isActive() && config('notifications.renotify_intervals_seconds') !== null
+                && Gate::forUser($user)->allows('snooze', $getCheck())),
+            can_unsnooze: Lazy::closure(static fn (): bool => $isOpen() && $getIncident()->snoozed_until?->isFuture() === true && Gate::forUser($user)->allows('snooze', $getCheck())),
         );
     }
 

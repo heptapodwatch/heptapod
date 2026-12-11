@@ -52,7 +52,7 @@ it('evaluates only requested detail props while ignoring stale presentation sele
 
     foreach ([
         ["/clients/{$other->id}", 'clients/show', 'incidents', 'WITH visible AS MATERIALIZED'],
-        ["/incidents/{$incident->id}", 'incidents/show', 'internal_note', 'episode_events AS MATERIALIZED'],
+        ["/sites/{$check->site_id}/checks/{$check->id}?incident={$incident->id}", 'sites/show', 'incident_block.internal_note', 'episode_events AS MATERIALIZED'],
         ["/sites/{$check->site_id}", 'sites/show', 'incidents', 'from "check_run_rollups"'],
         ["/sites/{$check->site_id}/checks/{$check->id}", 'sites/show', 'runs', 'from "check_run_rollups"'],
     ] as [$uri, $component, $prop, $excludedQuery]) {
@@ -68,12 +68,12 @@ it('evaluates only requested detail props while ignoring stale presentation sele
         expect(collect($queries)->filter(static fn (string $sql): bool => str_contains($sql, $excludedQuery)))->toHaveCount(0);
     }
 
-    $version = $this->get("/incidents/{$incident->id}")->inertiaPage()['version'];
-    $response = $this->get("/incidents/{$incident->id}", [
-        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'incidents/show', 'X-Inertia-Partial-Data' => 'outside_scope,scope_name',
+    $version = $this->getIncidentPage($incident)->inertiaPage()['version'];
+    $response = $this->get("/sites/{$check->site_id}/checks/{$check->id}?incident={$incident->id}", [
+        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/show', 'X-Inertia-Partial-Data' => 'outside_scope,scope_name',
     ])->assertOk();
     expect($response->json('props'))->not->toHaveKeys(['outside_scope', 'scope_name']);
-    $this->get('/incidents/'.$incident->id)->assertOk()->assertSessionMissing('selected_client_id');
+    $this->getIncidentPage($incident)->assertOk()->assertSessionMissing('selected_client_id');
 });
 
 it('rejects an inaccessible incident before resolving unrelated partial props', function (): void {
@@ -84,7 +84,7 @@ it('rejects an inaccessible incident before resolving unrelated partial props', 
     $version = $this->actingAs($user)->get('/sites')->inertiaPage()['version'];
 
     $this->get("/incidents/{$hidden->id}", [
-        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'incidents/show', 'X-Inertia-Partial-Data' => 'sidebarOpen',
+        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'sites/show', 'X-Inertia-Partial-Data' => 'sidebarOpen',
     ])->assertNotFound();
 });
 

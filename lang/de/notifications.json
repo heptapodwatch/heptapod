@@ -48,7 +48,6 @@
     "notifications.also_affected": "Ebenfalls betroffen: :checks",
     "notifications.suppression.uptime_dependency": "Im Ausfall der Website enthalten",
     "Affected by the uptime outage": "Vom Ausfall der Website betroffen",
-    "{{site}}: affected by the uptime outage": "{{site}}: vom Ausfall der Website betroffen",
     "View the uptime incident": "Erreichbarkeitsstörung öffnen",
     "notifications.rechecking": "Erneute Prüfung: :checks",
     "Re-checking after uptime recovery": "Erneute Prüfung, nachdem die Website wieder erreichbar ist",

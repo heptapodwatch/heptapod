@@ -47,7 +47,7 @@ import type { NavigationEntry } from '@/lib/navigation';
 import { logout, search as searchRoute } from '@/routes';
 import { show as siteShow, create as sitesCreate } from '@/routes/sites';
 import { show as clientShow } from '@/routes/clients';
-import { show as incidentShow } from '@/routes/incidents';
+import { incidentUrl } from '@/lib/incident-url';
 import { show as serverShow } from '@/routes/servers';
 
 const empty: Heptapod.Data.Ui.SearchResultsData = {
@@ -476,8 +476,9 @@ export function CommandPalette({
                                             value={`${serverResult}incident:${incident.id}`}
                                             onSelect={() =>
                                                 navigate(
-                                                    incidentShow.url(
-                                                        incident.id,
+                                                    incidentUrl(
+                                                        incident.site_id,
+                                                        incident,
                                                     ),
                                                 )
                                             }

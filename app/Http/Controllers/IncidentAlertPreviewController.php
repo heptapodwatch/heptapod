@@ -19,7 +19,8 @@ final class IncidentAlertPreviewController extends Controller
 {
     public function __invoke(#[CurrentUser] User $user, int $incident, int $event, IncidentsReader $reader, NotificationMessage $messages): JsonResponse
     {
-        $reader->scoped($user)->whereKey($incident)->firstOrFail();
+        // Read-only, so it also previews the alerts of an archived client's incident, as its check page shows it.
+        $reader->scoped($user, includeArchived: true)->whereKey($incident)->firstOrFail();
         $events = Event::incidentAlertPreviewTypes()->with(['site.client', 'check', 'incident'])->where('incident_id', $incident)->whereKey($event);
         $row = $events->firstOrFail();
         // A site or check deleted after the reads above takes its incident with it: no alert to preview.

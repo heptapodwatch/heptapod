@@ -26,7 +26,6 @@ use Heptapod\Models\CheckRun;
 use Heptapod\Models\Incident;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
-use Heptapod\Queries\IncidentsReader;
 use Heptapod\Support\RedactionContext;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\Request;
@@ -38,33 +37,28 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class FindingsExportController extends Controller
 {
     /** GET sites/{site}/checks/{check}/findings.{format}: one retained findings snapshot; each group's `<group>_page` and `<group>_per_page` (This page) limit it to the rows that page lists. */
-    public function __invoke(#[CurrentUser] User $user, Request $request, int $site, int $check, ExportFormat $format, SitePolicy $sites, IncidentsReader $incidents, CheckRegistry $registry, CheckRunPresentations $presentations): StreamedResponse
+    public function __invoke(#[CurrentUser] User $user, Request $request, int $site, int $check, ExportFormat $format, SitePolicy $sites, CheckRegistry $registry, CheckRunPresentations $presentations): StreamedResponse
     {
         $siteRow = $sites->visibleSites($user, includeArchived: true)->whereKey($site)->firstOrFail();
         $checkRow = Check::query()->where('site_id', $site)->whereKey($check)->firstOrFail();
         $checkRow->setRelation('site', $siteRow);
         $window = ['sometimes', 'integer', 'min:1'];
         $size = ['sometimes', 'integer', Rule::in(ListPageSize::Sizes)];
-        /** @var array{run: int|string, observed_at: string, incident?: int|string|null, findings_view?: 'current'|'ignored', findings_page?: int|string, findings_per_page?: int|string, not_verifiable_page?: int|string, not_verifiable_per_page?: int|string} $values */
+        /** @var array{run: int|string, observed_at: string, findings_view?: 'current'|'ignored', findings_page?: int|string, findings_per_page?: int|string, not_verifiable_page?: int|string, not_verifiable_per_page?: int|string} $values */
         $values = Validator::make($request->query(), ['run' => ['required', 'integer', 'min:1'], 'observed_at' => ['required', 'date'],
-            'incident' => ['nullable', 'integer', 'min:1'], 'findings_view' => ['sometimes', 'in:current,ignored'], 'findings_page' => $window, 'findings_per_page' => $size,
+            'findings_view' => ['sometimes', 'in:current,ignored'], 'findings_page' => $window, 'findings_per_page' => $size,
             'not_verifiable_page' => $window, 'not_verifiable_per_page' => $size])->validate();
         $run = new RunReference((int) $values['run'], CarbonImmutable::parse($values['observed_at']));
-        $scoped = isset($values['incident']) ? $incidents->scoped($user)->where('check_id', $check)->whereKey((int) $values['incident'])->firstOrFail() : null;
-        $view = $scoped === null && $checkRow->type === CheckKey::BrokenLinks ? FindingsView::from($values['findings_view'] ?? 'raw') : FindingsView::Raw;
+        $view = $checkRow->type === CheckKey::BrokenLinks ? FindingsView::from($values['findings_view'] ?? 'raw') : FindingsView::Raw;
         $viewLabel = match ($view) {
             FindingsView::Raw => null,
             FindingsView::Current => (string) __('crawl.ignore.current'),
             FindingsView::Ignored => (string) __('crawl.ignore.ignored'),
         };
-        // Match the check tab's New marker, or the explicitly scoped episode's opening time.
-        $episode = $scoped;
-        if (! $episode instanceof Incident) {
-            $open = Incident::query();
-            $open->getQuery()->where('check_id', $check)->whereNull('resolved_at')->orderBy('first_failure_at')->limit(1);
-            $episode = $open->first();
-        }
-        $since = $episode instanceof Incident ? $episode->first_failure_at : null;
+        // Match the check tab's New marker: the open incident's opening time.
+        $open = Incident::query();
+        $open->getQuery()->where('check_id', $check)->whereNull('resolved_at')->orderBy('first_failure_at')->limit(1);
+        $since = $open->first()?->first_failure_at;
         abort_unless(in_array($checkRow->type, $registry->keys(), true), 404);
         $provider = $registry->get($checkRow->type)->persistence();
         abort_unless($provider instanceof FindingsExportProvider, 404);
@@ -90,7 +84,6 @@ final class FindingsExportController extends Controller
         // The monitored URL can carry a credential query parameter; the redactor masks it like every other exported URL.
         $facts = [...($viewLabel === null ? [] : [['label' => __('crawl.ignore.filter'), 'value' => $viewLabel]]), ['label' => __('Site'), 'value' => $redact($siteRow->displayName().' ('.$siteRow->url.')')], ['label' => __('Check'), 'value' => $checkLabel],
             ...($presentation instanceof CheckRunPresentationData ? [['label' => __('Status'), 'value' => $redact(CheckHeadline::format($presentation, app()->getLocale(), $checkRow->type))]] : []),
-            ...($scoped instanceof Incident ? [['label' => __('Incident'), 'value' => '#'.$scoped->id]] : []),
             ...($latest instanceof CheckRun ? [['label' => __('Checked at'), 'value' => $time($latest->ended_at)]] : []),
             ...($latest?->id === $run->id ? [] : [['label' => __('Findings from'), 'value' => $time($run->endedAt)]])];
         $rows = (static function () use ($provider, $checkRow, $site, $check, $run, $redact, $time, $since, $pages, $paged, $view, $viewLabel): \Generator {

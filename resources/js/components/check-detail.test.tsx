@@ -198,3 +198,33 @@ it('opens the check settings read-only for roles that cannot change them', () =>
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('spinbutton')).toBeNull();
 });
+
+it('links Open incident from the header only while the block below shows another incident', () => {
+    const base = page(false);
+    const open = { ...base, check: { ...base.check, open_incident_id: 41 } };
+    const block = (id: number) =>
+        ({
+            incident: { id },
+        }) as Heptapod.Data.Ui.IncidentBlockData;
+
+    render(
+        <CheckDetail
+            page={{ ...open, incident_block: block(7) }}
+            requestedRun={own}
+        />,
+        { wrapper: TooltipProvider },
+    );
+    expect(
+        screen.getByText('Open incident').closest('a')?.getAttribute('href'),
+    ).toContain('incident=41');
+    cleanup();
+
+    render(
+        <CheckDetail
+            page={{ ...open, incident_block: block(41) }}
+            requestedRun={own}
+        />,
+        { wrapper: TooltipProvider },
+    );
+    expect(screen.queryByText('Open incident')).toBeNull();
+});

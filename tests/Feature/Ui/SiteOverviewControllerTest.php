@@ -198,7 +198,8 @@ it('holds site, check, and incident detail query budgets as related history grow
     $site = Site::factory()->create();
     // A monitored uptime check (first result 40 days ago), so the check page also reads its monthly uptime.
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'first_result_at' => now()->subDays(40)]);
-    $incident = Incident::factory()->for($check)->create();
+    // The check case is a check page without an incident block; the incident case is the same page showing the block.
+    $incident = Incident::factory()->for($check)->create($page === 'check' ? ['resolved_at' => now()] : []);
     $eventCount = 0;
     $addHistory = static function (int $rows) use ($check, $incident, &$eventCount): void {
         Incident::factory()->count($rows)->for($check)->create(['resolved_at' => now()]);
@@ -217,11 +218,12 @@ it('holds site, check, and incident detail query budgets as related history grow
     // The sidebar's late runs count is read inline, not in a second deferred request (two reads), and so is Running now (visible sites, check runs, imports, backup). Paged sub-lists count their rows once (uptime failures + open incident window, incident notifications).
     // The uptime check's Monthly uptime adds eight bounded reads (two UptimeReader snapshots: the months and the 90-day/1-year/all ranges), 55 -> 63 on the check page.
     // The alert line and the launchpad numbers are part of the page response (no deferred request); they reuse the loaded
-    // site and checks, and the overview's 24 h/7 d/90 d uptime share one snapshot: 60 on the overview, 65 on the check page, 76 on the incident page.
+    // site and checks, and the overview's 24 h/7 d/90 d uptime share one snapshot: 60 on the overview, 65 on the check page, 76 on the check page with its incident block
+    // (it reuses the page's site and check).
     [$path, $budget, $rendered] = match ($page) {
         'site' => ['/sites/'.$site->id, 60, static fn (array $props): int => $props['incidents']['rows'][0]['id'] === $incident->id ? 1 : 0],
         'check' => ['/sites/'.$site->id.'/checks/'.$check->id, 65, static fn (array $props): int => count($props['runs'])],
-        'incident' => ['/incidents/'.$incident->id, 76, static fn (array $props): int => collect($props['timeline'])->where('event.type', 'incident.cause_changed')->count()],
+        'incident' => ['/sites/'.$site->id.'/checks/'.$check->id.'?incident='.$incident->id, 76, static fn (array $props): int => collect($props['incident_block']['timeline'])->where('event.type', 'incident.cause_changed')->count()],
     };
     $measure = function () use ($path, $rendered): array {
         DB::enableQueryLog();

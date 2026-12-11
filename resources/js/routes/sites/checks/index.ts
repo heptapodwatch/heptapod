@@ -5,7 +5,7 @@ import tasks from './tasks'
 import mailAddress from './mail-address'
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 export const show = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -20,7 +20,7 @@ show.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 show.url = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ show.url = (args: { site: string | number, check: string | number } | [site: str
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 show.get = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -56,7 +56,7 @@ show.get = (args: { site: string | number, check: string | number } | [site: str
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 show.head = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -66,7 +66,7 @@ show.head = (args: { site: string | number, check: string | number } | [site: st
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 const showForm = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -76,7 +76,7 @@ const showForm = (args: { site: string | number, check: string | number } | [sit
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 showForm.get = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -86,7 +86,7 @@ showForm.get = (args: { site: string | number, check: string | number } | [site:
 
 /**
 * @see \Heptapod\Http\Controllers\CheckTabController::__invoke
-* @see app/Http/Controllers/CheckTabController.php:20
+* @see app/Http/Controllers/CheckTabController.php:22
 * @route '/sites/{site}/checks/{check}'
 */
 showForm.head = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -103,7 +103,7 @@ show.form = showForm
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 export const findings = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -118,7 +118,7 @@ findings.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 findings.url = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions) => {
@@ -147,7 +147,7 @@ findings.url = (args: { site: string | number, check: string | number, format: s
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 findings.get = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -157,7 +157,7 @@ findings.get = (args: { site: string | number, check: string | number, format: s
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 findings.head = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -167,7 +167,7 @@ findings.head = (args: { site: string | number, check: string | number, format: 
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 const findingsForm = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -177,7 +177,7 @@ const findingsForm = (args: { site: string | number, check: string | number, for
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 findingsForm.get = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -187,7 +187,7 @@ findingsForm.get = (args: { site: string | number, check: string | number, forma
 
 /**
 * @see \Heptapod\Http\Controllers\FindingsExportController::__invoke
-* @see app/Http/Controllers/FindingsExportController.php:41
+* @see app/Http/Controllers/FindingsExportController.php:40
 * @route '/sites/{site}/checks/{check}/findings.{format}'
 */
 findingsForm.head = (args: { site: string | number, check: string | number, format: string | number } | [site: string | number, check: string | number, format: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

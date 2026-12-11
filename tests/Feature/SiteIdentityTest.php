@@ -35,13 +35,14 @@ it('shares a site identity between list rows and detail headers without exposing
     $user->assignRole('Owner');
     $site = Site::factory()->create(['crawler_headers' => [['name' => 'Authorization', 'value' => 'header-private-token']]]);
     $check = Check::factory()->for($site)->create();
-    $incident = Incident::factory()->for($check)->create();
+    Incident::factory()->for($check)->create();
     $this->actingAs($user);
     $row = $this->get('/sites', [
         'X-Inertia-Partial-Component' => 'sites/index',
         'X-Inertia-Partial-Data' => 'sites',
     ])->assertOk()->inertiaProps()['sites'][0];
-    foreach (['/sites/'.$site->id, '/sites/'.$site->id.'/checks/'.$check->id, '/incidents/'.$incident->id] as $url) {
+    // The check page shows its open incident's block too.
+    foreach (['/sites/'.$site->id, '/sites/'.$site->id.'/checks/'.$check->id] as $url) {
         $props = $this->get($url)->assertOk()->inertiaProps();
         expect($props['header'])->toBe($row['identity'])
             ->and($props['site']['identity'])->toBe($row['identity'])

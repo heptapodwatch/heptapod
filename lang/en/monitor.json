@@ -49,7 +49,6 @@
     "sites.not_ok_maintenance": "{{count}} in maintenance",
     "sites.not_ok_disabled": "{{count}} off",
     "sites.not_ok_unavailable": "{{count}} unavailable",
-    "{{site}} is down.": "{{site}} is down.",
     "Pick sites": "Pick sites",
     "All sites, 90 days": "All sites, 90 days",
     "sites.list_summary_one": "{{formattedCount}} site",

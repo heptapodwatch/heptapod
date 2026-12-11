@@ -7,7 +7,7 @@ import { TruncatedText } from '@/components/truncated-text';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/use-format';
 import { deliveryOutcomeStates } from '@/lib/status';
-import { show as incidentShow } from '@/routes/incidents';
+import { show as checkShow } from '@/routes/sites/checks';
 
 type Group = Heptapod.Data.Ui.IncidentNotificationGroupData;
 type Page = Heptapod.Data.Ui.IncidentNotificationPageData;
@@ -15,13 +15,13 @@ type Delivery = Heptapod.Data.Ui.IncidentDeliveryData;
 
 export function IncidentNotificationGroup({
     group,
-    incidentId,
+    incident,
     expanded,
     previewAvailable,
     onPreview,
 }: {
     group: Group;
-    incidentId: number;
+    incident: { id: number; site_id: number; check_id: number };
     expanded: Page | null;
     previewAvailable: boolean;
     onPreview: (eventId: number) => void;
@@ -69,20 +69,24 @@ export function IncidentNotificationGroup({
         const [before, beforeId] = cursor?.split('|') ?? [];
         setOpen(true);
         router.get(
-            incidentShow.url(incidentId, {
-                query: {
-                    notification_group: group.id,
-                    ...(cursor
-                        ? {
-                              notification_before: before,
-                              notification_before_id: beforeId,
-                          }
-                        : {}),
+            checkShow.url(
+                { site: incident.site_id, check: incident.check_id },
+                {
+                    query: {
+                        incident: incident.id,
+                        notification_group: group.id,
+                        ...(cursor
+                            ? {
+                                  notification_before: before,
+                                  notification_before_id: beforeId,
+                              }
+                            : {}),
+                    },
                 },
-            }),
+            ),
             {},
             {
-                only: ['expanded_notifications'],
+                only: ['incident_block.expanded_notifications'],
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,

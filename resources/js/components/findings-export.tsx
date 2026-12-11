@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { ExportButton, type ExportScope } from '@/components/export-sheet';
 
-/** Where a findings card's export lives: the check tab, or the incident page with its episode. */
+/** Where a findings card's export lives: the check page's findings export. */
 export type FindingsExportContext = {
     url: (
         format: Heptapod.Enums.ExportFormat,

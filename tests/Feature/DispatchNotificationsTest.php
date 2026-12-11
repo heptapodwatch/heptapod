@@ -670,14 +670,14 @@ it('labels dispatched reminders and previews from the historical event without c
 
     // Current incident cause must not relabel an already dispatched reminder.
     $opened->incident->update(['cause' => $result === CheckResult::Errored ? 'failed' : 'errored']);
-    $group = collect($this->actingAs($owner)->get('/incidents/'.$opened->incident_id)->inertiaProps()['timeline'])
+    $group = collect($this->actingAs($owner)->getIncidentPage($opened->incident_id)->inertiaProps()['incident_block']['timeline'])
         ->firstWhere('notification_group.event_type', 'incident.still_down')['notification_group'];
     expect($group['event_label'])->toBe($label)->and($group['state'])->toBe('accepted');
-    $this->get('/incidents/'.$opened->incident_id.'?notification_group='.$group['id'])->assertInertia(fn (Assert $page): Assert => $page
-        ->where('expanded_notifications.deliveries.0.event_type', 'incident.still_down')
-        ->where('expanded_notifications.deliveries.0.event_label', $label)
-        ->where('expanded_notifications.deliveries.0.state', 'accepted')
-        ->where('expanded_notifications.deliveries.0.can_preview', true));
+    $this->getIncidentPage($opened->incident_id, ['notification_group' => $group['id']])->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.expanded_notifications.deliveries.0.event_type', 'incident.still_down')
+        ->where('incident_block.expanded_notifications.deliveries.0.event_label', $label)
+        ->where('incident_block.expanded_notifications.deliveries.0.state', 'accepted')
+        ->where('incident_block.expanded_notifications.deliveries.0.can_preview', true));
     $this->get('/incidents/'.$opened->incident_id.'/alerts/'.$reminder->id)
         ->assertJsonPath('subject', $title);
     expect($reminder->refresh()->cause->value)->toBe($cause);

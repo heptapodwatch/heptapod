@@ -17,6 +17,7 @@
     "history.year_change": "{{change}} vs. a year ago",
     "history.unknown_daily_range": "Unknown time range. Showing 30 days.",
     "history.unknown_range": "Unknown time range. Showing 24 hours.",
+    "history.unknown_incident": "This check has no such incident. Showing the check.",
     "response_time.view": "Response-time view",
     "response_time.phase_values": "5-minute maximum per phase",
     "response_time.phases_kept": "Phases are kept for 24 hours.",

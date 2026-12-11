@@ -43,7 +43,7 @@ $disabledOpacityExceptionCounts = [];
 /** Raw headings that are not section titles: exact element markers and expected counts. */
 $sectionHeadingExceptions = [
     'resources/js/pages/dev/components.tsx' => ['text-headline', 1, 'StateSentence: the Sites health headline (headline token), not a section title.'],
-    'resources/js/components/incident-episode.tsx' => ['pt-2 pb-3', 1, 'Compact timeline calendar-day divider.'],
+    'resources/js/components/incident-block.tsx' => ['pt-2 pb-3', 1, 'Compact timeline calendar-day divider.'],
 ];
 $sectionHeadingExceptionCounts = [];
 /** Identity controls, not page actions: each file has exactly one large sidebar control. */
@@ -329,17 +329,6 @@ foreach ($files as $path) {
         foreach ($matches[0] as [$text, $offset]) {
             $failures[] = sprintf('%s:%d: local motion %s; use the motion tokens and recipes (motion-pop, motion-sheet, motion-overlay, duration-(--motion-*), ease-out)', $path, substr_count($source, "\n", 0, $offset) + 1, $text);
         }
-    }
-    // One incident page, two states (heptapod-ui-rules Incident episode): incident pages render IncidentEpisode, never the
-    // site header with its site actions or a second, state-specific layout.
-    if (str_starts_with($path, 'resources/js/pages/incidents/') && preg_match('~\b(?:SiteSectionsLayout|SiteOverviewHeader)\b~', $source) === 1) {
-        $failures[] = "{$path}: site frame or Overview header on an incident page; incidents use IncidentEpisode (one page for open and resolved)";
-    }
-    if ($path === 'resources/js/pages/incidents/show.tsx' && preg_match('~<IncidentEpisode\b~', $source) !== 1) {
-        $failures[] = "{$path}: the incident page must render IncidentEpisode for every incident";
-    }
-    if ($path === 'resources/js/components/incident-episode.tsx' && preg_match('~\b(?:SiteSectionsLayout|SiteOverviewHeader)\b~', $source) === 1) {
-        $failures[] = "{$path}: site frame or Overview header inside the incident episode; it has its own PageHeader with the site in the trail";
     }
     // A picker trigger shows the selected value on one line (mark + label); the list row with its secondary line stays in the list.
     if ($path === 'resources/js/components/ui/combobox.tsx' && preg_match_all('~<Popover\.Trigger\b.*?</Popover\.Trigger>~s', $source, $matches, PREG_OFFSET_CAPTURE) > 0) {
@@ -944,4 +933,4 @@ passthru('cd '.escapeshellarg($root).' && node scripts/check-page-headers.mjs', 
 if ($pageHeaderStatus !== 0) {
     exit($pageHeaderStatus);
 }
-printf("UI primitives: %d files checked; 0 native prompts, 0 hand-styled link underlines, 0 link hover colour changes, 0 other focus rings, 0 hand-rolled disabled opacity recipes, 0 local filled status dots, 0 local section titles or typography overrides, 0 local display-time presets, 0 large action buttons, 0 local horizontal navigation or step progress, 0 enabled cursor overrides, 0 local row density overrides or raw tables, 0 native date/time inputs, 0 hand-tinted callouts or notices above the page header, 0 raw palette text colours, 0 local spinners, 0 irreversible confirmations without destructive, 0 native checkbox/radio/number/details/select controls or raw inputs/textareas/buttons, 0 forms with browser validation, 0 hand-rolled error lines, 0 off-token control heights, 0 arbitrary or off-scale font sizes, 0 native title tooltips, 0 local list pagers, 0 local motion, 0 local tooltip providers, 0 site headers or second layouts on incident pages, 0 multi-line picker triggers, 0 local row emphasis, 0 switch rows without a row label, 0 inline action notes outside ActionNoteSlot.\n", count($files));
+printf("UI primitives: %d files checked; 0 native prompts, 0 hand-styled link underlines, 0 link hover colour changes, 0 other focus rings, 0 hand-rolled disabled opacity recipes, 0 local filled status dots, 0 local section titles or typography overrides, 0 local display-time presets, 0 large action buttons, 0 local horizontal navigation or step progress, 0 enabled cursor overrides, 0 local row density overrides or raw tables, 0 native date/time inputs, 0 hand-tinted callouts or notices above the page header, 0 raw palette text colours, 0 local spinners, 0 irreversible confirmations without destructive, 0 native checkbox/radio/number/details/select controls or raw inputs/textareas/buttons, 0 forms with browser validation, 0 hand-rolled error lines, 0 off-token control heights, 0 arbitrary or off-scale font sizes, 0 native title tooltips, 0 local list pagers, 0 local motion, 0 local tooltip providers, 0 multi-line picker triggers, 0 local row emphasis, 0 switch rows without a row label, 0 inline action notes outside ActionNoteSlot.\n", count($files));

@@ -888,6 +888,7 @@
     "client_messages.no_recipient": "Choose at least one recipient.",
     "client_messages.tab": "Messages",
     "client_messages.send_action": "Send to client…",
+    "client_messages.send_incident_action": "Send incident to client…",
     "client_messages.sheet.title": "Send to client",
     "client_messages.sheet.description_findings": ":client gets these findings once; nothing else changes.",
     "client_messages.sheet.description_incident": ":client hears about this incident once; nothing else changes.",

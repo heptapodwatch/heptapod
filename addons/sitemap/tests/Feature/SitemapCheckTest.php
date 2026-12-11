@@ -945,8 +945,8 @@ it('carries an open failure through a run that runs out of time while reading an
     $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
         ->where('attention_total', 1)->where('sites.0.id', $context->siteId)->where('sites.0.state', 'failed')
         ->where('sites.0.checks.0.open_incident_id', $incident->id));
-    $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
-        ->where('incident.resolved_at', null)->where('incident.cause', 'failed')->where('site.state', 'failed')
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.resolved_at', null)->where('incident_block.incident.cause', 'failed')->where('site.state', 'failed')
         ->where('site.checks.0.result', 'failed')->where('site.checks.0.open_incident_id', $incident->id));
     expect($partial->evidence['sitemaps'])->toBe([]);
     $mode = 'healthy';
