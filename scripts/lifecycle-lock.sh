@@ -192,12 +192,17 @@ guard_preparation_container() {
     if [ "$prepare_exists" = true ]; then docker rm "$prepare_container"; fi
 }
 
+# Every service of the compose model but the host agent: what install waits for. Usage: core_services <compose command…>
+core_services() {
+    "$@" config --services | grep -vx host-agent
+}
+
 # The host agent (System → Server) never blocks an install, upgrade or rollback. Called with the compose command once the
 # core services are up: a one-off run writes its token (the host-agent-token service, after the migrations), then the
 # agent is (re)started on its own, so it reads that token. Nothing waits on it; a failure is one warning line and System →
 # Server shows "No report". A release whose compose file has no host agent has nothing to start.
 start_host_agent() {
-    "$@" --profile '*' config --services 2>/dev/null | grep -qx host-agent || return 0
+    "$@" config --services 2>/dev/null | grep -qx host-agent || return 0
     if host_agent_output=$("$@" run --rm --no-deps -T host-agent-token 2>&1) &&
         host_agent_output=$("$@" up -d --no-deps --force-recreate host-agent 2>&1); then
         return 0

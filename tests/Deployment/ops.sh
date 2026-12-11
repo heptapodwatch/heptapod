@@ -93,8 +93,9 @@ for cold in 1; do
     if [ "${1:-}" = --web-probes-only ] || [ "${1:-}" = --public-probe-only ]; then
         dc up -d --wait --wait-timeout 180 app nginx outbound-fixture
     else
-        # As install.sh: the core services (the host agent has its own profile), then the host agent apart.
-        dc up -d --wait --wait-timeout 180
+        # As install.sh: the core services, then the host agent apart.
+        # shellcheck disable=SC2046
+        dc up -d --wait --wait-timeout 180 $(dc config --services | grep -vx host-agent)
     fi
     dc exec -T app php -r 'require "vendor/autoload.php"; $php = (new Symfony\Component\Process\PhpExecutableFinder)->find(false); if ($php === false || !is_file($php) || !is_executable($php)) { throw new RuntimeException("PHP CLI not available in production image"); } echo "PHP_CLI=".$php."\n"; passthru(escapeshellarg($php)." --version", $status); if ($status !== 0) { exit($status); }'
     fixture_network=$(docker inspect "$(dc ps -q outbound-fixture)" | jq -er '.[0].NetworkSettings.Networks | to_entries | if length == 1 then .[0].value.NetworkID else error("Fixture must have exactly one network") end')
