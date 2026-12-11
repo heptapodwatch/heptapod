@@ -26,6 +26,7 @@ use Illuminate\Support\Str;
  * @property list<string>|null $ips
  * @property array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>} $settings only what differs from the instance defaults
  * @property CarbonImmutable|null $snoozed_until alerts wait until then; past means not snoozed
+ * @property bool $own_host Heptapod's own host (HostServer), never a customer server; at most one
  * @property CarbonImmutable $created_at
  */
 #[DateFormat('Y-m-d H:i:s.uP')]
@@ -47,6 +48,12 @@ final class Server extends Model
         return $token;
     }
 
+    /** The own host is System → Server only: every {server} route answers 404 for it. */
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        return self::query()->where($field ?? $this->getRouteKeyName(), $value)->where('own_host', false)->first();
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -56,6 +63,7 @@ final class Server extends Model
             'created_at' => 'immutable_datetime',
             'ips' => 'array',
             'settings' => 'array',
+            'own_host' => 'boolean',
         ];
     }
 }

@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../wayfinder'
+import server from './server'
 import healthC4695b from './health'
 import runs from './runs'
 import updates from './updates'
@@ -85,6 +86,7 @@ healthForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => (
 health.form = healthForm
 
 const system = {
+    server: Object.assign(server, server),
     health: Object.assign(health, healthC4695b),
     runs: Object.assign(runs, runs),
     updates: Object.assign(updates, updates),

@@ -247,17 +247,24 @@ function ThresholdRow({
     );
 }
 
-/** Settings…: read-only facts, the name, the mounts to show and the alert thresholds of this server. */
+/**
+ * Settings…: read-only facts, the name, the mounts to show and the alert thresholds of this server. Heptapod's own host
+ * (System → Server) saves to its own address and keeps its name.
+ */
 export function ServerSettingsSheet({
     open,
     onOpenChange,
     server,
     defaults,
+    action = update.url(server.id),
+    renamable = true,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     server: ServerRow;
     defaults: Thresholds;
+    action?: string;
+    renamable?: boolean;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -305,7 +312,7 @@ export function ServerSettingsSheet({
                 aria-busy={form.processing}
                 onSubmit={(event) => {
                     event.preventDefault();
-                    form.patch(update.url(server.id), {
+                    form.patch(action, {
                         preserveScroll: true,
                         onSuccess: () => onOpenChange(false),
                     });
@@ -366,24 +373,30 @@ export function ServerSettingsSheet({
                         },
                     ]}
                 />
-                <div className="space-y-1.5">
-                    <Label htmlFor="server-settings-name">{t('Name')}</Label>
-                    <Input
-                        id="server-settings-name"
-                        required
-                        maxLength={120}
-                        value={data.name}
-                        {...fieldErrorProps(
-                            'server-settings-name',
-                            errors.name,
-                        )}
-                        onChange={(event) => set({ name: event.target.value })}
-                    />
-                    <InputError
-                        field="server-settings-name"
-                        message={errors.name}
-                    />
-                </div>
+                {renamable && (
+                    <div className="space-y-1.5">
+                        <Label htmlFor="server-settings-name">
+                            {t('Name')}
+                        </Label>
+                        <Input
+                            id="server-settings-name"
+                            required
+                            maxLength={120}
+                            value={data.name}
+                            {...fieldErrorProps(
+                                'server-settings-name',
+                                errors.name,
+                            )}
+                            onChange={(event) =>
+                                set({ name: event.target.value })
+                            }
+                        />
+                        <InputError
+                            field="server-settings-name"
+                            message={errors.name}
+                        />
+                    </div>
+                )}
                 {data.mounts.length > 0 && (
                     <section className="space-y-2">
                         <div className="space-y-1">

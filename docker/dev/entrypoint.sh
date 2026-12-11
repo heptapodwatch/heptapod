@@ -27,6 +27,7 @@ if [ "${INSTALL_DEPENDENCIES:-0}" = "1" ]; then
         fi
         # HTTP health gates workers; do not serve a fresh checkout before its schema exists.
         php artisan migrate --force --no-interaction
+        php artisan heptapod:host-agent --no-interaction
         php artisan heptapod:reclassify-links --policy=2 --no-interaction
         php artisan storage:link --no-interaction
         php artisan heptapod:notifications:attention --no-interaction

@@ -23,6 +23,7 @@ export type Auth = {
     canViewSystemHealth: boolean;
     canViewUpdates: boolean;
     canViewServers: boolean;
+    canViewHostServer: boolean;
 };
 
 export type Passkey = {

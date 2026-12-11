@@ -1,5 +1,6 @@
 {
     "servers.title": "Server",
+    "system.server.title": "Server",
     "servers.state.awaiting": "Wartet auf ersten Bericht",
     "servers.state.reporting": "Meldet",
     "servers.state.no_report": "Kein Bericht",

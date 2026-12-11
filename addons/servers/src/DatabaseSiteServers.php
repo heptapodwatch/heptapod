@@ -48,7 +48,7 @@ final readonly class DatabaseSiteServers implements SiteServers
         /** @var list<object{id: int, name: string, ips: string|null, linked: bool}> $rows */
         $rows = DB::select('SELECT servers.id, servers.name, servers.ips, server_sites.site_id IS NOT NULL AS linked
             FROM servers LEFT JOIN server_sites ON server_sites.server_id = servers.id AND server_sites.site_id = ?
-            ORDER BY lower(servers.name), servers.id', [$siteId]);
+            WHERE NOT servers.own_host ORDER BY lower(servers.name), servers.id', [$siteId]);
         $linked = array_find($rows, static fn (object $row): bool => $row->linked);
 
         return new SiteServerChoicesData($linked?->id, array_map(static function (object $row): array {
@@ -63,7 +63,7 @@ final readonly class DatabaseSiteServers implements SiteServers
     {
         abort_unless(InstanceFeature::Servers->enabled(), 404);
         // FOR SHARE: a removal waits until the caller's transaction ends, so the link written after the site never dangles.
-        if ($serverId !== null && DB::table('servers')->where('id', $serverId)->sharedLock()->doesntExist()) {
+        if ($serverId !== null && DB::table('servers')->where('id', $serverId)->where('own_host', false)->sharedLock()->doesntExist()) {
             throw ValidationException::withMessages(['server_id' => __('validation.exists', ['attribute' => __('servers.site.field')])]);
         }
     }

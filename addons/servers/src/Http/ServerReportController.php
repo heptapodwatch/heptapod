@@ -9,6 +9,7 @@ use Heptapod\Addons\Servers\Actions\RecordServerReport;
 use Heptapod\Addons\Servers\Actions\ServerReportOutcome;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerToken;
+use Heptapod\Contracts\HostServer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -32,7 +33,7 @@ final class ServerReportController
     /** Strings the agent sends are single-line text; NUL and other control characters never reach PostgreSQL. */
     private const string Text = 'not_regex:/[\x00-\x1F\x7F]/';
 
-    public function __invoke(Request $request, RecordServerReport $record): JsonResponse
+    public function __invoke(Request $request, RecordServerReport $record, HostServer $host): JsonResponse
     {
         if (strlen($request->getContent()) > self::MaxBodyBytes) {
             return AgentResponses::error(413);
@@ -46,7 +47,7 @@ final class ServerReportController
             return AgentResponses::error(401);
         }
         $server = Server::query()->where('public_id', $token->publicId)->first();
-        if ($server === null) {
+        if ($server === null || ($server->own_host && ! $host->monitored())) {
             return AgentResponses::error(404);
         }
         if (! $token->matches($server->token_hash)) {

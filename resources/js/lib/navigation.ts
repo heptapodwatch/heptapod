@@ -9,6 +9,7 @@ import { edit as emailEdit } from '@/routes/settings/email';
 import { edit as instanceEdit } from '@/routes/settings/instance';
 import { index as membersIndex } from '@/routes/settings/members';
 import { health as systemHealth } from '@/routes/system';
+import { show as hostServerShow } from '@/routes/system/server';
 import { edit as updatesEdit } from '@/routes/system/updates';
 import type { Auth } from '@/types';
 import {
@@ -179,6 +180,13 @@ export const navigation: NavigationEntry[] = [
         group: 'System',
         permission: 'canViewSystemHealth',
         shortcut: 'h',
+    },
+    {
+        title: 'system.server.title',
+        href: hostServerShow.url(),
+        icon: Server,
+        group: 'System',
+        permission: 'canViewHostServer',
     },
     {
         title: 'Runs',

@@ -47,8 +47,15 @@ final readonly class DiskSpaceIssues
         return is_dir('/var/lib/postgresql/data') ? '/var/lib/postgresql/data' : null;
     }
 
-    /** @return array<string, int|string|null>|null */
-    public function detect(string $path): ?array
+    /**
+     * Null while the path has enough free space, or while it lies on a filesystem the own host's agent measures
+     * ($hostFilesystems, HostServer): that disk's server issue speaks for it (host_disk_full), at the threshold set in
+     * System → Server. A path the agent does not see (a remote or separately mounted disk) keeps this check.
+     *
+     * @param  list<array{mount: string, total_bytes: int, free_bytes: int}>|null  $hostFilesystems
+     * @return array<string, int|string|null>|null
+     */
+    public function detect(string $path, ?array $hostFilesystems = null): ?array
     {
         try {
             $space = $this->reader->read($path);
@@ -60,11 +67,24 @@ final readonly class DiskSpaceIssues
             return ['path' => $path, 'severity' => 'unreadable', 'reason' => $reason->value];
         }
         $percent = 100 * $space['free'] / $space['total'];
-        if ($percent >= 20) {
+        if ($percent >= 20 || self::onHostFilesystem($space, $hostFilesystems ?? [])) {
             return null;
         }
 
         return ['path' => $path, 'severity' => $percent < 10 ? 'critical' : 'warning',
             'free_percent' => number_format($percent, 2, '.', ''), 'free_bytes' => $space['free'], 'total_bytes' => $space['total']];
+    }
+
+    /**
+     * The container sees no device ids the agent could match, and btrfs gives each subvolume its own: a filesystem is the
+     * same when it has exactly the same size and, a few minutes apart, nearly the same free space (within 1 % of its size).
+     *
+     * @param  array{free: int, total: int}  $space
+     * @param  list<array{mount: string, total_bytes: int, free_bytes: int}>  $hostFilesystems
+     */
+    private static function onHostFilesystem(array $space, array $hostFilesystems): bool
+    {
+        return array_any($hostFilesystems, static fn (array $filesystem): bool => $filesystem['total_bytes'] === $space['total']
+            && abs($filesystem['free_bytes'] - $space['free']) <= $space['total'] / 100);
     }
 }

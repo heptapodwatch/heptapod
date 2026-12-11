@@ -17,6 +17,8 @@ x-dev: &dev
         - vendor:/workspace/vendor
         - bootstrap_cache:/workspace/bootstrap/cache
         - heavy_locks:/heavy-locks
+        # The bundled host agent's endpoint and token (ProvisionHostAgent writes them; the host-agent service reads them).
+        - host_agent:/etc/heptapod-agent
     init: true
     dns_opt: ['timeout:2', 'attempts:2']
 
@@ -133,6 +135,8 @@ services:
             FRANKENPHP_NUM_THREADS: ${FRANKENPHP_NUM_THREADS:-4}
             HEPTAPOD_HEAVY_SLOTS: ${HEPTAPOD_HEAVY_SLOTS:-3}
             HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
+            # The dev web server answers plain HTTP on port 80 (docker/dev/Caddyfile).
+            HEPTAPOD_HOST_AGENT_ENDPOINT: http://app/agent/v1/report
         networks:
             default:
                 aliases: [heptapod-app]
@@ -319,6 +323,29 @@ services:
             redis:
                 condition: service_healthy
 
+    # Heptapod's own host (System → Server), as in compose.prod.yaml: the agent reads the host through its / mounted
+    # read-only and reports to the app. label=disable: SELinux would hide the host's files from a labelled container.
+    host-agent:
+        build:
+            context: .
+            dockerfile: docker/prod/Dockerfile
+            target: host-agent
+        command: ['--host-root', '/host']
+        init: true
+        user: '65534:65534'
+        environment:
+            CREDENTIALS_DIRECTORY: /etc/heptapod-agent
+        mem_limit: 32m
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true', 'label=disable']
+        read_only: true
+        volumes:
+            - /:/host:ro,rslave
+            - host_agent:/etc/heptapod-agent:ro
+        depends_on:
+            app:
+                condition: service_healthy
+
     dispatcher:
         <<: *dev
         environment:
@@ -430,6 +457,7 @@ volumes:
     bootstrap_cache:
     postgres:
     redis:
+    host_agent:
     heavy_locks:
         external: true
         name: heptapod-heavy-locks

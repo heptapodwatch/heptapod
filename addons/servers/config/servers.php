@@ -37,4 +37,12 @@ return [
         'forecast_max_days' => 365,
     ],
     'agent_release_url' => 'https://github.com/heptapodwatch/heptapod/releases/download',
+    // Heptapod's own host (System → Server), reported by the agent bundled with the install (the host-agent service).
+    'host_agent' => [
+        // The host_agent volume: the app writes the agent's endpoint and token here (ProvisionHostAgent), the agent reads them.
+        'directory' => '/etc/heptapod-agent',
+        // The app's internal listener on the Compose network, never published (docker/prod/Caddyfile); the dev stack sets
+        // its own (compose.yaml).
+        'endpoint' => env('HEPTAPOD_HOST_AGENT_ENDPOINT', 'http://app:8081/agent/v1/report'),
+    ],
 ];
