@@ -86,7 +86,7 @@ it('preserves stored branding language time and assignments on an identity-only 
         ->and($client->accent_color)->toBe('#3B5068')->and($client->getFirstMedia('logo')->id)->toBe($logoId);
     expect($member->clients()->whereKey($client->id)->exists())->toBeTrue();
     $this->actingAs($member)->get('/clients/'.$client->id)->assertOk();
-    $this->get('/clients/'.$client->id.'/settings')->assertNotFound();
+    $this->get('/clients/'.$client->id.'/settings')->assertForbidden();
 });
 
 it('rejects image content disguised with an HTML filename', function (): void {
@@ -174,8 +174,8 @@ it('denies client management to members and roleless users', function (): void {
     $member->assignRole('Member');
     $this->actingAs($member)->get('/clients/create')->assertForbidden();
     $this->post('/clients', ['name' => 'Forbidden'])->assertForbidden();
-    $this->get('/clients/'.$client->id.'/settings')->assertNotFound();
-    $this->patch('/clients/'.$client->id, ['name' => 'Forbidden'])->assertNotFound();
-    $this->post('/clients/'.$client->id.'/archive')->assertNotFound();
+    $this->get('/clients/'.$client->id.'/settings')->assertForbidden();
+    $this->patch('/clients/'.$client->id, ['name' => 'Forbidden'])->assertForbidden();
+    $this->post('/clients/'.$client->id.'/archive')->assertForbidden();
     $this->actingAs(User::factory()->create())->post('/clients', ['name' => 'Forbidden'])->assertForbidden();
 });

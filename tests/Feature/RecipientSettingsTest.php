@@ -180,18 +180,20 @@ it('lets only the people who manage a recipient change its channels', function (
 
     $this->actingAs($member);
     $patch($team)->assertForbidden();
-    $patch($clientChannel)->assertNotFound();
+    $patch($clientChannel)->assertForbidden();
     $patch($ownerAccount)->assertForbidden();
     $this->postJson(route('notification-channels.store'), ['recipient_kind' => 'team', 'channel' => 'mail', 'label' => 'x', 'locale' => 'en',
         'config' => ['email' => 'x@example.test']])->assertForbidden();
     $this->postJson(route('notification-channels.store'), ['recipient_kind' => 'client', 'client_id' => $hiddenClient->id, 'channel' => 'mail',
-        'label' => 'x', 'config' => ['email' => 'x@example.test']])->assertNotFound();
+        'label' => 'x', 'config' => ['email' => 'x@example.test']])->assertForbidden();
     $this->patchJson(route('notification-channels.update', $team), ['preferences' => ['outage' => 'off']])->assertForbidden();
     $this->deleteJson(route('notification-channels.destroy', $team))->assertForbidden();
     $this->getJson(route('settings.notifications.team.data'))->assertForbidden();
-    $this->getJson(route('clients.notifications.data', $client))->assertNotFound();
+    $this->getJson(route('clients.notifications.data', $client))->assertForbidden();
     $patch($memberAccount)->assertOk();
-    $this->actingAs($restricted)->getJson(route('clients.notifications.data', $client))->assertNotFound();
+    $this->actingAs($restricted)->getJson(route('clients.notifications.data', $client))->assertForbidden();
+    $this->postJson(route('notification-channels.store'), ['recipient_kind' => 'client', 'client_id' => $hiddenClient->id, 'channel' => 'mail',
+        'label' => 'x', 'config' => ['email' => 'x@example.test']])->assertNotFound();
     $this->actingAs($admin);
     $patch($team)->assertOk();
     $patch($clientChannel)->assertOk();
@@ -459,7 +461,7 @@ it('saves each recipients schedule and rejects incomplete or impossible ones', f
     $this->patchJson(route('notification-schedules.update', ['kind' => 'user', 'id' => $member->id]), ['digest_time' => '06:00'])->assertForbidden();
     $this->actingAs($member)->patchJson(route('notification-schedules.update', ['kind' => 'user']), ['quiet_start' => '21:00', 'quiet_end' => '06:00'])->assertOk();
     $this->patchJson(route('notification-schedules.update', ['kind' => 'team']), ['digest_time' => '06:00'])->assertForbidden();
-    $this->patchJson(route('notification-schedules.update', ['kind' => 'client', 'id' => $client->id]), ['digest_time' => '06:00'])->assertNotFound();
+    $this->patchJson(route('notification-schedules.update', ['kind' => 'client', 'id' => $client->id]), ['digest_time' => '06:00'])->assertForbidden();
 
     expect(NotificationSchedule::query()->where('recipient_kind', 'team')->sole()->only(['quiet_start', 'quiet_end', 'digest_time']))
         ->toBe(['quiet_start' => '22:00', 'quiet_end' => '07:00', 'digest_time' => '09:30']);

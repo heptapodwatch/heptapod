@@ -611,9 +611,9 @@ it('refuses a web structural change by an admin demoted while it waits', functio
     'site move' => [static fn (array $fixture): array => ['PATCH', '/sites/'.$fixture['site']->id, ['client_id' => $fixture['to']->id],
         static fn (): int => Site::query()->findOrFail($fixture['site']->id)->client_id, 403]],
     'client archive' => [static fn (array $fixture): array => ['POST', '/clients/'.$fixture['from']->id.'/archive', [],
-        static fn (): mixed => Client::query()->findOrFail($fixture['from']->id)->archived_at, 404]],
+        static fn (): mixed => Client::query()->findOrFail($fixture['from']->id)->archived_at, 403]],
     'client restore' => [static fn (array $fixture, Client $archived): array => ['POST', '/clients/'.$archived->id.'/restore', [],
-        static fn (): mixed => Client::query()->findOrFail($archived->id)->archived_at?->format('Y-m-d H:i:s.u'), 404]],
+        static fn (): mixed => Client::query()->findOrFail($archived->id)->archived_at?->format('Y-m-d H:i:s.u'), 403]],
 ]);
 
 /*

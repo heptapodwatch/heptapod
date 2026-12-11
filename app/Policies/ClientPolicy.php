@@ -25,9 +25,15 @@ final class ClientPolicy
         return Capability::ViewClient->allows($user, $client->id) ? Response::allow() : Response::denyAsNotFound();
     }
 
+    /** A client the user can see but not change answers 403, as a site's settings do; only a hidden one is a 404. */
     public function update(User $user, Client $client): Response
     {
-        return Capability::ViewClient->allows($user, $client->id) && Capability::Manage->allows($user) ? Response::allow() : Response::denyAsNotFound();
+        $view = $this->view($user, $client);
+        if ($view->denied()) {
+            return $view;
+        }
+
+        return Capability::Manage->allows($user) ? Response::allow() : Response::deny();
     }
 
     public function restore(User $user, Client $client): Response

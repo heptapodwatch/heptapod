@@ -104,8 +104,8 @@ it('refuses client writes to Members, client-constrained tokens and tokens witho
     $readOnly = clientToken($owner, ['clients:read']);
 
     clientApi('POST', '/api/clients', $member, ['name' => 'Nope'])->assertForbidden();
-    clientApi('PUT', '/api/clients/'.$client->id, $member, ['name' => 'Nope'])->assertNotFound();
-    clientApi('POST', '/api/clients/'.$client->id.'/archive', $member, ['sites' => 'pause'])->assertNotFound();
+    clientApi('PUT', '/api/clients/'.$client->id, $member, ['name' => 'Nope'])->assertForbidden();
+    clientApi('POST', '/api/clients/'.$client->id.'/archive', $member, ['sites' => 'pause'])->assertForbidden();
     clientApi('POST', '/api/clients', $constrained, ['name' => 'Nope'])->assertForbidden();
     clientApi('PUT', '/api/clients/'.internalClient()->id, $constrained, ['name' => 'Nope'])->assertNotFound();
     clientApi('POST', '/api/clients', $readOnly, ['name' => 'Nope'])->assertForbidden();
@@ -195,7 +195,7 @@ it('refuses restore to Members, other clients, tokens without clients:write and 
     $broad = clientToken($owner, ['clients:write']);
 
     clientApi('POST', '/api/clients/'.$client->id.'/restore', $readOnly, ['sites' => 'resume'])->assertForbidden();
-    clientApi('POST', '/api/clients/'.$client->id.'/restore', $member, ['sites' => 'resume'])->assertNotFound();
+    clientApi('POST', '/api/clients/'.$client->id.'/restore', $member, ['sites' => 'resume'])->assertForbidden();
     clientApi('POST', '/api/clients/'.$client->id.'/restore', $foreign, ['sites' => 'resume'])->assertNotFound();
     clientApi('POST', '/api/clients/'.internalClient()->id.'/restore', $broad, ['sites' => 'resume'])->assertForbidden();
     clientApi('POST', '/api/clients/'.$client->id.'/restore', $broad, ['sites' => 'resume', 'resume' => false])->assertUnprocessable()->assertJsonValidationErrors(['resume']);
