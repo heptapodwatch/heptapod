@@ -1,5 +1,5 @@
 import { AbsoluteTime } from '@/components/absolute-time';
-import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { Button } from '@/components/ui/button';
 import { TextLink } from '@/components/text-link';
@@ -101,14 +101,7 @@ export function SiteUrlField({
                                         'text-status-warn',
                                     )}
                                 />
-                            ) : (
-                                <CircleCheck
-                                    className={cn(
-                                        probeIconClass,
-                                        'text-status-ok',
-                                    )}
-                                />
-                            )}
+                            ) : null}
                             <span>
                                 {probeState === 'loading'
                                     ? t('sites.url_checking')
