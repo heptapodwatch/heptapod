@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # HTTP smoke for the running local stack: logs in as the standard demo user through the login form,
 # re-confirms the password for this session, then requires 200 from the main GET pages. The only redirects
-# accepted are the exact 301 aliases from / and /dashboard to /sites and from /settings/appearance to
-# /settings/profile. Fails on any other status, on a login
+# accepted are the landing redirects (302) from / and /dashboard to /status and the exact 301 aliases of moved
+# pages (/settings/appearance to /settings/profile, the System pages' old addresses). Fails on any other status, on a login
 # page served in place of a page, or on a new error entry
 # in the Laravel log written during the run. Run after scripts/dev-up.sh.
 # Deliberately excluded: side-effecting GETs (cron pings, signed accept links, auth callbacks), downloads
@@ -45,7 +45,7 @@ site=$(jq -r '.site // empty' <<<"$entities")
 check=$(jq -r '.check // empty' <<<"$entities")
 incident=$(jq -r '.incident // empty' <<<"$entities")
 
-pages=(/upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
+pages=(/status /upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
     /settings/profile /settings/security /settings/notifications /settings/members /settings/api-tokens
     /settings/notifications/team /settings/alerts)
@@ -118,23 +118,24 @@ check_page() {
 
 # Compare the raw Location header, not curl's normalized redirect URL. A lost session (302 to login) fails.
 check_alias() {
-    local path=$1 expected_location=$2 code redirect
+    local path=$1 expected_location=$2 expected_code=${3:-301} code redirect
     checked=$((checked + 1))
     code=$(curl -sS -b "$jar" -c "$jar" -D "$workdir/alias.headers" -o /dev/null -w '%{http_code}' --max-time 30 "$base$path")
     redirect=$(awk 'tolower($1) == "location:" {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print}' "$workdir/alias.headers")
-    if [ "$code" = 301 ] && [ "$redirect" = "$expected_location" ]; then
-        echo "ok 301 $path -> $redirect"
+    if [ "$code" = "$expected_code" ] && [ "$redirect" = "$expected_location" ]; then
+        echo "ok $code $path -> $redirect"
     else
         failures=$((failures + 1))
-        echo "FAIL $code $path -> ${redirect:-no Location}; expected 301 -> $expected_location"
+        echo "FAIL $code $path -> ${redirect:-no Location}; expected $expected_code -> $expected_location"
     fi
 }
 
 for path in "${pages[@]}"; do
     check_page "$path"
 done
-check_alias / /sites
-check_alias /dashboard /sites
+# The landing is a product choice, not a moved page: a temporary redirect, so browsers do not keep it.
+check_alias / /status 302
+check_alias /dashboard /status 302
 check_alias /settings/appearance "$base/settings/profile"
 # The System pages' old addresses keep their query.
 check_alias '/runs?state=queued' "$base/system/runs?state=queued"
