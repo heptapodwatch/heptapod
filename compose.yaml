@@ -330,6 +330,8 @@ services:
             context: .
             dockerfile: docker/prod/Dockerfile
             target: host-agent
+            args:
+                HEPTAPOD_VERSION: dev
         command: ['--host-root', '/host']
         init: true
         user: '65534:65534'
