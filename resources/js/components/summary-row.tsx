@@ -11,7 +11,7 @@ export function SummaryList({ children }: { children: ReactNode }) {
 
 /**
  * One row of a summary list: its state, what it is, and when. The whole row opens it. From sm up the badges share a
- * column, so the texts of a list line up. Below sm the time sits under the text, and the chevron stays at the right
+ * column, so the texts of a list line up; it is as wide as the longest German state word and a server issue's name. Below sm the time sits under the text, and the chevron stays at the right
  * edge: nothing wraps onto a line of its own.
  */
 export function SummaryRow({
@@ -38,7 +38,6 @@ export function SummaryRow({
                 prefetch={false}
                 className={cn(
                     rowTargetClass,
-                    // The badge column holds the longest state word in German ("Fehlgeschlagen") and a server issue's name.
                     'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto_auto]',
                     dense ? 'py-2.5' : 'py-3',
                 )}
