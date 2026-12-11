@@ -56,9 +56,15 @@ runs:
           printf 'Types: deb\nURIs: %s\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
             "$archive" "$VERSION_CODENAME" "$VERSION_CODENAME" "$VERSION_CODENAME" | sudo tee /etc/apt/sources.list.d/ubuntu-archive-ci.sources >/dev/null
         fi
-        sudo apt-get update
-        sudo apt-get install -y aspell aspell-en
-        command -v dig >/dev/null || sudo apt-get install -y dnsutils
+        # Only Ubuntu packages are installed here. A failing third-party repository on the runner (packages.microsoft.com
+        # answered 403) must not fail the update, so read the Ubuntu sources alone.
+        ubuntu_sources=$(grep -rlsE 'archive\.ubuntu\.com|ports\.ubuntu\.com|apt-mirrors\.txt' /etc/apt/sources.list /etc/apt/sources.list.d/ | tr '\n' ' ')
+        sudo mkdir -p /tmp/apt-ubuntu-only
+        for source in $ubuntu_sources; do sudo cp "$source" /tmp/apt-ubuntu-only/; done
+        apt_ubuntu_only=(-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/tmp/apt-ubuntu-only)
+        sudo apt-get "${apt_ubuntu_only[@]}" update
+        sudo apt-get "${apt_ubuntu_only[@]}" install -y aspell aspell-en
+        command -v dig >/dev/null || sudo apt-get "${apt_ubuntu_only[@]}" install -y dnsutils
     - name: Start offline check fixtures
       if: inputs.fixtures == 'true'
       shell: bash
