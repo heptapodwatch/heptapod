@@ -39,10 +39,11 @@ return [
     'agent_release_url' => 'https://github.com/heptapodwatch/heptapod/releases/download',
     // Heptapod's own host (System → Server), reported by the agent bundled with the install (the host-agent service).
     'host_agent' => [
-        // The host_agent volume: the app writes the agent's endpoint and token here (ProvisionHostAgent), the agent reads them.
+        // The host_agent volume: the provisioning run writes the agent's token here (ProvisionHostAgent), the agent reads it.
         'directory' => '/etc/heptapod-agent',
-        // The app's internal listener on the Compose network, never published (docker/prod/Caddyfile); the dev stack sets
-        // its own (compose.yaml).
-        'endpoint' => env('HEPTAPOD_HOST_AGENT_ENDPOINT', 'http://app:8081/agent/v1/report'),
+        // The token file's group: the agent's (user 65534:65534 in the compose files), so the file is 0640.
+        'group' => 65534,
+        // "No report" for an own host that never reported counts from its row's creation plus this start-up grace.
+        'start_grace_minutes' => 5,
     ],
 ];

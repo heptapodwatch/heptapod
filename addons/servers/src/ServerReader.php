@@ -134,7 +134,7 @@ final readonly class ServerReader
     public function matching(CarbonImmutable $now, TextSearch $search, int $limit): array
     {
         $open = DB::table('server_issues')->whereNull('resolved_at')->distinct()->select('server_id');
-        $matches = DB::table('servers')->where('servers.own_host', false)->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
+        $matches = Server::customers(DB::table('servers'))->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
             ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
         $this->search($matches, $search);
@@ -283,7 +283,9 @@ final readonly class ServerReader
             ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at, 'memory', memory_used_percent, 'disks', disk_used)
                 ORDER BY observed_at DESC), '[]') AS held_samples");
 
-        return DB::table('servers')->where('servers.own_host', $ownHost)->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
+        $servers = $ownHost ? DB::table('servers')->where('servers.own_host', true) : Server::customers(DB::table('servers'));
+
+        return $servers->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
             ->select(['servers.id', 'servers.name', 'servers.last_report_at', 'servers.agent_version', 'servers.settings', 'servers.hostname',
                 'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics',
                 'held.held_samples'])

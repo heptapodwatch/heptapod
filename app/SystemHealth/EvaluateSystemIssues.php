@@ -64,12 +64,6 @@ final readonly class EvaluateSystemIssues
     /** A site deletion purges a site's history in minutes (PurgeDeletedSite); one still pending after an hour keeps failing. */
     public const int SiteDeletionStuckAfterSeconds = 3600;
 
-    /**
-     * The own host's newest report stands in for the free-space check of a path on the same filesystem only while it is
-     * this fresh: the agent reports every minute, and "No report" opens after two (servers.thresholds.no_report_minutes).
-     */
-    public const int HostReportFreshMinutes = 5;
-
     public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private CheckRegistry $registry) {}
 
     public function __invoke(CarbonImmutable $now): void
@@ -92,12 +86,10 @@ final readonly class EvaluateSystemIssues
                         $this->apply($kind, $now);
                     }
                 }
-                $host = app()->bound(HostServer::class) && app(HostServer::class)->monitored() ? app(HostServer::class) : null;
-                $hostFilesystems = $host?->filesystems($now, self::HostReportFreshMinutes);
                 $paths = $this->diskSpace->paths();
                 foreach ($paths as $path) {
                     $open = SystemIssue::open()->where('kind', SystemIssueKind::DiskSpaceLow->value)->where('scope', $path)->first();
-                    $this->transition(SystemIssueKind::DiskSpaceLow, $now, $open, $this->diskSpace->detect($path, $hostFilesystems), $path);
+                    $this->transition(SystemIssueKind::DiskSpaceLow, $now, $open, $this->diskSpace->detect($path), $path);
                 }
                 // A retired mount or workspace parent must recover through the same delivery lifecycle as a healthy path.
                 $retiredIssues = SystemIssue::open()->where('kind', SystemIssueKind::DiskSpaceLow->value);
@@ -107,6 +99,7 @@ final readonly class EvaluateSystemIssues
                 }
                 $this->applyCheckFreshness($now);
                 $this->applyChannelFailing($now);
+                $host = app()->bound(HostServer::class) && app(HostServer::class)->monitored() ? app(HostServer::class) : null;
                 $this->applyHostIssues($now, $host?->openIssues() ?? []);
                 $this->sendDue();
             });

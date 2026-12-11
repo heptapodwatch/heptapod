@@ -103,9 +103,13 @@ final readonly class EvaluateServerIssues
         }
         $availableSince = $instance->since;
         $default = config()->integer('servers.thresholds.no_report_minutes');
+        $grace = config()->integer('servers.host_agent.start_grace_minutes');
+        // The own host counts from its provisioning plus a start-up grace before its first report (silentSince()); any
+        // other server waits for its first report: null never compares.
         /** @var list<int> $due */
-        $due = DB::table('servers')->whereNotNull('last_report_at')
-            ->whereRaw("last_report_at < ?::timestamptz - make_interval(mins => coalesce((settings->>'no_report_minutes')::int, ?))", [$now->utc()->format('Y-m-d H:i:s.uP'), $default])
+        $due = DB::table('servers')
+            ->whereRaw("coalesce(last_report_at, CASE WHEN own_host THEN created_at + make_interval(mins => ?) END)
+                < ?::timestamptz - make_interval(mins => coalesce((settings->>'no_report_minutes')::int, ?))", [$grace, $now->utc()->format('Y-m-d H:i:s.uP'), $default])
             ->whereNotExists(static fn (Builder $open): Builder => $open->from('server_issues')->whereColumn('server_id', 'servers.id')
                 ->where('kind', ServerIssueKind::NoReport->value)->whereNull('resolved_at'))
             ->when(! InstanceFeature::Servers->enabled(), static fn (Builder $servers): Builder => $servers->where('own_host', true))
@@ -114,7 +118,7 @@ final readonly class EvaluateServerIssues
         foreach ($due as $serverId) {
             DB::transaction(function () use ($serverId, $now, $availableSince): void {
                 $server = $this->lock($serverId);
-                $last = $server?->last_report_at;
+                $last = $server instanceof Server ? $this->silentSince($server) : null;
                 if (! $server instanceof Server || $last === null) {
                     return;
                 }
@@ -126,9 +130,21 @@ final readonly class EvaluateServerIssues
                     || isset($this->openIssues($server)[ServerIssueKind::NoReport->value.':'])) {
                     return;
                 }
-                $this->open($server, ServerIssueKind::NoReport, '', $dueAt, ['last_report_at' => $last->utc()->toIso8601String(), 'minutes' => $minutes]);
+                $this->open($server, ServerIssueKind::NoReport, '', $dueAt, [...($server->last_report_at === null ? []
+                    : ['last_report_at' => $server->last_report_at->utc()->toIso8601String()]), 'minutes' => $minutes]);
             });
         }
+    }
+
+    /**
+     * Since when the server is silent: its last report, or for the own host (HostServer) before its first one, its
+     * provisioning plus servers.host_agent.start_grace_minutes, so an agent that never starts shows as "No report".
+     * Null for any other server before its first report.
+     */
+    private function silentSince(Server $server): ?CarbonImmutable
+    {
+        return $server->last_report_at ?? ($server->own_host
+            ? $server->created_at->addMinutes(config()->integer('servers.host_agent.start_grace_minutes')) : null);
     }
 
     /**

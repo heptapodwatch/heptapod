@@ -95,13 +95,14 @@ function hostServersOn(bool $on): void
     InstanceFeature::Servers->turn($on);
 }
 
-it('gives the bundled agent its endpoint and token without any step, converging on the token file on every run', function (): void {
+it('gives the bundled agent its token without any step, readable by its group only, converging on the token file on every run', function (): void {
     $this->artisan('heptapod:host-agent')->doesntExpectOutputToContain('hpa_')->assertSuccessful();
     $token = trim((string) file_get_contents($this->agentDirectory.'/token'));
     $host = Server::query()->where('own_host', true)->sole();
-    expect(file_get_contents($this->agentDirectory.'/endpoint'))->toBe(config()->string('servers.host_agent.endpoint')."\n")
-        ->and(ServerToken::parse($token)?->matches($host->token_hash))->toBeTrue()
-        ->and(fileperms($this->agentDirectory.'/token') & 0777)->toBe(0644);
+    expect(ServerToken::parse($token)?->matches($host->token_hash))->toBeTrue()
+        ->and(fileperms($this->agentDirectory.'/token') & 0777)->toBe(0640)
+        ->and(filegroup($this->agentDirectory.'/token'))->toBe(config()->integer('servers.host_agent.group'))
+        ->and(scandir($this->agentDirectory))->toBe(['.', '..', 'token']);
 
     // A rerun and a reseeded database keep the token the running agent read at its start.
     $this->artisan('heptapod:host-agent')->assertSuccessful();
@@ -192,25 +193,54 @@ it('turns the own host\'s disk, memory, load and "No report" issues into system 
         ->and(DB::table('events')->where('type', 'server.issue_opened')->count())->toBe(0);
 });
 
-it('lets the own host\'s fresh report stand in for the free-space check of a path on the same disk, and not a stale one', function (): void {
+it('keeps System health\'s own free-space check for every path while the own host reports the same disk', function (): void {
     $reader = new FakeDiskSpaceReader;
     $this->app->instance(DiskSpaceReader::class, $reader);
-    // Every watched path is 85 % full: low space (below 20 % free) on the host's 100 GB disk, except one on another disk.
+    // Every watched path is 85 % full: below 20 % free, short of the host's 90 % disk threshold.
     foreach (app(DiskSpaceIssues::class)->paths() as $path) {
         $reader->samples[$path] = ['free' => 15_000_000_000, 'total' => 100_000_000_000];
     }
-    $reader->samples['/backups'] = ['free' => 1_000_000_000, 'total' => 10_000_000_000];
-    $token = hostAgentToken($this);
-    // The agent read the same disk a little earlier, with slightly more free space.
-    hostReport($this, $token, ['/' => [84.5, 100_000_000_000]])->assertStatus(202);
+    hostReport($this, hostAgentToken($this), ['/' => [85, 100_000_000_000]])->assertStatus(202);
 
-    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
-    expect(SystemIssue::open()->where('kind', 'disk_space_low')->pluck('scope')->all())->toBe(['/backups']);
-
-    // Five minutes without a report: the old check speaks for every path again.
-    $this->travel(6)->minutes();
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
     expect(SystemIssue::open()->where('kind', 'disk_space_low')->count())->toBe(count(app(DiskSpaceIssues::class)->paths()));
+});
+
+it('opens "No report" for an own host whose agent never reported, after its start-up grace, and never for a new customer server', function (): void {
+    hostServersOn(true);
+    $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
+    [$customer] = hostCustomerServer('web-1');
+    $this->artisan('heptapod:host-agent')->assertSuccessful();
+    $host = Server::query()->where('own_host', true)->sole();
+    $pass = fn () => collect(app(Schedule::class)->events())->sole(fn ($event): bool => $event->description === 'servers:evaluate-no-report')->run($this->app);
+
+    // The grace (5 min) plus "No report after" (2 min) has not passed.
+    $this->travel(6)->minutes();
+    $pass();
+    expect(ServerIssue::query()->count())->toBe(0);
+
+    $this->travel(2)->minutes();
+    $pass();
+    $issue = ServerIssue::query()->sole();
+    expect($issue->server_id)->toBe($host->id)
+        ->and($issue->opened_at->equalTo($host->created_at->addMinutes(5 + 2)))->toBeTrue()
+        ->and($issue->opened_values)->toBe(['minutes' => 2])
+        ->and($customer->refresh()->last_report_at)->toBeNull();
+    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
+    expect(SystemIssue::open()->where('kind', 'host_no_report')->sole()->details)->toBe(['after_minutes' => 2, 'last_report_at' => null]);
+});
+
+it('removes the own host with its issues when the migration is rolled back, so no release before it lists it', function (): void {
+    $token = hostAgentToken($this);
+    hostMinutes($this, $token, 16, ['/' => [95, 100_000_000_000]]);
+    [$customer] = hostCustomerServer('web-1');
+    $migration = require __DIR__.'/../../database/migrations/2026_12_11_100000_add_own_host_to_servers.php';
+
+    $migration->down();
+    expect(DB::table('servers')->pluck('id')->all())->toBe([$customer->id])
+        ->and(DB::table('server_issues')->count())->toBe(0)
+        ->and(DB::table('server_samples')->count())->toBe(0);
+    $migration->up();
 });
 
 it('shows the own host under System to those who may see System health, with its Settings but without a name to change', function (string $role, bool $allowed): void {

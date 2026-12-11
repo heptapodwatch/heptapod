@@ -9,17 +9,17 @@ use Heptapod\Addons\Servers\ServerToken;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Gives the bundled agent (the host-agent service) its endpoint and token, and the own host its server row, without
- * any step by the operator. The token file in the host_agent volume is the source of truth: the agent reads it once at
- * start, so the row follows the file (a restored or reseeded database converges on it) and a new token is issued only
- * when the file is missing or unreadable as one. Idempotent: every run converges on the same file and row.
+ * Gives the bundled agent (the host-agent service) its token, and the own host its server row, without any step by the
+ * operator; its address is fixed (BUNDLED_ENDPOINT in agent/src/main.rs). The token file in the host_agent volume is the
+ * source of truth: the agent reads it once at start, so the row follows the file (a restored or reseeded database
+ * converges on it) and a new token is issued only when the file is missing or unreadable as one. Idempotent: every run
+ * converges on the same file, mode and row.
  */
 final readonly class ProvisionHostAgent
 {
     public function __invoke(): void
     {
-        $directory = config()->string('servers.host_agent.directory');
-        $tokenFile = $directory.'/token';
+        $tokenFile = config()->string('servers.host_agent.directory').'/token';
         $stored = is_file($tokenFile) ? file_get_contents($tokenFile) : false;
         $token = ServerToken::parse($stored === false ? null : trim($stored));
         DB::transaction(function () use ($token, $tokenFile): void {
@@ -33,23 +33,29 @@ final readonly class ProvisionHostAgent
             }
             $server->forceFill(['public_id' => $token->publicId, 'token_hash' => $token->hash()])->save();
         });
-        $endpoint = config()->string('servers.host_agent.endpoint')."\n";
-        if (! is_file($directory.'/endpoint') || file_get_contents($directory.'/endpoint') !== $endpoint) {
-            $this->write($directory.'/endpoint', $endpoint);
-        }
+        $this->restrict($tokenFile);
     }
 
-    /**
-     * Replaces the file at once, so the agent never reads half of it. Readable by the agent's user (nobody) too: only the
-     * app and the host-agent service mount the volume.
-     */
+    /** Replaces the file at once, so the agent never reads half of it. */
     private function write(string $path, string $content): void
     {
         $temporary = $path.'.'.bin2hex(random_bytes(6)).'.tmp';
-        if (file_put_contents($temporary, $content) === false || ! chmod($temporary, 0644) || ! rename($temporary, $path)) {
+        if (file_put_contents($temporary, $content) === false) {
+            throw new \RuntimeException('Cannot write '.$path.' for the host agent.');
+        }
+        $this->restrict($temporary);
+        if (! rename($temporary, $path)) {
             @unlink($temporary);
 
             throw new \RuntimeException('Cannot write '.$path.' for the host agent.');
+        }
+    }
+
+    /** Readable by its writer and the agent's group (servers.host_agent.group) only. */
+    private function restrict(string $path): void
+    {
+        if (! chmod($path, 0640) || ! chgrp($path, config()->integer('servers.host_agent.group'))) {
+            throw new \RuntimeException('Cannot restrict '.$path.' to the host agent\'s group.');
         }
     }
 }

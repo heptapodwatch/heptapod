@@ -15,12 +15,6 @@ use Illuminate\Support\Facades\DB;
 /** Server issues as core delivers and shows them. Scoped to one request: it reads once which servers still exist. */
 final class DatabaseServerIssues implements ServerIssues
 {
-    /**
-     * Every issue but the own host's (HostServer), which core shows as system issues; a removed server's issues (server_id
-     * null) stay. Through the servers_one_own_host index.
-     */
-    private const string NotOwnHost = 'NOT EXISTS (SELECT 1 FROM servers h WHERE h.own_host AND h.id = server_issues.server_id)';
-
     /** @var array<int, true>|null the ids of the servers that exist, read once */
     private ?array $servers = null;
 
@@ -73,13 +67,14 @@ final class DatabaseServerIssues implements ServerIssues
     public function openIssueServers(): Builder
     {
         // Without a join on servers: an open issue always has its server (a removed server's issues end with it).
-        return DB::table('server_issues')->whereNull('resolved_at')->whereNotNull('server_id')->whereRaw(self::NotOwnHost)->groupBy('server_id')
+        return DB::table('server_issues')->whereNull('resolved_at')->whereNotNull('server_id')->whereRaw(Server::customerSql('server_issues.server_id'))->groupBy('server_id')
             ->select('server_id')->selectRaw('bool_or(kind <> ?) AS failed', [ServerIssueKind::NoReport->value]);
     }
 
     public function history(?int $serverId = null): Builder
     {
-        $query = DB::table('server_issues')->whereRaw(self::NotOwnHost)->select(['id', 'opened_at', 'resolved_at']);
+        // The own host's issues are system issues (HostServer).
+        $query = Server::customers(DB::table('server_issues'), 'server_issues.server_id')->select(['id', 'opened_at', 'resolved_at']);
 
         return $serverId === null ? $query : $query->where('server_id', $serverId);
     }
@@ -92,7 +87,7 @@ final class DatabaseServerIssues implements ServerIssues
     /** The issues with their server's name; a removed server's issue keeps the name its opening alert recorded (events_server_issue_phase). */
     private function issues(): Builder
     {
-        return DB::table('server_issues')->whereRaw(self::NotOwnHost)->leftJoin('servers', 'servers.id', '=', 'server_issues.server_id')
+        return Server::customers(DB::table('server_issues'), 'server_issues.server_id')->leftJoin('servers', 'servers.id', '=', 'server_issues.server_id')
             ->leftJoin('events as opening', static function (JoinClause $join): void {
                 $join->on('opening.server_issue_id', '=', 'server_issues.id')->where('opening.type', '=', 'server.issue_opened');
             })
@@ -155,7 +150,7 @@ final class DatabaseServerIssues implements ServerIssues
 
     public function awaitingCount(): int
     {
-        return DB::table('servers')->where('own_host', false)->whereNull('last_report_at')->count();
+        return Server::customers(DB::table('servers'))->whereNull('last_report_at')->count();
     }
 
     public function snoozedUntil(int $serverId): ?CarbonImmutable
@@ -176,7 +171,7 @@ final class DatabaseServerIssues implements ServerIssues
     {
         if ($this->servers === null) {
             /** @var list<int> $ids */
-            $ids = DB::table('servers')->where('own_host', false)->pluck('id')->all();
+            $ids = Server::customers(DB::table('servers'))->pluck('id')->all();
             $this->servers = array_fill_keys($ids, true);
         }
 
