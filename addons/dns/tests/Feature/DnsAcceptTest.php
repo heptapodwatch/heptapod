@@ -206,8 +206,9 @@ function acceptDnsSiteState(Check $check, string $state): void
     test()->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
         ->where('tiles.'.($state === 'check-error' ? 'check_errors' : $state), 1)
         ->where('tiles.pending', $state === 'pending' ? 1 : 0)->where('tiles.failed', $state === 'failed' ? 1 : 0)
-        ->where('summary.attention', $attention)->where('needs_attention_total', $attention)
+        ->where('summary.attention', $attention)
         ->where('sites.0.state', $state));
+    test()->get('/status')->assertInertia(fn (Assert $page): Assert => $page->where('attention_total', $attention)->has('sites', $attention));
 }
 
 it('resolves the incident after accepting a disappeared record type as normal', function (): void {
@@ -536,23 +537,24 @@ it('sorts, filters and counts a site as pending while its accepted DNS recheck w
     }
     $names = static fn (array $sites): array => array_column($sites, 'name');
 
-    // Initial response: one materialized index projection feeds tiles, summary, attention and the filtered total.
+    // Initial response: one materialized index projection feeds tiles, summary and the filtered total.
     $initial = $this->get('/sites?sort=status')->assertInertia(fn (Assert $page): Assert => $page
         ->where('tiles.pending', 1)->where('tiles.failed', 1)->where('tiles.ok', 1)
-        ->where('summary.attention', 1)->where('needs_attention_total', 1)
-        ->where('needs_attention.0.name', 'Bravo failed')->has('needs_attention', 1));
+        ->where('summary.attention', 1));
+    // A pending site needs no attention: Status lists only the failed one.
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('attention_total', 1)->where('sites.0.name', 'Bravo failed')->has('sites', 1));
     $this->get('/sites?filter[state]=pending')->assertInertia(fn (Assert $page): Assert => $page->where('sites_pagination.total', 1));
     $this->get('/sites?filter[attention]=1')->assertInertia(fn (Assert $page): Assert => $page->where('sites_pagination.total', 1));
 
-    // Partial reload: summary(), page(), attention() and the dashboard tiles each read the projection on their own.
+    // Partial reload: summary(), page() and the dashboard tiles each read the projection on their own.
     $partial = fn (string $query): array => $this->get('/sites'.$query, ['X-Inertia' => 'true', 'X-Inertia-Version' => $initial->inertiaPage()['version'],
-        'X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'sites,summary,tiles,needs_attention,needs_attention_total,pagination'])
+        'X-Inertia-Partial-Component' => 'sites/index', 'X-Inertia-Partial-Data' => 'sites,summary,tiles,pagination'])
         ->assertOk()->json('props');
     $props = $partial('?sort=status');
     expect($names($props['sites']))->toBe(['Bravo failed', 'Alpha pending', 'Charlie ok'])
         ->and($props['sites'][1]['state'])->toBe('pending')
-        ->and([$props['tiles']['pending'], $props['tiles']['failed'], $props['summary']['attention'], $props['needs_attention_total']])->toBe([1, 1, 1, 1])
-        ->and($names($props['needs_attention']))->toBe(['Bravo failed']);
+        ->and([$props['tiles']['pending'], $props['tiles']['failed'], $props['summary']['attention']])->toBe([1, 1, 1]);
     expect($names($partial('?filter[state]=pending')['sites']))->toBe(['Alpha pending']);
     expect($names($partial('?filter[attention]=1')['sites']))->toBe(['Bravo failed']);
 });

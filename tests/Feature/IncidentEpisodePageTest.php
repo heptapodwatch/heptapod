@@ -159,7 +159,7 @@ it('ends the API incident timeline of a resolved incident with its recovery, val
         ->and(array_column($data['timeline'], 'kind'))->toBe(['event', 'event']);
 });
 
-it('names an open uptime-dependent incident by the outage on the incident page, the sites strip and the API alike', function (): void {
+it('names an open uptime-dependent incident by the outage on the incident page, the Status sites list and the API alike', function (): void {
     $owner = User::factory()->owner()->create();
     $uptime = Check::factory()->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Failed]);
     $outage = Incident::factory()->for($uptime)->create(['first_failure_at' => now()->subMinutes(10), 'opened_at' => now()->subMinutes(10)]);
@@ -169,8 +169,8 @@ it('names an open uptime-dependent incident by the outage on the incident page, 
 
     $this->actingAs($owner)->get('/incidents/'.$dependent->id)->assertInertia(fn (Assert $page): Assert => $page
         ->where('incident.dependency_headline_key', 'Affected by the uptime outage'));
-    $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('needs_attention.0.checks', fn ($checks): bool => collect($checks)->firstWhere('id', $sitemap->id)['dependency_headline_key'] === 'Affected by the uptime outage'));
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('sites.0.checks', fn ($checks): bool => collect($checks)->firstWhere('id', $sitemap->id)['dependency_headline_key'] === 'Affected by the uptime outage'));
     $response = app(HttpKernel::class)->handle(Request::create('/api/incidents/'.$dependent->id, server: [
         'HTTP_AUTHORIZATION' => 'Bearer '.$owner->createToken('read', ['incidents:read'])->plainTextToken, 'HTTP_ACCEPT' => 'application/json']));
     $data = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'];
