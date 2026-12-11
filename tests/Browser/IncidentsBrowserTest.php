@@ -225,7 +225,7 @@ it('keeps the incident and maintenance lists usable in German at phone width', f
 
     $page = visit('/incidents')->resize(390, 844)->assertSee('Störungen')->assertNoJavaScriptErrors();
     $maintenance = visit('/maintenance')->resize(390, 844)->assertSee('Wartung')
-        ->click('button:text-is("Neues Zeitfenster")')->click('#maintenance-repeat')
+        ->click('button:text-is("Wartung planen")')->click('#maintenance-repeat')
         ->click('[data-slot=select-item]:has-text("Täglich")')->assertSee('Alle N Tage')->assertNoJavaScriptErrors();
     expect($maintenance->script('document.documentElement.scrollWidth <= window.innerWidth'))->toBeTrue();
 });
