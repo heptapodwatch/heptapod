@@ -8,6 +8,6 @@
         "lighthouse": "^13.6.0",
         "lighthouse-logger": "2.0.2",
         "proxy-chain": "^3.0.3",
-        "puppeteer-core": "^25.17.0"
+        "puppeteer-core": "^26.0.0"
     }
 }
