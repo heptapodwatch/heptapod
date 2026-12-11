@@ -63,7 +63,7 @@ abstract class TransportChannel implements ChannelType
                 return new DeliveryResult(DeliveryState::Failed, 'notifications.needs_https', diagnosis: __('notifications.needs_https', locale: $destination->locale));
             }
         }
-        $schema->validateConfig($destination->values());
+        $schema->validateConfig($schema->knownValues($destination->values()));
         try {
             return $this->deliver(new RenderedAlert($message, $destination->locale, $destination->timezone, $destination->instanceName, $destination->instanceUrl, $this->key() === 'webhook'), $destination, $idempotencyKey);
         } catch (FetchException|GuzzleException|ConnectionException|RequestException|TelegramFailure $exception) {
@@ -133,7 +133,7 @@ abstract class TransportChannel implements ChannelType
 
     protected function failure(DestinationConfig $destination, ?Response $response = null, ?Throwable $exception = null): DeliveryResult
     {
-        $config = $this->configSchema()->validateConfig($destination->values());
+        $config = $this->configSchema()->validateConfig($this->configSchema()->knownValues($destination->values()));
         $providerError = $response instanceof Response ? $this->providerError($response, $config->secrets()) : null;
         $exceptionClass = $exception instanceof Throwable ? new ReflectionClass($exception)->getShortName() : null;
         $diagnosis = implode(' — ', array_filter([

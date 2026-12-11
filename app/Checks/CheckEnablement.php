@@ -28,7 +28,7 @@ final readonly class CheckEnablement
         if ($definition->requiresHttps && strtolower((string) parse_url($site->url, PHP_URL_SCHEME)) !== 'https') {
             throw ValidationException::withMessages(['type' => __('checks.requires_https')]);
         }
-        $definition->configSchema->validateConfig($check->executionConfig());
+        $definition->configSchema->validateConfig($definition->configSchema->knownValues($check->executionConfig()));
         Validator::make(['crawler_headers' => $site->crawler_headers ?? []], ['crawler_headers.*.value' => ['string', new SecretMinimum]])->validate();
         $check->update(['enabled' => true, ...($check->enabled ? [] : Check::FreshnessReset)]);
     }

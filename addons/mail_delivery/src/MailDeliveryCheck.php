@@ -159,6 +159,10 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
     {
         $defaults = $this->definition()->configSchema->defaults();
         $interval = $config['expected_interval'] ?? $defaults['expected_interval'];
+        // An interval only a newer release offers reads as the default instead of failing the check page.
+        if (! is_string($interval) || ! isset(self::Intervals[$interval])) {
+            $interval = $defaults['expected_interval'];
+        }
         $grace = $config['grace_minutes'] ?? $defaults['grace_minutes'];
         if (! is_string($interval) || ! isset(self::Intervals[$interval]) || ! is_int($grace)) {
             throw new \LogicException('Mail delivery needs a known expected interval and whole grace minutes.');

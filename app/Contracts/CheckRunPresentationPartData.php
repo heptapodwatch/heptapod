@@ -57,8 +57,11 @@ final class CheckRunPresentationPartData extends Data
             $lists['types'] = explode(', ', $params['types']);
         }
         foreach ($lists as $name => $values) {
+            // A list only a newer release stores has no localized formatter here: it reads comma-joined.
             if ($name !== 'types' || ! str_starts_with($this->key, 'dns.')) {
-                throw new \LogicException('Presentation list has no localized formatter.');
+                $params[$name] = implode(', ', $values);
+
+                continue;
             }
             $last = array_pop($values);
             $params[$name] = $values === [] ? ($last ?? '') : implode(__('dns.record_types.separator', locale: $locale), $values)

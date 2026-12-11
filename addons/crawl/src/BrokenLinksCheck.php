@@ -204,7 +204,6 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
 
             return new CheckRunPresentationData([$part], history_label: $part);
         }
-        CrawlMetrics::schema()->validateValues($run->metrics);
         $metrics = CrawlMetrics::from($run->metrics);
         $observation = $run->observationEvidence();
         $evidence = $observation === [] ? null : CrawlEvidence::hydrateObservation($observation);

@@ -67,21 +67,7 @@ impl DnsConfig {
             Value::Array(items) if items.is_empty() => None,
             _ => return Err("DNS config must be an object.".to_owned()),
         };
-
-        if let Some(map) = obj {
-            for key in map.keys() {
-                if !matches!(
-                    key.as_str(),
-                    "extra_cnames"
-                        | "monitor_main_domain"
-                        | "ignored_record_types"
-                        | "check_nameservers_in_sync"
-                        | "accept_changes_automatically"
-                ) {
-                    return Err(format!("Unknown DNS configuration field: {key}."));
-                }
-            }
-        }
+        // Keys only a newer release stores are ignored, like Schema::knownValues in PHP: validate on write, tolerate on read.
 
         let extra_cnames = match obj.and_then(|m| m.get("extra_cnames")) {
             None => Vec::new(),

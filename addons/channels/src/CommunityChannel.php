@@ -69,7 +69,7 @@ final readonly class CommunityChannel implements ChannelType
     public function send(ChannelRecipient $recipient, Notification $notification): DeliveryResult
     {
         $destination = $recipient->destination;
-        $this->configSchema->validateConfig($destination->values());
+        $this->configSchema->validateConfig($this->configSchema->knownValues($destination->values()));
         $notifiable = new AnonymousNotifiable()->route($this->key, $destination->string($this->routeField));
         try {
             $send = [$this->vendorChannel, 'send'];

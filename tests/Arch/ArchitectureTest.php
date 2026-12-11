@@ -166,6 +166,23 @@ test('only the capability definitions read roles', function (): void {
     }
 });
 
+// Validate on write, tolerate on read: the previous release must read the metrics this one records.
+test('only the recorder validates stored metrics against their schema', function (): void {
+    $root = dirname(__DIR__, 2);
+    foreach ([$root.'/app', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory)) as $file) {
+            if ($file->getExtension() !== 'php') {
+                continue;
+            }
+            $source = file_get_contents($file->getPathname());
+            expect($source)->not->toBeFalse();
+            if (preg_match('/->validateValues\s*\(/', $source) === 1) {
+                expect(substr($file->getPathname(), strlen($root) + 1))->toBeIn(['app/Checks/Recording/TransactionalResultRecorder.php', 'app/Contracts/Schema/Schema.php']);
+            }
+        }
+    }
+});
+
 arch('storage and presentation share the credential redaction context')
     ->expect([TransactionalResultRecorder::class, CauseSummary::class, EventPresenter::class, NotificationMessage::class, SiteDetailReader::class])
     ->toUse(RedactionContext::class);

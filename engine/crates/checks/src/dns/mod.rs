@@ -1120,7 +1120,11 @@ mod tests {
         assert!(DnsConfig::from_value(&json!({"extra_cnames": ["https://example.com"]})).is_err());
         assert!(DnsConfig::from_value(&json!({"monitor_main_domain": "true"})).is_err());
         assert!(DnsConfig::from_value(&json!({"check_nameservers_in_sync": 1})).is_err());
-        assert!(DnsConfig::from_value(&json!({"unknown_key": true})).is_err());
+        // A key only a newer release stores is ignored, as Schema::knownValues drops it in PHP.
+        assert_eq!(
+            DnsConfig::from_value(&json!({"newer_release_key": true, "monitor_main_domain": true})),
+            DnsConfig::from_value(&json!({"monitor_main_domain": true}))
+        );
     }
 
     #[tokio::test]

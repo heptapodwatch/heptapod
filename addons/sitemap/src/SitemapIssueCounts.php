@@ -22,7 +22,10 @@ final class SitemapIssueCounts
         return $issue;
     }
 
-    /** @param array<array-key, mixed> $issues
+    /**
+     * Reads retained issues: a type or kind only a newer release writes is counted under its own key (stage() validates).
+     *
+     * @param  array<array-key, mixed>  $issues
      * @return array<string, int>
      */
     public static function fromIssues(array $issues): array
@@ -30,17 +33,16 @@ final class SitemapIssueCounts
         $counts = [];
         foreach ($issues as $issue) {
             if (! is_array($issue) || ! is_string($issue['url'] ?? null) || ! is_string($issue['type'] ?? null)
-                || ! in_array($issue['type'], self::Types, true)
                 || (array_key_exists('kind', $issue) && ! is_string($issue['kind']))) {
                 throw new \LogicException('Sitemap issue facts are invalid.');
             }
-            $kind = isset($issue['kind']) ? FetchFailureKind::from($issue['kind']) : null;
+            $kind = $issue['kind'] ?? null;
             $status = $issue['status'] ?? null;
             if ($status !== null && (! is_int($status) || $status < 100 || $status > 999)) {
                 throw new \LogicException('Sitemap issue HTTP status is invalid.');
             }
-            $key = ($kind === FetchFailureKind::HttpStatus || $kind === null) && $status !== null
-                ? 'http_'.$status : ($kind->value ?? substr($issue['type'], strlen('sitemap.issue.')));
+            $key = ($kind === FetchFailureKind::HttpStatus->value || $kind === null) && $status !== null
+                ? 'http_'.$status : ($kind ?? substr($issue['type'], strlen('sitemap.issue.')));
             $counts[$key] = ($counts[$key] ?? 0) + 1;
         }
         ksort($counts);
@@ -48,7 +50,11 @@ final class SitemapIssueCounts
         return $counts;
     }
 
-    /** @param array<array-key, mixed> $counts */
+    /**
+     * The write-time check of stage(); readers accept counts a newer release keyed differently.
+     *
+     * @param  array<array-key, mixed>  $counts
+     */
     public static function validate(array $counts, int $total): void
     {
         $known = [...array_column(FetchFailureKind::cases(), 'value'), ...array_map(static fn (string $type): string => substr($type, strlen('sitemap.issue.')), self::Types)];

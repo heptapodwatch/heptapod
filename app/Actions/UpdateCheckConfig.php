@@ -77,7 +77,7 @@ final readonly class UpdateCheckConfig
                 }
             }
             /** @var array<string, mixed> $config */
-            $config = array_replace($previous, $incoming);
+            $config = array_replace($schema->knownValues($previous), $incoming);
             if (isset($config['location'])) {
                 throw ValidationException::withMessages(['location' => __('api.unsupported_location')]);
             }

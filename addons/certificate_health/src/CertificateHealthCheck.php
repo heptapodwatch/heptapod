@@ -76,29 +76,8 @@ final readonly class CertificateHealthCheck implements CheckDetailProvider, Chec
         if ($change instanceof CheckRunPresentationPartData && $run->result === RunResult::Succeeded) {
             return new CheckRunPresentationData([$change]);
         }
-        $evidence = $run->observationEvidence();
-        if ($evidence !== []) {
-            CertificateSnapshot::from($evidence);
-        }
-        if (str_starts_with($run->summary, 'causes.tls.')) {
-            // The native classifier's accepted reason must not be replaced by facts from a newer certificate.
-            $keys = array_map(static fn (TlsFailureReason $reason): string => 'causes.tls.'.$reason->value, TlsFailureReason::cases());
-            $keys = [...$keys, 'causes.tls.name_mismatch_subject', 'causes.tls.name_mismatch_subject_more', 'causes.tls.expired_date', 'causes.tls.not_yet_valid_date'];
-            if (! in_array($run->summary, $keys, true)) {
-                throw new \LogicException('Unknown classified TLS reason.');
-            }
-            $required = str_contains($run->summary, '_subject') ? ['subject', 'host'] : (str_ends_with($run->summary, '_date') ? ['date'] : []);
-            foreach ($required as $name) {
-                if (! is_string($run->summaryParams[$name] ?? null) || $run->summaryParams[$name] === '') {
-                    throw new \LogicException('Classified TLS reason parameters are invalid.');
-                }
-                if ($name === 'date' && (preg_match('/^\d{4}-\d{2}-\d{2}(?:T.*)?$/D', $run->summaryParams[$name]) !== 1
-                    || CarbonImmutable::parse($run->summaryParams[$name])->format('Y-m-d') !== substr($run->summaryParams[$name], 0, 10))) {
-                    throw new \LogicException('Classified TLS reason date is invalid.');
-                }
-            }
-        }
-
+        // The native classifier's accepted reason is presented as stored, never replaced by facts from a newer certificate;
+        // a reason only a newer release knows keeps its own key without a short form.
         $tls = array_find(TlsFailureReason::cases(), static fn (TlsFailureReason $reason): bool => $run->summary === 'causes.tls.'.$reason->value || str_starts_with($run->summary, 'causes.tls.'.$reason->value.'_'));
 
         // "Expires in 1 day": the expiry headline pluralizes on its day count.

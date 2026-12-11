@@ -285,7 +285,11 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
                     /** @var \stdClass&object{id: int, status: string, issue_code: string|null, identity: string, carried_forward: bool|null} $row */
                     $lastId = $row->id;
                     $streamed = true;
-                    $findingStatus = FindingStatus::from($row->status);
+                    // A status only a newer release writes (no CHECK constraint) leaves its row out of the export.
+                    $findingStatus = FindingStatus::tryFrom($row->status);
+                    if ($findingStatus === null) {
+                        continue;
+                    }
                     if ($findingStatus === FindingStatus::NotVerifiable) {
                         /** @var array{url: string, reason: string} $finding */
                         $finding = json_decode($row->identity, true, flags: JSON_THROW_ON_ERROR);

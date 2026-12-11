@@ -245,7 +245,7 @@ final readonly class SaveNotificationChannel
             }
         }
         /** @var array<string, mixed> $merged */
-        $merged = array_replace($previous, $incoming);
+        $merged = array_replace($schema->knownValues($previous), $incoming);
         $validated = $schema->validateConfig($merged);
         // Channel URLs (a webhook URL, an ntfy server) can be secrets themselves, so compare every URL-shaped value:
         // a kept secret must never follow the channel to a new origin without being entered again.

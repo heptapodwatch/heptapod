@@ -142,7 +142,6 @@ final readonly class MixedContentCheck implements CheckDetailProvider, CheckHist
         if ($evidence->not_verifiable_count === 0 && ! $rateLimited) {
             return null;
         }
-        CrawlMetrics::schema()->validateValues($run->metrics);
         $metrics = CrawlMetrics::from($run->metrics);
         $parts = $metrics->mixed_content === 0 ? [] : [new CheckRunPresentationPartData('mixed_content.presentation.resources', ['count' => $metrics->mixed_content])];
         if ($evidence->not_verifiable_count > 0) {

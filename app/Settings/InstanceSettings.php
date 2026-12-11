@@ -60,4 +60,10 @@ final class InstanceSettings extends Settings
     {
         return 'instance';
     }
+
+    /** @return array<string, StoredEnumCast> a case only a newer release knows must not break every page and mail of this one */
+    public static function casts(): array
+    {
+        return ['alert_reminders' => new StoredEnumCast(AlertReminders::Standard), 'mail_design' => new StoredEnumCast(MailDesign::Branded)];
+    }
 }

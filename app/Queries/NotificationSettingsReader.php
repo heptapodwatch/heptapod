@@ -10,6 +10,7 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
+use Heptapod\Contracts\StoredValue;
 use Heptapod\Data\Ui\ChannelTypeData;
 use Heptapod\Data\Ui\NotificationChannelData;
 use Heptapod\Data\Ui\NotificationSettingsPageData;
@@ -159,7 +160,7 @@ final readonly class NotificationSettingsReader
             $siteRows[] = ['id' => $this->int($site, 'id'), 'name' => is_string($friendly) && $friendly !== '' ? $friendly : $url,
                 'client_id' => $this->int($site, 'client_id'), 'client_name' => $this->string($site, 'client_name'),
                 'host' => is_string($host) ? $host : $url, 'url' => $url, 'icon_url' => $this->icons->url($this->int($site, 'id'), is_string($hash) ? $hash : null),
-                'icon_backing' => SiteIconBacking::from($this->string($site, 'icon_backing'))];
+                'icon_backing' => StoredValue::enum($this->string($site, 'icon_backing'), SiteIconBacking::None)];
         }
 
         $labelSites = [];
@@ -212,7 +213,7 @@ final readonly class NotificationSettingsReader
             $channel->locale, $channel->timezone, $channel->scope_client_id, $channel->limitedToClient?->displayName(), $channel->check_types, is_string($reason) ? $reason : null,
             $channel->last_outcome, $channel->last_outcome_diagnosis, $channel->last_outcome_at?->toIso8601String(), $queued,
             $channel->config, array_map(NotificationMode::from(...), $preferences),
-            $defaults === null ? null : array_map(NotificationMode::from(...), $defaults), $systemLocked, $systemBypassesPause, $mutes, ! $channel->account_mail);
+            $defaults === null ? null : array_map(static fn (string $mode): NotificationMode => StoredValue::enum($mode, NotificationMode::Off), $defaults), $systemLocked, $systemBypassesPause, $mutes, ! $channel->account_mail);
     }
 
     private function int(object $row, string $column): int

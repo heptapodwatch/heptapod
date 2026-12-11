@@ -347,6 +347,23 @@ it('keeps log-only System mail pending, rechecks it every 300 s and opens mail_l
     expect(systemIssueDeliveries($logOnly->id, 'recovery')->pluck('deliveries.destination_id')->all())->toBe([$slack->id]);
 });
 
+it('holds System mail of an issue whose kind only a newer release knows instead of failing its delivery', function (): void {
+    config(['mail.default' => 'log']);
+    systemIssueRecipient('Owner');
+    $issue = staleScheduler();
+    $mail = systemIssueDeliveries($issue->id, 'open')->sole();
+    DB::table('system_issues')->where('id', $issue->id)->update(['kind' => 'future_kind']);
+    config(['mail.default' => 'smtp']);
+    Mail::mailer()->setSymfonyTransport($transport = new ArrayTransport);
+    $this->travel(300)->seconds();
+
+    app()->call(new SendNotification($mail->id)->handle(...));
+
+    expect(Delivery::query()->findOrFail($mail->id)->only(['state', 'last_reason', 'attempts']))
+        ->toBe(['state' => DeliveryState::Pending, 'last_reason' => 'unknown_issue_kind', 'attempts' => 0])
+        ->and($transport->messages())->toHaveCount(0);
+});
+
 it('clears the log-only reason when System mail is claimed, before completion', function (): void {
     config(['mail.default' => 'log']);
     systemIssueRecipient('Owner');

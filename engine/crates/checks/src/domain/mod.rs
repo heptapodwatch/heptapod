@@ -779,9 +779,14 @@ mod tests {
             DomainConfig::from_value(&json!({"expires_soon_threshold_in_days": "30"})).is_err()
         );
         assert!(DomainConfig::from_value(&json!({"expires_soon_threshold_in_days": 1.5})).is_err());
-        assert!(
-            DomainConfig::from_value(&json!({"not_supported_reason": "registry_does_not_publish"}))
-                .is_err()
+        // A key only a newer release stores is ignored, as Schema::knownValues drops it in PHP.
+        assert_eq!(
+            DomainConfig::from_value(
+                &json!({"newer_release_key": true, "expires_soon_threshold_in_days": 7})
+            )
+            .unwrap()
+            .expires_soon_threshold_in_days,
+            7
         );
     }
 

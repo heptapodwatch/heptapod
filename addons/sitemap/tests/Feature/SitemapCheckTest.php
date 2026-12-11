@@ -337,11 +337,21 @@ it('rejects malformed HTTP facts in retained sitemap presentations', function (m
     [1000, 'http_1000', 'Sitemap issue HTTP status is invalid.'],
     ['999', 'http_999', 'Sitemap issue HTTP status is invalid.'],
     [999.5, 'http_999', 'Sitemap issue HTTP status is invalid.'],
-    [404, 'http_99', 'Sitemap reason counts are invalid.'],
-    [404, 'http_1000', 'Sitemap reason counts are invalid.'],
-    [404, 'http_099', 'Sitemap reason counts are invalid.'],
-    [404, "http_999\n", 'Sitemap reason counts are invalid.'],
 ]);
+
+it('leaves a retained failure kind only a newer release knows to the stored summary instead of failing', function (): void {
+    fakeSitemap(sitemapXml(['http://fixtures.test/page']))
+        ->respondWith(sitemapRequest('/page', 'HEAD', false), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)))
+        ->respondWith(sitemapRequest('/page', operator: false), new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)));
+    $run = runSitemap(sitemapContext(['speed' => 'fastest']));
+    $evidence = $run->evidence;
+    $evidence['issues'][0] = [...$evidence['issues'][0], 'kind' => 'newer_kind', 'status' => null];
+    $evidence['issue_counts'] = ['newer_kind' => 1];
+
+    expect(app(CheckRegistry::class)->get(CheckKey::Sitemap)->presentRun(new CheckRunPresentationInput(
+        $run->result, $evidence, $run->metrics, $run->summary, $run->summary_params,
+    )))->toBeNull();
+});
 
 it('bounds retained sitemap statuses at the persistence boundary', function (mixed $status, bool $valid, string $field): void {
     fakeSitemap(sitemapXml(['http://fixtures.test/page']))->respondWith(sitemapRequest('/page', 'HEAD', false), new FetchResult(200));

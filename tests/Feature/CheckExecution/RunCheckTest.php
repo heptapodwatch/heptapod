@@ -208,6 +208,16 @@ it('accepts absent staging for no observation and idempotently discards replayed
         ->and($check->claim_token)->toBeNull();
 });
 
+it('runs a check whose stored config carries a key only a newer release writes instead of erroring it', function (): void {
+    $check = Check::factory()->create(['config' => app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema->validateConfig([])]);
+    DB::table('checks')->where('id', $check->id)->update(['config' => json_encode(['newer_release_key' => true])]);
+    app(OutboundHttp::class)->respondUsing(fn (): FetchResult => new FetchResult(200, 'ok'));
+
+    app()->call(claimedJob($check)->handle(...));
+
+    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded);
+});
+
 it('resolves a TLS seam swap made after registry resolution through real execution and recording', function (bool $verified, RunResult $expected): void {
     config(['certificate_health.ca_file' => base_path('docker/fixtures/tls/ca.crt')]);
     $registry = app(CheckRegistry::class);

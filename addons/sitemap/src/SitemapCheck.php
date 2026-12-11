@@ -232,17 +232,20 @@ final readonly class SitemapCheck implements CheckConfigAttention, CheckDetailPr
                 'recursion_limit' => 'recursion_limit',
                 'url_limit' => 'url_limit',
                 'time_limit' => 'time_limit',
-                default => throw new \LogicException('Unknown sitemap reason.'),
+                // A reason only a newer release counts has no wording here; the other reasons still present the run.
+                default => null,
             };
+            if ($label === null) {
+                continue;
+            }
             if ($key === 'invalid') {
-                $diagnosed = array_filter($snapshot->issues, static fn (array $issue): bool => $issue['type'] === 'sitemap.issue.invalid' && isset($issue['xml_reason']));
-                foreach ($diagnosed as $index => $issue) {
-                    $part = SitemapXmlProblem::presentation($issue);
+                foreach ($snapshot->issues as $index => $issue) {
+                    $part = $issue['type'] === 'sitemap.issue.invalid' ? SitemapXmlProblem::presentation($issue) : null;
                     if ($part instanceof CheckRunPresentationPartData) {
                         $reasons[] = ['key' => 'invalid_'.$index, 'severity' => RunResult::Failed, 'occurrences' => 1, 'part' => $part];
+                        $count--;
                     }
                 }
-                $count -= count($diagnosed);
                 if ($count === 0) {
                     continue;
                 }

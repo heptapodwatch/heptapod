@@ -2,6 +2,7 @@
 
 namespace Heptapod\Contracts\Schema;
 
+use Heptapod\Contracts\StoredValue;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Validator;
 use Spatie\LaravelData\Data;
@@ -36,6 +37,22 @@ final class Schema extends Data
         }
 
         return $rules;
+    }
+
+    /**
+     * Stored values read at send, run or merge time: root keys only a newer release writes are dropped (and logged once),
+     * so validateConfig judges only the fields this release knows. Never for input from a request or an import.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function knownValues(#[\SensitiveParameter] array $values): array
+    {
+        foreach (array_keys(array_diff_key($values, $this->fields)) as $key) {
+            StoredValue::unknown('config key', $key);
+        }
+
+        return array_intersect_key($values, $this->fields);
     }
 
     /**

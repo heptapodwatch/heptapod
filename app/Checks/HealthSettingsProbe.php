@@ -41,7 +41,7 @@ final readonly class HealthSettingsProbe
             }
         }
         /** @var array{result_url: string, secret: string, headers?: list<array{name: string, value: string}>} $config */
-        $config = array_replace($previous, $settings);
+        $config = array_replace($schema->knownValues($previous), $settings);
         $schema->validateConfig($config);
         $storedUrl = $previous['result_url'] ?? null;
         if ($storedUrl !== null) {
