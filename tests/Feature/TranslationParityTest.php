@@ -4,7 +4,7 @@ use Illuminate\Support\Arr;
 
 test('core JSON translations exist only inside locale area directories', function (): void {
     expect(glob(dirname(__DIR__, 2).'/lang/*.json'))
-        ->toBeEmpty('Put core translations in lang/{en,de}/<area>.json; see docs/ui.md.');
+        ->toBeEmpty('Put core translations in lang/{en,de}/<area>.json; see DEVELOPMENT.md#translations.');
 });
 
 // Framework translations and application JSON must both exist; an empty lang/ cannot pass.

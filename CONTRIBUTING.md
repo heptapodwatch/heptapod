@@ -20,7 +20,7 @@ Keep the [Git hooks](DEVELOPMENT.md#git-hooks) enabled. Pre-commit formats stage
 
 - State the outcome, verification commands and any remaining risks.
 - Follow existing patterns and the repository's `AGENTS.md` rules. Keep identifiers and package namespaces unchanged unless the change explicitly requires it.
-- Put user-facing text in the English and German translation catalogs.
+- Put user-facing text in the English and German [translation catalogs](DEVELOPMENT.md#translations).
 - Regenerate tracked routes and data types when their source changes.
 - Do not include secrets, captured account data, private paths or internal service addresses. The [private information guard](DEVELOPMENT.md#private-information-guard) checks files and commit messages, and with `--text` your pull request body.
 - Leave license changes and new dependencies for explicit maintainer review.
