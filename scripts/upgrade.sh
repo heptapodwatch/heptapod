@@ -542,11 +542,10 @@ if [ "$browser" = false ]; then
 fi
 capture_diagnostics
 export HEPTAPOD_APP_RUN_MIGRATIONS=0
-# The host agent (System → Server) starts with the app it reports to; the preparation above wrote its endpoint and token.
 if [ "$browser" = true ]; then
-    dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis host-agent lighthouse lighthouse-proxy
+    dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis lighthouse lighthouse-proxy
 else
-    dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis host-agent
+    dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis
 fi
 # Horizon's job index and supervisor records outlive the package; nothing writes them since the old app and worker
 # are gone. Leftover keys only cost Redis memory, so a failed cleanup warns instead of failing the upgrade.
@@ -573,6 +572,7 @@ fi
 write_phase starting-writers
 dc up -d --wait --wait-timeout 300 worker scheduler dispatcher engine
 require_workers_running
+start_host_agent dc
 printf 'releasing\n' > "$state/release-intent.tmp"
 persist_lifecycle_file "$state/release-intent"
 write_phase releasing

@@ -26,8 +26,6 @@ case "${HEPTAPOD_ROLE:-web}" in
 esac
 if [ "${RUN_MIGRATIONS:-0}" = 1 ]; then
     php /app/docker/prod/migrate.php
-    # The bundled host agent's endpoint and token, and the own host's row (ProvisionHostAgent); idempotent.
-    php artisan heptapod:host-agent --no-interaction
     # Upgrade step: relabel stored findings under the current link policy before the app is healthy, so no worker evaluates legacy rows.
     php artisan heptapod:reclassify-links --policy=2 --no-interaction
     php artisan heptapod:notifications:attention --no-interaction

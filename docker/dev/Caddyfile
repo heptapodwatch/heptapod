@@ -10,6 +10,22 @@
 	admin off
 }
 
+# The bundled host agent's reports, at the address of production (docker/prod/Caddyfile): http://app:8081.
+:8081 {
+	header X-Content-Type-Options nosniff
+	@report path /agent/v1/report
+	handle @report {
+		request_body {
+			max_size 16KiB
+		}
+		root * /workspace/public
+		php_server
+	}
+	handle {
+		respond 404
+	}
+}
+
 :80 {
 	root * /workspace/public
 	encode zstd gzip

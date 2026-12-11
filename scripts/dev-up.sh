@@ -87,9 +87,11 @@ docker compose exec -T app npm run build
 docker compose exec -T app php artisan heptapod:seed-demo --scenario="$scenario" --no-interaction
 
 # Heptapod's own host (System → Server): the reset dropped its row. A recreated agent reports at once instead of waiting
-# out its back-off after the refusals during the reset; the build picks up changes under agent/.
-docker compose exec -T app php artisan heptapod:host-agent --no-interaction
-docker compose up -d --build --force-recreate host-agent
+# out its back-off after the refusals during the reset; the build picks up changes under agent/. Like production, it never
+# stops the stack: a failure is one warning, and System → Server shows "No report".
+if ! docker compose exec -T app php artisan heptapod:host-agent --no-interaction || ! docker compose up -d --build --force-recreate host-agent; then
+    echo 'dev-up: WARNING: the host agent did not start; see the error above' >&2
+fi
 
 # Live workers start only after the fixture is seeded; their configuration was proven before the reset.
 # Started containers are checked again. A failed step stops the workers this run started, then exits with the original failure.

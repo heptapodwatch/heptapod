@@ -93,6 +93,7 @@ for cold in 1; do
     if [ "${1:-}" = --web-probes-only ] || [ "${1:-}" = --public-probe-only ]; then
         dc up -d --wait --wait-timeout 180 app nginx outbound-fixture
     else
+        # As install.sh: the core services (the host agent has its own profile), then the host agent apart.
         dc up -d --wait --wait-timeout 180
     fi
     dc exec -T app php -r 'require "vendor/autoload.php"; $php = (new Symfony\Component\Process\PhpExecutableFinder)->find(false); if ($php === false || !is_file($php) || !is_executable($php)) { throw new RuntimeException("PHP CLI not available in production image"); } echo "PHP_CLI=".$php."\n"; passthru(escapeshellarg($php)." --version", $status); if ($status !== 0) { exit($status); }'
@@ -109,8 +110,10 @@ for cold in 1; do
         dc exec -T "$service" sh /app/docker/prod/healthcheck.sh
     done
     echo 'PASS: web, Reverb, worker, dispatcher, scheduler and engine image role healthchecks'
-    # Heptapod's own host (System → Server): the bundled agent reports the host over the internal listener; the app wrote
-    # its endpoint and token on start, so nobody did anything.
+    # Heptapod's own host (System → Server): the lifecycle scripts' step provisions its token and starts it apart; then it
+    # reports the host over the internal listener, so nobody did anything.
+    (release_dir=$root; . "$root/scripts/lifecycle-lock.sh"; start_host_agent dc) 2>&1 | tee "$upgrade_root/host-agent-start.log"
+    if [ -s "$upgrade_root/host-agent-start.log" ]; then echo 'The host agent did not start' >&2; exit 1; fi
     host=
     for attempt in $(seq 1 90); do
         host=$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT hostname FROM servers WHERE own_host AND last_report_at IS NOT NULL"')
@@ -124,7 +127,19 @@ for cold in 1; do
     if docker inspect "$(dc ps -q host-agent)" | jq -e '.[0].Config.Env[] | select(startswith("APP_KEY=") or startswith("DB_PASSWORD="))' >/dev/null; then
         echo 'The host agent received the instance secrets' >&2; exit 1
     fi
-    echo "PASS: the host agent reports host $host over the unpublished internal listener, without an operator step or instance secrets"
+    # Only the agent and the app share its network, which has no egress; no long-running service writes the token.
+    agent_networks=$(docker inspect "$(dc ps -q host-agent)" | jq -r '.[0].NetworkSettings.Networks | keys[]')
+    [ "$(printf '%s\n' "$agent_networks" | wc -l)" -eq 1 ]
+    docker network inspect "$agent_networks" | jq -e '.[0].Internal == true' >/dev/null
+    if docker inspect "$(dc ps -q app)" | jq -e '.[0].Mounts[] | select(.Destination == "/etc/heptapod-agent")' >/dev/null; then
+        echo 'The app mounts the host agent token volume' >&2; exit 1
+    fi
+    [ "$(dc exec -T host-agent stat -c '%a %g' /etc/heptapod-agent/token)" = '640 65534' ]
+    # The host's / and every submount are read-only in the agent (bind.recursive: readonly); the agent would refuse otherwise.
+    if dc exec -T host-agent cat /proc/self/mountinfo | awk '$5 ~ "^/host(/|$)" && $6 !~ /(^|,)ro(,|$)/ { found = 1 } END { exit !found }'; then
+        echo 'A host mount is writable in the host agent' >&2; exit 1
+    fi
+    echo "PASS: the host agent reports host $host over the unpublished internal listener on its egress-free network, without an operator step or instance secrets, its token 0640 and the host's / read-only throughout"
     # With HEPTAPOD_RUST_ENGINE_CHECK_TYPES empty the engine runs no PHP and advertises no type: PHP keeps every check.
     engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
     printf '%s\n' "$engine_processes" | grep -qx heptapod-engine

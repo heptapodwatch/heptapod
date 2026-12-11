@@ -70,7 +70,8 @@ services:
                 condition: service_healthy
             redis:
                 condition: service_healthy
-        networks: [backend, browser, lighthouse-control]
+        # host-agent: the host agent's reports to the listener on port 8081 (docker/prod/Caddyfile).
+        networks: [backend, browser, lighthouse-control, host-agent]
         ports:
             - '${HTTP_PORT:-80}:8080'
             - '${HTTPS_PORT:-443}:8443'
@@ -79,8 +80,6 @@ services:
             - backups:/backups
             - caddy_data:/data
             - caddy_config:/config
-            # The host agent's endpoint and token, written on start after the migrations (heptapod:host-agent).
-            - host_agent:/etc/heptapod-agent
         healthcheck:
             test: ['CMD', 'sh', '/app/docker/prod/healthcheck.sh']
             interval: 30s
@@ -135,12 +134,19 @@ services:
         # In-flight checks drain on stop: the longest (a crawl) ends within its 1200 s deadline plus 15 s.
         stop_grace_period: 1275s
 
-    # Heptapod's own host (System → Server): the server agent from the app image reads the host through its / mounted
-    # read-only and reports every minute to the app's internal listener (port 8081, never published). No .env.prod, no
-    # capabilities, a read-only root and the nobody user; label=disable because SELinux hides the host's files from a
-    # labelled container. Its host mounts come from /host/proc/1/mountinfo, so it needs no host PID namespace.
+    # Heptapod's own host (System → Server): the server agent from the app image reads the host through its / and reports
+    # every minute to http://app:8081 over the host-agent network, which has no egress. It never blocks the app, an
+    # install or an upgrade: in its own profile, no `up` of the core services starts or waits for it; the lifecycle
+    # scripts start it apart (start_host_agent) and wait for nothing; and it waits for its token instead of exiting (a host
+    # that never reports shows as "No report"). Docker restarts it with the daemon like any other container.
+    # - The host's / with every submount, recursively read-only (Docker 25+, kernel 5.12+; elsewhere its start fails and
+    #   is reported, the app runs on) and private, so / need not be a shared mount. It is the whole tree because a disk
+    #   can be mounted anywhere; the agent reads its mounts from its own mount table.
+    # - No .env.prod, no capabilities, a read-only root, the nobody user and group (the token file's group), no host PID
+    #   namespace. label=disable only because SELinux hides the host's files from a labelled container.
     host-agent:
         <<: *runtime
+        profiles: [host-agent]
         image: *app-image
         entrypoint: ['/usr/local/bin/heptapod-agent']
         command: ['--host-root', '/host']
@@ -153,15 +159,39 @@ services:
         cap_drop: [ALL]
         security_opt: ['no-new-privileges:true', 'label=disable']
         read_only: true
-        networks: [backend]
+        networks: [host-agent]
         volumes:
-            - /:/host:ro,rslave
+            - type: bind
+              source: /
+              target: /host
+              read_only: true
+              bind:
+                  propagation: rprivate
+                  recursive: readonly
+            # Written only by the provisioning run of the lifecycle scripts (start_host_agent); no service writes it.
             - host_agent:/etc/heptapod-agent:ro
         healthcheck:
             disable: true
-        depends_on:
-            app:
-                condition: service_healthy
+
+    # The host agent's token and the own host's row (php artisan heptapod:host-agent): a one-off run of the lifecycle
+    # scripts after the migrations (start_host_agent in scripts/lifecycle-lock.sh), never started by `up`. The only writer
+    # of the host_agent volume, as the agent's group, so the token file is 0640.
+    host-agent-token:
+        <<: *app
+        profiles: [host-agent]
+        user: '33:65534'
+        restart: 'no'
+        mem_limit: 192m
+        memswap_limit: 192m
+        environment:
+            <<: *app-environment
+            HEPTAPOD_ROLE: web
+        command: ['php', 'artisan', 'heptapod:host-agent', '--no-interaction']
+        networks: [backend]
+        volumes:
+            - host_agent:/etc/heptapod-agent
+        healthcheck:
+            disable: true
 
     reverb:
         <<: *app
@@ -264,6 +294,9 @@ networks:
         internal: true
     # Only the authenticated Lighthouse proxy has browser egress.
     egress:
+    # Only the app and the host agent, without egress: the agent's plain-HTTP report and token never leave it.
+    host-agent:
+        internal: true
 
 volumes:
     storage:

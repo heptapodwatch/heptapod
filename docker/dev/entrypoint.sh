@@ -27,7 +27,8 @@ if [ "${INSTALL_DEPENDENCIES:-0}" = "1" ]; then
         fi
         # HTTP health gates workers; do not serve a fresh checkout before its schema exists.
         php artisan migrate --force --no-interaction
-        php artisan heptapod:host-agent --no-interaction
+        # The bundled host agent never blocks the app (System → Server shows "No report" without it).
+        php artisan heptapod:host-agent --no-interaction || echo 'WARNING: host agent token not written; see the error above' >&2
         php artisan heptapod:reclassify-links --policy=2 --no-interaction
         php artisan storage:link --no-interaction
         php artisan heptapod:notifications:attention --no-interaction

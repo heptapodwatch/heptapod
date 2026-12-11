@@ -60,8 +60,11 @@ http://:8080 {
     }
 }
 
-# The bundled host agent's reports (the host-agent service), over the Compose backend network: this port is never
-# published, so the token's plain HTTP never leaves the Compose project. Nothing else answers here.
+# The bundled host agent's reports (the host-agent service, http://app:8081 on the internal host-agent network). The
+# port is never published, so the token's plain HTTP never leaves the Compose project; nothing else answers here. It
+# listens on every network of the app: binding it to the host-agent network alone needs the app's address there when
+# Caddy starts, which Compose fixes only with a static subnet (that can collide with the host's networks) or a name
+# lookup that would stop the whole app if it failed.
 http://:8081 {
     header X-Content-Type-Options nosniff
     @report path /agent/v1/report

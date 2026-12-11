@@ -333,6 +333,9 @@ if [ "$(cat "$previous/engine" 2>/dev/null)" = true ]; then
 else
     dc rm -s -f engine
 fi
+# The previous release's host agent, from its image and without waiting on it; a release before it has none, and the
+# orphan removal above already took the newer one away.
+start_host_agent dc
 # Terminal acceptance intent precedes release: no interruption may make a later restore re-import data.
 printf 'rolled-back\n' > "$state/phase.tmp"
 persist_lifecycle_file "$state/phase"

@@ -284,6 +284,7 @@ print_install_recovery() {
         echo '. "$release_dir/scripts/worker-memory-preflight.sh"'
         echo 'require_worker_memory'
         printf 'docker compose --env-file %s up -d --wait --wait-timeout 300\n' "$(shell_quote "$PWD/.env.prod")"
+        printf 'start_host_agent docker compose --env-file %s\n' "$(shell_quote "$PWD/.env.prod")"
         if [ -n "$owner_email" ]; then
             printf 'docker compose --env-file %s exec -T app php artisan heptapod:user:create-owner --email=%s --if-missing --no-interaction\n' "$(shell_quote "$PWD/.env.prod")" "$(shell_quote "$owner_email")"
         else
@@ -312,6 +313,7 @@ if [ "$existing_config" = 1 ]; then
         echo 'No running app container found. Resolve any image-access or port errors, then check the memory budget and start the pinned instance explicitly:'
         echo "sh -ec '. ./scripts/worker-memory-preflight.sh; require_worker_memory'"
         echo 'docker compose --env-file .env.prod up -d --wait'
+        echo "sh -ec '. ./scripts/lifecycle-lock.sh; start_host_agent docker compose --env-file .env.prod'"
         echo 'After services are healthy, create the first Owner (replace the email):'
         echo 'docker compose --env-file .env.prod exec -T app php artisan heptapod:user:create-owner --email=you@example.com --if-missing --no-interaction'
     fi
@@ -340,7 +342,9 @@ release_checkout "$revision"
 resolve_release_images "$browser"
 pin_release_images
 require_worker_memory
+# The host agent (System → Server, its own profile) starts apart, after the core services; it never fails the install.
 docker compose --env-file .env.prod up -d --wait --wait-timeout 300
+start_host_agent docker compose --env-file .env.prod
 if [ "$behind_proxy" = 1 ]; then
     # The proxy's connection reaches the app from an address in one of the app's networks; on rootless Podman it is the
     # container's own, changing IP. So the hint trusts the subnets, never one IP, and is printed, not written.

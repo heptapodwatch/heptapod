@@ -17,7 +17,8 @@ x-dev: &dev
         - vendor:/workspace/vendor
         - bootstrap_cache:/workspace/bootstrap/cache
         - heavy_locks:/heavy-locks
-        # The bundled host agent's endpoint and token (ProvisionHostAgent writes them; the host-agent service reads them).
+        # The bundled host agent's token: dev writes it from the app (docker/dev/entrypoint.sh, scripts/dev-up.sh);
+        # production writes it only from the lifecycle scripts' provisioning run.
         - host_agent:/etc/heptapod-agent
     init: true
     dns_opt: ['timeout:2', 'attempts:2']
@@ -135,14 +136,13 @@ services:
             FRANKENPHP_NUM_THREADS: ${FRANKENPHP_NUM_THREADS:-4}
             HEPTAPOD_HEAVY_SLOTS: ${HEPTAPOD_HEAVY_SLOTS:-3}
             HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
-            # The dev web server answers plain HTTP on port 80 (docker/dev/Caddyfile).
-            HEPTAPOD_HOST_AGENT_ENDPOINT: http://app/agent/v1/report
         networks:
             default:
                 aliases: [heptapod-app]
             lighthouse-browser:
                 aliases: [heptapod-app]
             lighthouse-control:
+            host-agent:
         ports:
             - '127.0.0.1:${APP_PORT:-8088}:80'
         depends_on:
@@ -323,8 +323,8 @@ services:
             redis:
                 condition: service_healthy
 
-    # Heptapod's own host (System → Server), as in compose.prod.yaml: the agent reads the host through its / mounted
-    # read-only and reports to the app. label=disable: SELinux would hide the host's files from a labelled container.
+    # Heptapod's own host (System → Server), as in compose.prod.yaml (read the comment there): the agent reads the host
+    # through its / and reports to http://app:8081 over the host-agent network.
     host-agent:
         build:
             context: .
@@ -332,7 +332,9 @@ services:
             target: host-agent
             args:
                 HEPTAPOD_VERSION: dev
-        command: ['--host-root', '/host']
+        # Rootless Podman ignores bind.recursive (no recursive read-only), so its submounts of / stay writable; production
+        # Docker makes them read-only and the agent refuses to report without that. Dev stacks only.
+        command: ['--host-root', '/host', '--allow-writable-host-mounts']
         init: true
         user: '65534:65534'
         environment:
@@ -341,12 +343,16 @@ services:
         cap_drop: [ALL]
         security_opt: ['no-new-privileges:true', 'label=disable']
         read_only: true
+        networks: [host-agent]
         volumes:
-            - /:/host:ro,rslave
+            - type: bind
+              source: /
+              target: /host
+              read_only: true
+              bind:
+                  propagation: rprivate
+                  recursive: readonly
             - host_agent:/etc/heptapod-agent:ro
-        depends_on:
-            app:
-                condition: service_healthy
 
     dispatcher:
         <<: *dev
@@ -451,6 +457,8 @@ networks:
     lighthouse-browser:
         internal: true
     lighthouse-control:
+        internal: true
+    host-agent:
         internal: true
 
 volumes:
