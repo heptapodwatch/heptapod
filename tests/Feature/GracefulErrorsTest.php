@@ -176,7 +176,7 @@ it('renders signed-in navigation dead ends inside AppLayout, resets Inertia sing
                 ->component('errors/show')
                 ->where('status', 404)
                 ->where('title', __('errors.404.title'))
-                ->where('recovery_url', $canonicalOrigin.'/sites')
+                ->where('recovery_url', $canonicalOrigin.'/status')
                 ->where('secondary_url', $canonicalOrigin.'/incidents'));
         $body = $signedIn404->getContent();
         expect($body)->not->toBeFalse();
@@ -185,7 +185,7 @@ it('renders signed-in navigation dead ends inside AppLayout, resets Inertia sing
         $embedded = json_decode(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), true, flags: JSON_THROW_ON_ERROR);
         expect($embedded['component'] ?? null)->toBe('errors/show')
             ->and($embedded['props']['status'] ?? null)->toBe(404)
-            ->and($embedded['props']['recovery_url'] ?? null)->toBe($canonicalOrigin.'/sites')
+            ->and($embedded['props']['recovery_url'] ?? null)->toBe($canonicalOrigin.'/status')
             ->and($embedded['props']['secondary_url'] ?? null)->toBe($canonicalOrigin.'/incidents');
     } finally {
         URL::useOrigin(null);

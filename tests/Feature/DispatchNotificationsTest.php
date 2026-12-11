@@ -890,8 +890,8 @@ it('sends one bounded digest for 120 long site labels with its full count omissi
     dispatchNotifications();
     $request = Http::recorded()->sole()[0];
     expect(mb_strlen($request['text'], 'UTF-8'))->toBeLessThanOrEqual(4096);
-    // The digest links the Sites landing page since ecdfcfc0 (/dashboard only redirects there).
-    expect($request['text'])->toContain('120', $more, route('sites.index'));
+    // The digest links Status, the landing page.
+    expect($request['text'])->toContain('120', $more, route('status'));
     expect(Event::query()->where('type', 'notification.digest')->sole()->payload['count'])->toBe(120);
     Http::assertSentCount(1);
 })->with([['en', 'and 100 more'], ['de', 'und 100 weitere']]);

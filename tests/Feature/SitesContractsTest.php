@@ -14,7 +14,6 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Queries\RunsReader;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
@@ -93,7 +92,7 @@ it('keeps explicit list client filters independent of stale session selection an
     ['/incidents', 'incidents', 'filter[client_id]'],
 ])->with(['Owner', 'Member']);
 
-it('counts late runs with the check-page engine definition and excludes foreign paused disabled and queued checks', function (): void {
+it('shows a late check as late on its check page until a run is queued', function (): void {
     $this->withoutVite();
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
     $user = User::factory()->create(['client_scope' => ClientScope::Restricted]);
@@ -102,20 +101,13 @@ it('counts late runs with the check-page engine definition and excludes foreign 
     $user->clients()->attach($client);
     $site = Site::factory()->for($client)->create();
     $late = Check::factory()->for($site)->create(['interval_seconds' => 60, 'next_run_at' => now()->subSeconds(61)]);
-    Check::factory()->for(Site::factory()->for($client))->create(['interval_seconds' => 60, 'next_run_at' => now()->subSeconds(60)]);
-    Check::factory()->for(Site::factory()->for($client))->create(['enabled' => false, 'next_run_at' => now()->subHour()]);
-    Check::factory()->for(Site::factory()->for($client)->create(['paused_at' => now()]))->create(['next_run_at' => now()->subHour()]);
-    Check::factory()->create(['next_run_at' => now()->subHour()]);
 
-    $this->actingAs($user)->get('/sites')->assertOk()->assertInertia(fn ($page) => $page->where('lateRunsCount', 1));
-    expect(app(RunsReader::class)->lateCount($user))->toBe(1);
-    $this->get('/sites/'.$site->id.'/checks/'.$late->id)->assertOk()->assertInertia(fn ($page) => $page->where('schedule.run.phase', 'late'));
+    $this->actingAs($user)->get('/sites/'.$site->id.'/checks/'.$late->id)->assertOk()->assertInertia(fn ($page) => $page->where('schedule.run.phase', 'late'));
     $this->post('/sites/'.$site->id.'/checks/'.$late->id.'/run')->assertForbidden();
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $this->actingAs($owner)->post('/sites/'.$site->id.'/checks/'.$late->id.'/run')->assertRedirect();
     $this->actingAs($user);
-    expect(app(RunsReader::class)->lateCount($user))->toBe(0);
     $this->get('/sites/'.$site->id.'/checks/'.$late->id)->assertOk()->assertInertia(fn ($page) => $page->where('schedule.run.phase', 'queued'));
 });
 

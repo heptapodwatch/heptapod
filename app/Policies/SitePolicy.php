@@ -123,16 +123,6 @@ final class SitePolicy
         return $ids;
     }
 
-    /** @return list<int> */
-    public function activeVisibleSiteIds(User $user): array
-    {
-        /** @var list<int> $ids */
-        $ids = $this->visibleSites($user)->getQuery()
-            ->whereNull('sites.paused_at')->pluck('sites.id')->all();
-
-        return $ids;
-    }
-
     /** @return Builder<Client> */
     public function visibleClients(User $user, bool $includeArchived = false): Builder
     {

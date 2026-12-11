@@ -13,7 +13,6 @@ use Heptapod\Live\LiveChannels;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\User;
 use Heptapod\Queries\RunningNowReader;
-use Heptapod\Queries\RunsReader;
 use Heptapod\Queries\ShellHealthReader;
 use Heptapod\Queries\UpdateStatusReader;
 use Heptapod\SystemHealth\SystemIssueKind;
@@ -105,10 +104,9 @@ class HandleInertiaRequests extends Middleware
                 ? app(UpdateStatusReader::class)->shellSummary() : null,
             'overallHealth' => fn (): ?array => $user instanceof User ? app(ShellHealthReader::class)->read($user)->toArray() : null,
             ...($user instanceof User && Capability::ViewInstance->allows($user)
-                // Inline, not deferred: a deferred group costs every visit a second request that reruns the page controller.
-                ? ['lateRunsCount' => static fn (): int => app(RunsReader::class)->lateCount($user),
-                    // Inline for the same reason: a hard reload shows the viewer's runs at once.
-                    'runningNow' => static fn (): RunningNowData => app(RunningNowReader::class)->forUser($user)]
+                // Inline, not deferred: a deferred group costs every visit a second request that reruns the page controller,
+                // and a hard reload shows the viewer's runs at once.
+                ? ['runningNow' => static fn (): RunningNowData => app(RunningNowReader::class)->forUser($user)]
                 : []),
             // Channels the viewer can repair: the team's and clients' for Owners and Admins, and always their own.
             'notificationAttention' => fn (): array => $user instanceof User && $user->disabled_at === null

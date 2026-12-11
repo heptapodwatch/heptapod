@@ -38,7 +38,7 @@ it('requires authentication and monitoring visibility for Runs', function (): vo
     $this->actingAs($user)->get('/system/runs')->assertForbidden();
 });
 
-it('keeps unclaimed late checks out of the active board and shares the authorized late badge', function (): void {
+it('keeps unclaimed late checks out of the active board', function (): void {
     $this->freezeTime();
     $user = User::factory()->create(['client_scope' => ClientScope::Restricted]);
     $user->assignRole('Member');
@@ -52,18 +52,15 @@ it('keeps unclaimed late checks out of the active board and shares the authorize
 
     expect(app(CheckRunsReader::class)->state($late->load('site'))->phase)->toBe(RunPhase::Late);
     $this->actingAs($user)->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page
-        ->component('system/runs')->missing('late')->where('lateRunsCount', 1)
+        ->component('system/runs')->missing('late')
         ->has('current', 0)
         ->has('runs', 0)->missing('clients'));
     expect(CheckRunAttempt::query()->count())->toBe(0);
     $this->get('/system/runs?state=late')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0));
     $this->get('/system/runs?check='.$hidden->id.'&show_same_result=1')->assertInertia(fn (Assert $page): Assert => $page->has('current', 0)->has('runs', 0)
-        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/system/runs?show_same_result=1')
-        ->where('lateRunsCount', 1));
+        ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/system/runs?show_same_result=1'));
     $this->get('/system/runs?check='.($hidden->id + 1000))->assertInertia(fn (Assert $page): Assert => $page->has('runs', 0)
         ->where('filters.check.detail_url', null)->where('filters.check.display', __('runs.filters.checkUnavailable'))->where('filters.check.clear_url', '/system/runs'));
-    $late->update(['enabled' => false]);
-    $this->get('/system/runs')->assertInertia(fn (Assert $page): Assert => $page->missing('late')->has('current', 0)->where('lateRunsCount', 0));
 });
 
 it('filters attempts by client and type and exposes a check filter that can be removed on its own', function (): void {
@@ -322,12 +319,4 @@ it('pages the history only from a cursor inside the viewer\'s checks', function 
 
     expect($runsBefore($own))->toBe([$older])
         ->and($runsBefore($foreignCursor))->toBe($runsBefore($foreignCursor + 1000))->toBe([]);
-});
-
-it('does not share the late runs count with guests or users without a monitoring role', function (): void {
-    $guest = $this->get('/login')->assertOk()->inertiaPage();
-    expect($guest['props'])->not->toHaveKey('lateRunsCount');
-
-    $roleless = $this->actingAs(User::factory()->create())->get('/settings/profile')->assertOk()->inertiaPage();
-    expect($roleless['props'])->not->toHaveKey('lateRunsCount');
 });

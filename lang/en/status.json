@@ -15,5 +15,6 @@
     "status.system_clear": "No system issue needs attention.",
     "status.all_servers": "All servers",
     "status.and_more_one": "and {{count}} more",
-    "status.and_more_other": "and {{count}} more"
+    "status.and_more_other": "and {{count}} more",
+    "We cannot confirm the current state.": "We cannot confirm the current state."
 }

@@ -199,6 +199,10 @@ it('lets only the people who manage a recipient change its channels', function (
     $patch($clientChannel)->assertOk();
     $patch($memberAccount)->assertForbidden();
     $this->getJson(route('clients.notifications.data', $client))->assertOk();
+    // "No client" has no customer to notify, so it has no client notifications page.
+    $internal = Client::query()->where('is_internal', true)->sole();
+    $this->get(route('clients.notifications', $internal))->assertNotFound();
+    $this->getJson(route('clients.notifications.data', $internal))->assertNotFound();
     expect(DB::table('notification_preferences')->where('destination_id', $team->id)->where('category', 'outage')->value('mode'))->toBe('off');
 });
 

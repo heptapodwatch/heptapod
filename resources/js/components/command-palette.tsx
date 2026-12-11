@@ -170,18 +170,26 @@ export function CommandPalette({
 }) {
     const { t } = useTranslation();
     const { updateAppearance } = useAppearance();
-    // One command per address: a later entry with the same href (System health under System) adds its title as a
-    // keyword and keeps its G shortcut on the command.
+    // One command per address: the specific destination (System health, Profile) takes the place of the rail entry that
+    // leads to it (System, Settings), whose title stays a keyword, so the command has the name and icon `?` lists.
     const goTo = destinations.reduce<
         { entry: NavigationEntry; keywords: string[]; shortcut?: string }[]
     >((commands, entry) => {
+        const keywords = (entry.keywords ?? []).map((keyword) => t(keyword));
         const existing = commands.find(
             (command) => command.entry.href === entry.href,
         );
-        if (existing) {
-            existing.keywords.push(t(entry.title));
+        if (!existing)
+            commands.push({ entry, keywords, shortcut: entry.shortcut });
+        else {
+            const [wrapper, specific] =
+                existing.entry.match === undefined
+                    ? [entry, existing.entry]
+                    : [existing.entry, entry];
+            existing.entry = specific;
+            existing.keywords.push(t(wrapper.title), ...keywords);
             existing.shortcut ??= entry.shortcut;
-        } else commands.push({ entry, keywords: [], shortcut: entry.shortcut });
+        }
         return commands;
     }, []);
     const themes: { value: Appearance; label: string; icon: typeof Sun }[] = [
@@ -481,7 +489,7 @@ export function CommandPalette({
                                                     }
                                                 />
                                             }
-                                            title={`INC-${incident.id} · ${incident.site_name}`}
+                                            title={`#${format.number(incident.id)} · ${incident.site_name}`}
                                             meta={format.issueHeadline(
                                                 {
                                                     ...incident,

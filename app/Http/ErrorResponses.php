@@ -257,7 +257,7 @@ final class ErrorResponses
         // Attach `_refusal` to the Inertia error bag so refused writes always follow Inertia's failure path (onError),
         // never onSuccess (which would clear unsaved drafts, reset forms, or close open sheets).
         return redirect()
-            ->back(status: $status, fallback: route('sites.index'))
+            ->back(status: $status, fallback: route('status'))
             ->withErrors(['_refusal' => $message]);
     }
 
@@ -309,10 +309,10 @@ final class ErrorResponses
             $description = $exception->translatedMessage();
             $recoveryUrl = $exception->recoveryRoute !== null
                 ? route($exception->recoveryRoute, $exception->recoveryRouteParams)
-                : ($signedIn ? route('sites.index') : route('login'));
-            $recoveryLabel = self::text($exception->recoveryLabelKey ?? ($signedIn ? 'Go to Sites' : 'Sign in'));
-            $secondaryUrl = $exception->recoveryRoute !== null && $signedIn ? route('sites.index') : null;
-            $secondaryLabel = $secondaryUrl !== null ? self::text('Go to Sites') : null;
+                : ($signedIn ? route('status') : route('login'));
+            $recoveryLabel = self::text($exception->recoveryLabelKey ?? ($signedIn ? 'Go to Status' : 'Sign in'));
+            $secondaryUrl = $exception->recoveryRoute !== null && $signedIn ? route('status') : null;
+            $secondaryLabel = $secondaryUrl !== null ? self::text('Go to Status') : null;
 
             return [$title, $description, $recoveryUrl, $recoveryLabel, $secondaryUrl, $secondaryLabel, $exception->errorCode, $exception->retryAfterSeconds ?? $retryAfter];
         }
@@ -325,8 +325,8 @@ final class ErrorResponses
         [$recoveryUrl, $recoveryLabelKey] = match (true) {
             $status === 503 => [$request->fullUrl(), 'Try again'],
             $status === 401 => [route('login'), 'Sign in'],
-            $status === 500 || ! $request->hasSession() => [route('sites.index'), 'Go to Sites'],
-            $signedIn => [route('sites.index'), 'Go to Sites'],
+            $status === 500 || ! $request->hasSession() => [route('status'), 'Go to Status'],
+            $signedIn => [route('status'), 'Go to Status'],
             default => [route('login'), 'Sign in'],
         };
 

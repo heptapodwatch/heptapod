@@ -232,5 +232,6 @@
     "recipient_settings.schedule.sheet_client": "When this client hears from you.",
     "recipient_settings.sentence.only_client": "Only for sites of :client.",
     "recipient_settings.sentence.only_types_one": "Only for :types checks.",
-    "recipient_settings.sentence.only_types_other": "Only for :types checks."
+    "recipient_settings.sentence.only_types_other": "Only for :types checks.",
+    "Quiet hours": "Quiet hours"
 }

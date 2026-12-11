@@ -135,5 +135,7 @@
     "preview.latest_incidents_other": "Latest {{formattedCount}} incidents",
     "preview.all_client_incidents": "All incidents of this client",
     "Past incidents": "Past incidents",
-    "Unknown system issue": "Unknown system issue"
+    "Unknown system issue": "Unknown system issue",
+    "incidents.empty.with_system": "An incident opens here when a site is down, a check fails or Heptapod itself has a problem.",
+    "incidents.empty.with_servers": "An incident opens here when a site is down, a check fails, a server has an issue or Heptapod itself has a problem."
 }

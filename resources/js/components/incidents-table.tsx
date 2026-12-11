@@ -170,7 +170,11 @@ export function IncidentsTable({
         <span key="name" className="min-w-0">
             {name(row, linked)}
         </span>,
-        <TruncatedText key="check" label={t('Check')} content={check(row)}>
+        <TruncatedText
+            key="check"
+            label={t(siteOnly ? 'Check' : 'Source')}
+            content={check(row)}
+        >
             <span className="block truncate text-xs text-muted-foreground">
                 {check(row)}
             </span>
@@ -217,7 +221,11 @@ export function IncidentsTable({
                         header: t(siteOnly ? 'Site' : 'Name'),
                         className: 'w-[26%]',
                     },
-                    { id: 'check', header: t('Check'), className: 'w-40' },
+                    {
+                        id: 'check',
+                        header: t(siteOnly ? 'Check' : 'Source'),
+                        className: 'w-40',
+                    },
                     { id: 'cause', header: t('Cause') },
                     { id: 'started', header: t('Started'), className: 'w-40' },
                     {

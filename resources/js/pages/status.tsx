@@ -108,7 +108,8 @@ export default function Status({
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     const serverIssues = servers?.issues ?? [];
     // The servers ring counts what the Heptapod mark counts (ShellMarkData), so the two never disagree.
-    const mark = usePage().props.overallHealth?.mark;
+    const health = usePage().props.overallHealth;
+    const mark = health?.mark;
     const serversFailed = mark?.servers_failed ?? 0;
     const serversUnchecked = mark?.servers_check_error ?? 0;
     // `none`: what the box says while there is nothing of its kind yet.
@@ -139,10 +140,7 @@ export default function Status({
                     description=""
                     notices={
                         <>
-                            {/* The open system issues are listed below; the other causes (dispatcher, late checks) show here. */}
-                            <MonitoringHealthNotices
-                                except={system?.map((issue) => issue.title_key)}
-                            />
+                            <MonitoringHealthNotices />
                             <AlertingNotices />
                         </>
                     }
@@ -152,12 +150,17 @@ export default function Status({
                         title={t('Sites')}
                         href={sitesIndex.url()}
                         tiles={tiles}
-                        sentence={count(
-                            tiles.sites,
-                            attention_total,
-                            tiles.ok,
-                            'status.no_sites',
-                        )}
+                        sentence={
+                            // While monitoring is stopped, the states are only the last known ones.
+                            health?.status === 'down' && tiles.sites > 0
+                                ? t('We cannot confirm the current state.')
+                                : count(
+                                      tiles.sites,
+                                      attention_total,
+                                      tiles.ok,
+                                      'status.no_sites',
+                                  )
+                        }
                         detail={stateCountOrder
                             .filter(
                                 (state) =>

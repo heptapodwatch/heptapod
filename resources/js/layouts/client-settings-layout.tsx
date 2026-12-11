@@ -10,7 +10,7 @@ import {
 } from '@/routes/clients';
 
 /**
- * A client's settings area (Settings, Notifications). Like a site, the client is the rail's first row: avatar and
+ * A client's settings area (Settings, Notifications; "No client" has only Settings). Like a site, the client is the rail's first row: avatar and
  * name, and the whole row leads back to the client's page. Below lg the row sits above the two pages as tabs.
  */
 export function ClientSettingsLayout({
@@ -54,12 +54,17 @@ export function ClientSettingsLayout({
                             label: t('Client settings'),
                             active: current === 'settings',
                         },
-                        {
-                            key: 'notifications',
-                            href: clientNotifications.url(client.id),
-                            label: t('Notifications'),
-                            active: current === 'notifications',
-                        },
+                        // "No client" has no customer to notify.
+                        ...(client.is_internal
+                            ? []
+                            : [
+                                  {
+                                      key: 'notifications',
+                                      href: clientNotifications.url(client.id),
+                                      label: t('Notifications'),
+                                      active: current === 'notifications',
+                                  },
+                              ]),
                     ],
                 },
             ]}

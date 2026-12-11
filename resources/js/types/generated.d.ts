@@ -2181,14 +2181,11 @@ readonly requiresConfirmation?: boolean,
 };
 export type ShellHealthData = {
 readonly status: Heptapod.Enums.HealthStatus,
-readonly dispatcher_at: string | null,
 readonly last_result_at: string | null,
 readonly check_errors: number,
 readonly active_checks: number,
 readonly site_count: number,
-readonly open_incident_count: number,
 readonly notifications_covered: boolean,
-readonly system_issue_status: Heptapod.Enums.HealthStatus | null,
 readonly mark: Heptapod.Data.Ui.ShellMarkData,
 readonly causes: {
 title_key: string,
@@ -2205,6 +2202,8 @@ readonly sites_check_error: number,
 readonly servers_failed: number,
 readonly servers_check_error: number,
 readonly system_issues: number,
+readonly monitoring: Heptapod.Enums.HealthStatus,
+readonly no_alert_route: boolean,
 };
 export type SiteHistoryData = {
 readonly site_id: number,

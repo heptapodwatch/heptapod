@@ -62,11 +62,11 @@ it('shows meaningful transitions once with site identity and operator vocabulary
     $this->actingAs($owner);
     $events = activityEvents();
     expect($events)->toHaveCount(2)->and($events[0]['id'])->toBe($recovered->id)
-        ->and($events[0]['message'])->toBe('Recovered after 3m 12s')->and($events[1]['message'])->toBe('Down')
+        ->and($events[0]['message'])->toBe('Recovered after 3m, 12s')->and($events[1]['message'])->toBe('Down')
         ->and($events[1]['site_ref'])->toBe('site:'.$check->site_id);
     $timeline = collect($this->get('/incidents/'.$incident->id)->inertiaProps()['timeline'])->pluck('event')->filter()->values();
     expect($timeline->pluck('id')->all())->toBe([$opened->id, $recovered->id])
-        ->and($timeline->pluck('message')->all())->toBe(['Down', 'Recovered after 3m 12s']);
+        ->and($timeline->pluck('message')->all())->toBe(['Down', 'Recovered after 3m, 12s']);
     $message = app(NotificationMessage::class)->build($recovered);
     expect(new RenderedAlert($message, 'en', 'UTC', 'Heptapod', 'https://heptapod.example')->title())->not->toContain('●', '✓');
 });
@@ -320,6 +320,6 @@ it('keeps component names and recovery facts distinct in a shared timeline', fun
     expect($rows[$events[3]->id]['message'])->toBe('Cleanup: '.$cleanupRecovery);
     expect(json_encode($rows, JSON_THROW_ON_ERROR))->not->toContain('task-private-secret');
 })->with([
-    ['en', 'Failed', 'Recovered after 3m 12s', 'Recovered after 2m'],
-    ['de', 'Fehlgeschlagen', 'Wiederhergestellt nach 3m 12s', 'Wiederhergestellt nach 2m'],
+    ['en', 'Failed', 'Recovered after 3m, 12s', 'Recovered after 2m'],
+    ['de', 'Fehlgeschlagen', 'Wiederhergestellt nach 3 Min., 12 Sek.', 'Wiederhergestellt nach 2 Min.'],
 ]);

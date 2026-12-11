@@ -161,8 +161,13 @@ export default function IncidentsIndex({
                     <EmptyState
                         icon={Siren}
                         title={t('No incidents in the last 30 days')}
+                        // Unfiltered, `types` holds every kind the viewer can see.
                         description={t(
-                            'An incident opens here when a site is down or a check fails.',
+                            types.includes('server')
+                                ? 'incidents.empty.with_servers'
+                                : types.includes('system')
+                                  ? 'incidents.empty.with_system'
+                                  : 'An incident opens here when a site is down or a check fails.',
                         )}
                         filtered={{
                             active: filtersActive(filters),

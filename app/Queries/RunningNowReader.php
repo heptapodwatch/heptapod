@@ -42,7 +42,7 @@ final readonly class RunningNowReader
         $since = CarbonImmutable::now('UTC')->subSeconds(self::OWN_RESULT_SECONDS)->format('Y-m-d H:i:s.uP');
         // The candidates come from the manual-only indexes first; visibility and the current claim are then checked per
         // candidate through checks' primary key, so the work follows manual runs, never the visible checks or the backlog.
-        // A leftover of a replaced lease is not the check's current run (the cast matches RunsReader::lateCount).
+        // A leftover of a replaced lease is not the check's current run (checks.claim_token is a uuid, the attempt's a string).
         /** @var list<\stdClass&object{id: int, active_total: int}> $picked */
         $picked = DB::select(<<<'SQL'
             WITH candidate AS MATERIALIZED (

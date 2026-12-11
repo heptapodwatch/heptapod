@@ -76,7 +76,7 @@ final readonly class NotificationMessage
 
             return new AlertMessage($event->id, AlertSeverity::Info, 'notifications.digest_title', [],
                 $remaining > 0 ? 'notifications.digest_summary_more' : 'notifications.digest_summary', ['count' => $count, 'sites' => $sites, 'remaining' => $remaining],
-                0, 'Heptapod', config()->string('app.url'), null, $event->occurred_at->utc(), null, null, route('sites.index'),
+                0, 'Heptapod', config()->string('app.url'), null, $event->occurred_at->utc(), null, null, route('status'),
                 mail: $destination?->channel === 'mail' ? $this->digests->build($event, $destination) : null);
         }
         // DeliveryPlan sends no alert whose site was deleted.

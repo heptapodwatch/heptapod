@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Events;
 
+use Carbon\CarbonInterval;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Contracts\CheckHeadline;
@@ -76,10 +77,9 @@ final readonly class EventPresenter
                 $count += count(is_array($change['added'] ?? null) ? $change['added'] : []) + count(is_array($change['removed'] ?? null) ? $change['removed'] : []);
             }
         }
-        $durationText = $duration === null ? null : implode(' ', array_filter([
-            intdiv($duration, 60) > 0 ? intdiv($duration, 60).'m' : null,
-            $duration % 60 > 0 ? ($duration % 60).'s' : null,
-        ]));
+        // The two largest units in the active locale's short words, as the incident block's format.duration shows them.
+        $durationText = $duration === null ? null
+            : CarbonInterval::seconds($duration)->cascade()->locale(app()->getLocale())->forHumans(['short' => true, 'parts' => 2, 'join' => ', ']);
         $resultChange = $describeResultChange && $event->type === 'check.result_changed' && $event->from_result !== null && $event->to_result !== null;
         $resultLabel = static fn (CheckResult $result): string => __(match ($result) {
             CheckResult::Succeeded => 'OK', CheckResult::Pending => 'Pending',
@@ -115,7 +115,7 @@ final readonly class EventPresenter
             $event->component_type !== null && ($facts->summaryParams['presentation'] ?? null) === 'direct' && $summary !== null => $summary,
             // A resolution with unverifiable links must not read as a plain recovery.
             $event->type === 'incident.resolved' && in_array($facts->summaryKey, ['broken_links.no_verified_broken_one', 'broken_links.no_verified_broken_other', 'sitemap.no_verified_issues_one', 'sitemap.no_verified_issues_other'], true) => $summary,
-            $duration !== null => __('events.recovered_after', ['duration' => $durationText === '' ? '0s' : $durationText]),
+            $duration !== null => __('events.recovered_after', ['duration' => $durationText]),
             $severity === AlertSeverity::Recovered => __('events.recovered'),
             $event->type === 'dns.records_changed' => __('events.dns_changed', ['count' => $count]),
             ($facts->summaryParams['presentation'] ?? null) === 'direct' && $summary !== null => $summary,

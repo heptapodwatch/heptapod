@@ -269,7 +269,7 @@ return [
         'student' => 'Schüler/Student',
         'subject' => 'Gegenstand',
         'tag' => 'Etikett',
-        'tags' => 'Stichworte',
+        'tags' => 'Tags',
         'teacher' => 'Lehrer',
         'terms' => 'Bedingungen',
         'test_description' => 'Test Beschreibung',

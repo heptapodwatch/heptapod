@@ -36,7 +36,6 @@ declare module '@inertiajs/core' {
                 latest: string | null;
                 security: boolean;
             } | null;
-            lateRunsCount?: number;
             runningNow?: Heptapod.Data.Ui.RunningNowData | null;
             notificationAttention: {
                 id: number;

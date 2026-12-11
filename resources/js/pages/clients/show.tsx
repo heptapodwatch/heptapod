@@ -5,7 +5,8 @@ import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
 import { PageContainer } from '@/components/page-container';
 import { Head } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Plus, Siren } from 'lucide-react';
+import { EmptyState } from '@/components/empty-state';
 import { Link } from '@/components/link';
 import { isCoalescedStateChange, useLiveReload } from '@/hooks/use-live';
 import {
@@ -58,7 +59,11 @@ export default function ClientDetail({
                     <PageHeader
                         headingLevel={2}
                         title={t('Sites')}
-                        description={t('pages.client.description')}
+                        description={t(
+                            client.is_internal
+                                ? 'pages.client.internal_description'
+                                : 'pages.client.description',
+                        )}
                         actions={
                             <>
                                 {can_manage && (
@@ -156,10 +161,12 @@ export default function ClientDetail({
                         scope="client"
                         siteOnly
                         empty={
-                            <ContentState
-                                state="empty"
-                                title="No incidents for this client."
-                                description="Incident activity will appear here when a check fails."
+                            <EmptyState
+                                icon={Siren}
+                                title={t('No incidents for this client.')}
+                                description={t(
+                                    'Incident activity will appear here when a check fails.',
+                                )}
                             />
                         }
                         count={t('preview.latest_incidents', {
