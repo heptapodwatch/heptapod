@@ -91,6 +91,7 @@ export function CheckDetail({
     const sendable =
         auth.canManageChannels &&
         page.client !== null &&
+        !page.client.is_internal &&
         ['broken_links', 'mixed_content', 'sitemap'].includes(check.key) &&
         (check.state === 'failed' || check.state === 'warning') &&
         page.runs.length > 0;

@@ -135,13 +135,8 @@ final class AgencyDemoSeeder extends Seeder
                 $ownerChannel = app(EnsureAccountChannel::class)($owner);
                 NotificationPreference::writeGrid($ownerChannel->id, NotificationPreference::defaults(RecipientKind::User, 'Member'));
                 foreach ($portfolio as $index => [$name, $shortName, $locale, $timezone, $color, $hosts]) {
-                    $values = ['name' => $name, 'short_name' => $shortName, 'locale' => $locale, 'timezone' => $timezone, 'accent_color' => $color];
-                    if ($index === 0) {
-                        $client = Client::query()->where('is_internal', true)->firstOrFail();
-                        $client->update($values);
-                    } else {
-                        $client = Client::query()->create([...$values, 'slug' => Str::slug($name)]);
-                    }
+                    $client = Client::query()->create(['name' => $name, 'short_name' => $shortName, 'locale' => $locale, 'timezone' => $timezone,
+                        'accent_color' => $color, 'slug' => Str::slug($name)]);
                     foreach ($hosts as $friendlyName => $host) {
                         // No observer may enqueue a favicon fetch for these reserved fixture hosts.
                         $site = Site::withoutEvents(fn (): Site => Site::query()->create([
