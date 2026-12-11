@@ -17,7 +17,7 @@ Open incident #{id}: http://monitor.example.test/incidents/{id}
 Open check: http://monitor.example.test/sites/{id}/checks/{id}
 
 You receive this because Golden inbox (ops@golden.example) gets outages.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -62,7 +62,7 @@ body{margin:0;padding:0}a{color:inherit}
 <td style="padding-left:16px;font-size:14px;"><a href="http://monitor.example.test/sites/{id}/checks/{id}" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Open check</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets outages. <a href="http://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets outages. <a href="http://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
 </table></td></tr></table></body></html>
 
 =====
@@ -83,7 +83,7 @@ Still open after maintenance
 Open site: http://monitor.example.test/sites/{id}
 
 You receive this because Golden inbox (ops@golden.example) gets failures.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -117,7 +117,7 @@ body{margin:0;padding:0}a{color:inherit}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="http://monitor.example.test/sites/{id}" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Open site</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets failures. <a href="http://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets failures. <a href="http://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
 </table></td></tr></table></body></html>
 
 =====
@@ -138,7 +138,7 @@ Open as of Oct 30, 2026, 10:15 CET
 Open sites: http://monitor.example.test/sites
 
 You receive this because Golden inbox (ops@golden.example) gets the daily summary.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -170,7 +170,7 @@ body{margin:0;padding:0}a{color:inherit}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="http://monitor.example.test/sites" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Open sites</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets the daily summary. <a href="http://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets the daily summary. <a href="http://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Golden Monitor · monitor.example.test</p></td></tr>
 </table></td></tr></table></body></html>
 
 =====

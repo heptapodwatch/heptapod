@@ -16,7 +16,7 @@ Open incident #{id}: http://monitor.example.test/incidents/{id}
 Open check: http://monitor.example.test/sites/{id}/checks/{id}
 
 You receive this because Golden inbox (ops@golden.example) gets outages.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -47,7 +47,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 </table>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/incidents/{id}">Open incident #{id} →</a><br><a href="http://monitor.example.test/sites/{id}/checks/{id}">Open check</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets outages. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Change notifications</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets outages. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Change notifications</a></p>
 </div>
 </body></html>
 
@@ -71,7 +71,7 @@ At recovery: Site is reachable · 10:15 CET
 Open incident #{id}: http://monitor.example.test/incidents/{id}
 
 You receive this because Golden inbox (ops@golden.example) gets recoveries.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -94,7 +94,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>At recovery: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">Site is reachable · 10:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/incidents/{id}">Open incident #{id} →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets recoveries. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Change notifications</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets recoveries. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Change notifications</a></p>
 </div>
 </body></html>
 
@@ -115,7 +115,7 @@ Open as of Oct 30, 2026, 10:15 CET
 Open sites: http://monitor.example.test/sites
 
 You receive this because Golden inbox (ops@golden.example) gets the daily summary.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -135,7 +135,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="overflow-wrap:anywhere;word-break:break-word;">Golden shop (Golden client · shop.golden.example/digest-b) · Performance · Warning</div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/sites">Open sites →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets the daily summary. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Change notifications</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets the daily summary. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Change notifications</a></p>
 </div>
 </body></html>
 
@@ -156,7 +156,7 @@ Still open after maintenance
 Open site: http://monitor.example.test/sites/{id}
 
 You receive this because Golden inbox (ops@golden.example) gets failures.
-Change notifications: http://monitor.example.test/settings/notifications/team
+Change notifications: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -176,7 +176,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="overflow-wrap:anywhere;word-break:break-word;">Certificate · Failed · since Oct 30, 2026, 09:15 CET</div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/sites/{id}">Open site →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets failures. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Change notifications</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">You receive this because Golden inbox (ops@golden.example) gets failures. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Change notifications</a></p>
 </div>
 </body></html>
 

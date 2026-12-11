@@ -25,6 +25,8 @@ export default function ClientNotifications({
                 />
                 <RecipientSettings
                     page={settings}
+                    pageProp="settings"
+                    title={t('recipient_settings.channels.title')}
                     scopeDescription={t('recipient_settings.client.scope', {
                         count: settings.site_count,
                     })}

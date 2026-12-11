@@ -100,6 +100,7 @@ Status answers "does anything need me?" for everything Heptapod watches: one box
 - `SchemaFields` derives full-width lists and URLs, monospace URL entry, and syntax hints from field kinds and validation rules. Long check settings sheets declare groups in schema presentation and render them with `FormSection`.
 - One page, one form, one bar. Every inline field on a page is a draft of that page's one form, saved through `FormActions`. No per-section or per-card Save, no inline edit that applies at once, never a second bar (move the second form into a sheet). Read-only controls are not drafts: a read-only step (Oh Dear import's Show plan) acts at once and saves nothing. A page that works only through sheets and dialogs has no bar.
 - Everything outside the form is a button that names its effect: "Change…" opens a SheetForm, delete opens a ConfirmDialog, one-shot actions act at once.
+- A setting that is edited in a sheet shows as one sentence with a Change… button (`SettingSummary`); someone who may not change it sees the sentence without the button.
 - Choice controls, by case:
   - 2–4 fixed options: `RadioGroup`;
   - consequence-led options, or 5–8 stored options with descriptions: `RadioCards`;
@@ -220,7 +221,7 @@ The site page answers "Is this site OK?": the header states the site state, the 
 - The header headline is the check's headline; no site state or site actions on a check page.
 - A turned-off check says "This check is turned off", never "Paused".
 - Evidence shows only what was recorded; never invent facts (a served IP, a chain trust) or a number guessed from generic parameters.
-- Alert sensitivity choices are `RadioCards`; the "What you would receive" preview derives from the actual timing, never fixed lengths.
+- Alert sensitivity choices are `RadioCards`; the "What you would receive" preview derives from the actual timing, never fixed lengths. The custom fields and the preview sit behind one disclosure, open while Custom is saved or a field has an error.
 
 ## Incident episode
 

@@ -30,6 +30,6 @@ final readonly class EmailPreviewSample
             blocks: [new TableBlock($line('table'), [$line('time'), $line('result'), $line('response')],
                 [[new Cell('14:02 UTC', mono: true), new Cell($line('reason'), mono: true, tone: MailTone::Down), new Cell('370 ms', mono: true)]])],
             primary: ['label' => $line('open_incident'), 'url' => $url.'/incidents'], secondary: ['label' => $line('open_check'), 'url' => $url.'/sites'],
-            routingLabel: $line('change_notifications'), routingUrl: $url.'/settings/notifications', design: $design);
+            routingLabel: $line('change_notifications'), routingUrl: $url.'/settings/alerts#you', design: $design);
     }
 }

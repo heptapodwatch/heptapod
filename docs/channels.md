@@ -5,7 +5,7 @@ description: Connect Slack, Discord, Google Chat, Microsoft Teams, Telegram, Pus
 
 Heptapod connects directly to your chat and push tools using a bot token or webhook URL you create. Because self-hosted instances do not share a central OAuth callback, your credentials stay inside your own instance.
 
-Add any channel under **Settings → Notifications** (team), **Settings → My notifications** (personal), or **Client → Notifications** (client) using **Add channel**, then select **Send test** to verify it. For email channels, see [email setup](./email-and-client-updates.md#email-setup). For generic JSON webhooks, see [webhook receivers](./webhook-receivers.md).
+Add any channel under **Settings → Alerts** (**Team channels** or **Your channels**) or **Client → Notifications** (client) using **Add channel**, then select **Send test** to verify it. For email channels, see [email setup](./email-and-client-updates.md#email-setup). For generic JSON webhooks, see [webhook receivers](./webhook-receivers.md).
 
 ## Before you start
 

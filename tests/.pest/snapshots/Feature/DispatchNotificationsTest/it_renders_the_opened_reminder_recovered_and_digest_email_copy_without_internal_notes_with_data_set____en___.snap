@@ -12,7 +12,7 @@ Open incident #{id}: https://monitor.example.test/incidents/{id}
 Open check: https://monitor.example.test/sites/{site}/checks/{check}
 
 You receive this because Ops (ops@example.test) gets outages.
-Change notifications: https://monitor.example.test/settings/notifications/team
+Change notifications: https://monitor.example.test/settings/alerts#team
 Heptapod · localhost
 
 -- HTML --
@@ -57,7 +57,7 @@ body{margin:0;padding:0}a{color:inherit}
 <td style="padding-left:16px;font-size:14px;"><a href="https://monitor.example.test/sites/{site}/checks/{check}" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Open check</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets outages. <a href="https://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets outages. <a href="https://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
 </table></td></tr></table></body></html>
 
 ---
@@ -73,7 +73,7 @@ Open incident #{id}: https://monitor.example.test/incidents/{id}
 Snooze reminders: https://monitor.example.test/incidents/{id}#snooze
 
 You receive this because Ops (ops@example.test) gets outages.
-Change notifications: https://monitor.example.test/settings/notifications/team
+Change notifications: https://monitor.example.test/settings/alerts#team
 Heptapod · localhost
 
 -- HTML --
@@ -105,7 +105,7 @@ body{margin:0;padding:0}a{color:inherit}
 <td style="padding-left:16px;font-size:14px;"><a href="https://monitor.example.test/incidents/{id}#snooze" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Snooze reminders</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets outages. <a href="https://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets outages. <a href="https://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
 </table></td></tr></table></body></html>
 
 ---
@@ -124,7 +124,7 @@ At recovery: Site is reachable · 03:30 CEST
 Open incident #{id}: https://monitor.example.test/incidents/{id}
 
 You receive this because Ops (ops@example.test) gets recoveries.
-Change notifications: https://monitor.example.test/settings/notifications/team
+Change notifications: https://monitor.example.test/settings/alerts#team
 Heptapod · localhost
 
 -- HTML --
@@ -162,7 +162,7 @@ body{margin:0;padding:0}a{color:inherit}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="https://monitor.example.test/incidents/{id}" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Open incident #{id}</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets recoveries. <a href="https://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets recoveries. <a href="https://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
 </table></td></tr></table></body></html>
 
 ---
@@ -177,7 +177,7 @@ Open as of Oct 5, 2026, 08:00 CEST
 Open sites: https://monitor.example.test/sites
 
 You receive this because Ops (ops@example.test) gets the daily summary.
-Change notifications: https://monitor.example.test/settings/notifications/team
+Change notifications: https://monitor.example.test/settings/alerts#team
 Heptapod · localhost
 
 -- HTML --
@@ -208,5 +208,5 @@ body{margin:0;padding:0}a{color:inherit}
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0;"><tr><td class="btn-primary" style="background:#101418;border-radius:16px;"><a href="https://monitor.example.test/sites" style="display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;">Open sites</a></td>
 </tr></table>
 </td></tr></table></td></tr>
-<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets the daily summary. <a href="https://monitor.example.test/settings/notifications/team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
+<tr><td class="px" style="padding:16px 28px 0;font-size:12px;line-height:18px;"><p class="c-fg3" style="margin:0 0 6px;color:#5c6771;">You receive this because Ops (ops@example.test) gets the daily summary. <a href="https://monitor.example.test/settings/alerts#team" class="c-fg2" style="color:#3f4952;text-decoration:underline;">Change notifications</a></p><p class="c-fg3" style="margin:0;color:#5c6771;">Heptapod · localhost</p></td></tr>
 </table></td></tr></table></body></html>

@@ -113,7 +113,7 @@ beforeEach(() => {
     toast.mockClear();
     toast.success.mockClear();
     toast.error.mockClear();
-    window.history.replaceState(null, '', '/settings/notifications/team');
+    window.history.replaceState(null, '', '/settings/alerts');
     vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -150,6 +150,7 @@ function channel(overrides: Partial<Channel> = {}): Channel {
         locale: 'en',
         timezone: null,
         scope_client_id: null,
+        scope_client_name: null,
         check_types: null,
         attention_reason: null,
         last_outcome: null,
@@ -194,8 +195,49 @@ function page(channels: Channel[]): SettingsPage {
 
 const show = (channels: Channel[]) =>
     render(
-        <RecipientSettings page={page(channels)} scopeDescription="scope" />,
+        <RecipientSettings
+            page={page(channels)}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
     );
+/** The schedule is one sentence; Change… opens its sheet. */
+const openSchedule = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Change…' }));
+    return screen.getByRole('dialog');
+};
+
+it('names the one client and the check types a channel is limited to in its sentence', () => {
+    render(
+        <RecipientSettings
+            page={{
+                ...page([
+                    channel({
+                        scope_client_id: 4,
+                        scope_client_name: 'Kestrel Mobility',
+                        check_types: ['uptime', 'certificate_health'],
+                    }),
+                    channel({ id: 8, label: 'Ops hook' }),
+                ]),
+                check_types: [
+                    { value: 'uptime', label_key: 'Uptime' },
+                    { value: 'certificate_health', label_key: 'Certificate' },
+                ],
+            }}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
+    );
+    const row = (label: string) =>
+        screen.getByText(label).closest('[data-channel]')!.textContent;
+    expect(row('Slack #alerts')).toContain(
+        'recipient_settings.sentence.only_client(client=Kestrel Mobility) recipient_settings.sentence.only_types(types=Uptime recipient_settings.and Certificate,count=2)',
+    );
+    expect(row('Ops hook')).not.toContain('only_client');
+    expect(row('Ops hook')).not.toContain('only_types');
+});
 
 it('summarises each channel from its grid and marks a changed one Custom', () => {
     show([channel()]);
@@ -256,10 +298,9 @@ it('marks nothing as changed when a channel has no known starting grid', async (
 
 it('keeps the schedule unsaveable while a typed time is not a time, and says why', () => {
     show([channel()]);
+    openSchedule();
     const save = () =>
-        screen
-            .getAllByRole('button', { name: 'Save' })
-            .at(-1) as HTMLButtonElement;
+        screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     fireEvent.click(
         screen.getByRole('checkbox', {
             name: 'recipient_settings.schedule.weekends',
@@ -311,12 +352,13 @@ it('shows a refused schedule save at its field and never says it was saved', asy
         },
     });
     show([channel()]);
+    openSchedule();
     fireEvent.click(
         screen.getByRole('checkbox', {
             name: 'recipient_settings.schedule.weekends',
         }),
     );
-    fireEvent.click(screen.getAllByRole('button', { name: 'Save' }).at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(
         await screen.findByText('Choose at least one day for the digest.'),
     ).toBeTruthy();
@@ -409,6 +451,8 @@ it('shows a refused channel setting at its field, under its label, and never say
                 ...page([]),
                 channel_types: [mailChannelType],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -446,6 +490,8 @@ it('reopens a collapsed connection and associates the save error with its field'
                 ]),
                 channel_types: [mailChannelType],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -522,6 +568,8 @@ it('tells same-named sites apart in the exception picker, its chips and the chan
                 ...page([channel({ muted_site_ids: [3] })]),
                 muted_sites: [kestrel],
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -550,6 +598,7 @@ it('tells same-named sites apart in the exception picker, its chips and the chan
 
 it('blocks saving a digest without a day and says so', () => {
     show([channel()]);
+    openSchedule();
     for (const day of [
         'Monday',
         'Tuesday',
@@ -560,9 +609,9 @@ it('blocks saving a digest without a day and says so', () => {
         'Sunday',
     ])
         fireEvent.click(screen.getByRole('button', { name: day }));
-    const save = screen
-        .getAllByRole('button', { name: 'Save' })
-        .at(-1) as HTMLButtonElement;
+    const save = screen.getByRole('button', {
+        name: 'Save',
+    }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     expect(
         screen.getByText('recipient_settings.schedule.no_days'),
@@ -605,6 +654,8 @@ it('names same-named sites of one client and host apart by their address in chip
                 ...page([channel({ muted_site_ids: [10, 11, 12, 14] })]),
                 muted_sites: muted,
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -672,6 +723,8 @@ it("keeps chips apart by address even where a name looks like another site's det
                 ...page([channel({ muted_site_ids: [10, 12] })]),
                 muted_sites: sites.filter(({ id }) => id !== 11),
             }}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -714,6 +767,8 @@ it('saves channel preference and site-mute changes in a single atomic request', 
     render(
         <RecipientSettings
             page={page([channel({ muted_site_ids: [3] })])}
+            pageProp="settings"
+            title="Channels"
             scopeDescription="scope"
         />,
     );
@@ -750,43 +805,86 @@ it('saves channel preference and site-mute changes in a single atomic request', 
 });
 
 it('reads ?channel= from the Inertia page URL rather than window.location.search', async () => {
-    window.history.replaceState(null, '', '/settings/notifications/team');
-    mockedPageUrl = '/settings/notifications/team?channel=7';
+    window.history.replaceState(null, '', '/settings/alerts');
+    mockedPageUrl = '/settings/alerts?channel=7';
     show([channel()]);
     expect(await screen.findByRole('dialog')).toBeTruthy();
 });
 
-it('clears invalid schedule time drafts and unblocks saving on Discard', () => {
-    show([channel()]);
-    const quietFrom = () =>
-        screen.getByLabelText(
-            'recipient_settings.schedule.quiet_from',
-        ) as HTMLInputElement;
-    const discard = () =>
-        screen.getByRole('button', { name: 'Discard' }) as HTMLButtonElement;
-    const save = () =>
-        screen
-            .getAllByRole('button', { name: 'Save' })
-            .at(-1) as HTMLButtonElement;
-
-    fireEvent.change(quietFrom(), { target: { value: '2561' } });
-    fireEvent.blur(quietFrom());
-    expect(quietFrom().getAttribute('aria-invalid')).toBe('true');
-    expect(discard().disabled).toBe(false);
-    expect(save().disabled).toBe(true);
-
-    fireEvent.click(discard());
-    expect(quietFrom().value).toBe('');
-    expect(quietFrom().getAttribute('aria-invalid')).toBeNull();
+it('states the schedule in one sentence and saves a changed one from its sheet', async () => {
+    const { rerender } = show([channel()]);
     expect(
-        screen.queryByText('Enter the time in 24-hour format (HH:MM).'),
-    ).toBeNull();
-    expect(discard().disabled).toBe(true);
-
+        screen.getByText(/recipient_settings\.schedule\.summary/).textContent,
+    ).toBe(
+        'recipient_settings.schedule.summary.no_quiet recipient_settings.schedule.summary.digest_daily(time=08:00,timezone=Europe/Berlin)',
+    );
+    const sheet = openSchedule();
+    const save = within(sheet).getByRole('button', {
+        name: 'Save',
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
     fireEvent.click(
-        screen.getByRole('checkbox', {
+        within(sheet).getByRole('checkbox', {
             name: 'recipient_settings.schedule.weekends',
         }),
     );
-    expect(save().disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(requests).toEqual([
+        {
+            method: 'patch',
+            url: '/notification-schedules/team',
+            body: expect.objectContaining({ quiet_weekends: true }),
+        },
+    ]);
+    expect(toast.success).toHaveBeenCalledWith(
+        'recipient_settings.schedule.saved',
+    );
+
+    // The reload brings the saved schedule; quiet weekends leave Saturday and Sunday without a digest.
+    const before = page([channel()]);
+    const saved = {
+        ...before,
+        schedule: {
+            ...before.schedule,
+            quiet_start: '22:00',
+            quiet_end: '07:00',
+            quiet_weekends: true,
+        },
+    };
+    rerender(
+        <RecipientSettings
+            page={saved}
+            pageProp="settings"
+            title="Channels"
+            scopeDescription="scope"
+        />,
+    );
+    expect(
+        screen.getByText(/recipient_settings\.schedule\.summary/).textContent,
+    ).toBe(
+        'recipient_settings.schedule.summary.quiet_and_weekends(from=22:00,until=07:00) recipient_settings.schedule.summary.digest_days(time=08:00,timezone=Europe/Berlin,days=Mon–Fri)',
+    );
+});
+
+it('drops an unsaved schedule draft when its sheet is cancelled', () => {
+    show([channel()]);
+    openSchedule();
+    fireEvent.change(
+        screen.getByLabelText('recipient_settings.schedule.quiet_from'),
+        { target: { value: '2561' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    openSchedule();
+    const quietFrom = screen.getByLabelText(
+        'recipient_settings.schedule.quiet_from',
+    ) as HTMLInputElement;
+    expect(quietFrom.value).toBe('');
+    expect(quietFrom.getAttribute('aria-invalid')).toBeNull();
+    expect(
+        (screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement)
+            .disabled,
+    ).toBe(true);
 });

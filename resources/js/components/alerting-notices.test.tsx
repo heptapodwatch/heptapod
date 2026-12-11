@@ -48,7 +48,7 @@ it('warns that no monitored check has an alert route and leads to the team chann
         screen.getByText('No monitored check has an alert route.'),
     ).toBeTruthy();
     expect(screen.getByRole('link').getAttribute('href')).toBe(
-        '/settings/notifications/team',
+        '/settings/alerts#team',
     );
 });
 
@@ -65,7 +65,7 @@ it('warns that paused is not fine when no check is active, not that alerts have 
     ).toBeNull();
 });
 
-it('names each channel that needs attention; a member is led to their own channels', () => {
+it('names each channel that needs attention and leads to Settings › Alerts', () => {
     show({
         auth: { canManageChannels: false },
         notificationAttention: [
@@ -79,7 +79,7 @@ it('names each channel that needs attention; a member is led to their own channe
         ),
     ).toBeTruthy();
     expect(screen.getByRole('link').getAttribute('href')).toBe(
-        '/settings/notifications',
+        '/settings/alerts',
     );
 });
 

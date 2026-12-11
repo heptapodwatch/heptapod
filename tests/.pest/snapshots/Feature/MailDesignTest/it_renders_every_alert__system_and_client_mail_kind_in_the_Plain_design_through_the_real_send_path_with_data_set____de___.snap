@@ -16,7 +16,7 @@ Störung #{id} öffnen: http://monitor.example.test/incidents/{id}
 Prüfung öffnen: http://monitor.example.test/sites/{id}/checks/{id}
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Ausfälle erhält.
-Benachrichtigungen ändern: http://monitor.example.test/settings/notifications/team
+Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -47,7 +47,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 </table>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/incidents/{id}">Störung #{id} öffnen →</a><br><a href="http://monitor.example.test/sites/{id}/checks/{id}">Prüfung öffnen</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Ausfälle erhält. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Ausfälle erhält. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
 </div>
 </body></html>
 
@@ -71,7 +71,7 @@ Bei Wiederherstellung: Website ist erreichbar · 10:15 CET
 Störung #{id} öffnen: http://monitor.example.test/incidents/{id}
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Entwarnungen erhält.
-Benachrichtigungen ändern: http://monitor.example.test/settings/notifications/team
+Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -94,7 +94,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div>Bei Wiederherstellung: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;">Website ist erreichbar · 10:15 CET</span></div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/incidents/{id}">Störung #{id} öffnen →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Entwarnungen erhält. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) Entwarnungen erhält. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
 </div>
 </body></html>
 
@@ -115,7 +115,7 @@ Offen, Stand 30. Okt 2026, 10:15 CET
 Websites öffnen: http://monitor.example.test/sites
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält.
-Benachrichtigungen ändern: http://monitor.example.test/settings/notifications/team
+Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -135,7 +135,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="overflow-wrap:anywhere;word-break:break-word;">Golden shop (Golden client · shop.golden.example/digest-b) · Leistung · Warnung</div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/sites">Websites öffnen →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) die tägliche Zusammenfassung erhält. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
 </div>
 </body></html>
 
@@ -156,7 +156,7 @@ Nach der Wartung weiterhin offen
 Website öffnen: http://monitor.example.test/sites/{id}
 
 Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) fehlgeschlagene Prüfungen erhält.
-Benachrichtigungen ändern: http://monitor.example.test/settings/notifications/team
+Benachrichtigungen ändern: http://monitor.example.test/settings/alerts#team
 Golden Monitor · monitor.example.test
 
 -- HTML --
@@ -176,7 +176,7 @@ body{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,
 <div style="overflow-wrap:anywhere;word-break:break-word;">Zertifikat · Fehlgeschlagen · seit 30. Okt 2026, 09:15 CET</div>
 </div>
 <p style="margin:16px 0 12px;"><a href="http://monitor.example.test/sites/{id}">Website öffnen →</a></p>
-<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) fehlgeschlagene Prüfungen erhält. <a href="http://monitor.example.test/settings/notifications/team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
+<p class="muted" style="margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;">Sie erhalten diese E-Mail, weil Golden inbox (ops@golden.example) fehlgeschlagene Prüfungen erhält. <a href="http://monitor.example.test/settings/alerts#team" style="color:#5c6771;">Benachrichtigungen ändern</a></p>
 </div>
 </body></html>
 

@@ -33,6 +33,7 @@ import { ChannelGlyph } from '@/components/recipient-settings/channel-glyph';
 import {
     channelDefaults,
     channelGrid,
+    channelLimits,
     channelSentence,
     channelTarget,
     differsFromDefaults,
@@ -473,6 +474,7 @@ export function ChannelSheet({
                 >
                     {channelSentence({
                         t,
+                        ...channelLimits(channel, page, t),
                         kind: page.recipient_kind,
                         grid,
                         digestTime: page.schedule.digest_time,

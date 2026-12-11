@@ -8,6 +8,7 @@ use Heptapod\Enums\AlertReminders;
 use Heptapod\Models\Check;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
+use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-26T10:00:00Z'));
@@ -19,20 +20,20 @@ function customSensitivity(): array
     return ['alert_after_minutes' => 3, 'alert_recovery_checks' => 2, 'alert_confirms_other_checks' => true, 'alert_reminders' => 'standard'];
 }
 
-it('shows the Relaxed team default and saves a custom combination and a preset on its own settings page', function (string $role): void {
+it('shows the Relaxed team default and saves a custom combination and a preset on Settings › Alerts', function (string $role): void {
     $user = User::factory()->create()->assignRole($role);
     $version = $this->actingAs($user)->get('/settings/profile')->assertOk()->inertiaPage()['version'];
     $page = fn () => $this->get('/settings/alerts', ['X-Inertia' => 'true', 'X-Inertia-Version' => $version])->assertOk()
         ->assertJsonPath('component', 'settings/alerts');
 
-    $page()->assertJsonPath('props.saved', ['alert_after_minutes' => 30, 'alert_recovery_checks' => 3,
+    $page()->assertJsonPath('props.sensitivity.saved', ['alert_after_minutes' => 30, 'alert_recovery_checks' => 3,
         'alert_confirms_other_checks' => true, 'alert_reminders' => 'daily', 'inherited' => false, 'preset' => 'relaxed']);
     $this->from('/settings/alerts')->put('/settings/alerts', customSensitivity())->assertRedirect('/settings/alerts')->assertSessionHasNoErrors();
-    $page()->assertJsonPath('props.saved', [...customSensitivity(), 'inherited' => false, 'preset' => null]);
+    $page()->assertJsonPath('props.sensitivity.saved', [...customSensitivity(), 'inherited' => false, 'preset' => null]);
     // Values equal to a preset show that preset: the preset is derived, not stored.
     $this->put('/settings/alerts', ['alert_after_minutes' => 60, 'alert_recovery_checks' => 3, 'alert_confirms_other_checks' => true, 'alert_reminders' => 'daily'])
         ->assertSessionHasNoErrors();
-    $page()->assertJsonPath('props.saved.preset', 'patient');
+    $page()->assertJsonPath('props.sensitivity.saved.preset', 'patient');
 })->with(['Owner', 'Admin']);
 
 it('rejects invalid alert sensitivity without changing the saved settings', function (): void {
@@ -45,10 +46,12 @@ it('rejects invalid alert sensitivity without changing the saved settings', func
         ->toBe([30, 3, true, AlertReminders::Daily]);
 });
 
-it('keeps team alert settings unavailable to a Member', function (): void {
+it('shows a Member the team alert sensitivity but refuses their change', function (): void {
     $user = User::factory()->member()->create();
-    $this->actingAs($user)->get('/settings/alerts')->assertForbidden();
+    $this->actingAs($user)->get('/settings/alerts')->assertOk()
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('sensitivity.saved.preset', 'relaxed'));
     $this->put('/settings/alerts', customSensitivity())->assertForbidden();
+    expect(app(InstanceSettings::class)->alert_after_minutes)->toBe(30);
 });
 
 it('saves a custom site override, reads it on the site page and the API, and returns to the team default', function (): void {

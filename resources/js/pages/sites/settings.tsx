@@ -5,6 +5,8 @@ import { ClientCreateSheet } from '@/components/client-create-sheet';
 import { ClientField } from '@/components/client-field';
 import { SiteServerField } from '@/components/server-manage';
 import { SiteAlertSensitivity } from '@/components/alert-sensitivity-form';
+import { TextLink } from '@/components/text-link';
+import { edit as alertsSettings } from '@/routes/settings/alerts';
 import { SiteAvatar } from '@/components/site-avatar';
 import { useLiveReload } from '@/hooks/use-live';
 import { refresh as refreshIcon } from '@/routes/sites/icon';
@@ -642,18 +644,22 @@ export default function SiteSettings({
                 {showSensitivity && (
                     <div id="alerts" className="scroll-mt-4">
                         <FormSection
-                            title={t('alert_sensitivity.alerts')}
+                            title={t('Alerts')}
                             description={t('site_settings.alerts_description')}
                         >
-                            {showSensitivity && (
-                                <SiteAlertSensitivity
-                                    siteId={site.id}
-                                    saved={alert_sensitivity}
-                                    team={team_alert_sensitivity}
-                                    presets={alert_sensitivity_presets}
-                                    bounds={alert_sensitivity_bounds}
-                                />
-                            )}
+                            <SiteAlertSensitivity
+                                siteId={site.id}
+                                saved={alert_sensitivity}
+                                team={team_alert_sensitivity}
+                                presets={alert_sensitivity_presets}
+                                bounds={alert_sensitivity_bounds}
+                            />
+                            <p className="text-sm text-muted-foreground">
+                                {t('site_settings.alerts_routing')}{' '}
+                                <TextLink href={alertsSettings.url()}>
+                                    {t('Alerts')}
+                                </TextLink>
+                            </p>
                         </FormSection>
                     </div>
                 )}

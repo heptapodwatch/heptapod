@@ -122,6 +122,16 @@ final class NotificationDestination extends Model
         return $this->belongsTo(Client::class);
     }
 
+    /**
+     * The one client a team channel is limited to; null hears about every site.
+     *
+     * @return BelongsTo<Client, $this>
+     */
+    public function limitedToClient(): BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'scope_client_id');
+    }
+
     /** @return HasMany<Delivery, $this> */
     public function deliveries(): HasMany
     {

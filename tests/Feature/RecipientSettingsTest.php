@@ -534,12 +534,14 @@ it('counts every channel type in the incident timeline and lists repairs only to
         ->where('notificationAttention', fn ($rows): bool => collect($rows)->pluck('id')->all() === [$own->id]));
 });
 
-it('reads the settings page with a fixed number of queries and exposes the stored migration report on the team page only', function (): void {
+it('reads the settings page with a fixed number of queries, whatever its channels are limited to, and exposes the stored migration report on the team page only', function (): void {
     $owner = recipientUser('Owner');
     $site = Site::factory()->create();
     $addChannels = static function (int $count) use ($site): void {
         for ($i = 0; $i < $count; $i++) {
-            $channel = notificationRoute(NotificationDestination::factory()->create(), [NotificationCategory::Outage]);
+            // Each channel is limited to its own client and to check types, so the client names would cost a query per channel.
+            $channel = notificationRoute(NotificationDestination::factory()->create(['scope_client_id' => Client::factory()->create(['name' => 'Kestrel '.$i])->id,
+                'check_types' => [CheckKey::Uptime->value]]), [NotificationCategory::Outage]);
             notificationMuteSite($channel, $site->id);
             Delivery::query()->create(['event_id' => Event::factory()->create()->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(),
                 'suppression_evaluated_at' => now()]);
@@ -564,7 +566,8 @@ it('reads the settings page with a fixed number of queries and exposes the store
     [$many, $manyQueries] = $measure();
 
     expect($few->json('channels'))->toHaveCount(2)->and($many->json('channels'))->toHaveCount(12);
-    expect($many->json('channels.11'))->toMatchArray(['muted_site_ids' => [$site->id], 'queued_count' => 1]);
+    expect($many->json('channels.11'))->toMatchArray(['muted_site_ids' => [$site->id], 'queued_count' => 1, 'scope_client_name' => 'Kestrel 9',
+        'check_types' => [CheckKey::Uptime->value]]);
     // Site exceptions carry what tells same-named sites apart: client, host and icon.
     expect(collect($many->json('muted_sites'))->firstWhere('id', $site->id))->toMatchArray(['client_name' => $site->client?->name,
         'host' => parse_url($site->url, PHP_URL_HOST), 'url' => $site->url, 'icon_backing' => 'none']);
@@ -588,8 +591,8 @@ it('shows the stored migration report until the Owner dismisses it for the insta
     $this->deleteJson($dismiss)->assertNoContent();
 
     $this->getJson(route('settings.notifications.team.data'))->assertOk()->assertJsonPath('migration_report', null);
-    $this->actingAs($admin)->get(route('settings.notifications.team'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('settings.migration_report', null));
+    $this->actingAs($admin)->get(route('settings.alerts.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+        ->where('team.migration_report', null));
     expect(Activity::query()->where('event', 'notifications.migration_report_dismissed')->sole()->causer_id)->toBe($owner->id)
         ->and(Activity::query()->where('event', 'notifications.migrated')->count())->toBe($reports);
 });

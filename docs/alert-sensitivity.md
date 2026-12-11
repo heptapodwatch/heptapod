@@ -5,7 +5,7 @@ description: Tune outage delays, confirming runs, Down reminders, outage groupin
 
 Alert sensitivity controls how long a problem must persist before Heptapod sends an alert and how often reminders follow. It only delays or skips notifications; your incidents, check runs, and uptime history remain complete.
 
-Set your team default in **Settings → Alert sensitivity**, or override it for an individual site in **Site settings → Alerts**. Sites inherit the team default (which starts on **Relaxed**) unless you override them.
+Owners and Admins set the team default in **Settings → Alerts** under **Alert sensitivity** (select **Change…**), or override it for an individual site in **Site settings → Alerts**. Members see the team default there without changing it. Sites inherit the team default (which starts on **Relaxed**) unless you override them.
 
 ## Alert sensitivity presets
 
@@ -19,7 +19,7 @@ Each sensitivity profile combines four settings. Picking a preset fills all four
 | **Patient**  | 60                           | 3                            | Yes                       | Once, after a day        |
 | **Custom**   | 2–60                         | 1–10                         | Yes or No                 | Either schedule          |
 
-- The form highlights whichever preset matches all four settings, or **Custom** when your combination does not match a preset.
+- The sheet highlights whichever preset matches all four settings, or **Custom** when your combination does not match a preset. The four fields and the preview sit under **Custom timing and example**, which opens on its own while **Custom** is saved.
 - A site set to **Team default** shows the team settings read-only and follows future changes to the team default.
 - Changes to **Alert after** and **Recovery after** apply to new outages, not an outage already in progress. Changes to **Wait for a confirming run** and **Down reminders** apply immediately, including to open incidents.
 - The **What you would receive** preview illustrates example outages with your current settings so you can see exactly when opening alerts, reminders, and recoveries would go out.

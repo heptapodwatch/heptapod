@@ -9,9 +9,10 @@ import {
     visibleNavigation,
 } from '@/lib/navigation';
 
-const groupLabels: Record<(typeof settingsGroups)[number], string> = {
+// Alerts is one page: its group has no label, so the entry and a group never share a word.
+const groupLabels: Record<(typeof settingsGroups)[number], string | null> = {
     You: 'settings.group.you',
-    Alerts: 'settings.group.alerts',
+    Alerts: null,
     Team: 'Team',
     Instance: 'Instance',
 };
@@ -32,7 +33,10 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
             phone="tabs"
             groups={settingsGroups.map((group) => ({
                 key: group,
-                label: t(groupLabels[group]),
+                label:
+                    groupLabels[group] === null
+                        ? undefined
+                        : t(groupLabels[group]),
                 entries: items
                     .filter((entry) => entry.group === group)
                     .map((entry) => ({

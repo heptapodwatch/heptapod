@@ -4,7 +4,7 @@ use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\Notifications\DismissNotificationMigrationReportController;
 use Heptapod\Http\Controllers\Notifications\OwnNotificationSettingsController;
 use Heptapod\Http\Controllers\Notifications\TeamNotificationSettingsController;
-use Heptapod\Http\Controllers\Settings\AlertSensitivityController;
+use Heptapod\Http\Controllers\Settings\AlertsController;
 use Heptapod\Http\Controllers\Settings\ApiTokensController;
 use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
 use Heptapod\Http\Controllers\Settings\EmailController;
@@ -22,6 +22,7 @@ use Heptapod\Http\Controllers\Settings\SecurityController;
 use Heptapod\Http\Controllers\Settings\StartOhDearImportController;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function (): void {
@@ -49,7 +50,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('settings/api-tokens/data', [ApiTokensController::class, 'index'])->name('settings.api-tokens.data');
     Route::post('settings/api-tokens', [ApiTokensController::class, 'store'])->name('settings.api-tokens.store');
     Route::delete('settings/api-tokens/{token}', [ApiTokensController::class, 'destroy'])->whereNumber('token')->name('settings.api-tokens.destroy');
-    Route::get('settings/notifications', [OwnNotificationSettingsController::class, 'edit'])->name('settings.notifications.edit');
+    Route::get('settings/alerts', [AlertsController::class, 'edit'])->name('settings.alerts.edit');
     Route::get('settings/notifications/data', [OwnNotificationSettingsController::class, 'show'])->name('settings.notifications.data');
 
     Route::middleware('can:'.Capability::Manage->value)->group(function (): void {
@@ -68,9 +69,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::post('settings/import/ohdear/runs/{run}/start', StartOhDearImportController::class)->whereUuid('run')->middleware('throttle:6,1')->name('settings.import.ohdear.runs.start');
         Route::get('settings/import/ohdear/runs/{run}', [ImportOhDearController::class, 'show'])->whereUuid('run')->name('settings.import.ohdear.runs.show');
         Route::post('settings/import/ohdear/runs/{run}/retry', RetryOhDearImportController::class)->whereUuid('run')->middleware('throttle:6,1')->name('settings.import.ohdear.runs.retry');
-        Route::get('settings/alerts', [AlertSensitivityController::class, 'edit'])->name('settings.alerts.edit');
-        Route::put('settings/alerts', [AlertSensitivityController::class, 'update'])->name('settings.alerts.update');
-        Route::get('settings/notifications/team', [TeamNotificationSettingsController::class, 'edit'])->name('settings.notifications.team');
+        Route::put('settings/alerts', [AlertsController::class, 'update'])->name('settings.alerts.update');
         Route::get('settings/notifications/team/data', [TeamNotificationSettingsController::class, 'show'])->name('settings.notifications.team.data');
     });
 
@@ -87,6 +86,19 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::delete('settings/notifications/team/migration-report', DismissNotificationMigrationReportController::class)->name('settings.notifications.team.migration-report.dismiss');
     });
 });
+
+/*
+ * The old addresses of My notifications and the team's Notifications, from sent mails and bookmarks: a permanent redirect
+ * to their section of Settings › Alerts with the query kept, so `?channel=7` still opens that channel's sheet. Exact paths
+ * only (their …/data and …/migration-report stay); before auth, so a signed-out visit lands on the page after login.
+ */
+foreach (['settings/notifications' => 'you', 'settings/notifications/team' => 'team'] as $old => $section) {
+    Route::get($old, static function (Request $request) use ($section): RedirectResponse {
+        $query = $request->getQueryString();
+
+        return redirect(route('settings.alerts.edit').($query === null ? '' : '?'.$query).'#'.$section, 301);
+    });
+}
 
 Route::get('.well-known/passkey-endpoints', fn () => response()->json([
     'enroll' => route('security.edit'),

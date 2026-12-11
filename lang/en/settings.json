@@ -448,5 +448,9 @@
     "instance.canary_mail.no_plus": "Enter the address without a plus: Heptapod adds +<token> for each check.",
     "instance.mail_delivery.label": "Mail delivery (experimental)",
     "instance.mail_delivery.description": "Checks that a site's canary mail arrives, reported by a mail relay. Switching off hides the check and keeps its data.",
-    "Update your name and email address": "Update your name and email address"
+    "Update your name and email address": "Update your name and email address",
+    "alerts.description": "Who hears about problems, where, and how soon.",
+    "alerts.team_channels": "Team channels",
+    "alerts.your_channels": "Your channels",
+    "alerts.client_channels": "A client’s own channels are set on the client:"
 }

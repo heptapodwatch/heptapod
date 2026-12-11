@@ -842,7 +842,6 @@
     "API tokens": "API-Tokens",
     "Copy": "Kopieren",
     "Copied": "Kopiert",
-    "My notifications": "Meine Benachrichtigungen",
     "Settings": "Einstellungen",
     "Language": "Sprache",
     "Profile": "Profil",
@@ -942,5 +941,6 @@
     "client_messages.open_history": "Nachrichten öffnen",
     "client_messages.sheet.note_placeholder_incident": "Steht über den Details, in Ihren Worten.",
     "settings.group.you": "Ihr Konto",
-    "settings.group.alerts": "Alarme"
+    "Change…": "Ändern…",
+    "Alerts": "Alarme"
 }

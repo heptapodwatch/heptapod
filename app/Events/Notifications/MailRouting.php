@@ -19,10 +19,10 @@ final readonly class MailRouting
             : __('emails.channel_category_why', ['channel' => $destination->label, 'address' => $destination->destinationConfig()->string('email'),
                 'category' => $receives], $locale);
 
-        // "Change notifications" opens the settings page of whoever this channel belongs to.
+        // "Change notifications" opens the channels of whoever this channel belongs to: a section of Settings › Alerts, or the client's.
         $url = match ($destination->recipient_kind) {
-            RecipientKind::Team => route('settings.notifications.team'),
-            RecipientKind::User => route('settings.notifications.edit'),
+            RecipientKind::Team => route('settings.alerts.edit').'#team',
+            RecipientKind::User => route('settings.alerts.edit').'#you',
             RecipientKind::Client => route('clients.notifications', $destination->client_id ?? throw new \LogicException('A client channel needs its client.')),
         };
 

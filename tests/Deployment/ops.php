@@ -84,15 +84,17 @@ verify(str_contains((string) $unmatchedLanguage->getBody(), '<html lang="'.confi
 $englishMissing = $request('GET', '/missing-ops-page', ['headers' => ['Accept-Language' => 'en']]);
 verify(str_contains((string) $englishMissing->getBody(), '<html lang="en"'), 'An explicit supported guest language must override the configured locale');
 $alertsGuest = $request('GET', '/settings/alerts');
-verify($alertsGuest->getStatusCode() === 302 && $alertsGuest->getHeader('Location') === ['https://monitor.example.com:8443/login'], 'Alert sensitivity guest redirect must use the canonical HTTPS login origin');
+verify($alertsGuest->getStatusCode() === 302 && $alertsGuest->getHeader('Location') === ['https://monitor.example.com:8443/login'], 'Alerts settings guest redirect must use the canonical HTTPS login origin');
 $emailGuest = $request('GET', '/settings/email');
 verify($emailGuest->getStatusCode() === 302 && $emailGuest->getHeader('Location') === ['https://monitor.example.com:8443/login'], 'Email settings guest redirect must use the canonical HTTPS login origin');
-// The System pages' old addresses (sent mails, bookmarks) move permanently to the canonical HTTPS origin and keep their query.
+// The old addresses of the System and notification pages (sent mails, bookmarks) move permanently to the canonical HTTPS origin and keep their query.
 foreach ([
     '/settings/system?system_issues_page=2' => '/system?system_issues_page=2',
     '/settings/updates?backup_archives_page=2' => '/system/updates?backup_archives_page=2',
     '/settings/backups/data' => '/system/backups/data',
     '/runs?state=queued&client=1' => '/system/runs?client=1&state=queued',
+    '/settings/notifications?channel=7' => '/settings/alerts?channel=7#you',
+    '/settings/notifications/team?channel=7' => '/settings/alerts?channel=7#team',
 ] as $old => $new) {
     $moved = $request('GET', $old);
     verify($moved->getStatusCode() === 301 && $moved->getHeader('Location') === ['https://monitor.example.com:8443'.$new], "Old address {$old} must move permanently to {$new}: ".$moved->getStatusCode().' '.$moved->getHeaderLine('Location'));
@@ -182,8 +184,8 @@ $response = $request('POST', '/login', ['headers' => ['X-XSRF-TOKEN' => $xsrf], 
 verify($response->getStatusCode() === 302 && $response->getHeaderLine('Location') === 'https://monitor.example.com:8443/status', 'Login origin wrong: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
 verify($request('GET', '/sites')->getStatusCode() === 200, 'Authenticated session failed');
 $alertsPage = $request('GET', '/settings/alerts');
-verify($alertsPage->getStatusCode() === 200 && $alertsPage->getHeader('Location') === [], 'Owner alert sensitivity page must be served without redirect');
-verify(str_contains((string) $alertsPage->getBody(), 'https://monitor.example.com:8443'), 'Alert sensitivity page must use the canonical HTTPS origin');
+verify($alertsPage->getStatusCode() === 200 && $alertsPage->getHeader('Location') === [], 'Owner alerts settings page must be served without redirect');
+verify(str_contains((string) $alertsPage->getBody(), 'https://monitor.example.com:8443'), 'Alerts settings page must use the canonical HTTPS origin');
 $emailPage = $request('GET', '/settings/email');
 verify($emailPage->getStatusCode() === 200 && $emailPage->getHeader('Location') === [], 'Owner email settings page must be served without redirect');
 verify(str_contains((string) $emailPage->getBody(), 'https://monitor.example.com:8443'), 'Email settings page must use the canonical HTTPS origin');

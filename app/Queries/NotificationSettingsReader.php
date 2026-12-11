@@ -94,7 +94,7 @@ final readonly class NotificationSettingsReader
     private function page(RecipientKind $kind, ?int $recipientId, string $name, User $viewer, Builder $sites, NotificationSchedule $default,
         ?array $report = null): NotificationSettingsPageData
     {
-        $query = NotificationDestination::query()->with(['user.roles', 'client']);
+        $query = NotificationDestination::query()->with(['user.roles', 'client', 'limitedToClient']);
         $query->getQuery()->where('recipient_kind', $kind->value)->whereNull('removed_at')
             ->when($kind === RecipientKind::User, static fn (Builder $user): Builder => $user->where('user_id', $recipientId))
             ->when($kind === RecipientKind::Client, static fn (Builder $client): Builder => $client->where('client_id', $recipientId))
@@ -209,7 +209,7 @@ final readonly class NotificationSettingsReader
 
         return new NotificationChannelData($channel->id, $channel->channel, $channel->label,
             $channel->channel === 'mail' && is_string($email) ? $email : null, $status, $channel->account_mail,
-            $channel->locale, $channel->timezone, $channel->scope_client_id, $channel->check_types, is_string($reason) ? $reason : null,
+            $channel->locale, $channel->timezone, $channel->scope_client_id, $channel->limitedToClient?->displayName(), $channel->check_types, is_string($reason) ? $reason : null,
             $channel->last_outcome, $channel->last_outcome_diagnosis, $channel->last_outcome_at?->toIso8601String(), $queued,
             $channel->config, array_map(NotificationMode::from(...), $preferences),
             $defaults === null ? null : array_map(NotificationMode::from(...), $defaults), $systemLocked, $systemBypassesPause, $mutes, ! $channel->account_mail);

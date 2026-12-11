@@ -81,7 +81,7 @@ it('marks the scrollable edges so a cut-off row fades instead of clipping a labe
     render(
         <SectionTabs
             label="Settings"
-            value="notifications"
+            value="alerts"
             items={[
                 {
                     value: 'members',
@@ -89,9 +89,9 @@ it('marks the scrollable edges so a cut-off row fades instead of clipping a labe
                     href: '/settings/members',
                 },
                 {
-                    value: 'notifications',
-                    label: 'Notifications',
-                    href: '/settings/notifications/team',
+                    value: 'alerts',
+                    label: 'Alerts',
+                    href: '/settings/alerts',
                 },
             ]}
         />,
