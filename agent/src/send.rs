@@ -94,8 +94,9 @@ impl HttpSender {
 
     fn with_timeout(endpoint: String, token: String, timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
-            // A proxy variable must never see the token of a plain-http loopback endpoint; others keep ureq's env proxy.
-            .proxy(if crate::loopback_endpoint(&endpoint) {
+            // A proxy variable must never see the token of a plain-HTTP endpoint (loopback or the bundled agent's);
+            // others keep ureq's env proxy.
+            .proxy(if crate::direct_endpoint(&endpoint) {
                 None
             } else {
                 ureq::Proxy::try_from_env()
@@ -839,7 +840,7 @@ mod tests {
         ];
         for (url, ok) in cases {
             fs::write(&endpoint, url).unwrap();
-            let res = crate::load_config(&endpoint, Some(&credentials), false);
+            let res = crate::load_config(&endpoint, Some(&credentials));
             assert_eq!(res.is_ok(), ok, "endpoint {url:?}: got {res:?}");
             if let Ok((got_ep, got_tok)) = res {
                 assert_eq!(got_ep, url.trim());
@@ -848,11 +849,11 @@ mod tests {
         }
 
         fs::write(&endpoint, "https://heptapod.example.com/agent/v1/report").unwrap();
-        assert!(crate::load_config(&endpoint, None, false).is_err());
-        assert!(crate::load_config(&endpoint, Some(std::path::Path::new("")), false).is_err());
+        assert!(crate::load_config(&endpoint, None).is_err());
+        assert!(crate::load_config(&endpoint, Some(std::path::Path::new(""))).is_err());
 
         fs::write(credentials.join("token"), "hpa_one\nhpa_two").unwrap();
-        assert!(crate::load_config(&endpoint, Some(&credentials), false).is_err());
+        assert!(crate::load_config(&endpoint, Some(&credentials)).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

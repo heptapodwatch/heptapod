@@ -35,7 +35,7 @@ The agent honours `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (upper
 - It does not update itself. You upgrade by re-running the install script.
 - It sends no logs, process lists, package lists, file contents or traces.
 - It runs no subprocess except `apt-check` on Ubuntu.
-- It does not follow redirects, and it sends its token only over HTTPS. Plain HTTP is allowed only to `localhost`, for testing, and with `--host-root` to a Compose service name (see below).
+- It does not follow redirects, and it sends its token only over HTTPS. Plain HTTP is allowed only to `localhost`, for testing, and with `--host-root` to its one fixed address (see below).
 - It never logs response bodies or the token.
 
 ## Permissions
@@ -107,14 +107,15 @@ gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapo
 
 ## Heptapod's own host
 
-Every Heptapod install runs this agent as its `host-agent` service to monitor the host it runs on (System → Server). There it runs in a container with `--host-root /host`, the host's `/` mounted read-only at `/host`:
+Every Heptapod install runs this agent as its `host-agent` service to monitor the host it runs on (System → Server). There it runs in a container with `--host-root /host`, the host's `/` bind-mounted recursively, read-only and private at `/host`:
 
-- it reads every file below `/host` instead of `/`, and the host's mounts from `/host/proc/1/mountinfo` (its own mount table is the container's);
+- it reads every file below `/host` instead of `/`, and the host's mounts from its own mount table below `/host`, renamed to their host paths;
+- it refuses to report while any mount below `/host` is writable (`--allow-writable-host-mounts` lifts that for rootless Podman development stacks, which cannot mount recursively read-only);
 - the host name comes from `/host/etc/hostname`;
 - it never runs `apt-check`, so pending updates are `null`, and the container's own network interfaces have no public addresses to report;
-- plain HTTP is allowed to a single-label Compose service name such as `app`, so the token stays inside the Compose project's private network.
+- it reports only to `http://app:8081/agent/v1/report`, a fixed address on the Compose project's internal network, never through a proxy, and reads no endpoint file.
 
-The app writes the endpoint and the token into a volume the container reads at `/etc/heptapod-agent` (`CREDENTIALS_DIRECTORY` points there).
+The app writes the token into a volume the container reads at `/etc/heptapod-agent` (`CREDENTIALS_DIRECTORY` points there). Until the token is there, the agent waits and looks again every minute.
 
 ## Debugging
 

@@ -188,6 +188,8 @@ struct MountEntry {
     device: String,
     mount: String,
     fs_type: String,
+    /// The mount's own `ro` flag (field 6), not the filesystem's.
+    read_only: bool,
 }
 
 struct StatfsResult {
@@ -206,6 +208,8 @@ pub struct System {
     root: PathBuf,
     /// `--host-root`: the agent runs in a container and `root` is the host's `/`, mounted read-only (System::mounted_host).
     mounted: bool,
+    /// The agent's own mount table; with `mounted`, the host's mounts are the entries below `root` in it.
+    own_mountinfo: PathBuf,
     uname: UnameFn,
     statfs: StatfsFn,
     interface_addrs: InterfaceAddrsFn,
@@ -224,6 +228,7 @@ impl System {
         Self {
             root: PathBuf::from("/"),
             mounted: false,
+            own_mountinfo: PathBuf::from("/proc/self/mountinfo"),
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(Instant::now),
             uname: Box::new(host_uname),
@@ -235,16 +240,30 @@ impl System {
         }
     }
 
-    /// The host seen from a container through `root`, its `/` mounted read-only with its submounts (/proc among them).
-    /// Its mounts come from the host init's mount table, since the agent's own (`proc/self`) is the container's; its
-    /// host name from `etc/hostname`, since uname names the container. apt-check is never run: it would run the
-    /// container's interpreter, if any, against the host's package lists.
+    /// The host seen from a container through `root`, its `/` bind-mounted recursively, read-only and private with its
+    /// submounts (/proc among them). Its mounts are the agent's own entries below `root`, renamed to their host path: a
+    /// private copy made at the container's start, so a mount added later is missing until a restart, never reported
+    /// under another disk's figures, and the host's `/` need not be a shared mount. The host name comes from
+    /// `etc/hostname`, since uname names the container. apt-check is never run: it would run the container's
+    /// interpreter, if any, against the host's package lists.
     pub fn mounted_host(root: PathBuf) -> Self {
         Self {
             root,
             mounted: true,
             ..Self::host()
         }
+    }
+
+    /// With `mounted`, the host's mounts below `root` that are writable here: the bind must be recursively read-only, and
+    /// a runtime that cannot do that (Docker before 25, Linux before 5.12, rootless Podman) leaves the submounts writable.
+    pub fn writable_host_mounts(&self) -> Result<Vec<String>, String> {
+        let data = fs::read(&self.own_mountinfo)
+            .map_err(|e| format!("{}: {e}", self.own_mountinfo.display()))?;
+        Ok(below_root(parse_mountinfo(&data), &self.root)
+            .into_iter()
+            .filter(|entry| !entry.read_only)
+            .map(|entry| entry.mount)
+            .collect())
     }
 
     fn join_root(&self, path: &str) -> PathBuf {
@@ -484,12 +503,13 @@ impl System {
     }
 
     fn filesystems(&self) -> Result<Vec<Filesystem>, String> {
-        let data = self.read_checked(if self.mounted {
-            "proc/1/mountinfo"
+        let mounts = if self.mounted {
+            let data = fs::read(&self.own_mountinfo)
+                .map_err(|e| format!("{}: {e}", self.own_mountinfo.display()))?;
+            real_mounts(below_root(parse_mountinfo(&data), &self.root))
         } else {
-            "proc/self/mountinfo"
-        })?;
-        let mounts = real_mounts(parse_mountinfo(&data));
+            real_mounts(parse_mountinfo(&self.read_checked("proc/self/mountinfo")?))
+        };
         let paths: Vec<PathBuf> = mounts
             .iter()
             .map(|entry| self.join_root(&entry.mount))
@@ -932,6 +952,7 @@ fn parse_mountinfo(data: &[u8]) -> Vec<MountEntry> {
             device: fields[2].to_owned(),
             mount: unescape_mount(fields[4]),
             fs_type: fields[separator + 1].to_owned(),
+            read_only: fields[5].split(',').any(|option| option == "ro"),
         };
         if let Some(&i) = index.get(&entry.mount) {
             entries[i] = entry;
@@ -966,6 +987,25 @@ fn unescape_mount(path: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The entries mounted at or below `root`, renamed to their path there (`<root>/srv` is `/srv`).
+fn below_root(entries: Vec<MountEntry>, root: &Path) -> Vec<MountEntry> {
+    let root = root.to_string_lossy().trim_end_matches('/').to_owned();
+    entries
+        .into_iter()
+        .filter_map(|mut entry| {
+            let rest = entry.mount.strip_prefix(&root)?;
+            if rest.is_empty() {
+                entry.mount = "/".to_owned();
+            } else if rest.starts_with('/') {
+                entry.mount = rest.to_owned();
+            } else {
+                return None;
+            }
+            Some(entry)
+        })
+        .collect()
 }
 
 /// Drops pseudo/remote filesystems and keeps one mount per device (shortest path wins), sorted by path.
@@ -1268,6 +1308,7 @@ mod tests {
         let sys = System {
             root: temp.path().to_path_buf(),
             mounted: false,
+            own_mountinfo: temp.path().join("proc/self/mountinfo"),
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(move || base_instant),
             uname: Box::new(move || Ok(("web-1".to_owned(), kernel_owned.clone()))),
@@ -1654,19 +1695,28 @@ mod tests {
     }
 
     #[test]
-    fn test_mounted_host_reads_the_host_init_mounts_and_name_and_runs_no_apt_check() {
+    fn test_mounted_host_reads_its_own_mounts_below_the_root_and_the_host_name_and_runs_no_apt_check()
+     {
         let disks = HashMap::from([
             ("/".to_owned(), (40_000_000_000, 30_000_000_000)),
             ("/srv".to_owned(), (20_000_000_000, 1_000_000_000)),
         ]);
         let (_tmp, mut sys) = fixture_system("ubuntu2404", "6.8.0-88-generic", disks);
         sys.mounted = true;
-        fs::create_dir_all(sys.root.join("proc/1")).unwrap();
+        // The container's own table: its overlay root and volume, and the host's / with its submounts below the root.
+        let root = sys.root.display().to_string();
+        sys.own_mountinfo = sys.root.join("own-mountinfo");
         fs::write(
-            sys.root.join("proc/1/mountinfo"),
-            "24 1 8:1 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n\
-             30 24 8:17 / /srv rw,relatime shared:9 - ext4 /dev/sdb1 rw\n\
-             31 24 0:50 / /var/lib/docker/overlay2/abc/merged rw - overlay overlay rw\n",
+            &sys.own_mountinfo,
+            format!(
+                "500 400 0:90 / / rw,relatime - overlay overlay rw\n\
+                 501 500 8:1 /var/lib/docker/volumes/x/_data /etc/heptapod-agent ro,relatime - ext4 /dev/sda1 rw\n\
+                 502 500 8:1 / {root} ro,relatime - ext4 /dev/sda1 rw\n\
+                 503 502 8:17 / {root}/srv rw,relatime - ext4 /dev/sdb1 rw\n\
+                 504 502 0:22 / {root}/proc ro,relatime - proc proc rw\n\
+                 505 502 0:50 / {root}/var/lib/docker/overlay2/abc/merged rw - overlay overlay rw\n\
+                 506 500 8:33 / {root}x/data rw - ext4 /dev/sdc1 rw\n"
+            ),
         )
         .unwrap();
         fs::write(sys.root.join("etc/hostname"), "heptapod-host\n").unwrap();
@@ -1678,6 +1728,11 @@ mod tests {
                 {"mount":"/srv","total_bytes":20000000000,"free_bytes":1000000000}]"#,
         );
         assert_eq!(got.host.hostname, "heptapod-host");
+        // Only the host's / is read-only in this table: its submounts below the root are writable.
+        assert_eq!(
+            sys.writable_host_mounts().unwrap(),
+            vec!["/srv", "/var/lib/docker/overlay2/abc/merged"]
+        );
         assert_json(&got.host.reboot_required, "true");
         assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
         assert!(
