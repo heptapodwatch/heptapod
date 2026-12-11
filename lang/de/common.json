@@ -942,5 +942,6 @@
     "client_messages.open_history": "Nachrichten öffnen",
     "client_messages.sheet.note_placeholder_incident": "Steht über den Details, in Ihren Worten.",
     "settings.group.you": "Ihr Konto",
-    "settings.group.alerts": "Alarme"
+    "settings.group.alerts": "Alarme",
+    "Change…": "Ändern…"
 }

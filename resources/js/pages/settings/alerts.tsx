@@ -2,11 +2,12 @@ import type { ComponentProps } from 'react';
 import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { TeamAlertSensitivity } from '@/components/alert-sensitivity-form';
+import { FormSection } from '@/components/form-section';
 import { PageHeader } from '@/components/page-header';
 import 'virtual:page-catalog/settings';
 
 export default function Alerts(
-    props: ComponentProps<typeof TeamAlertSensitivity>,
+    props: Omit<ComponentProps<typeof TeamAlertSensitivity>, 'canChange'>,
 ) {
     const { t } = useTranslation();
     return (
@@ -16,10 +17,13 @@ export default function Alerts(
                 title={t('alert_sensitivity.title')}
                 description={t('alert_sensitivity.page_description')}
             />
-            <TeamAlertSensitivity
-                key={`${props.saved.alert_after_minutes}-${props.saved.alert_recovery_checks}-${props.saved.alert_confirms_other_checks}-${props.saved.alert_reminders}`}
-                {...props}
-            />
+            <FormSection
+                title={t('alert_sensitivity.title')}
+                description={t('alert_sensitivity.intro')}
+                detail={t('alert_sensitivity.intro_detail')}
+            >
+                <TeamAlertSensitivity {...props} canChange />
+            </FormSection>
         </>
     );
 }

@@ -1,26 +1,26 @@
 import { usePage } from '@inertiajs/react';
+import type { TFunction } from 'i18next';
 import { useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import {
-    FormActions,
-    FormSaveStatus,
-    FormSecondaryAction,
-    FormSection,
-} from '@/components/form-section';
 import InputError from '@/components/input-error';
-import type { SettingsPage } from '@/components/recipient-settings/model';
-import { Button } from '@/components/ui/button';
+import {
+    joinList,
+    type SettingsPage,
+} from '@/components/recipient-settings/model';
+import { SettingSummary } from '@/components/setting-summary';
+import { SheetForm } from '@/components/sheet-form';
+import { TextLink } from '@/components/text-link';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { TimeField } from '@/components/ui/date-time-field';
 import { Label } from '@/components/ui/label';
+import { Sheet } from '@/components/ui/sheet';
 import { WeekdayToggleGroup } from '@/components/ui/weekday-toggle-group';
 import {
     HttpValidationError,
     httpErrorMessage,
     useHttpRequest,
 } from '@/hooks/use-http-request';
-import { TextLink } from '@/components/text-link';
 import { settings as clientSettings } from '@/routes/clients';
 import { update } from '@/routes/notification-schedules';
 import { edit as editProfile } from '@/routes/profile';
@@ -42,12 +42,92 @@ const scheduleOf = (page: SettingsPage): Schedule => ({
     digest_weekdays: page.schedule.digest_weekdays,
 });
 
-/** The recipient's quiet hours and digest slot as a settings form: a draft with Discard/Save, like every settings section. */
-export function ScheduleSection({
+/** ISO weekday 1–7 → its short name key. */
+const weekdayShort = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * "Quiet 22:00–07:00, also on weekends. Digest Mon–Fri at 08:00 (Europe/Berlin)." The days named are the days that get
+ * a digest: quiet weekends leave Saturday and Sunday out (NotificationSchedule::effectiveDigestWeekdays).
+ */
+export function scheduleSentence(
+    schedule: SettingsPage['schedule'],
+    t: TFunction,
+): string {
+    const quiet =
+        schedule.quiet_start !== null && schedule.quiet_end !== null
+            ? t(
+                  schedule.quiet_weekends
+                      ? 'recipient_settings.schedule.summary.quiet_and_weekends'
+                      : 'recipient_settings.schedule.summary.quiet',
+                  { from: schedule.quiet_start, until: schedule.quiet_end },
+              )
+            : t(
+                  schedule.quiet_weekends
+                      ? 'recipient_settings.schedule.summary.weekends'
+                      : 'recipient_settings.schedule.summary.no_quiet',
+              );
+    const days = (schedule.digest_weekdays ?? [1, 2, 3, 4, 5, 6, 7]).filter(
+        (day) => !schedule.quiet_weekends || day <= 5,
+    );
+    const day = (iso: number) => t(weekdayShort[iso - 1]!);
+    const first = days[0];
+    const last = days.at(-1);
+    const values = { time: schedule.digest_time, timezone: schedule.timezone };
+    const digest =
+        first === undefined || last === undefined
+            ? t('recipient_settings.schedule.summary.no_digest')
+            : days.length === 7
+              ? t('recipient_settings.schedule.summary.digest_daily', values)
+              : t('recipient_settings.schedule.summary.digest_days', {
+                    ...values,
+                    // Three or more days in a row read as a range: Mon–Fri.
+                    days:
+                        days.length >= 3 && last - first === days.length - 1
+                            ? `${day(first)}–${day(last)}`
+                            : joinList(
+                                  days.map(day),
+                                  t('recipient_settings.and'),
+                              ),
+                });
+    return `${quiet} ${digest}`;
+}
+
+/** The recipient's quiet hours and digest slot: one sentence, changed in a sheet. */
+export function ScheduleSetting({
     page,
     onSaved,
 }: {
     page: SettingsPage;
+    onSaved: () => void;
+}) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    return (
+        <>
+            <SettingSummary onChange={() => setOpen(true)}>
+                {scheduleSentence(page.schedule, t)}
+            </SettingSummary>
+            {open && (
+                <ScheduleSheet
+                    page={page}
+                    onClose={() => setOpen(false)}
+                    onSaved={() => {
+                        setOpen(false);
+                        onSaved();
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+function ScheduleSheet({
+    page,
+    onClose,
+    onSaved,
+}: {
+    page: SettingsPage;
+    onClose: () => void;
     onSaved: () => void;
 }) {
     const { auth } = usePage().props;
@@ -65,7 +145,6 @@ export function ScheduleSection({
     const saved = scheduleOf(page);
     const form = useHttpRequest<Schedule>(saved);
     const [failure, setFailure] = useState('');
-    const [draftKey, setDraftKey] = useState(0);
     // Typed text that is not a time keeps the previous value in the draft, so Save waits until every field parses.
     const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
     const dirty =
@@ -93,53 +172,60 @@ export function ScheduleSection({
             ...(value === '' ? { quiet_start: null, quiet_end: null } : {}),
         }));
     return (
-        <form
-            noValidate
-            id={`${id}-schedule-form`}
-            onSubmit={(event) => {
-                event.preventDefault();
-                if (!dirty || blocked || form.processing) return;
-                setFailure('');
-                void form
-                    .patch(
-                        update.url({
-                            kind: page.recipient_kind,
-                            ...(page.recipient_kind === 'client' &&
-                            page.recipient_id !== null
-                                ? { id: page.recipient_id }
-                                : {}),
-                        }),
-                    )
-                    .then(() => {
-                        toast.success(t('recipient_settings.schedule.saved'));
-                        onSaved();
-                    })
-                    .catch((error: unknown) => {
-                        if (!(error instanceof HttpValidationError))
-                            setFailure(
-                                httpErrorMessage(
-                                    error,
-                                    t,
-                                    'recipient_settings.save_failed',
-                                ),
-                            );
-                    });
+        <Sheet
+            open
+            onOpenChange={(open) => {
+                if (!open && !form.processing) onClose();
             }}
         >
-            <FormSection
+            <SheetForm
                 title={t('recipient_settings.schedule.title')}
                 description={t(
-                    page.recipient_kind === 'client'
-                        ? 'recipient_settings.schedule.client_description'
-                        : 'recipient_settings.schedule.description',
+                    `recipient_settings.schedule.sheet_${page.recipient_kind}`,
                 )}
+                aria-busy={form.processing}
+                onSubmit={() => {
+                    setFailure('');
+                    void form
+                        .patch(
+                            update.url({
+                                kind: page.recipient_kind,
+                                ...(page.recipient_kind === 'client' &&
+                                page.recipient_id !== null
+                                    ? { id: page.recipient_id }
+                                    : {}),
+                            }),
+                        )
+                        .then(() => {
+                            toast.success(
+                                t('recipient_settings.schedule.saved'),
+                            );
+                            onSaved();
+                        })
+                        .catch((error: unknown) => {
+                            if (!(error instanceof HttpValidationError))
+                                setFailure(
+                                    httpErrorMessage(
+                                        error,
+                                        t,
+                                        'recipient_settings.save_failed',
+                                    ),
+                                );
+                        });
+                }}
+                actions={{
+                    kind: 'edit',
+                    dirty,
+                    valid: !blocked,
+                    busy: form.processing,
+                    pendingLabel: form.processing ? t('Saving…') : undefined,
+                    onCancel: onClose,
+                }}
             >
                 <p className="text-xs text-muted-foreground">
                     {t(
                         `recipient_settings.schedule.timezone_${page.recipient_kind}`,
-                        {
-                            timezone: page.schedule.timezone,
-                        },
+                        { timezone: page.schedule.timezone },
                     )}{' '}
                     {timezoneSource && (
                         <TextLink href={timezoneSource}>
@@ -149,7 +235,6 @@ export function ScheduleSection({
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <ScheduleTimeField
-                        key={`${draftKey}-from`}
                         id={`${id}-from`}
                         label={t('recipient_settings.schedule.quiet_from')}
                         value={form.data.quiet_start ?? ''}
@@ -161,7 +246,6 @@ export function ScheduleSection({
                         onInvalidChange={setInvalid}
                     />
                     <ScheduleTimeField
-                        key={`${draftKey}-until`}
                         id={`${id}-until`}
                         label={t('recipient_settings.schedule.quiet_until')}
                         value={form.data.quiet_end ?? ''}
@@ -187,7 +271,6 @@ export function ScheduleSection({
                 </CheckboxField>
                 <div className="grid gap-4 sm:grid-cols-2">
                     <ScheduleTimeField
-                        key={`${draftKey}-digest`}
                         id={`${id}-digest`}
                         label={t('recipient_settings.schedule.digest_time')}
                         value={form.data.digest_time}
@@ -227,37 +310,9 @@ export function ScheduleSection({
                         />
                     </div>
                 </div>
-            </FormSection>
-            <InputError message={failure} />
-            <FormActions
-                status={
-                    <FormSaveStatus
-                        dirty={dirty}
-                        processing={form.processing}
-                    />
-                }
-            >
-                <FormSecondaryAction
-                    disabled={!dirty || form.processing}
-                    onClick={() => {
-                        form.setData(saved);
-                        form.clearErrors();
-                        setFailure('');
-                        setInvalidFields(new Set());
-                        setDraftKey((count) => count + 1);
-                    }}
-                >
-                    {t('Discard')}
-                </FormSecondaryAction>
-                <Button
-                    type="submit"
-                    form={`${id}-schedule-form`}
-                    disabled={!dirty || blocked || form.processing}
-                >
-                    {t('Save')}
-                </Button>
-            </FormActions>
-        </form>
+                <InputError message={failure} />
+            </SheetForm>
+        </Sheet>
     );
 }
 

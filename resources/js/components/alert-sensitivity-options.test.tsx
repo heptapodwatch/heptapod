@@ -1,7 +1,12 @@
-import { expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
 import {
+    AlertSensitivityOptions,
+    draftOf,
     exampleDurations,
     exampleMessages,
+    type Sensitivity,
+    type SensitivityDraft,
 } from '@/components/alert-sensitivity-options';
 
 // Strict, Balanced, Relaxed, Patient and Custom 60 min / 10 checks.
@@ -28,4 +33,77 @@ it('derives timing examples that show a quiet outage, an alerted one and distinc
         );
         expect(new Set(lists).size).toBe(lists.length);
     }
+});
+
+const preset = (
+    name: NonNullable<Sensitivity['preset']>,
+    minutes: number,
+    checks: number,
+): Sensitivity => ({
+    alert_after_minutes: minutes,
+    alert_recovery_checks: checks,
+    alert_confirms_other_checks: name !== 'strict',
+    alert_reminders:
+        name === 'relaxed' || name === 'patient' ? 'daily' : 'standard',
+    inherited: false,
+    preset: name,
+});
+const presets = [
+    preset('strict', 2, 1),
+    preset('balanced', 5, 3),
+    preset('relaxed', 30, 3),
+    preset('patient', 60, 3),
+];
+const bounds = {
+    minutes_min: 2,
+    minutes_max: 1440,
+    stored_minutes_min: 1,
+    stored_minutes_max: 10080,
+    recovery_min: 1,
+    recovery_max: 10,
+};
+const options = (
+    value: SensitivityDraft,
+    errors: Partial<Record<keyof SensitivityDraft, string>> = {},
+) => (
+    <AlertSensitivityOptions
+        value={value}
+        savedMinutes={value.alert_after_minutes ?? 30}
+        bounds={bounds}
+        presets={presets}
+        onChange={() => {}}
+        errors={errors}
+    />
+);
+afterEach(cleanup);
+const customShown = () =>
+    screen.getByRole('button', { name: 'Custom timing and example' });
+
+it('keeps the custom timing and example closed for a preset and open for a saved custom timing', () => {
+    const { unmount } = render(options(draftOf(presets[2]!)));
+    expect(customShown().getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-sensitivity-example]')).toBeNull();
+    unmount();
+
+    render(options({ ...draftOf(presets[2]!), alert_after_minutes: 45 }));
+    expect(customShown().getAttribute('aria-expanded')).toBe('true');
+    // The example follows the draft: an outage just past 45 min alerts.
+    expect(
+        document.querySelector('[data-sensitivity-outage="60"]'),
+    ).not.toBeNull();
+});
+
+it('opens the custom timing when the server refuses a field, and shows the error at it', () => {
+    const value = draftOf(presets[1]!);
+    const { rerender } = render(options(value));
+    expect(customShown().getAttribute('aria-expanded')).toBe('false');
+
+    rerender(
+        options(value, { alert_after_minutes: 'Enter 2 to 1440 minutes.' }),
+    );
+    expect(customShown().getAttribute('aria-expanded')).toBe('true');
+    const minutes = screen.getByLabelText('Alert after (failed minutes)');
+    expect(minutes.getAttribute('aria-describedby')).toContain(
+        screen.getByText('Enter 2 to 1440 minutes.').id,
+    );
 });

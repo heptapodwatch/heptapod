@@ -16,7 +16,7 @@
     "alert_sensitivity.custom": "Eigene",
     "alert_sensitivity.existing_custom": "Diese gespeicherte Zeit liegt außerhalb von :min–:max Minuten. Sie können sie unverändert beibehalten.",
     "alert_sensitivity.existing_custom.detail": "Zum Ändern der Minuten geben Sie einen Wert von :min bis :max ein.",
-    "alert_sensitivity.custom_consequence": "Erscheint, wenn die Einstellungen unten zu keiner Vorgabe passen.",
+    "alert_sensitivity.custom_consequence": "Erscheint, wenn die eigenen Zeiten keiner Vorgabe entsprechen.",
     "alert_sensitivity.minutes_label": "Alarm nach (Minuten mit Fehlprüfung)",
     "alert_sensitivity.checks_label": "Wiederherstellung nach (erfolgreichen Prüfungen)",
     "alert_sensitivity.minutes_bounds": ":min–:max Minuten",
@@ -27,7 +27,6 @@
     "alert_sensitivity.team_default": "Teamstandard · :preset",
     "alert_sensitivity.inherit_description": "Die Einstellungen aus Einstellungen · Alarm-Empfindlichkeit übernehmen, auch bei künftigen Änderungen.",
     "alert_sensitivity.override": ":preset · eigene Einstellung",
-    "alert_sensitivity.change": "Ändern",
     "alert_sensitivity.saved": "Alarm-Empfindlichkeit gespeichert.",
     "alert_sensitivity.preview_title": "Was Sie erhalten würden",
     "alert_sensitivity.preview_assumption": "Beispiel: eine Prüfung pro Minute; eine Störung wird nach :checks fehlgeschlagenen Prüfungen erfasst. Jedes Quadrat steht für 5 Minuten.",
@@ -77,5 +76,8 @@
     "alert_sensitivity.example.back_for_other": "Seit :count erfolgreichen Prüfungen erreichbar",
     "alert_sensitivity.example.check_fails_once": "Stündliche Prüfung schlägt einmal fehl",
     "alert_sensitivity.example.check_waits": "Prüfung schlägt fehl und wartet auf eine bestätigende Prüfung",
-    "alert_sensitivity.example.confirming_passes": "Bestätigende Prüfung ist erfolgreich, daher wird nichts gesendet"
+    "alert_sensitivity.example.confirming_passes": "Bestätigende Prüfung ist erfolgreich, daher wird nichts gesendet",
+    "alert_sensitivity.summary": ":preset · :consequence",
+    "alert_sensitivity.set_by_team": "Das legen Personen mit der Rolle Inhaber oder Admin für das Team fest.",
+    "alert_sensitivity.custom_disclosure": "Eigene Zeiten und Beispiel"
 }

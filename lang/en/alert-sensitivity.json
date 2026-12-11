@@ -16,7 +16,7 @@
     "alert_sensitivity.custom": "Custom",
     "alert_sensitivity.existing_custom": "This saved timing is outside the :min–:max minute range. You can keep it unchanged.",
     "alert_sensitivity.existing_custom.detail": "To change the minutes, enter a value from :min to :max.",
-    "alert_sensitivity.custom_consequence": "Shown when the settings below match no preset.",
+    "alert_sensitivity.custom_consequence": "Shown when the custom timing matches no preset.",
     "alert_sensitivity.minutes_label": "Alert after (failed minutes)",
     "alert_sensitivity.checks_label": "Recovery after (good checks)",
     "alert_sensitivity.minutes_bounds": ":min–:max minutes",
@@ -27,7 +27,6 @@
     "alert_sensitivity.team_default": "Team default · :preset",
     "alert_sensitivity.inherit_description": "Use the settings from Settings · Alert sensitivity, including future changes.",
     "alert_sensitivity.override": ":preset · override",
-    "alert_sensitivity.change": "Change",
     "alert_sensitivity.saved": "Alert sensitivity saved.",
     "alert_sensitivity.preview_title": "What you would receive",
     "alert_sensitivity.preview_assumption": "Example: one check per minute; an incident opens after :checks failed checks. Each square is 5 minutes.",
@@ -77,5 +76,8 @@
     "alert_sensitivity.example.back_for_other": "Back for :count good checks",
     "alert_sensitivity.example.check_fails_once": "Hourly check fails once",
     "alert_sensitivity.example.check_waits": "Check fails and waits for a confirming run",
-    "alert_sensitivity.example.confirming_passes": "Confirming run passes, so nothing is sent"
+    "alert_sensitivity.example.confirming_passes": "Confirming run passes, so nothing is sent",
+    "alert_sensitivity.summary": ":preset · :consequence",
+    "alert_sensitivity.set_by_team": "Owners and Admins set this for the team.",
+    "alert_sensitivity.custom_disclosure": "Custom timing and example"
 }

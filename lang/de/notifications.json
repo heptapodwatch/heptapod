@@ -158,8 +158,6 @@
     "recipient_settings.scope.label": "Websites",
     "recipient_settings.scope.all": "Alle Websites",
     "recipient_settings.schedule.title": "Zeitplan",
-    "recipient_settings.schedule.description": "Gilt für alle Kanäle oben.",
-    "recipient_settings.schedule.client_description": "Wann dieser Kunde von Ihnen hört.",
     "recipient_settings.schedule.quiet_consequence": "Ruhezeiten halten alles außer Ausfällen, fehlgeschlagenen Prüfungen und Prüffehlern zurück; Zurückgehaltenes geht am Ende der Ruhezeit hinaus.",
     "recipient_settings.schedule.quiet_from": "Ruhe ab",
     "recipient_settings.schedule.quiet_until": "Ruhe bis",
@@ -231,5 +229,15 @@
     "recipient_settings.category.servers.plural": "Serverprobleme",
     "recipient_settings.category.servers.description": "Ein Server braucht Aufmerksamkeit: Festplatte, Arbeitsspeicher, Last oder kein Bericht.",
     "recipient_settings.servers_client_limited": "Serverwarnungen erreichen nie einen Kanal, der auf einen Kunden beschränkt ist.",
-    "notifications.mail_details_not_retained": "Details werden nicht mehr vorgehalten."
+    "notifications.mail_details_not_retained": "Details werden nicht mehr vorgehalten.",
+    "recipient_settings.schedule.summary.quiet": "Ruhe :from–:until.",
+    "recipient_settings.schedule.summary.quiet_and_weekends": "Ruhe :from–:until, auch am Wochenende.",
+    "recipient_settings.schedule.summary.weekends": "Am Wochenende Ruhe.",
+    "recipient_settings.schedule.summary.no_quiet": "Keine Ruhezeiten.",
+    "recipient_settings.schedule.summary.digest_daily": "Zusammenfassung täglich um :time (:timezone).",
+    "recipient_settings.schedule.summary.digest_days": "Zusammenfassung :days um :time (:timezone).",
+    "recipient_settings.schedule.summary.no_digest": "Keine Zusammenfassung.",
+    "recipient_settings.schedule.sheet_team": "Gilt für alle Team-Kanäle.",
+    "recipient_settings.schedule.sheet_user": "Gilt für alle Ihre Kanäle.",
+    "recipient_settings.schedule.sheet_client": "Wann dieser Kunde von Ihnen hört."
 }

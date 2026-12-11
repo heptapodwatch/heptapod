@@ -942,5 +942,6 @@
     "client_messages.open_history": "Open messages",
     "client_messages.sheet.note_placeholder_incident": "Shown above the details, in your words.",
     "settings.group.you": "You",
-    "settings.group.alerts": "Alerts"
+    "settings.group.alerts": "Alerts",
+    "Change…": "Change…"
 }

@@ -158,8 +158,6 @@
     "recipient_settings.scope.label": "Sites",
     "recipient_settings.scope.all": "All sites",
     "recipient_settings.schedule.title": "Schedule",
-    "recipient_settings.schedule.description": "Applies to every channel above.",
-    "recipient_settings.schedule.client_description": "When this client hears from you.",
     "recipient_settings.schedule.quiet_consequence": "Quiet hours hold back everything except outages, failures and check errors; held messages go out when quiet hours end.",
     "recipient_settings.schedule.quiet_from": "Quiet from",
     "recipient_settings.schedule.quiet_until": "Quiet until",
@@ -231,5 +229,15 @@
     "recipient_settings.category.servers.plural": "server issues",
     "recipient_settings.category.servers.description": "A server needs attention: disk, memory, load or no report.",
     "recipient_settings.servers_client_limited": "Server alerts never reach a channel limited to one client.",
-    "notifications.mail_details_not_retained": "Details no longer retained."
+    "notifications.mail_details_not_retained": "Details no longer retained.",
+    "recipient_settings.schedule.summary.quiet": "Quiet :from–:until.",
+    "recipient_settings.schedule.summary.quiet_and_weekends": "Quiet :from–:until, also on weekends.",
+    "recipient_settings.schedule.summary.weekends": "Quiet on weekends.",
+    "recipient_settings.schedule.summary.no_quiet": "No quiet hours.",
+    "recipient_settings.schedule.summary.digest_daily": "Digest daily at :time (:timezone).",
+    "recipient_settings.schedule.summary.digest_days": "Digest :days at :time (:timezone).",
+    "recipient_settings.schedule.summary.no_digest": "No digest.",
+    "recipient_settings.schedule.sheet_team": "Applies to every team channel.",
+    "recipient_settings.schedule.sheet_user": "Applies to all your channels.",
+    "recipient_settings.schedule.sheet_client": "When this client hears from you."
 }

@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { CheckboxField } from '@/components/ui/checkbox';
 import { RadioCards } from '@/components/ui/radio-cards';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Disclosure } from '@/components/ui/disclosure';
 import { cn } from '@/lib/utils';
 
 export type Sensitivity = Heptapod.Data.Ui.AlertSensitivityData;
@@ -496,6 +497,16 @@ export function AlertSensitivityOptions({
         value.alert_after_minutes === savedMinutes &&
         (savedMinutes < bounds.minutes_min ||
             savedMinutes > bounds.minutes_max);
+    // The custom fields and the example start open while Custom is saved, and open when a field gets an error.
+    const [showCustom, setShowCustom] = useState(choice === 'custom');
+    const fieldErrors = (Object.keys(errors) as (keyof SensitivityDraft)[])
+        .filter((field) => errors[field])
+        .join();
+    const [shownErrors, setShownErrors] = useState(fieldErrors);
+    if (fieldErrors !== shownErrors) {
+        setShownErrors(fieldErrors);
+        if (fieldErrors !== '') setShowCustom(true);
+    }
     const select = (next: SensitivityChoice) => {
         if (next === 'custom') return;
         setUnparsable({});
@@ -555,173 +566,189 @@ export function AlertSensitivityOptions({
                 onChange={select}
                 disabled={disabled}
             />
-            <div
-                data-sensitivity-fields
-                className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+            <Disclosure
+                open={showCustom}
+                onOpenChange={setShowCustom}
+                summary={t('alert_sensitivity.custom_disclosure')}
+                triggerClassName="text-sm font-medium"
+                contentClassName="space-y-4 pt-3"
             >
-                {keepsExistingMinutes && (
-                    <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
-                        {t('alert_sensitivity.existing_custom', {
-                            min: bounds.minutes_min,
-                            max: bounds.minutes_max,
-                        })}{' '}
-                        <InfoTooltip>
-                            {t('alert_sensitivity.existing_custom.detail', {
+                <div
+                    data-sensitivity-fields
+                    className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+                >
+                    {keepsExistingMinutes && (
+                        <p className="text-xs leading-relaxed text-muted-foreground sm:col-span-2">
+                            {t('alert_sensitivity.existing_custom', {
+                                min: bounds.minutes_min,
+                                max: bounds.minutes_max,
+                            })}{' '}
+                            <InfoTooltip>
+                                {t('alert_sensitivity.existing_custom.detail', {
+                                    min: bounds.minutes_min,
+                                    max: bounds.minutes_max,
+                                })}
+                            </InfoTooltip>
+                        </p>
+                    )}
+                    <div className="space-y-2">
+                        <Label htmlFor={`${id}-minutes`}>
+                            {t('alert_sensitivity.minutes_label')}
+                        </Label>
+                        <NumberField
+                            id={`${id}-minutes`}
+                            describedBy={`${id}-minutes-bounds ${id}-minutes-error`}
+                            {...numberField('alert_after_minutes')}
+                            min={
+                                keepsExistingMinutes
+                                    ? bounds.stored_minutes_min
+                                    : bounds.minutes_min
+                            }
+                            max={
+                                keepsExistingMinutes
+                                    ? bounds.stored_minutes_max
+                                    : bounds.minutes_max
+                            }
+                            required
+                            disabled={fieldsDisabled}
+                        />
+                        <p
+                            id={`${id}-minutes-bounds`}
+                            className="text-xs text-muted-foreground"
+                        >
+                            {t('alert_sensitivity.minutes_bounds', {
                                 min: bounds.minutes_min,
                                 max: bounds.minutes_max,
                             })}
-                        </InfoTooltip>
-                    </p>
-                )}
-                <div className="space-y-2">
-                    <Label htmlFor={`${id}-minutes`}>
-                        {t('alert_sensitivity.minutes_label')}
-                    </Label>
-                    <NumberField
-                        id={`${id}-minutes`}
-                        describedBy={`${id}-minutes-bounds ${id}-minutes-error`}
-                        {...numberField('alert_after_minutes')}
-                        min={
-                            keepsExistingMinutes
-                                ? bounds.stored_minutes_min
-                                : bounds.minutes_min
-                        }
-                        max={
-                            keepsExistingMinutes
-                                ? bounds.stored_minutes_max
-                                : bounds.minutes_max
-                        }
-                        required
-                        disabled={fieldsDisabled}
-                    />
-                    <p
-                        id={`${id}-minutes-bounds`}
-                        className="text-xs text-muted-foreground"
-                    >
-                        {t('alert_sensitivity.minutes_bounds', {
-                            min: bounds.minutes_min,
-                            max: bounds.minutes_max,
-                        })}
-                    </p>
-                    <InputError
-                        id={`${id}-minutes-error`}
-                        message={errorFor('alert_after_minutes')}
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label htmlFor={`${id}-checks`}>
-                        {t('alert_sensitivity.checks_label')}
-                    </Label>
-                    <NumberField
-                        id={`${id}-checks`}
-                        describedBy={`${id}-checks-bounds ${id}-checks-error`}
-                        {...numberField('alert_recovery_checks')}
-                        min={bounds.recovery_min}
-                        max={bounds.recovery_max}
-                        required
-                        disabled={fieldsDisabled}
-                    />
-                    <p
-                        id={`${id}-checks-bounds`}
-                        className="text-xs text-muted-foreground"
-                    >
-                        {t('alert_sensitivity.checks_bounds', {
-                            min: bounds.recovery_min,
-                            max: bounds.recovery_max,
-                        })}
-                    </p>
-                    <InputError
-                        id={`${id}-checks-error`}
-                        message={errorFor('alert_recovery_checks')}
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label id={`${id}-confirm-label`}>
-                        {t('alert_sensitivity.confirm_label')}
-                    </Label>
-                    <CheckboxField
-                        id={`${id}-confirm`}
-                        checked={effective.alert_confirms_other_checks === true}
-                        onCheckedChange={(checked) =>
-                            onChange({
-                                ...value,
-                                alert_confirms_other_checks: checked === true,
-                            })
-                        }
-                        description={t('alert_sensitivity.confirm_description')}
-                        disabled={fieldsDisabled}
-                        {...fieldErrorProps(
-                            `${id}-confirm`,
-                            errorFor('alert_confirms_other_checks'),
-                        )}
-                    >
-                        {t('alert_sensitivity.confirm_option')}
-                    </CheckboxField>
-                    <InputError
-                        field={`${id}-confirm`}
-                        message={errorFor('alert_confirms_other_checks')}
-                    />
-                </div>
-                <div className="space-y-2">
-                    <Label id={`${id}-reminders-label`}>
-                        {t('alert_sensitivity.reminders_label')}
-                    </Label>
-                    <RadioGroup
-                        id={`${id}-reminders`}
-                        aria-labelledby={`${id}-reminders-label`}
-                        {...fieldErrorProps(
-                            `${id}-reminders`,
-                            errorFor('alert_reminders'),
-                        )}
-                        value={effective.alert_reminders ?? undefined}
-                        onValueChange={(next) =>
-                            onChange({
-                                ...value,
-                                alert_reminders:
-                                    next as Heptapod.Enums.AlertReminders,
-                            })
-                        }
-                        disabled={fieldsDisabled}
-                    >
-                        <RadioGroupItem value="standard">
-                            {t('alert_sensitivity.reminders.standard')}
-                        </RadioGroupItem>
-                        <RadioGroupItem value="daily">
-                            {t('alert_sensitivity.reminders.daily')}
-                        </RadioGroupItem>
-                    </RadioGroup>
-                    <InputError
-                        field={`${id}-reminders`}
-                        message={errorFor('alert_reminders')}
-                    />
-                </div>
-            </div>
-            {validSensitivity(
-                effective,
-                bounds,
-                inheriting ? team?.alert_after_minutes : savedMinutes,
-            ) &&
-                effective.alert_after_minutes !== null &&
-                effective.alert_recovery_checks !== null && (
-                    <>
-                        <p className="text-xs text-muted-foreground">
-                            {t('alert_sensitivity.recovery_confirmed', {
-                                count: effective.alert_recovery_checks,
+                        </p>
+                        <InputError
+                            id={`${id}-minutes-error`}
+                            message={errorFor('alert_after_minutes')}
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor={`${id}-checks`}>
+                            {t('alert_sensitivity.checks_label')}
+                        </Label>
+                        <NumberField
+                            id={`${id}-checks`}
+                            describedBy={`${id}-checks-bounds ${id}-checks-error`}
+                            {...numberField('alert_recovery_checks')}
+                            min={bounds.recovery_min}
+                            max={bounds.recovery_max}
+                            required
+                            disabled={fieldsDisabled}
+                        />
+                        <p
+                            id={`${id}-checks-bounds`}
+                            className="text-xs text-muted-foreground"
+                        >
+                            {t('alert_sensitivity.checks_bounds', {
+                                min: bounds.recovery_min,
+                                max: bounds.recovery_max,
                             })}
                         </p>
-                        <TimingExample
-                            minutes={effective.alert_after_minutes}
-                            checks={effective.alert_recovery_checks}
-                            confirms={
+                        <InputError
+                            id={`${id}-checks-error`}
+                            message={errorFor('alert_recovery_checks')}
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label id={`${id}-confirm-label`}>
+                            {t('alert_sensitivity.confirm_label')}
+                        </Label>
+                        <CheckboxField
+                            id={`${id}-confirm`}
+                            checked={
                                 effective.alert_confirms_other_checks === true
                             }
-                            reminders={effective.alert_reminders ?? 'standard'}
+                            onCheckedChange={(checked) =>
+                                onChange({
+                                    ...value,
+                                    alert_confirms_other_checks:
+                                        checked === true,
+                                })
+                            }
+                            description={t(
+                                'alert_sensitivity.confirm_description',
+                            )}
+                            disabled={fieldsDisabled}
+                            {...fieldErrorProps(
+                                `${id}-confirm`,
+                                errorFor('alert_confirms_other_checks'),
+                            )}
+                        >
+                            {t('alert_sensitivity.confirm_option')}
+                        </CheckboxField>
+                        <InputError
+                            field={`${id}-confirm`}
+                            message={errorFor('alert_confirms_other_checks')}
                         />
-                    </>
-                )}
-            <p className="text-xs leading-relaxed text-muted-foreground">
-                {t('alert_sensitivity.footer')}
-            </p>
+                    </div>
+                    <div className="space-y-2">
+                        <Label id={`${id}-reminders-label`}>
+                            {t('alert_sensitivity.reminders_label')}
+                        </Label>
+                        <RadioGroup
+                            id={`${id}-reminders`}
+                            aria-labelledby={`${id}-reminders-label`}
+                            {...fieldErrorProps(
+                                `${id}-reminders`,
+                                errorFor('alert_reminders'),
+                            )}
+                            value={effective.alert_reminders ?? undefined}
+                            onValueChange={(next) =>
+                                onChange({
+                                    ...value,
+                                    alert_reminders:
+                                        next as Heptapod.Enums.AlertReminders,
+                                })
+                            }
+                            disabled={fieldsDisabled}
+                        >
+                            <RadioGroupItem value="standard">
+                                {t('alert_sensitivity.reminders.standard')}
+                            </RadioGroupItem>
+                            <RadioGroupItem value="daily">
+                                {t('alert_sensitivity.reminders.daily')}
+                            </RadioGroupItem>
+                        </RadioGroup>
+                        <InputError
+                            field={`${id}-reminders`}
+                            message={errorFor('alert_reminders')}
+                        />
+                    </div>
+                </div>
+                {validSensitivity(
+                    effective,
+                    bounds,
+                    inheriting ? team?.alert_after_minutes : savedMinutes,
+                ) &&
+                    effective.alert_after_minutes !== null &&
+                    effective.alert_recovery_checks !== null && (
+                        <>
+                            <p className="text-xs text-muted-foreground">
+                                {t('alert_sensitivity.recovery_confirmed', {
+                                    count: effective.alert_recovery_checks,
+                                })}
+                            </p>
+                            <TimingExample
+                                minutes={effective.alert_after_minutes}
+                                checks={effective.alert_recovery_checks}
+                                confirms={
+                                    effective.alert_confirms_other_checks ===
+                                    true
+                                }
+                                reminders={
+                                    effective.alert_reminders ?? 'standard'
+                                }
+                            />
+                        </>
+                    )}
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t('alert_sensitivity.footer')}
+                </p>
+            </Disclosure>
         </div>
     );
 }

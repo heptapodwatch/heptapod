@@ -19,7 +19,7 @@ import {
     type Channel,
     type SettingsPage,
 } from '@/components/recipient-settings/model';
-import { ScheduleSection } from '@/components/recipient-settings/schedule-section';
+import { ScheduleSetting } from '@/components/recipient-settings/schedule-setting';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ListRow, rowEmphasisClass } from '@/components/ui/table';
@@ -208,12 +208,8 @@ export function RecipientSettings({
                     <Plus aria-hidden />
                     {t('Add channel')}
                 </Button>
+                <ScheduleSetting page={page} onSaved={reload} />
             </FormSection>
-            <ScheduleSection
-                key={JSON.stringify(page.schedule)}
-                page={page}
-                onSaved={reload}
-            />
             {adding && (
                 <ChannelFormSheet
                     page={page}

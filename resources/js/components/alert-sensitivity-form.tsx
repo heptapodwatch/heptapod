@@ -12,118 +12,27 @@ import {
     type SensitivityBounds,
     type SensitivityDraft,
 } from '@/components/alert-sensitivity-options';
-import {
-    FormActions,
-    FormSaveStatus,
-    FormSecondaryAction,
-    FormSection,
-} from '@/components/form-section';
+import { SettingSummary } from '@/components/setting-summary';
 import { SheetForm } from '@/components/sheet-form';
-import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { update as updateTeam } from '@/routes/settings/alerts';
 import { update as updateSite } from '@/routes/sites';
 
-export function TeamAlertSensitivity({
-    saved,
-    presets,
-    bounds,
-}: {
+type SensitivityProps = {
     saved: Sensitivity;
     presets: Sensitivity[];
     bounds: SensitivityBounds;
-}) {
-    const { t } = useTranslation();
-    const form = useForm<SensitivityDraft>(draftOf(saved));
-    // Discard also drops typed text the draft could not hold (an unparsable number lives in the fields).
-    const [draftKey, setDraftKey] = useState(0);
-    return (
-        <form
-            noValidate
-            id="team-alert-sensitivity-form"
-            data-team-alert-sensitivity
-            onSubmit={(event) => {
-                event.preventDefault();
-                if (
-                    !validSensitivity(
-                        form.data,
-                        bounds,
-                        saved.alert_after_minutes,
-                    )
-                )
-                    return;
-                form.put(updateTeam.url(), {
-                    preserveScroll: true,
-                    onSuccess: () => form.setDefaults(),
-                });
-            }}
-        >
-            <FormSection
-                title={t('alert_sensitivity.title')}
-                description={t('alert_sensitivity.intro')}
-                detail={t('alert_sensitivity.intro_detail')}
-            >
-                <AlertSensitivityOptions
-                    key={draftKey}
-                    value={form.data}
-                    savedMinutes={saved.alert_after_minutes}
-                    bounds={bounds}
-                    presets={presets}
-                    onChange={(value) => form.setData(value)}
-                    errors={form.errors}
-                    disabled={form.processing}
-                />
-            </FormSection>
-            <FormActions
-                status={
-                    <FormSaveStatus
-                        dirty={form.isDirty}
-                        processing={form.processing}
-                    />
-                }
-            >
-                <FormSecondaryAction
-                    disabled={!form.isDirty || form.processing}
-                    onClick={() => {
-                        form.resetAndClearErrors();
-                        setDraftKey((key) => key + 1);
-                    }}
-                >
-                    {t('Discard')}
-                </FormSecondaryAction>
-                <Button
-                    type="submit"
-                    form="team-alert-sensitivity-form"
-                    disabled={
-                        !form.isDirty ||
-                        form.processing ||
-                        !validSensitivity(
-                            form.data,
-                            bounds,
-                            saved.alert_after_minutes,
-                        )
-                    }
-                >
-                    {t('Save')}
-                </Button>
-            </FormActions>
-        </form>
-    );
-}
+};
 
-function SiteSensitivitySheet({
-    siteId,
+/** One sheet for the team default and a site's override; a site also offers "Team default · …" first. */
+function AlertSensitivitySheet({
     saved,
-    team,
     presets,
     bounds,
+    site,
     onClose,
-}: {
-    siteId: number;
-    saved: Sensitivity;
-    team: Sensitivity;
-    presets: Sensitivity[];
-    bounds: SensitivityBounds;
+}: SensitivityProps & {
+    site?: { id: number; team: Sensitivity };
     onClose: () => void;
 }) {
     const { t } = useTranslation();
@@ -142,14 +51,20 @@ function SiteSensitivitySheet({
         >
             <SheetForm
                 title={t('alert_sensitivity.title')}
-                description={t('alert_sensitivity.site_intro')}
+                description={t(
+                    site
+                        ? 'alert_sensitivity.site_intro'
+                        : 'alert_sensitivity.intro',
+                )}
+                detail={site ? undefined : t('alert_sensitivity.intro_detail')}
                 aria-busy={form.processing}
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    form.patch(updateSite.url(siteId), {
+                onSubmit={() => {
+                    const options = {
                         preserveScroll: true,
                         onSuccess: onClose,
-                    });
+                    };
+                    if (site) form.patch(updateSite.url(site.id), options);
+                    else form.put(updateTeam.url(), options);
                 }}
                 actions={{
                     kind: 'edit',
@@ -164,7 +79,7 @@ function SiteSensitivitySheet({
                     value={form.data}
                     savedMinutes={saved.alert_after_minutes}
                     bounds={bounds}
-                    team={team}
+                    team={site?.team}
                     presets={presets}
                     onChange={(value) => form.setData(value)}
                     errors={form.errors}
@@ -175,51 +90,68 @@ function SiteSensitivitySheet({
     );
 }
 
-export function SiteAlertSensitivity({
-    siteId,
-    saved,
-    team,
-    presets,
-    bounds,
-}: {
-    siteId: number;
-    saved: Sensitivity;
-    team: Sensitivity;
-    presets: Sensitivity[];
-    bounds: SensitivityBounds;
-}) {
+/** The team default as one sentence; Owners and Admins change it in the sheet, everyone else reads it. */
+export function TeamAlertSensitivity({
+    canChange,
+    ...props
+}: SensitivityProps & { canChange: boolean }) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
+    const { saved } = props;
     return (
         <>
-            <div
-                data-site-alert-sensitivity
-                className="flex items-center justify-between gap-3 rounded-lg border p-4"
+            <SettingSummary
+                onChange={canChange ? () => setOpen(true) : undefined}
             >
-                <p className="min-w-0 text-sm">
-                    {saved.inherited
-                        ? t('alert_sensitivity.team_default', {
+                <p>
+                    {saved.preset
+                        ? t('alert_sensitivity.summary', {
                               preset: sensitivityLabel(saved, t),
+                              consequence: t(
+                                  `alert_sensitivity.preset.${saved.preset}.consequence`,
+                              ),
                           })
-                        : t('alert_sensitivity.override', {
-                              preset: sensitivityLabel(saved, t),
-                          })}
+                        : sensitivityLabel(saved, t)}
                 </p>
-                <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setOpen(true)}
-                >
-                    {t('alert_sensitivity.change')}
-                </Button>
-            </div>
+                {!canChange && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        {t('alert_sensitivity.set_by_team')}
+                    </p>
+                )}
+            </SettingSummary>
             {open && (
-                <SiteSensitivitySheet
-                    siteId={siteId}
-                    saved={saved}
-                    team={team}
-                    presets={presets}
-                    bounds={bounds}
+                <AlertSensitivitySheet
+                    {...props}
+                    onClose={() => setOpen(false)}
+                />
+            )}
+        </>
+    );
+}
+
+export function SiteAlertSensitivity({
+    siteId,
+    team,
+    ...props
+}: SensitivityProps & { siteId: number; team: Sensitivity }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const { saved } = props;
+    return (
+        <>
+            <SettingSummary onChange={() => setOpen(true)}>
+                {saved.inherited
+                    ? t('alert_sensitivity.team_default', {
+                          preset: sensitivityLabel(saved, t),
+                      })
+                    : t('alert_sensitivity.override', {
+                          preset: sensitivityLabel(saved, t),
+                      })}
+            </SettingSummary>
+            {open && (
+                <AlertSensitivitySheet
+                    {...props}
+                    site={{ id: siteId, team }}
                     onClose={() => setOpen(false)}
                 />
             )}
