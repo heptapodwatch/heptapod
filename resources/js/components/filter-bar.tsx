@@ -10,6 +10,7 @@ import {
     useState,
     type RefObject,
     type ComponentProps,
+    type ReactElement,
     type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -31,6 +32,7 @@ import {
     SheetTitle,
     SheetTrigger,
 } from '@/components/ui/sheet';
+import { useWidthProbe } from '@/hooks/use-element-width';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { SelectTrigger } from '@/components/ui/select';
@@ -73,7 +75,7 @@ export function FilterBar({
 }) {
     const { t } = useTranslation();
     const mobile = useIsMobile();
-    const [barRef, inRow] = useFitsInRow();
+    const [barRef, inRow, widthProbe] = useFitsInRow();
     const chipsRef = useRef<HTMLDivElement>(null);
     const menuTriggerRef = useRef<HTMLButtonElement>(null);
     // The chip whose × was used, by position, and how many chips there were: once it is gone, focus moves on.
@@ -253,12 +255,17 @@ export function FilterBar({
                     ref={barRef}
                     noValidate
                     onSubmit={onSubmit}
-                    className={cn(layout, '@container/list')}
+                    className={cn(layout, '@container/list relative')}
                 >
+                    {widthProbe}
                     {controls}
                 </form>
             ) : (
-                <div ref={barRef} className={cn(layout, '@container/list')}>
+                <div
+                    ref={barRef}
+                    className={cn(layout, '@container/list relative')}
+                >
+                    {widthProbe}
                     {controls}
                 </div>
             )}
@@ -269,7 +276,10 @@ export function FilterBar({
 /** The flex items of a row, through `display: contents` wrappers, without the active chips. */
 function rowItems(element: Element): Element[] {
     return Array.from(element.children).flatMap((child) => {
-        if (child instanceof HTMLElement && 'filterChips' in child.dataset)
+        if (
+            child instanceof HTMLElement &&
+            ('filterChips' in child.dataset || 'widthProbe' in child.dataset)
+        )
             return [];
         return getComputedStyle(child).display === 'contents'
             ? rowItems(child)
@@ -299,17 +309,40 @@ function overflows(bar: HTMLElement): boolean {
     return needed > bar.clientWidth + 0.5;
 }
 
+/** Whether focus is in the bar or its open Filters menu: a try at the row would move the focused control. */
+function holdsFocus(bar: HTMLElement): boolean {
+    const focused = document.activeElement;
+    return (
+        focused !== null &&
+        focused !== document.body &&
+        (bar.contains(focused) ||
+            focused.closest('[data-filter-menu]') !== null)
+    );
+}
+
 /**
- * Whether the bar's controls fit in one row at its own width. It lays them out in a row, and folds when they overflow; once
- * the bar is wider than where it folded, it tries the row again. Every try runs before paint (layout effect, flushed
- * resize and frame), so an overflowing row never shows. Unmeasured (tests, server: no layout) the bar stays in its row.
+ * Whether the bar's controls fit in one row at its own width. It lays them out in a row and folds when they overflow.
+ * A folded bar tries the row again when it gets wider than where it folded, and after every render it did not cause
+ * itself (a cleared filter's button or a status that went away may have freed the room), unless focus is in the bar.
+ * Every try runs before paint (layout effect, flushed frame), so an overflowing row never shows. Unmeasured (tests,
+ * server: no layout) the bar stays in its row.
  */
-function useFitsInRow(): [(element: HTMLElement | null) => void, boolean] {
+function useFitsInRow(): [
+    (element: HTMLElement | null) => void,
+    boolean,
+    ReactElement,
+] {
     const [element, setElement] = useState<HTMLElement | null>(null);
-    const [fits, setFits] = useState(true);
+    const [fits, setFitsState] = useState(true);
     const fitsNow = useRef(fits);
     const foldedAt = useRef(0);
     const retrying = useRef(false);
+    // Set when this hook changed `fits`: the render that follows is its own, not new content.
+    const ownRender = useRef(false);
+    const setFits = useCallback((next: boolean) => {
+        ownRender.current = true;
+        setFitsState(next);
+    }, []);
     const check = useCallback(() => {
         if (!element || element.clientWidth === 0) return;
         if (!fitsNow.current) {
@@ -327,19 +360,22 @@ function useFitsInRow(): [(element: HTMLElement | null) => void, boolean] {
                 });
             }
         }
-    }, [element]);
-    // After every render: changed controls (an active filter's ×, a new select) may no longer fit.
+    }, [element, setFits]);
     useLayoutEffect(() => {
         fitsNow.current = fits;
+        const own = ownRender.current;
+        ownRender.current = false;
+        if (!fits && !own && element && !holdsFocus(element)) {
+            setFits(true);
+            return;
+        }
         check();
     });
-    useLayoutEffect(() => {
-        if (!element || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => flushSync(check));
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, [element, check]);
-    return [setElement, fits];
+    // The bar's width, not its height: a fold changes the bar's height, which an observer of the bar itself would see
+    // as a resize inside its own callback (a "ResizeObserver loop").
+    const [probe, width] = useWidthProbe();
+    useLayoutEffect(check, [width, check]);
+    return [setElement, fits, probe];
 }
 
 /** Whether the bar shows its controls in one row (FilterBar); outside a bar, controls take the full width. */
@@ -395,6 +431,7 @@ function FilterMenu({
             <SheetTrigger asChild>{trigger}</SheetTrigger>
             {/* Live filters, not a record form: no SheetForm, nothing to save (named in check-ui-primitives). */}
             <SheetContent
+                data-filter-menu
                 side="bottom"
                 aria-describedby={undefined}
                 className="max-h-dvh"
@@ -411,6 +448,7 @@ function FilterMenu({
             <Popover.Trigger asChild>{trigger}</Popover.Trigger>
             <Popover.Portal>
                 <Popover.Content
+                    data-filter-menu
                     aria-label={label}
                     align="start"
                     sideOffset={4}
