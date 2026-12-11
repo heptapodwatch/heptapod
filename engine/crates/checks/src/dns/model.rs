@@ -10,7 +10,7 @@ use crate::domain::psl::normalize_host_ascii;
 pub const DNS_TYPES: &[&str] = &["A", "AAAA", "CNAME", "MX", "TXT", "NS", "CAA"];
 
 pub const IGNORED_RECORD_TYPE_ALLOWLIST: &[&str] = &[
-    "A", "AAAA", "CNAME", "NS", "SOA", "MX", "SRV", "TXT", "CAA", "NAPTR", "PTR",
+    "A", "AAAA", "CNAME", "NS", "SOA", "MX", "SRV", "TXT", "CAA", "PTR",
 ];
 
 /// Real DNS zones have 2-8 authoritative nameservers; 16 prevents NS fan-out amplification.

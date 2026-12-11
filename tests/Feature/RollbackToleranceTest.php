@@ -15,14 +15,18 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
+use Heptapod\Settings\InstanceSettings;
+use Heptapod\Testing\FailingCacheStore;
+use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Redis;
 use Inertia\Testing\AssertableInertia;
 use Monolog\Handler\TestHandler;
 use Monolog\LogRecord;
+use Spatie\LaravelSettings\Events\SettingsSaved;
 
 // The previous release must read every row the next one writes: each case stores a value only a newer release knows.
 
@@ -49,7 +53,7 @@ it('renders the login page and the Owner pages with instance settings of an unkn
 
     $this->get(route('login'))->assertOk();
     $this->actingAs(User::factory()->owner()->create())->get(route('settings.alerts.edit'))->assertOk()
-        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('saved.alert_reminders', 'standard'));
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('sensitivity.saved.alert_reminders', 'standard'));
 });
 
 // sites.alert_reminders has a CHECK constraint: a new option ships with a migration, which rollback.sh detects.
@@ -102,6 +106,9 @@ it('presents a retained run of a newer release on the site page instead of faili
     'Lighthouse category' => [CheckKey::Lighthouse, RunResult::Warning, 'lighthouse.warning', [], [], ['issues' => [
         ['category' => 'newer_category', 'actualScore' => 50, 'notificationThreshold' => 90], ['category' => 'seo', 'actualScore' => 70, 'notificationThreshold' => 80]], 'score_drops' => []],
         'lighthouse.presentation.below'],
+    'Lighthouse numeric category' => [CheckKey::Lighthouse, RunResult::Warning, 'lighthouse.warning', [], [], ['issues' => [
+        ['category' => '7', 'actualScore' => 50, 'notificationThreshold' => 90], ['category' => 'seo', 'actualScore' => 70, 'notificationThreshold' => 80]], 'score_drops' => []],
+        'lighthouse.presentation.below'],
     'mixed content metric key' => [CheckKey::MixedContent, RunResult::Failed, 'mixed_content.found', [],
         ['total' => 3, 'internal' => 3, 'external' => 0, 'broken_internal' => 0, 'broken_external' => 0, 'mixed_content' => 2, 'newer_metric' => 1],
         ['finding_ids' => [], 'truncated' => false, 'unchecked_count' => 0, 'discovery_complete' => true, 'crawl_truncated' => false, 'page_cap' => 500,
@@ -138,6 +145,40 @@ it('keeps stored channel settings a newer release wrote, and refuses a new targe
     expect($channel->refresh()->destinationConfig()->values()['server'])->toBe('https://ntfy.example');
 });
 
+it('validates only the fields a PATCH sets, so stored nested values a newer release wrote pass through raw', function (): void {
+    $owner = User::factory()->owner()->create();
+    $headers = [['name' => 'X-Cache', 'condition' => 'newer condition', 'value' => 'hit']];
+    $check = Check::factory()->create(['type' => CheckKey::Uptime, 'config' => new ValidatedConfig(['expected_response_headers' => $headers], [])]);
+    $channel = NotificationDestination::factory()->create(['channel' => 'webhook', 'config' => new ValidatedConfig(
+        ['url' => 'https://hooks.example.test/in', 'headers' => [['name' => 'X-Key']]],
+        ['secret' => str_repeat('s', 32), 'headers' => [['value' => 'header-secret-value', 'newer_member' => 'nested-secret-value']]])]);
+    $update = route('sites.checks.update', ['site' => $check->site_id, 'check' => $check->id]);
+
+    $this->actingAs($owner)->patch($update, ['look_for_string' => 'ok'])->assertSessionHasNoErrors();
+    $this->patchJson(route('notification-channels.update', $channel), ['config' => ['allow_insecure_http' => false]])->assertOk();
+
+    expect(json_decode(json_encode($check->refresh()->config, JSON_THROW_ON_ERROR), true))->toEqual(['expected_response_headers' => $headers, 'look_for_string' => 'ok'])
+        ->and($channel->refresh()->destinationConfig()->values()['headers'])->toBe([['name' => 'X-Key', 'value' => 'header-secret-value', 'newer_member' => 'nested-secret-value']]);
+    // What the PATCH sets is still validated strictly.
+    $this->patch($update, ['http_verb' => 'BREW'])->assertSessionHasErrors('values.http_verb');
+    $this->patchJson(route('notification-channels.update', $channel), ['config' => ['allow_insecure_http' => 'yes']])->assertUnprocessable();
+});
+
+it('reports the stored value of a locked setting a save could not write', function (): void {
+    $settings = app(InstanceSettings::class);
+    $before = $settings->name;
+    $settings->lock('name');
+    $saved = null;
+    Event::listen(SettingsSaved::class, static function (SettingsSaved $event) use (&$saved): void {
+        $saved = $event->settings->toArray()['name'];
+    });
+
+    $this->actingAs(User::factory()->owner()->create())->patch('/settings/instance', ['name' => 'Renamed']);
+
+    expect($saved)->toBe($before)
+        ->and(DB::table('settings')->where('group', 'instance')->where('name', 'name')->value('payload'))->toBe(json_encode($before));
+});
+
 it('keeps instance settings a newer release stored when this release saves another setting', function (): void {
     DB::table('settings')->where('group', 'instance')->where('name', 'mail_design')->update(['payload' => json_encode('future_design')]);
     DB::table('settings')->where('group', 'instance')->where('name', 'alert_reminders')->update(['payload' => json_encode('future_reminders')]);
@@ -166,10 +207,8 @@ it('warns once a day per field about unknown stored values, without the value, a
     $warnings = array_values(array_filter($log->getRecords(), static fn (LogRecord $record): bool => ($record->context['field'] ?? null) === 'sites.icon_backing'));
     expect($warnings)->toHaveCount(1)
         ->and(json_encode($warnings[0]->context, JSON_THROW_ON_ERROR))->not->toContain('future-');
-    // An unreachable cache costs the warning, never the page.
-    config(['database.redis.unreachable' => ['host' => '127.0.0.1', 'port' => 1, 'database' => 0], 'cache.stores.unreachable' => ['driver' => 'redis', 'connection' => 'unreachable'], 'cache.default' => 'unreachable']);
-    app()->forgetInstance('redis');
-    Redis::clearResolvedInstance('redis');
-    Cache::purge('unreachable');
+    // A cache that is down costs the warning, never the page.
+    Cache::extend('failing', static fn (): Repository => Cache::repository(new FailingCacheStore));
+    config(['cache.stores.failing' => ['driver' => 'failing'], 'cache.default' => 'failing']);
     $this->get(route('sites.index'))->assertOk();
 });

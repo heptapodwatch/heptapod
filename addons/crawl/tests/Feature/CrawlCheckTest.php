@@ -1413,6 +1413,21 @@ it('reports root failure before the deadline and forced exclusion', function ():
     $this->assertDatabaseMissing('crawl_collections', ['site_id' => $check->site_id]);
 });
 
+it('runs with five known resource kinds and one only a newer release offers, as the engine does', function (): void {
+    $this->travelTo(CarbonImmutable::createFromTimestamp(microtime(true), 'UTC'));
+    Queue::fake();
+    $check = crawlCheck(config: ['respect_robots' => false, 'max_depth' => 0]);
+    $config = json_decode(DB::table('checks')->where('id', $check->id)->value('config'), true, flags: JSON_THROW_ON_ERROR);
+    DB::table('checks')->where('id', $check->id)->update(['config' => json_encode([...$config, 'types' => ['link', 'image', 'script', 'stylesheet', 'og:image', 'newer_kind']])]);
+    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondWith(crawlHttpRequest($check->site->url), new FetchResult(200, 'OK', ['Content-Type' => ['text/html']])));
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+
+    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, 300, 'checks-crawl')->handle(...));
+
+    expect($check->refresh()->summary)->not->toBe('causes.engine.config_invalid')
+        ->and($check->latest_run_result)->not->toBe(CheckResult::Errored);
+});
+
 it('runs a manual claim through a fresh crawl despite a matching cached snapshot', function (): void {
     $this->travelTo(CarbonImmutable::createFromTimestamp(microtime(true), 'UTC'));
     Queue::fake();

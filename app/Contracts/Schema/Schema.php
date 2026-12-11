@@ -43,7 +43,7 @@ final class Schema extends Data
      * Stored values read at send or run time: what only a newer release writes is dropped (and logged), so validateConfig
      * judges only what this release knows and a dropped field falls back to its default. That is a root key this schema
      * lacks, an option an `in:` rule does not list, and such list items (a list left empty is dropped whole). Never for
-     * input from a request or an import, and a save keeps what is dropped here (keepingStored).
+     * input from a request or an import; a save does not read through it (keepingStored).
      *
      * @param  array<string, mixed>  $values
      * @return array<string, mixed>
@@ -83,31 +83,30 @@ final class Schema extends Data
     }
 
     /**
-     * The config a save writes: the validated fields, plus every stored root value that knownValues() would drop and the
-     * request did not set, unchanged and in its stored public or encrypted place. A save on this release never deletes
-     * or rewrites what a newer release stored and the user did not edit here.
+     * The config a save writes: only the fields the request sets are validated, strictly, and replace their stored
+     * counterparts whole; every stored field the request does not set passes through raw and unvalidated, public or
+     * encrypted. A save on this release never rejects, rewrites or deletes what a newer release stored and the user did
+     * not edit here.
      *
+     * @param  array<string, mixed>  $incoming  the request's config fields, stored secrets already merged in (SecretMerge)
      * @param  ValidatedConfig  $stored  the persisted config: public part and decrypted secrets
-     * @param  array<array-key, mixed>  $incoming  the request's config fields
      */
-    public function keepingStored(ValidatedConfig $validated, ValidatedConfig $stored, array $incoming): ValidatedConfig
+    public function keepingStored(#[\SensitiveParameter] array $incoming, ValidatedConfig $stored): ValidatedConfig
     {
-        $storedPublic = $stored->public;
-        $storedSecrets = $stored->secrets();
-        /** @var array<string, mixed> $public */
-        $public = json_decode(json_encode((object) $storedPublic, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
-        /** @var array<string, mixed> $values */
-        $values = array_replace_recursive($public, $storedSecrets);
-        $known = $this->knownValues($values);
-        $kept = [];
-        foreach ($values as $key => $value) {
-            if (! array_key_exists($key, $incoming) && (! array_key_exists($key, $known) || $known[$key] !== $value)) {
-                $kept[$key] = true;
-            }
-        }
+        $validated = $this->validateSet($incoming);
 
-        return new ValidatedConfig([...$validated->public, ...array_intersect_key($storedPublic, $kept)],
-            [...$validated->secrets(), ...array_intersect_key($storedSecrets, $kept)]);
+        return new ValidatedConfig([...array_diff_key($stored->public, $incoming), ...$validated->public],
+            [...array_diff_key($stored->secrets(), $incoming), ...$validated->secrets()]);
+    }
+
+    /**
+     * Validates only the fields a request sets, strictly: an unknown root field is rejected, an absent one is not required.
+     *
+     * @param  array<string, mixed>  $incoming
+     */
+    public function validateSet(#[\SensitiveParameter] array $incoming): ValidatedConfig
+    {
+        return new self(array_intersect_key($this->fields, $incoming))->validateConfig($incoming);
     }
 
     /**

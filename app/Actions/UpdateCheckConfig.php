@@ -78,16 +78,18 @@ final readonly class UpdateCheckConfig
                 }
             }
             /** @var array<string, mixed> $config */
-            $config = array_replace($schema->knownValues($previous), $incoming);
+            $config = array_replace($previous, $incoming);
             if (isset($config['location'])) {
                 throw ValidationException::withMessages(['location' => __('api.unsupported_location')]);
             }
-            $validated = $schema->validateConfig($config);
+            /** @var array<string, mixed> $incoming */
+            // An existing check validates only what this request sets; untouched stored fields pass through (keepingStored).
+            // A target change below refuses kept stored secrets too: they are in config_secrets and cannot be entered again.
+            $validated = $check->exists ? $schema->keepingStored($incoming, new ValidatedConfig($check->config, $check->config_secrets ?? []))
+                : $schema->validateConfig($config);
             if ($brokenLinks instanceof BrokenLinkSettings) {
                 $validated = $brokenLinks->foldExcludedUrls($validated);
             }
-            // A target change below refuses kept stored secrets too: they are in config_secrets and cannot be entered again.
-            $validated = $check->exists ? $schema->keepingStored($validated, new ValidatedConfig($check->config, $check->config_secrets ?? []), $supplied) : $validated;
             $root = new Field(FieldType::Object, properties: $schema->fields);
             $previousTargets = $root->targetUrls($previous);
             foreach ($root->targetUrls($config) as $path => $url) {

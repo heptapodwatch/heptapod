@@ -41,8 +41,9 @@ final readonly class HealthSettingsProbe
             }
         }
         /** @var array{result_url: string, secret: string, headers?: list<array{name: string, value: string}>} $config */
-        $config = array_replace($schema->knownValues($previous), $settings);
-        $schema->validateConfig($config);
+        // Only what the request sets is validated; untouched stored fields are used as stored (Schema::keepingStored).
+        $config = array_replace($previous, $settings);
+        $schema->validateSet($settings);
         $storedUrl = $previous['result_url'] ?? null;
         if ($storedUrl !== null) {
             if (! is_string($storedUrl)) {

@@ -214,15 +214,19 @@ impl CrawlSettings {
             settings.whitelisted_urls = parse_string_list(v, "whitelisted_urls", 1000, false)?;
         }
         if let Some(v) = obj.get("types") {
-            let list = parse_string_list(v, "types", 5, false)?;
+            let list = parse_string_list(v, "types", usize::MAX, false)?;
             if list.is_empty() {
                 return Err("types must contain at least 1 resource kind".to_owned());
             }
-            // Kinds only a newer release offers are skipped, and none left keeps the default, like Schema::knownValues in PHP.
+            // Kinds only a newer release offers are skipped before the limit, and none left keeps the default, like
+            // Schema::knownValues in PHP.
             let known: Vec<String> = list
                 .into_iter()
                 .filter(|item| ResourceKind::from_config_str(item).is_some())
                 .collect();
+            if known.len() > 5 {
+                return Err("types exceeds maximum of 5 items".to_owned());
+            }
             if !known.is_empty() {
                 settings.types = known;
             }
@@ -402,6 +406,13 @@ mod tests {
             CrawlSettings::from_config_value(&json!({ "types": ["newer_kind"] })).unwrap();
         assert_eq!(unknown_only.types, defaults.types);
         assert!(CrawlSettings::from_config_value(&json!({ "types": [] })).is_err());
+        // The five-kind limit counts known kinds only, as PHP validates after Schema::knownValues.
+        let all_known = ["link", "image", "script", "stylesheet", "og:image"];
+        let six = CrawlSettings::from_config_value(
+            &json!({ "types": ["link", "image", "script", "stylesheet", "og:image", "newer_kind"] }),
+        )
+        .unwrap();
+        assert_eq!(six.types, all_known.map(str::to_owned).to_vec());
     }
 
     #[test]

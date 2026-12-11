@@ -155,10 +155,11 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
         $excluded = $settings['exclude_patterns'];
         /** @var list<string> $scope */
         $scope = $settings['do_not_crawl_urls'] ?? [];
-        $settings['do_not_crawl_urls'] = array_values(array_unique([...$scope, ...$excluded]));
         unset($settings['exclude_patterns']);
 
-        return self::configSchema()->validateConfig($settings);
+        // Only the folded field is validated again; the other fields keep what the save produced (Schema::keepingStored).
+        return self::configSchema()->keepingStored(['do_not_crawl_urls' => array_values(array_unique([...$scope, ...$excluded]))],
+            new ValidatedConfig($settings, $config->secrets()));
     }
 
     public function presentRun(CheckRunPresentationInput $run): ?CheckRunPresentationData

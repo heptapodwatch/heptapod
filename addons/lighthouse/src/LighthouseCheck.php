@@ -123,6 +123,12 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         }
         Validator::make($observation, $rules)->validate();
         $evidence = LighthouseEvidence::from($observation);
+        // Warned from the stored string, before it becomes an array key (PHP turns "7" into the integer 7).
+        foreach ([...$evidence->issues, ...$evidence->score_drops] as $fact) {
+            if (! array_key_exists($fact['category'], self::Categories)) {
+                StoredValue::unknown('lighthouse.category', $fact['category']);
+            }
+        }
         $categories = [];
         foreach ($evidence->issues as $issue) {
             $category = $issue['category'];
@@ -139,9 +145,6 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
             }
             $categories[$category] = [...($categories[$category] ?? []), 'score' => $drop['actualScore'],
                 'previous' => $drop['previousScore'], 'drop' => $drop['previousScore'] - $drop['actualScore']];
-        }
-        foreach (array_diff(array_keys($categories), array_keys(self::Categories)) as $category) {
-            StoredValue::unknown('lighthouse.category', $category);
         }
         $reasons = [];
         foreach (array_keys(self::Categories) as $position => $category) {
