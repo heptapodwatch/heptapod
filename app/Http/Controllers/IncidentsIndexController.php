@@ -10,7 +10,6 @@ use Heptapod\Data\Ui\IncidentSummaryData;
 use Heptapod\Http\Requests\IncidentsFilterRequest;
 use Heptapod\Models\User;
 use Heptapod\Queries\IncidentsReader;
-use Heptapod\Queries\SitesReader;
 use Illuminate\Container\Attributes\CurrentUser;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,7 +17,7 @@ use Spatie\LaravelData\Lazy;
 
 final class IncidentsIndexController extends Controller
 {
-    public function __invoke(#[CurrentUser] User $user, IncidentsFilterRequest $request, IncidentsReader $reader, SitesReader $sites): Response
+    public function __invoke(#[CurrentUser] User $user, IncidentsFilterRequest $request, IncidentsReader $reader): Response
     {
         $filters = $request->listFilters();
         $page = null;
@@ -29,8 +28,9 @@ final class IncidentsIndexController extends Controller
         return Inertia::render('incidents/index', new IncidentsIndexPageData(
             incidents: Lazy::closure(static fn (): array => $read()[0]),
             incidents_pagination: Lazy::closure(static fn (): PaginationData => $read()[1]),
+            open_count: Lazy::closure(static fn (): int => $reader->openCount($user, $filters)),
+            types: $reader->types($user, $filters),
             filters: Lazy::closure(static fn (): array => $filters->data()),
-            clients: Lazy::closure(static fn (): array => $sites->clients($user)),
             summary: Lazy::closure(static fn (): IncidentSummaryData => $reader->summary($user)),
         ));
     }

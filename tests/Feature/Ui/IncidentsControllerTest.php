@@ -58,7 +58,7 @@ it('scopes incident list filters and detail timelines without exposing stored se
     $this->actingAs($user);
 
     $list = $this->get('/incidents?filter[status]=open&filter[cause]=errored&filter[check]=dns&filter[client_id]='.$client->id.'&filter[started_after]='.now()->subHour()->toDateString())->assertInertia(fn (Assert $page): Assert => $page
-        ->component('incidents/index')->has('incidents', 1)->where('incidents.0.id', $incident->id)->where('incidents.0.cause', 'errored')->where('incidents_pagination.total', 1)->has('clients', 1));
+        ->component('incidents/index')->has('incidents', 1)->where('incidents.0.incident.id', $incident->id)->where('incidents.0.incident.cause', 'errored')->where('incidents_pagination.total', 1)->where('incidents.0.client_name', $client->name));
     $detail = $this->get('/incidents/'.$incident->id)->assertInertia(fn (Assert $page): Assert => $page
         ->component('incidents/show')->where('incident.id', $incident->id)->where('site.checks.0.open_incident_id', $incident->id)
         ->where('evidence.facts.error', '[redacted]')->where('alert_preview_available', false)
@@ -67,7 +67,7 @@ it('scopes incident list filters and detail timelines without exposing stored se
         expect(json_encode($response->inertiaProps(), JSON_THROW_ON_ERROR))->not->toContain($secret);
     }
     $this->get('/incidents/'.$hidden->id)->assertNotFound();
-    $this->get('/incidents?filter[status]=resolved')->assertInertia(fn (Assert $page): Assert => $page->where('incidents.0.id', $resolved->id)->has('incidents', 1));
+    $this->get('/incidents?filter[status]=resolved')->assertInertia(fn (Assert $page): Assert => $page->where('incidents.0.incident.id', $resolved->id)->has('incidents', 1));
     $this->get('/incidents?filter[client_id]='.$hidden->site->client_id)->assertInertia(fn (Assert $page): Assert => $page->has('incidents', 0));
 });
 
@@ -191,10 +191,10 @@ it('lists unresolved incidents first with real duration data', function (): void
 
     $this->actingAs($owner)->get('/incidents?filter[status]=all')->assertInertia(fn (Assert $page): Assert => $page
         ->has('incidents', 3)
-        ->where('incidents.0.id', $secondOpen->id)
+        ->where('incidents.0.incident.id', $secondOpen->id)
         ->where('incidents.0.duration_seconds', 10800)
-        ->where('incidents.1.id', $open->id)->where('incidents.1.duration_seconds', 14400)
-        ->where('incidents.2.id', $resolved->id)->where('incidents.2.duration_seconds', 120));
+        ->where('incidents.1.incident.id', $open->id)->where('incidents.1.duration_seconds', 14400)
+        ->where('incidents.2.incident.id', $resolved->id)->where('incidents.2.duration_seconds', 120));
 });
 
 it('paginates incidents within a fixed query budget', function (int $count): void {
@@ -251,14 +251,14 @@ it('defaults to 30 days and can list older incidents on request', function (): v
     $open = Incident::factory()->create(['first_failure_at' => now()->subDays(40), 'opened_at' => now()->subDays(40)]);
 
     $this->actingAs($owner)->get('/incidents')->assertInertia(fn (Assert $page): Assert => $page
-        ->has('incidents', 1)->where('incidents.0.id', $open->id)->where('filters.period.value', '30d'));
+        ->has('incidents', 1)->where('incidents.0.incident.id', $open->id)->where('filters.period.value', '30d'));
     $this->get('/incidents?filter[period]=30d')->assertInertia(fn (Assert $page): Assert => $page
-        ->has('incidents', 1)->where('incidents.0.id', $open->id));
+        ->has('incidents', 1)->where('incidents.0.incident.id', $open->id));
     $csv = $this->get('/incidents/export.csv')->assertOk()->streamedContent();
     $csvRows = array_map(str_getcsv(...), explode("\n", trim($csv)));
     expect($csvRows)->toHaveCount(2)->and($csvRows[1][0])->toBe((string) $open->id);
     $this->get('/incidents?filter[status]=all&filter[period]=all')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->has('incidents', 2)->where('incidents.0.id', $open->id)->where('filters.period.value', 'all'));
+        ->has('incidents', 2)->where('incidents.0.incident.id', $open->id)->where('filters.period.value', 'all'));
 });
 
 it('summarizes the last 30 days including open time at 00:30 UTC', function (): void {
@@ -426,7 +426,7 @@ it('exports only This page of incidents when page and per_page are given', funct
         ]);
     }
     $page2Ids = array_map(
-        static fn (array $row): string => (string) $row['id'],
+        static fn (array $row): string => (string) $row['incident']['id'],
         $this->actingAs($owner)->get('/incidents?filter[status]=open&per_page=10&page=2')->assertOk()->inertiaProps()['incidents'],
     );
     expect($page2Ids)->toHaveCount(2);
@@ -553,21 +553,21 @@ it('filters whole viewer-local days with a half-open end across DST and per view
 
     $this->actingAs($berlin)->get('/incidents?filter[status]=all&filter[started_after]=2026-10-25&filter[started_before]=2026-10-25')->assertInertia(fn (Assert $page): Assert => $page
         ->has('incidents', 3)
-        ->where('incidents.0.id', $incidents[3]->id)
-        ->where('incidents.1.id', $incidents[2]->id)
-        ->where('incidents.2.id', $incidents[1]->id));
+        ->where('incidents.0.incident.id', $incidents[3]->id)
+        ->where('incidents.1.incident.id', $incidents[2]->id)
+        ->where('incidents.2.incident.id', $incidents[1]->id));
     $this->get('/incidents?filter[status]=all&filter[started_before]=2026-10-25')->assertInertia(fn (Assert $page): Assert => $page->has('incidents', 4));
 
     // For a New York viewer, 2026-10-25T03:30:00Z belongs to 2026-10-24, not 2026-10-25.
     $this->actingAs($newYork)->get('/incidents?filter[status]=all&filter[started_after]=2026-10-24&filter[started_before]=2026-10-24')->assertInertia(fn (Assert $page): Assert => $page
         ->has('incidents', 3)
-        ->where('incidents.0.id', $incidents[2]->id)
-        ->where('incidents.1.id', $incidents[1]->id)
-        ->where('incidents.2.id', $incidents[0]->id));
+        ->where('incidents.0.incident.id', $incidents[2]->id)
+        ->where('incidents.1.incident.id', $incidents[1]->id)
+        ->where('incidents.2.incident.id', $incidents[0]->id));
     $this->get('/incidents?filter[status]=all&filter[started_after]=2026-10-25&filter[started_before]=2026-10-25')->assertInertia(fn (Assert $page): Assert => $page
         ->has('incidents', 2)
-        ->where('incidents.0.id', $incidents[4]->id)
-        ->where('incidents.1.id', $incidents[3]->id));
+        ->where('incidents.0.incident.id', $incidents[4]->id)
+        ->where('incidents.1.incident.id', $incidents[3]->id));
 });
 
 it('links each fixed incident filter to a URL that removes only that filter', function (): void {

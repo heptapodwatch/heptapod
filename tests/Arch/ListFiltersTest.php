@@ -103,7 +103,6 @@ it('binds every declared key to a predicate and passes the complete definition t
     $pages = filteredListActions();
     $spatieReaders = [
         ClientsIndexController::class => [ClientsReader::class, 'index'],
-        IncidentsIndexController::class => [IncidentsReader::class, 'filtered'],
         ServersController::class => [ServerReader::class, 'pageQuery'],
         SitesIndexController::class => [SitesReader::class, 'pageQuery'],
     ];
@@ -117,6 +116,8 @@ it('binds every declared key to a predicate and passes the complete definition t
             $definition = strstr(listFilterMethodSource(IncidentsFilterRequest::class, 'definition'), "return [\n");
             $literal = substr((string) $definition, strlen('return '));
             $variable = '$filters';
+            // IncidentsReader::history applies each filter to the branches it concerns.
+            $source .= (string) file_get_contents((string) new ReflectionClass(IncidentsReader::class)->getFileName());
         } else {
             $found = preg_match('/(\$\w+)\s*=\s*ListFilters::read\(\$request,\s*(\[.*)/s', $source, $match);
             expect($found)->toBe(1);

@@ -135,8 +135,8 @@ function incidents(values: {
 }) {
     const filters = {
         status: listFilter('segmented', 'Status', {
-            default: 'open',
-            value: values.status ?? 'open',
+            default: 'all',
+            value: values.status ?? 'all',
         }),
         cause: listFilter('chip', 'Cause', { value: values.cause ?? null }),
         started_after: listFilter('date', 'Started on or after', {
@@ -150,9 +150,10 @@ function incidents(values: {
     render(
         <IncidentsIndex
             incidents={[]}
-            clients={[]}
             filters={filters}
             incidents_pagination={pagination}
+            open_count={0}
+            types={['site']}
             summary={{
                 count: 0,
                 total_duration_seconds: 0,
@@ -162,16 +163,16 @@ function incidents(values: {
     );
 }
 
-it('Incidents: the default Open view says what opens an incident, without Clear filters', () => {
+it('Incidents: the default view says what opens an incident, without Clear filters', () => {
     incidents({});
-    expectFirstRun('No open incidents');
+    expectFirstRun('No incidents in the last 30 days');
 });
 
 it.each([
     ['a cause from the URL', { cause: 'failed' as const }],
     ['a start date from the URL', { started_after: '2026-10-01' }],
     ['the all-time period', { period: 'all' }],
-    ['the All status', { status: 'all' }],
+    ['the Open status', { status: 'open' }],
     ['the Resolved status', { status: 'resolved' }],
 ])(
     'Incidents: %s shows the filtered state with Clear filters in the toolbar',

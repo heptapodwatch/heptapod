@@ -336,6 +336,61 @@ it('waits for quiet hours and collects into the daily digest as site warnings do
         ->and(collect(alertsWebhookBodies())->pluck('title')->all())->toBe(['Daily summary']);
 });
 
+it('lists server issues in Incidents for Owners and Admins only, and keeps a removed server\'s name', function (): void {
+    $owner = User::factory()->owner()->create();
+    $member = User::factory()->member()->create();
+    [$server, $token] = alertsServer();
+    alertsMinutes($this, $token, 16, ['disks' => ['/' => 92]]);
+    alertsMinutes($this, $token, 1);
+    $issue = ServerIssue::query()->sole();
+    $serverReads = static function (Closure $request): string {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $request();
+        DB::disableQueryLog();
+
+        return implode("\n", array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $sql): bool => str_contains($sql, 'as "history"')));
+    };
+
+    $this->actingAs($owner)->get('/incidents?filter[type]=server')->assertOk()->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('types', ['server'])->has('incidents', 1)->where('incidents.0.key', 'server:'.$issue->id)
+        ->where('incidents.0.server_issue.server_id', $server->id)->where('incidents.0.server_issue.server_name', 'web-1')
+        ->where('incidents.0.server_issue.summary', 'Disk almost full: / at 92%')
+        ->where('incidents.0.started_at', $issue->opened_at->toIso8601String())->where('incidents.0.resolved_at', $issue->resolved_at?->toIso8601String()));
+    $this->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page->where('types', ['site', 'server', 'system'])
+        ->where('filters.type.options.1.value', 'server'));
+    // Client, Check or Cause narrow the list to site incidents; the server branch is not read.
+    expect($serverReads(fn () => $this->get('/incidents?filter[cause]=failed')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('types', ['site'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');
+    expect($serverReads(fn () => $this->actingAs($member)->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('types', ['site'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');
+
+    alertsSwitch(false);
+    expect($serverReads(fn () => $this->actingAs($owner)->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('types', ['site', 'system'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');
+    $this->get('/incidents?filter[type]=server')->assertSessionHasErrors('filter.type');
+
+    // A removed server's issue stays as history under the name its opening alert recorded; without that alert it says so.
+    // Removing a server with an open issue closes it: Closed, with the reason, not Resolved.
+    alertsSwitch(true);
+    $server->delete();
+    [$other, $otherToken] = alertsServer('db-2');
+    alertsMinutes($this, $otherToken, 16, ['disks' => ['/' => 92]]);
+    $this->actingAs($owner)->delete('/servers/'.$other->id)->assertRedirect();
+    ServerIssue::query()->create(['server_id' => null, 'kind' => 'no_report', 'scope' => '', 'opened_at' => now()->subDays(2), 'resolved_at' => now()->subDays(2)->addHour(),
+        'opened_values' => ['last_report_at' => now()->subDays(2)->subMinutes(5)->toIso8601String(), 'minutes' => 5]]);
+    $this->app->forgetScopedInstances();
+    $this->actingAs($owner)->get('/incidents?filter[type]=server')->assertOk()->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->has('incidents', 3)
+        ->where('incidents.0.server_issue.server_name', 'db-2')->where('incidents.0.server_issue.closed_reason', 'The server was removed.')
+        ->where('incidents.1.server_issue.server_id', null)->where('incidents.1.server_issue.server_name', 'web-1')
+        ->where('incidents.1.server_issue.closed_reason', null)
+        ->where('incidents.2.server_issue.server_name', 'Removed server'));
+    $csv = array_map(str_getcsv(...), explode("\n", trim($this->get('/incidents/export.csv?filter[type]=server')->streamedContent())));
+    expect(array_column(array_slice($csv, 1), 1))->toBe(['Closed', 'Resolved', 'Resolved'])
+        ->and($csv[1][6])->toBe('Disk almost full: / at 92% · The server was removed.');
+});
+
 it('lists server issues in Activity for Owners and Admins with a link to the server, never for Members or through the API', function (): void {
     $owner = User::factory()->owner()->create();
     $member = User::factory()->create();

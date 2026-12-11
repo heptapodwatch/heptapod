@@ -80,7 +80,7 @@ Every primary view answers one question; ordering, density and liveness follow f
 | Sites | What do I watch, and how is each site? |
 | Site | Is this site OK? |
 | Check detail | What does this check see now, and what can I do about it? |
-| Incidents | What broke, when, for how long, is it still going? |
+| Incidents | What broke (a site check, a server, Heptapod itself), when, for how long, is it still going? |
 | Incident detail | Everything about this episode, on one page. |
 | Upcoming | What expires or happens in the coming weeks? |
 | Activity | What changed? |
@@ -222,6 +222,10 @@ The site page answers "Is this site OK?": the header states the site state, the 
 - A turned-off check says "This check is turned off", never "Paused".
 - Evidence shows only what was recorded; never invent facts (a served IP, a chain trust) or a number guessed from generic parameters.
 - Alert sensitivity choices are `RadioCards`; the "What you would receive" preview derives from the actual timing, never fixed lengths. The custom fields and the preview sit behind one disclosure, open while Custom is saved or a field has an error.
+
+## Incidents
+
+Incidents is the one history of site incidents, server issues and system issues, newest first with open ones on top. Every incidents table, the client page's included, is `IncidentsTable`: State is Open or Resolved, only a site incident shows its number (`#12`), and each type keeps its own cause words (a server issue is never worded Down or Failed). A viewer sees only the types they may open.
 
 ## Incident episode
 

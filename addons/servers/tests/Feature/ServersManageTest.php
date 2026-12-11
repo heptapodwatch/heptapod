@@ -585,6 +585,12 @@ it('gives Status the servers summary and every open issue in the alert\'s words,
         ->where('servers.issues.1.server_name', 'files')->where('servers.issues.1.kind', 'disk_full')->where('servers.issues.1.name', 'Disk almost full (/data)')
         ->where('servers.issues.1.opened_at', $opened->toIso8601String())
         ->where('servers.issues.1.summary', fn (string $summary): bool => str_contains($summary, '91') && str_contains($summary, '/data')));
+    // Status, the mark and Incidents read the same open issues: Open lists exactly these two, with the kinds the mark counted.
+    $statusIssues = $this->get('/status')->inertiaProps()['servers']['issues'];
+    $this->get('/incidents?filter[type]=server&filter[status]=open')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('open_count', 2)->has('incidents', 2)
+        ->where('incidents', fn ($rows): bool => collect($rows)->map(fn (array $row): array => [$row['server_issue']['id'], $row['server_issue']['kind']])->sort()->values()->all()
+            === collect($statusIssues)->map(fn (array $issue): array => [$issue['id'], $issue['kind']])->sort()->values()->all()));
 
     $this->actingAs(manageUser('Member'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('servers', null)
         ->where('overallHealth.mark.servers_failed', 0)->where('overallHealth.mark.servers_check_error', 0));

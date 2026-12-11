@@ -335,7 +335,7 @@ it('uses the same display name in SQL projections, incidents and notification ev
     $response = $this->actingAs($user)->get('/sites/'.$site->id)->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('site.name', $expected));
     $this->get('/incidents?filter[status]=all')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('incidents.0.site_name', $expected));
+        ->where('incidents.0.incident.site_name', $expected));
     $this->get('/activity?period=all')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('events.data.0.latest.site_name', $expected));
     expect($site->displayName())->toBe($expected);
