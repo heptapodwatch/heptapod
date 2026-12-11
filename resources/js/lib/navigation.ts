@@ -14,7 +14,6 @@ import type { Auth } from '@/types';
 import {
     Activity,
     BellRing,
-    CalendarDays,
     Cpu,
     Globe,
     HeartPulse,
@@ -133,13 +132,6 @@ export const navigation: NavigationEntry[] = [
         icon: History,
         group: 'More',
         shortcut: 'a',
-    },
-    {
-        title: 'Upcoming',
-        href: '/upcoming',
-        icon: CalendarDays,
-        group: 'More',
-        shortcut: 'u',
     },
     {
         title: 'Settings',

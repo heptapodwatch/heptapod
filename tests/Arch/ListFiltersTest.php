@@ -10,7 +10,6 @@ use Heptapod\Http\Controllers\IncidentsIndexController;
 use Heptapod\Http\Controllers\MaintenanceController;
 use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\SitesIndexController;
-use Heptapod\Http\Controllers\UpcomingController;
 use Heptapod\Http\Requests\IncidentsFilterRequest;
 use Heptapod\Queries\ClientsReader;
 use Heptapod\Queries\EventsReader;
@@ -31,7 +30,6 @@ function filteredListActions(): array
         'servers/index' => [ServersController::class, 'index'],
         'sites/index' => [SitesIndexController::class, '__invoke'],
         'system/runs' => [RunsController::class, '__invoke'],
-        'upcoming/index' => [UpcomingController::class, '__invoke'],
     ];
 }
 

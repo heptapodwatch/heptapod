@@ -14,7 +14,6 @@ import IncidentsIndex from '@/pages/incidents/index';
 import MaintenanceIndex from '@/pages/maintenance/index';
 import RunsIndex from '@/pages/system/runs';
 import SitesIndex from '@/pages/sites/index';
-import UpcomingIndex from '@/pages/upcoming/index';
 
 // Every list page with a filter bar picks its EmptyState variant from its own filters (heptapod-ui-rules Lists):
 // first-run copy (plus the create action for managers) by default, "No matching …" while a filter differs from its default.
@@ -301,56 +300,6 @@ it('Sites: a filter behind the Filters menu shows as a chip in the bar that clea
         expect.anything(),
     );
 });
-
-function upcoming(changes: {
-    days?: string;
-    type?: string;
-    client_id?: number | null;
-}) {
-    render(
-        <UpcomingIndex
-            items={[]}
-            next_page_url={null}
-            previous_page_url={null}
-            per_page={50}
-            clients={[]}
-            filters={{
-                days: listFilter('segmented', 'Time range', {
-                    default: '90',
-                    value: changes.days ?? '90',
-                }),
-                type: listFilter('select', 'Type', {
-                    default: 'all',
-                    value: changes.type ?? 'all',
-                }),
-                client_id: listFilter('combobox', 'Client', {
-                    value:
-                        changes.client_id == null
-                            ? null
-                            : String(changes.client_id),
-                }),
-            }}
-            calendar_now="2026-10-21T12:00:00Z"
-        />,
-    );
-}
-
-it('Upcoming: first run names what appears here, without Clear filters', () => {
-    upcoming({});
-    expectFirstRun('Nothing scheduled in the next 90 days.');
-});
-
-it.each([
-    ['the 30-day range', { days: '30' }],
-    ['a type', { type: 'domain' }],
-    ['a client', { client_id: 4 }],
-])(
-    'Upcoming: %s shows the filtered state with Clear filters in the toolbar',
-    (_, changes) => {
-        upcoming(changes);
-        expectFiltered('Nothing scheduled in this range.');
-    },
-);
 
 function activity(values: { q?: string; check?: string; period?: string }) {
     render(

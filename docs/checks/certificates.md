@@ -16,7 +16,7 @@ The certificate check connects directly to your site over TLS and verifies the c
 
 Heptapod enables the certificate check automatically when you add an `https://` site. If you later change a site's URL to `http://` while the check is enabled, the check reports **Failed** because the site doesn't use HTTPS.
 
-Upcoming expiry dates also appear on the **Upcoming** page so you can track renewals across every client in one view.
+The check's page shows the expiry date. Before the certificate expires, the check turns **Warning**, and the site shows it on **Status** and **Sites**.
 
 When a certificate warning fires:
 

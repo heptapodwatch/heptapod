@@ -217,6 +217,9 @@ $legacyAppearance = $request('GET', '/settings/appearance');
 verify($legacyAppearance->getStatusCode() === 301 && $legacyAppearance->getHeaderLine('Location') === 'https://monitor.example.com:8443/settings/profile', 'Appearance alias origin wrong: '.$legacyAppearance->getStatusCode().' '.$legacyAppearance->getHeaderLine('Location'));
 $legacyDashboard = $request('GET', '/dashboard');
 verify($legacyDashboard->getStatusCode() === 302 && $legacyDashboard->getHeaderLine('Location') === '/status', 'Dashboard alias wrong: '.$legacyDashboard->getStatusCode().' '.$legacyDashboard->getHeaderLine('Location'));
+// Upcoming was cut: old links land on Maintenance, without their filters.
+$legacyUpcoming = $request('GET', '/upcoming?days=30');
+verify($legacyUpcoming->getStatusCode() === 301 && $legacyUpcoming->getHeaderLine('Location') === '/maintenance', 'Upcoming alias wrong: '.$legacyUpcoming->getStatusCode().' '.$legacyUpcoming->getHeaderLine('Location'));
 foreach (['csv' => 'text/csv; charset=UTF-8', 'md' => 'text/markdown; charset=UTF-8'] as $format => $contentType) {
     $export = $request('GET', '/incidents/export.'.$format.'?filter%5Bstatus%5D=all');
     verify($export->getStatusCode() === 200 && $export->getHeader('Location') === [], 'Owner incidents '.$format.' export must be served without redirect: '.$export->getStatusCode());

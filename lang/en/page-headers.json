@@ -21,6 +21,5 @@
     "pages.security.description": "Protect access to your account.",
     "pages.system.description": "Check whether monitoring itself is healthy.",
     "pages.updates.description": "Keep your install current and backed up.",
-    "pages.add_site.description": "Set up monitoring for a website.",
-    "pages.upcoming.description": "What expires or happens in the coming weeks?"
+    "pages.add_site.description": "Set up monitoring for a website."
 }

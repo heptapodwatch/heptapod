@@ -2393,31 +2393,6 @@ export type TagData = {
 readonly id: number,
 readonly name: string,
 };
-export type UpcomingIndexPageData = {
-readonly items: Heptapod.Data.Ui.UpcomingItemData[],
-readonly next_page_url: string | null,
-readonly previous_page_url: string | null,
-readonly per_page: number,
-readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
-readonly calendar_now: string,
-readonly clients: Heptapod.Data.Ui.ClientData[],
-};
-export type UpcomingItemData = {
-readonly key: string,
-readonly date: string,
-readonly type: string,
-readonly site_name: string | null,
-readonly client_name: string | null,
-readonly detail: string,
-readonly url: string,
-readonly target_type: string | null,
-readonly target_id: number | null,
-readonly target_label: string | null,
-readonly site_count: number | null,
-readonly icon_url: string | null,
-readonly icon_backing: Heptapod.Enums.SiteIconBacking,
-readonly client_id: number | null,
-};
 export type UpdatesPageData = {
 readonly updatesPage: Heptapod.Data.Ui.UpdatesSettingsPageData,
 };

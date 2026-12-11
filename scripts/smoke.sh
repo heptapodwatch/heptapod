@@ -45,7 +45,7 @@ site=$(jq -r '.site // empty' <<<"$entities")
 check=$(jq -r '.check // empty' <<<"$entities")
 incident=$(jq -r '.incident // empty' <<<"$entities")
 
-pages=(/status /upcoming /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
+pages=(/status /activity '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
     /settings/profile /settings/security /settings/members /settings/api-tokens /settings/alerts)
 not_applicable=()

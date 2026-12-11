@@ -164,7 +164,7 @@ const RouteAccess = [
     'GET sites/{site}/icon/{hash}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'GET sites/{site}/maintenance' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 404, 'bearer' => 401, 'guest' => 401],
     'GET sites/{site}/settings' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
-    'GET upcoming' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET upcoming' => ['owner' => 301, 'admin' => 301, 'member' => 301, 'memberall' => 301, 'outsider' => 301, 'unroled' => 301, 'bearer' => 401, 'guest' => 401],
     'PATCH clients/{client}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH notification-channels/{channel}' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH notification-channels/{channel}/enabled' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],

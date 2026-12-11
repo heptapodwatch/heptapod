@@ -452,6 +452,231 @@ RedirectController42a740574ecbfbac32f8cc353fc32db9.form = RedirectController42a7
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
 * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+const RedirectController1273c8aaa0ea41005b3b83c3d888a440 = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'get',
+})
+
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.definition = {
+    methods: ["get","head","post","put","patch","delete","options","query"],
+    url: '/upcoming',
+} satisfies RouteDefinition<["get","head","post","put","patch","delete","options","query"]>
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.url = (options?: RouteQueryOptions) => {
+    return RedirectController1273c8aaa0ea41005b3b83c3d888a440.definition.url + queryParams(options)
+}
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'head',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'put',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'patch',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'delete',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'options',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.query = (options?: RouteQueryOptions): RouteDefinition<'query'> => ({
+    url: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'query',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+const RedirectController1273c8aaa0ea41005b3b83c3d888a440Form = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PUT',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PATCH',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'OPTIONS',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
+* @route '/upcoming'
+*/
+RedirectController1273c8aaa0ea41005b3b83c3d888a440Form.query = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController1273c8aaa0ea41005b3b83c3d888a440.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'QUERY',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+RedirectController1273c8aaa0ea41005b3b83c3d888a440.form = RedirectController1273c8aaa0ea41005b3b83c3d888a440Form
+/**
+* @see \Illuminate\Routing\RedirectController::__invoke
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:17
 * @route '/settings'
 */
 const RedirectController4b87d2df7e3aa853f6720faea796e36c = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -684,6 +909,7 @@ RedirectController4b87d2df7e3aa853f6720faea796e36c.form = RedirectController4b87
 const RedirectController = {
     '/': RedirectController980bb49ee7ae63891f1d891d2fbcf1c9,
     '/dashboard': RedirectController42a740574ecbfbac32f8cc353fc32db9,
+    '/upcoming': RedirectController1273c8aaa0ea41005b3b83c3d888a440,
     '/settings': RedirectController4b87d2df7e3aa853f6720faea796e36c,
 }
 

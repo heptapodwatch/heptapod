@@ -54,7 +54,6 @@ use Heptapod\Http\Controllers\SiteProbeController;
 use Heptapod\Http\Controllers\SiteSettingsController;
 use Heptapod\Http\Controllers\SitesIndexController;
 use Heptapod\Http\Controllers\StatusController;
-use Heptapod\Http\Controllers\UpcomingController;
 use Heptapod\Http\Controllers\UpdateCheckSettingsController;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Route;
@@ -89,7 +88,8 @@ if (app()->isLocal()) {
 
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::redirect('dashboard', '/status')->name('dashboard');
-    Route::get('upcoming', UpcomingController::class)->name('upcoming.index');
+    // Upcoming was cut (planned windows live in Maintenance); old links land there, without their filters.
+    Route::permanentRedirect('upcoming', '/maintenance');
     Route::get('activity', ActivityController::class)->name('activity.index');
     Route::get('live/changes', LiveChangesController::class)->name('live.changes');
     Route::get('search', SearchController::class)->name('search');

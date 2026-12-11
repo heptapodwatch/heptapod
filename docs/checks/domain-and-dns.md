@@ -20,7 +20,7 @@ Some registries, including `.de` (DENIC) and `.ch` (SWITCH), do not publish doma
 
 When the site sits under a private suffix from the [Public Suffix List](https://publicsuffix.org/) (for example `shop.example.github.io` or `app.example.co.com`), the domain check makes no lookup. The registry of `.io` or `.com` holds only the suffix operator's own domain (`github.io`, `co.com`), not `example.github.io` or `example.co.com`. The check stays **OK** and notes that no public registry holds the domain.
 
-Upcoming domain expiry dates appear on the **Upcoming** page alongside certificates.
+The check's page shows the expiry date; within **Expiry warning** days of it the check turns **Warning**.
 
 ### Domain settings
 
