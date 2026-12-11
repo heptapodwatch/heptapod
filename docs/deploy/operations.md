@@ -230,7 +230,7 @@ APT_SNAPSHOT_DATE=$(date -u +%F) dc build --pull app lighthouse
 dc up -d --wait --wait-timeout 300
 ```
 
-Per-service default caps total 4760 MiB with browser services and 3096 MiB without them, with swap disabled. 8 GiB is the recommended host size. 4 GiB is the minimum: it runs without browser services and needs the small memory profile below. App, worker, dispatcher, scheduler and Redis caps include at least 25% headroom over the rebased production proof's observed peaks.
+Per-service default caps total 5048 MiB with browser services and 3384 MiB without them, with swap disabled. 8 GiB is the recommended host size. 4 GiB is the minimum: it runs without browser services and needs the small memory profile below. App, worker, dispatcher, scheduler and Redis caps include at least 25% headroom over the rebased production proof's observed peaks.
 
 | Service    | Memory cap (MiB) |
 | ---------- | ---------------: |
@@ -241,6 +241,8 @@ Per-service default caps total 4760 MiB with browser services and 3096 MiB witho
 | Scheduler  |              320 |
 | Postgres   |              384 |
 | Redis      |               80 |
+| Engine     |              256 |
+| Host agent |               32 |
 | Lighthouse |             1536 |
 | Proxy      |              128 |
 
@@ -248,10 +250,10 @@ The worker service runs supervisord and seven `php artisan queue:work` processes
 
 | Host RAM                | Profile | Crawl processes | `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` | `WORKER_MEMORY_LIMIT` | All-service caps without/with browser |
 | ----------------------- | ------- | --------------: | -------------------------------: | --------------------: | ------------------------------------: |
-| 4 GiB (minimum)         | small   |               1 |                              512 |                 1320m |                       2776 / 4440 MiB |
-| 8 GiB (recommended)     | default |               1 |                              768 |                 1640m |                       3096 / 4760 MiB |
-| 8 GiB or more, 2 crawls | default |               2 |                              768 |                 2640m |                       4096 / 5760 MiB |
-| 8 GiB or more, 4 fast   | default |               1 |                              768 |                 1800m |                       3256 / 4920 MiB |
+| 4 GiB (minimum)         | small   |               1 |                              512 |                 1320m |                       3064 / 4728 MiB |
+| 8 GiB (recommended)     | default |               1 |                              768 |                 1640m |                       3384 / 5048 MiB |
+| 8 GiB or more, 2 crawls | default |               2 |                              768 |                 2640m |                       4384 / 6048 MiB |
+| 8 GiB or more, 4 fast   | default |               1 |                              768 |                 1800m |                       3544 / 5208 MiB |
 
 A fresh installation reads the host's RAM. Below 6 GiB it writes the small profile into `.env.prod` and prints one line that names both keys; from 6 GiB it writes the default profile. Reruns and upgrades never change these values. Install and upgrade refuse before maintenance and migrations when the enabled services' caps exceed the host's RAM minus a 512 MiB reserve for the kernel, Docker and system services, or when `WORKER_MEMORY_LIMIT` is below the budget for `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` and `HEPTAPOD_CRAWL_CONCURRENCY`. Both refusals print the values to set.
 
@@ -266,6 +268,18 @@ By default the app container runs in worker mode: Laravel Octane workers in Fran
 `HEPTAPOD_WEB_WORKERS` (default 4) sets the number of workers, and so how many app requests run at the same time; later ones wait for a free worker, and a slow request (a site probe, a notification test) holds one. Each worker adds about 12 MiB idle and 25 MiB under load. Measured against a 100-site database with 8 concurrent signed-in clients: 170 MiB with 2 workers, 254 MiB with 4, 354 MiB with 8, and 176 MiB in classic mode, zero OOM kills. Keep at most 4 workers at the default 384 MiB app cap; raise the cap before you add more. Worker mode answered the main pages 64 to 78 ms faster per request in the same setup.
 
 Classic mode boots the application for every request. To use it, set `HEPTAPOD_WEB_MODE=classic` in `.env.prod` and recreate the app container (`dc up -d app`). Workers keep code and configuration from their start, so recreate the app container after any change to `.env.prod`.
+
+## Host agent (System → Server)
+
+The `host-agent` service runs the server agent from the app image (`/usr/local/bin/heptapod-agent --host-root /host`) and reports Heptapod's own host every minute. It is in `compose.prod.yaml`, so install and `scripts/upgrade.sh` start it with the app; there is no operator step.
+
+- **Endpoint and token:** the app writes `endpoint` and `token` into the `host_agent` volume after the migrations (`php artisan heptapod:host-agent`, from the entrypoint with `RUN_MIGRATIONS=1` and from the upgrade's preparation container). The agent reads both at its start from that volume, mounted read-only at `/etc/heptapod-agent`. The token file is authoritative: the command adopts it into the database (a restored or rebuilt database converges on it) and issues a new token only when the file is missing. After deleting the file, run the command and `dc restart host-agent`.
+- **Network:** it reports to `http://app:8081/agent/v1/report`, a Caddy listener that serves only that path and is never published. The agent accepts plain HTTP only with `--host-root` and only to a single-label Compose service name.
+- **Privileges:** user `65534`, no capabilities, `no-new-privileges`, a read-only root filesystem, the backend network only, and no `.env.prod`. The host's `/` is bind-mounted read-only with `rslave` propagation at `/host`, so later mounts appear without a restart; the host's mount table comes from `/host/proc/1/mountinfo`, so it needs no host PID namespace. `label=disable` lets it read host files on SELinux hosts; it has no effect elsewhere. `rslave` needs `/` to be a shared mount, which it is on every systemd host.
+- **Footprint:** measured on the development stack over five minutes: 1.4 MiB of memory (peak 2.8 MiB) and 0.01 % of one CPU core; capped at 32 MiB.
+- **What it cannot report:** public IP addresses (the container has its own network namespace) and pending updates (apt-check is never run against the host's package lists). Reboot required, mounts, memory, CPU, load and PSI are the host's.
+- **Logs:** `dc logs host-agent` shows each accepted report state change, rejections and back-off; it never logs the token.
+- **Rollback:** an older release's `compose.prod.yaml` has no `host-agent`, so `--remove-orphans` removes it. The own host's row stays in `servers` with `own_host = true`; a release without this column lists it as a server named `Heptapod` while Servers is switched on.
 
 ## Live stream contract
 
