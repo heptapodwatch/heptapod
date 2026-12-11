@@ -32,6 +32,17 @@ runs:
       with:
         node-version: '24'
         cache: npm
+    # Composer dist archives come from codeload.github.com, which answered with rate limits and truncated archives;
+    # a cache keyed by the lock file removes most of those downloads.
+    - name: Locate the Composer cache
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: composer-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('composer.lock') }}
+        restore-keys: composer-${{ runner.os }}-${{ runner.arch }}-
     - name: Install dependencies and prepare schema
       shell: bash
       env:
