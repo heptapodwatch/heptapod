@@ -84,7 +84,7 @@ final class Schema extends Data
 
     /**
      * The config a save writes: only the fields the request sets are validated, strictly, and replace their stored
-     * counterparts whole; every stored field the request does not set passes through raw and unvalidated, public or
+     * counterparts whole; every stored field the request does not set passes through raw, without validation, public or
      * encrypted. A save on this release never rejects, rewrites or deletes what a newer release stored and the user did
      * not edit here.
      *

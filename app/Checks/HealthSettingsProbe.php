@@ -40,10 +40,12 @@ final readonly class HealthSettingsProbe
                 $settings[$name] = SecretMerge::preserve($field, $settings[$name], $previous[$name] ?? null, $name);
             }
         }
+        // Only what the request sets is validated (Schema::keepingStored), plus the endpoint URL and secret the probe sends,
+        // stored or set; other untouched stored fields are used as stored.
+        $merged = array_replace($previous, $settings);
+        $schema->validateSet(['result_url' => $merged['result_url'] ?? null, 'secret' => $merged['secret'] ?? null, ...$settings]);
         /** @var array{result_url: string, secret: string, headers?: list<array{name: string, value: string}>} $config */
-        // Only what the request sets is validated; untouched stored fields are used as stored (Schema::keepingStored).
-        $config = array_replace($previous, $settings);
-        $schema->validateSet($settings);
+        $config = $merged;
         $storedUrl = $previous['result_url'] ?? null;
         if ($storedUrl !== null) {
             if (! is_string($storedUrl)) {
