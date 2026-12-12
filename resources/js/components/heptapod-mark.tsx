@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 /**
  * The Heptapod mark: an H lit on one seven-segment digit (heavy variant, 120-unit grid).
@@ -32,8 +32,9 @@ const segments: Record<Segment, ReturnType<typeof horizontal>> = {
     g: horizontal(middle),
 };
 
-const lit: Record<'h' | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, Segment[]> = {
+const lit: Record<'h' | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9, Segment[]> = {
     h: ['b', 'c', 'e', 'f', 'g'],
+    0: ['a', 'b', 'c', 'd', 'e', 'f'],
     1: ['b', 'c'],
     2: ['a', 'b', 'g', 'e', 'd'],
     3: ['a', 'b', 'g', 'c', 'd'],
@@ -51,34 +52,78 @@ export type MarkUpdate = 'update' | 'security';
 /** The digit's colour: red while something is Down, amber while something has Failed, otherwise the ink. */
 export type MarkTone = 'down' | 'failed' | null;
 
+/** What is broken now in one colour: Down (red), Failed (amber), or the rest (ink). */
+export type MarkGroup = { tone: MarkTone; count: number };
+
+type Frame = { glyph: Segment[]; tone: MarkTone; ms: number };
+
+const digitMs = 700;
+/** A dark beat between digits, so 11 reads as two ones. */
+const digitGapMs = 150;
+const groupGapMs = 600;
+const cycleGapMs = 1400;
+
+/**
+ * The real count as a sequence: every digit of every non-empty group in its colour, then a pause; 17 Down and 3 Failed
+ * show a red 1 and 7, then an amber 3. One group below 10 is a single still frame.
+ */
+export function markFrames(groups: MarkGroup[]): Frame[] {
+    const frames: Frame[] = [];
+    for (const group of groups.filter(({ count }) => count > 0)) {
+        if (frames.length > 0) {
+            frames.push({ glyph: [], tone: null, ms: groupGapMs });
+        }
+        String(group.count)
+            .split('')
+            .forEach((digit, index) => {
+                if (index > 0) {
+                    frames.push({ glyph: [], tone: null, ms: digitGapMs });
+                }
+                frames.push({
+                    glyph: lit[Number(digit) as keyof typeof lit],
+                    tone: group.tone,
+                    ms: digitMs,
+                });
+            });
+    }
+    if (frames.length > 1) {
+        frames.push({ glyph: [], tone: null, ms: cycleGapMs });
+    }
+    return frames;
+}
+
 export function HeptapodMark({
-    count,
+    groups,
     tone,
     recovered,
     update = null,
 }: {
-    /** What is broken now (ShellMarkData): the digit, 9 and over alternating with the top bar. */
-    count: number;
+    /** What is broken now (ShellMarkData), per colour; empty when nothing is. */
+    groups: MarkGroup[];
+    /** The worst colour among the groups; also the colour of the recovered one-shot. */
     tone: MarkTone;
     recovered: boolean;
     update?: MarkUpdate | null;
 }) {
     const hidden = useDocumentHidden();
-    const glyph =
-        count > 0 ? lit[Math.min(count, 9) as keyof typeof lit] : lit.h;
-    const state =
-        count > 9
-            ? 'over'
-            : count > 0
-              ? 'count'
-              : recovered
-                ? 'recovered'
-                : 'still';
+    const reducedMotion = useReducedMotion();
+    // Groups arrive as a fresh array on every render; their content is the identity, so the sequence only restarts on a change.
+    const key = JSON.stringify(groups);
+    const frames = useMemo(
+        () => markFrames(JSON.parse(key) as MarkGroup[]),
+        [key],
+    );
+    const frame = useFrame(frames, hidden || reducedMotion);
+    const broken = frames.length > 0;
+    // Under reduced motion a sequence is replaced by the H in the worst colour; the tooltip names the numbers.
+    const still = broken && frames.length > 1 && reducedMotion;
+    const glyph = !broken ? lit.h : still ? lit.h : frame.glyph;
+    const state = broken ? 'count' : recovered ? 'recovered' : 'still';
     return (
         <svg
             className="hp-mark"
             data-state={state}
-            data-tone={tone ?? undefined}
+            data-tone={(broken && !still ? frame.tone : tone) ?? undefined}
             // Monitoring states win: an update only shows on the resting H.
             data-update={state === 'still' && update ? update : undefined}
             data-paused={hidden ? '' : undefined}
@@ -97,6 +142,38 @@ export function HeptapodMark({
             ))}
         </svg>
     );
+}
+
+/** Steps through the frames; stopped (on the first frame) while paused. Restarts when the frames change. */
+function useFrame(frames: Frame[], paused: boolean): Frame {
+    const [index, setIndex] = useState(0);
+    useEffect(() => setIndex(0), [frames]);
+    useEffect(() => {
+        if (paused || frames.length < 2) {
+            return;
+        }
+        const timer = window.setTimeout(
+            () => setIndex((current) => (current + 1) % frames.length),
+            frames[index % frames.length]?.ms ?? digitMs,
+        );
+        return () => window.clearTimeout(timer);
+    }, [frames, index, paused]);
+    return frames[index % frames.length] ?? { glyph: lit.h, tone: null, ms: 0 };
+}
+
+function useReducedMotion(): boolean {
+    const [reduced, setReduced] = useState(
+        () =>
+            typeof window !== 'undefined' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    );
+    useEffect(() => {
+        const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const update = () => setReduced(query.matches);
+        query.addEventListener('change', update);
+        return () => query.removeEventListener('change', update);
+    }, []);
+    return reduced;
 }
 
 /** No mark animation runs while the tab is hidden. */
