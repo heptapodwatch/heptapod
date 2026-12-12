@@ -132,7 +132,8 @@ Heptapod checks for missing reports every 5 minutes, and the next arriving repor
 A server shows the **Warning** **Reboot pending for N days** once its agent has reported a required reboot for 14 days in a row. It is not an issue: it sends no alert, is not counted on **Status** or by the Heptapod mark, and does not appear in **Incidents**. The server page and the **Servers** list show it; the list's **Status** filter has a **Warning** option for it.
 
 - **Shorter than that:** the server page and the list show **Reboot required** as a fact. Updates that need a reboot are routine, and most servers reboot within a few days.
-- **When it ends:** the first report after a reboot ends it at once. Without a reboot it ends after the agent has not reported a required reboot for one hour, so a single report never resets the count.
+- **When it ends:** the first report after a reboot ends it at once; if the rebooted server still needs a reboot, a new count starts. Without a reboot it ends only after an hour of reports, one a minute without a gap, that say no reboot is needed. A single report, a report that cannot tell, or a pause in reporting never resets the count.
+- **Precedence:** an open issue or **No report** shows instead of the Warning, and the **Warning** filter lists only servers that show it.
 - **Change it:** under **Settings…**, set **Warn about a pending reboot after** (`0–365` days, default `14`). `0` turns it off.
 
 :::note
@@ -182,6 +183,6 @@ Heptapod monitors the server it runs on with the same agent and the same alert t
 - **Alerts:** its problems are system issues, not server issues. A disk at its threshold, low memory, high load and no report from its agent each open one. It shows in the **System** box on Status and under **System** in **Incidents**. Its System alert goes to Owners, opted-in Admins and team channels subscribed to System alerts.
 - **Not a server:** it is not listed under **Servers** and does not appear in the servers API, search, the server counts or a site's **Server** field.
 - **No report:** if its agent never starts or stops reporting, **No report from the Heptapod server's agent** opens as a system issue a few minutes later.
-- **Pending reboot:** a reboot it has needed for 14 days (or the days set in **Server settings**) opens **Reboot of the Heptapod server pending for N days** as a Warning on **System health** and **System → Server**. As for a server, it sends no alert and is not on **Status**, in **Incidents** or in the mark; the first report after a reboot ends it.
+- **Pending reboot:** a reboot it has needed for 14 days (or the days set in **Server settings**) shows the same **Warning** on **System → Server** as on a server page. It opens no system issue and sends no alert.
 - **Reported values:** public IP addresses are not reported, because the agent runs in a container. Pending and security updates come from the count Ubuntu shows at login (update-notifier); on other distributions they stay unknown.
 - **Free disk space:** System health keeps its own low free-space check of the folders Heptapod writes to (warning below 20 % free, critical below 10 %). A disk can therefore open both that issue and this server's disk issue.

@@ -251,7 +251,7 @@ final readonly class EvaluateSystemIssues
                 }
             });
             Log::warning('System issue opened.', ['kind' => $kind->value, 'details' => $details]);
-        } elseif (in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::MailLogOnly, SystemIssueKind::MonitorOutage, SystemIssueKind::SiteDeletionStuck, SystemIssueKind::ChecksWaitingForEngine, SystemIssueKind::HostRebootPending], true) && $details !== null && $previousDetails !== $details) {
+        } elseif (in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::MailLogOnly, SystemIssueKind::MonitorOutage, SystemIssueKind::SiteDeletionStuck, SystemIssueKind::ChecksWaitingForEngine], true) && $details !== null && $previousDetails !== $details) {
             $open->update(['details' => $details]);
             Log::warning('System issue updated.', ['kind' => $kind->value, 'issue_id' => $open->id, 'details' => $details]);
         } elseif ($details === null && $open instanceof SystemIssue) {
@@ -277,7 +277,7 @@ final readonly class EvaluateSystemIssues
     {
         return match ($kind) {
             SystemIssueKind::CheckNotFresh, SystemIssueKind::DiskSpaceLow, SystemIssueKind::ChannelFailing => throw new \LogicException('Scoped issues require a scope.'),
-            SystemIssueKind::HostNoReport, SystemIssueKind::HostDiskFull, SystemIssueKind::HostMemoryLow, SystemIssueKind::HostLoadHigh, SystemIssueKind::HostRebootPending => throw new \LogicException('Host issues mirror server issues (applyHostIssues).'),
+            SystemIssueKind::HostNoReport, SystemIssueKind::HostDiskFull, SystemIssueKind::HostMemoryLow, SystemIssueKind::HostLoadHigh => throw new \LogicException('Host issues mirror server issues (applyHostIssues).'),
             SystemIssueKind::MaintenanceFailed => $this->maintenanceFailed($now),
             SystemIssueKind::BackupFailed => $this->backupFailed(),
             SystemIssueKind::BackupStale => $this->backupStale($now),

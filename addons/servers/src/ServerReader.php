@@ -46,13 +46,15 @@ final readonly class ServerReader
         ELSE 'reporting' END";
 
     /**
-     * The Warning "Reboot pending": the agent has reported a required reboot for the server's reboot_pending_days or
-     * longer (0 never); bindings as StateSql's (stateBindings) plus the default days (rebootBindings).
+     * The Warning "Reboot pending" as the server shows it: the agent has reported a required reboot for the server's
+     * reboot_pending_days or longer (0 never), and nothing ranks above it (an open issue, No report, Awaiting); the
+     * bindings are rebootBindings(). The status sort, the Warning filter and the badge all read it.
      */
-    private const string RebootPendingSql = 'coalesce(servers.reboot_required_since <= ?::timestamptz - make_interval(days => coalesce((servers.settings->>\'reboot_pending_days\')::int, ?))
-        AND coalesce((servers.settings->>\'reboot_pending_days\')::int, ?) > 0, false)';
+    private const string RebootPendingSql = "coalesce(servers.reboot_required_since <= ?::timestamptz - make_interval(days => coalesce((servers.settings->>'reboot_pending_days')::int, ?))
+        AND coalesce((servers.settings->>'reboot_pending_days')::int, ?) > 0, false)
+        AND NOT EXISTS (SELECT 1 FROM server_issues WHERE server_id = servers.id AND resolved_at IS NULL) AND (".self::StateSql.") = 'reporting'";
 
-    /** The list filter for servers with a reboot pending for long (RebootPendingSql). */
+    /** The list filter for servers in the Warning (RebootPendingSql). */
     public const string Warning = 'warning';
 
     /** The list filter for servers with an open issue ("Needs attention"). */
@@ -125,6 +127,9 @@ final readonly class ServerReader
             $query->where('needs_attention', true);
         } elseif ($state === self::Warning) {
             $query->where('reboot_pending', true);
+        } elseif ($state === ServerState::Reporting->value) {
+            // A server in the Warning shows as that, not as Reporting.
+            $query->where('state', $state)->where('reboot_pending', false);
         } else {
             $query->where('state', $state);
         }
@@ -198,7 +203,7 @@ final readonly class ServerReader
     }
 
     /**
-     * The bindings of RebootPendingSql: now and the default reboot_pending_days, twice.
+     * The bindings of RebootPendingSql: now and the default reboot_pending_days twice, then the bindings of StateSql.
      *
      * @return list<string|int>
      */
@@ -206,7 +211,7 @@ final readonly class ServerReader
     {
         $days = config()->integer('servers.thresholds.reboot_pending_days');
 
-        return [$now->utc()->format('Y-m-d H:i:s.uP'), $days, $days];
+        return [$now->utc()->format('Y-m-d H:i:s.uP'), $days, $days, ...$this->stateBindings($now)];
     }
 
     /** ServerIssueKind order as a Postgres array, for array_position. */
@@ -262,14 +267,6 @@ final readonly class ServerReader
         $row = $this->row($item);
 
         return [$row, $this->metrics->fromRow($item, $row)];
-    }
-
-    /** Since when the own host has needed a reboot, once that is the Warning (RebootPendingSql); null otherwise or before it is recorded. */
-    public function hostRebootPendingSince(CarbonImmutable $now): ?CarbonImmutable
-    {
-        $since = DB::table('servers')->where('own_host', true)->whereRaw(self::RebootPendingSql, $this->rebootBindings($now))->value('reboot_required_since');
-
-        return is_string($since) ? CarbonImmutable::parse($since) : null;
     }
 
     /** The server the site runs on; null while it is not linked. */

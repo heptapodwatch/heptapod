@@ -16,9 +16,8 @@ interface HostServer
 
     /**
      * The own host's open issues, for the system issues that mirror them. Kind is a server issue kind (`no_report`,
-     * `disk_full`, `memory_low`, `load_high`) or `reboot_pending` (a reboot needed for its reboot_pending_days), scope the
-     * mount of a disk issue and empty otherwise, details the facts the system issue's title and alert name. Bounded: one
-     * open issue per kind and mount.
+     * `disk_full`, `memory_low`, `load_high`), scope the mount of a disk issue and empty otherwise, details the facts the
+     * system issue's title and alert name. Bounded: one open issue per kind and mount.
      *
      * @return list<array{kind: string, scope: string, details: array<string, int|float|string|null>}>
      */

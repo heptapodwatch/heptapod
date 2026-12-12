@@ -42,8 +42,11 @@ final readonly class EvaluateServerIssues
      */
     public const int ResumeGraceMinutes = 1 + 1 + 1;
 
-    /** A required reboot ends without a reboot only once no sample required it for this long (trackReboot()). */
+    /** A required reboot ends without a reboot only after this long of explicit `false` reports (trackReboot()). */
     public const int RebootClearMinutes = 60;
+
+    /** A boot counts as after the reboot became required only this long after it: agent clock skew (trackReboot()). */
+    public const int RebootSkewMinutes = 5;
 
     public function __construct(private ServerIssueAlerts $alerts, private InstanceAvailability $instance, private HostServer $host) {}
 
@@ -95,34 +98,54 @@ final readonly class EvaluateServerIssues
 
     /**
      * Keeps reboot_required_since, the start of the reboot the server needs now (ServerReader: Warning once it is older
-     * than the server's reboot_pending_days). It starts with the first sample that requires one. A sample without the
-     * requirement (false, or null: unknown) ends it once the host booted after it started, or once no sample required it
-     * for RebootClearMinutes of reports; a single such sample keeps it.
+     * than the server's reboot_pending_days). Runs on the newest sample only (afterSample()), so a late sample never
+     * changes it. A reboot ends it first: the uptime fell below the previous sample's, and the boot (observed_at minus
+     * uptime) is more than RebootSkewMinutes after the start; a forward clock step keeps the uptime growing, so it is no
+     * reboot. A sample that requires a reboot then starts it if none is running. Without a reboot it ends only after an
+     * unbroken run of explicit `false` reports spanning RebootClearMinutes: a null (unknown) report or a missed report
+     * (a gap over GapSeconds) breaks the run.
      *
      * @param  array{uptime_seconds: int, reboot_required: bool|null}  $host
      */
     private function trackReboot(Server $server, array $host, CarbonImmutable $observedAt): void
     {
         $since = $server->reboot_required_since;
-        if ($host['reboot_required'] === true) {
-            if ($since === null) {
-                $server->forceFill(['reboot_required_since' => $observedAt])->save();
-            }
+        if ($since !== null && $this->rebootedSince($server, $since, $host['uptime_seconds'], $observedAt)) {
+            $since = null;
+        }
+        if ($since === null && $host['reboot_required'] === true) {
+            $since = $observedAt;
+        } elseif ($since !== null && $host['reboot_required'] === false && $this->falseFor($server, $observedAt)) {
+            $since = null;
+        }
+        if ($since?->toIso8601String() !== $server->reboot_required_since?->toIso8601String()) {
+            $server->forceFill(['reboot_required_since' => $since])->save();
+        }
+    }
 
-            return;
-        }
-        if ($since === null) {
-            return;
-        }
-        $rebooted = $observedAt->subSeconds($host['uptime_seconds'])->greaterThan($since);
-        // The first sample after the newest one that required the reboot: both through the (server_id, observed_at) index.
-        $cleared = $rebooted ? null : DB::selectOne("SELECT min(observed_at) AS at FROM server_samples WHERE server_id = ? AND observed_at > coalesce(
-                (SELECT max(observed_at) FROM server_samples WHERE server_id = ? AND observed_at <= ? AND metrics->'host'->'reboot_required' = 'true'), ?)",
-            [$server->id, $server->id, $observedAt->utc()->format('Y-m-d H:i:s.uP'), $since->utc()->format('Y-m-d H:i:s.uP')]);
-        /** @var object{at: string|null}|null $cleared */
-        if ($rebooted || ($cleared?->at !== null && CarbonImmutable::parse($cleared->at)->lessThanOrEqualTo($observedAt->subMinutes(self::RebootClearMinutes)))) {
-            $server->forceFill(['reboot_required_since' => null])->save();
-        }
+    /** Whether the host booted after the reboot became required: its uptime reset since the previous sample, and the boot is after $since. */
+    private function rebootedSince(Server $server, CarbonImmutable $since, int $uptime, CarbonImmutable $observedAt): bool
+    {
+        // The previous sample, through the (server_id, observed_at) index.
+        $previous = DB::selectOne("SELECT server_sample_number(metrics->'host'->'uptime_seconds') AS uptime FROM server_samples
+            WHERE server_id = ? AND observed_at < ? ORDER BY observed_at DESC LIMIT 1", [$server->id, $observedAt->utc()->format('Y-m-d H:i:s.uP')]);
+
+        /** @var object{uptime: float|int|null}|null $previous */
+        return $previous?->uptime !== null && $uptime < $previous->uptime
+            && $observedAt->subSeconds($uptime)->greaterThan($since->addMinutes(self::RebootSkewMinutes));
+    }
+
+    /** Whether every sample of the last RebootClearMinutes up to $observedAt reports `false`, without a missed report (heldLevel()). */
+    private function falseFor(Server $server, CarbonImmutable $observedAt): bool
+    {
+        /** @var list<object{observed_at: string, cleared: bool}> $samples */
+        $samples = DB::select("SELECT observed_at, metrics->'host'->'reboot_required' = 'false'::jsonb AS cleared FROM server_samples
+            WHERE server_id = ? AND observed_at >= ? AND observed_at <= ? ORDER BY observed_at DESC", [$server->id,
+            $observedAt->subMinutes(self::RebootClearMinutes)->subSeconds(self::GapSeconds)->utc()->format('Y-m-d H:i:s.uP'),
+            $observedAt->utc()->format('Y-m-d H:i:s.uP')]);
+
+        return self::heldLevel(array_map(static fn (object $sample): array => ['at' => CarbonImmutable::parse($sample->observed_at),
+            'value' => $sample->cleared === true ? 1.0 : null], $samples), $observedAt, self::RebootClearMinutes) !== null;
     }
 
     /**

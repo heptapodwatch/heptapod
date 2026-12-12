@@ -122,9 +122,6 @@ final readonly class SystemIssueMailer implements AlertRule
         // Every opening passes here inside its transaction; open pages reload once it commits.
         LiveSignal::forInstanceIssue();
         $event = $this->event($issue, 'system.issue_opened', $issue->opened_at, []);
-        if ($issue->kind->quiet()) {
-            return;
-        }
         $this->insertDeliveries($event, $this->recipients()->filter(fn (NotificationDestination $channel): bool => $this->reachesOnOpen($issue->kind, $channel)));
     }
 

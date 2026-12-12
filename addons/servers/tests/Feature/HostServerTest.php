@@ -196,37 +196,19 @@ it('turns the own host\'s disk, memory, load and "No report" issues into system 
         ->and(DB::table('events')->where('type', 'server.issue_opened')->count())->toBe(0);
 });
 
-it('shows a reboot the own host has needed for 14 days as a quiet system Warning: on System health and System → Server, no alert, not on Status, in Incidents or the mark', function (): void {
+it('shows a reboot the own host has needed for 14 days as the Warning on System → Server, without a system issue', function (): void {
     $owner = systemIssueRecipient('Owner', systemOn: true);
     $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
     $token = hostAgentToken($this);
-    $since = now();
+    $since = now()->utc()->toIso8601String();
     hostReport($this, $token, host: ['reboot_required' => true])->assertStatus(202);
     $this->travel(14)->days();
     hostReport($this, $token, host: ['reboot_required' => true, 'uptime_seconds' => 15 * 86400])->assertStatus(202);
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
 
-    $issue = SystemIssue::open()->where('kind', 'host_reboot_pending')->sole();
-    expect($issue->severity())->toBe(HealthStatus::Warn)
-        ->and($issue->details)->toBe(['count' => 14, 'since' => $since->utc()->toIso8601String()])
-        ->and(DB::table('deliveries')->join('events', 'events.id', '=', 'deliveries.event_id')->where('events.system_issue_id', $issue->id)->count())->toBe(0);
-    $this->actingAs($owner)->get('/system')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('systemPage.health.systemIssues', fn (Collection $issues): bool => $issues->contains(fn (array $open): bool => $open['kind'] === 'host_reboot_pending'
-            && $open['severity'] === 'warn' && $open['title_key'] === 'system_issue.host_reboot_pending.title')));
-    $this->get('/system/server')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('server.reboot_pending_since', $since->utc()->toIso8601String()));
-    $openCount = SystemIssue::open()->count();
-    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('system', fn (Collection $system): bool => ! $system->contains(fn (array $open): bool => $open['kind'] === 'host_reboot_pending'))
-        ->where('overallHealth.mark.system_issues', $openCount - 1));
-    $this->get('/incidents?filter[type]=system&filter[period]=all')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('incidents', fn (Collection $incidents): bool => ! $incidents->contains(fn (array $incident): bool => $incident['key'] === 'system:'.$issue->id)));
-
-    // After a reboot it resolves on the next evaluation, without a recovery alert.
-    $this->travel(5)->minutes();
-    hostReport($this, $token, host: ['uptime_seconds' => 60])->assertStatus(202);
-    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
-    expect(SystemIssue::open()->where('kind', 'host_reboot_pending')->count())->toBe(0)
-        ->and(DB::table('deliveries')->join('events', 'events.id', '=', 'deliveries.event_id')->where('events.system_issue_id', $issue->id)->count())->toBe(0);
+    $this->actingAs($owner)->get('/system/server')->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('server.reboot_pending_since', $since)->has('server.issues', 0));
+    expect(SystemIssue::open()->where('kind', 'like', 'host_%')->count())->toBe(0);
 });
 
 it('keeps System health\'s own free-space check for every path while the own host reports the same disk', function (): void {

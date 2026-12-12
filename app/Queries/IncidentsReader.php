@@ -49,7 +49,6 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Heptapod\Support\RedactionContext;
-use Heptapod\SystemHealth\SystemIssueKind;
 use Heptapod\SystemHealth\SystemIssueRowData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -204,8 +203,7 @@ final readonly class IncidentsReader
                 IncidentType::Site => $this->siteKeys($user, $filters),
                 IncidentType::Server => DB::query()->fromSub(app(ServerIssues::class)->history($filters->hasValue('server_id') ? $filters->integer('server_id') : null), 'server_issue')
                     ->selectRaw("'server' AS type, id, opened_at AS started_at, resolved_at"),
-                IncidentType::System => DB::table('system_issues')->whereNotIn('kind', SystemIssueKind::quietValues())
-                    ->selectRaw("'system' AS type, id, opened_at AS started_at, resolved_at"),
+                IncidentType::System => DB::table('system_issues')->selectRaw("'system' AS type, id, opened_at AS started_at, resolved_at"),
             };
         }
         $union = array_shift($branches) ?? $this->siteKeys($user, $filters)->whereRaw('false');

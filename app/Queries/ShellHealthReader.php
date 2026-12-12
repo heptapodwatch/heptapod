@@ -85,9 +85,8 @@ final readonly class ShellHealthReader
         // Separate from the status: a system issue does not make current check results doubtful.
         // Only Owners and Admins count them, because only they can open System health; Status lists them.
         // Known kinds only, as Status lists them: after a rollback a newer release's kind is neither listed nor counted.
-        // Quiet kinds are not on Status either.
         $systemIssues = Capability::Manage->allows($user)
-            ? SystemIssue::open()->getQuery()->whereIn('kind', array_column(SystemIssueKind::cases(), 'value'))->whereNotIn('kind', SystemIssueKind::quietValues())->count() : 0;
+            ? SystemIssue::open()->getQuery()->whereIn('kind', array_column(SystemIssueKind::cases(), 'value'))->count() : 0;
         $status = match (true) {
             $age === null || $age > config()->integer('heptapod.health.dispatcher_warn_seconds') => HealthStatus::Down,
             $age > config()->integer('heptapod.health.dispatcher_ok_seconds') || $stale => HealthStatus::Warn,
