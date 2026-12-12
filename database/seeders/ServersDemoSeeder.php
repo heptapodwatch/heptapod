@@ -15,7 +15,8 @@ use Random\Randomizer;
  * SYNTHETIC dev-only servers for the Servers list and server page: six servers with 14 days of one-minute samples written
  * straight into server_samples (the ingest path takes only the last minutes), deterministic. A nightly backup at 02:00
  * (RAM, disk and I/O spikes), a busy 2-vCPU web host, an idle staging host, a growing file share, a host whose load is
- * high from I/O wait, one without PSI and over its disk threshold, a small mail relay near its RAM line. Re-running
+ * high from I/O wait, one without PSI, over its disk threshold and with a reboot pending for 16 days (the Warning), a
+ * small mail relay near its RAM line. Re-running
  * replaces these six. Run after scripts/dev-up.sh with servers switched on:
  *   php artisan db:seed --class=ServersDemoSeeder && php artisan schedule:test --name=servers:roll-up-days
  * They stay "Reporting" without an agent: last_report_at is now and their "No report after" is 7 days.
@@ -101,7 +102,7 @@ final class ServersDemoSeeder extends Seeder
                 'last_report_at' => $now, 'agent_version' => '0.1.0', 'agent_os' => 'linux', 'agent_arch' => 'amd64', 'agent_distro' => $spec['distro'],
                 'agent_kernel' => '6.12.48', 'hostname' => $spec['host'], 'ips' => json_encode($spec['ips'], JSON_THROW_ON_ERROR),
                 'settings' => json_encode(['no_report_minutes' => 10080, ...($spec['settings'] ?? [])], JSON_THROW_ON_ERROR),
-                'created_at' => $start, 'updated_at' => $now]);
+                'reboot_required_since' => $name === 'legacy-centos' ? $now->subDays(16) : null, 'created_at' => $start, 'updated_at' => $now]);
             // The agent's first read after a restart has no pressure share yet.
             $restartAt = isset($spec['rebootDaysAgo']) ? $minutes - $spec['rebootDaysAgo'] * 1440 : 0;
             $rows = [];
