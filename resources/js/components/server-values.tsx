@@ -43,12 +43,11 @@ export function rebootPendingDays(since: string, now: number): number {
 export function ServerStateBadge({
     server,
 }: {
-    server: Pick<
-        ServerRow,
-        'state' | 'snoozed_until' | 'reboot_pending_since'
-    > & {
-        issues: Pick<ServerRow['issues'][number], 'kind'>[];
-    };
+    // Search results carry no reboot: they show the state without the Warning.
+    server: Pick<ServerRow, 'state' | 'snoozed_until'> &
+        Partial<Pick<ServerRow, 'reboot_pending_since'>> & {
+            issues: Pick<ServerRow['issues'][number], 'kind'>[];
+        };
 }) {
     const { t } = useTranslation();
     const [issue, ...more] = server.issues;
@@ -57,7 +56,7 @@ export function ServerStateBadge({
     if (
         issue === undefined &&
         server.state === 'reporting' &&
-        server.reboot_pending_since !== null
+        server.reboot_pending_since
     )
         return (
             <StatusBadge

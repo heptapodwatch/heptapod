@@ -57,6 +57,7 @@ it('takes each disk from the issue of its own mount', () => {
             load_per_core: 2,
             load_minutes: 15,
             no_report_minutes: 2,
+            reboot_pending_days: 14,
         },
     };
     expect(diskTone(server, '/srv')).toBe('failed');

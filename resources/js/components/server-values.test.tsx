@@ -17,6 +17,7 @@ const thresholds = {
     load_per_core: 2,
     load_minutes: 15,
     no_report_minutes: 2,
+    reboot_pending_days: 14,
 };
 
 function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
@@ -38,6 +39,7 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         ips: [],
         issues: [],
         snoozed_until: null,
+        reboot_pending_since: null,
         held: { memory: null, disks: {} },
         disks: [],
     };
@@ -80,7 +82,8 @@ it('says a known 0 security updates and leaves an unknown count out', () => {
     expect(facts(null)).not.toContain('security');
 });
 
-it('names the first open issue in the state badge in the Failed colour, counts the others, and shows No report as a Check error', () => {
+it('names the first open issue in the state badge in the Failed colour, counts the others, shows No report as a Check error and a long pending reboot as a Warning below both', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-10-21T12:00:00Z') });
     const issue = (
         kind: Heptapod.Addons.Servers.ServerIssueKind,
         scope = '',
@@ -111,4 +114,15 @@ it('names the first open issue in the state badge in the Failed colour, counts t
         }),
     ).toEqual(['check-error', 'No report']);
     expect(badge(server(1))).toEqual(['ok', 'Reporting']);
+    // Whole days since it started: 14 days and 23 hours read as 14.
+    const pending = {
+        ...server(1),
+        reboot_pending_since: '2026-10-06T13:00:00Z',
+    };
+    expect(badge(pending)).toEqual(['warning', 'Reboot pending for 14 days']);
+    expect(badge({ ...pending, issues: [issue('load_high')] })).toEqual([
+        'failed',
+        'High load',
+    ]);
+    vi.useRealTimers();
 });

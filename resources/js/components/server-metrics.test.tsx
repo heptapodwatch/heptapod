@@ -23,6 +23,7 @@ const thresholds = {
     load_per_core: 2,
     load_minutes: 15,
     no_report_minutes: 2,
+    reboot_pending_days: 14,
 };
 
 const values: Heptapod.Addons.Servers.Data.ServerValuesData = {
@@ -62,6 +63,7 @@ const server: Heptapod.Addons.Servers.Data.ServerRowData & {
     ips: [],
     issues: [],
     snoozed_until: null,
+    reboot_pending_since: null,
     held: { memory: 50, disks: {} },
     disks: [
         { mount: '/srv', used: 70 },
