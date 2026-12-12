@@ -98,19 +98,19 @@ function linkChoices(object $test, Server $server, string $search = ''): array
 function settingsPayload(array $overrides = []): array
 {
     return [...['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => [], 'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2,
-        'load_minutes' => 15, 'no_report_minutes' => 2], ...$overrides];
+        'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14], ...$overrides];
 }
 
 it('saves the name and only the thresholds that differ from the defaults, and the page colours by them', function (): void {
     $this->actingAs(manageUser('Admin'));
     $server = reportingServer('web-1', filesystems: ['/' => [100, 50], '/var/lib/docker' => [100, 20]]);
 
-    $this->patch("/servers/{$server->id}", settingsPayload(['name' => 'web-renamed', 'memory_percent' => 80, 'no_report_minutes' => 5,
+    $this->patch("/servers/{$server->id}", settingsPayload(['name' => 'web-renamed', 'memory_percent' => 80, 'no_report_minutes' => 5, 'reboot_pending_days' => 0,
         'mounts' => [['mount' => '/', 'percent' => 90, 'minutes' => 15], ['mount' => '/var/lib/docker', 'percent' => 85, 'minutes' => 30]]]))
         ->assertRedirect();
 
     expect($server->fresh()->name)->toBe('web-renamed')
-        ->and($server->fresh()->settings)->toEqual(['memory_percent' => 80, 'no_report_minutes' => 5, 'mounts' => [['mount' => '/var/lib/docker', 'percent' => 85, 'minutes' => 30]]]);
+        ->and($server->fresh()->settings)->toEqual(['memory_percent' => 80, 'no_report_minutes' => 5, 'reboot_pending_days' => 0, 'mounts' => [['mount' => '/var/lib/docker', 'percent' => 85, 'minutes' => 30]]]);
     $this->get("/servers/{$server->id}")->assertInertia(fn (Assert $page): Assert => $page
         ->where('server.thresholds.memory_percent', 80)->where('server.thresholds.memory_minutes', 10)->where('server.thresholds.disk_percent', 90)
         ->where('server.thresholds.mounts', [['mount' => '/var/lib/docker', 'percent' => 85, 'minutes' => 30]])
@@ -148,6 +148,7 @@ it('refuses settings without a name or with a threshold out of range, saving not
     'load 0 per vCPU' => [['load_per_core' => 0], 'load_per_core'],
     'No report after 1 min' => [['no_report_minutes' => 1], 'no_report_minutes'],
     'No report after 61 min' => [['no_report_minutes' => 61], 'no_report_minutes'],
+    'reboot warning after -1 days' => [['reboot_pending_days' => -1], 'reboot_pending_days'],
     'disk over 100 %' => [['mounts' => [['mount' => '/', 'percent' => 101, 'minutes' => 15]]], 'mounts.0.percent'],
     'mount not a path' => [['ignored_mounts' => ['boot']], 'ignored_mounts.0'],
 ]);

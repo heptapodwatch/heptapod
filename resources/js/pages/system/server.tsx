@@ -67,7 +67,8 @@ export default function HostServer({
                 meta={
                     <>
                         {(server.state !== 'reporting' ||
-                            server.issues.length > 0) && (
+                            server.issues.length > 0 ||
+                            server.reboot_pending_since !== null) && (
                             <ServerStateBadge server={server} />
                         )}
                         <ServerAddress server={server} />

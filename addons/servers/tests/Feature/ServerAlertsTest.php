@@ -78,9 +78,10 @@ function alertsServer(string $name = 'web-1', array $settings = []): array
 }
 
 /**
- * One agent report, observed now unless given. Calm by default: every mount 50 % full, RAM 50 % used, a 5-minute load of 1 on 4 vCPU.
+ * One agent report, observed now unless given. Calm by default: every mount 50 % full, RAM 50 % used, a 5-minute load of 1 on 4 vCPU,
+ * up an hour without a reboot required.
  *
- * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>}  $values
+ * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int}  $values
  */
 function alertsReport(TestCase $test, string $token, array $values = [], ?CarbonImmutable $observedAt = null): TestResponse
 {
@@ -88,7 +89,8 @@ function alertsReport(TestCase $test, string $token, array $values = [], ?Carbon
     $memory = 8_000_000_000;
     $sample = ['sample_id' => (string) Str::uuid(), 'observed_at' => ($observedAt ?? now())->utc()->format('Y-m-d\TH:i:s\Z'),
         'agent' => ['version' => '0.1.0', 'os' => 'linux', 'arch' => 'amd64', 'distro' => 'Debian 13', 'kernel' => '6.12.0-1-amd64'],
-        'host' => ['hostname' => 'web-1', 'uptime_seconds' => 3600, 'reboot_required' => false, 'ips' => $values['ips'] ?? ['49.12.88.204']],
+        'host' => ['hostname' => 'web-1', 'uptime_seconds' => $values['uptime'] ?? 3600, 'reboot_required' => array_key_exists('reboot', $values) ? $values['reboot'] : false,
+            'ips' => $values['ips'] ?? ['49.12.88.204']],
         'cpu' => ['cores' => 4, 'used_percent' => 20], 'load' => ['1' => 1.0, '5' => $values['load'] ?? 1.0, '15' => 1.0],
         'memory' => ['total_bytes' => $memory, 'available_bytes' => (int) round($memory * (100 - ($values['memory'] ?? 50)) / 100)],
         'filesystems' => array_map(static fn (string $mount, float|int $used): array => ['mount' => $mount, 'total_bytes' => $total,
@@ -102,7 +104,7 @@ function alertsReport(TestCase $test, string $token, array $values = [], ?Carbon
 /**
  * Reports once a minute, $count times; the clock ends one minute after the last report.
  *
- * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>}  $values
+ * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int}  $values
  */
 function alertsMinutes(TestCase $test, string $token, int $count, array $values = []): void
 {
@@ -197,7 +199,7 @@ it('never opens an issue for an ignored mount, and ends a disk issue without a r
     expect(alertsDeliveries('opened')->pluck('state')->all())->toBe(['sent']);
 
     $this->actingAs($owner)->patch("/servers/{$server->id}", ['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => ['/', '/boot/efi'],
-        'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2])->assertRedirect();
+        'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14])->assertRedirect();
 
     expect(alertsOpen($server))->toBe([])
         ->and(ServerIssue::query()->sole()->resolved_values)->toBe(['reason' => 'mount_ignored'])
@@ -428,6 +430,141 @@ it('shows open issues and the snooze on the server page and filters the list to 
     $this->actingAs($owner)->get('/servers?filter[state]=attention')->assertInertia(fn (Assert $page): AssertableInertia => $page
         ->where('filters.state.value', 'attention')->has('servers', 1)->where('servers.0.name', 'busy'));
     $this->actingAs($owner)->get('/servers')->assertInertia(fn (Assert $page): AssertableInertia => $page->where('servers.0.name', 'busy')->where('servers.1.name', 'calm'));
+});
+
+it('warns once a reboot has been required for the server\'s days, on the server page and in the list, with no issue, alert or mark', function (): void {
+    $owner = User::factory()->owner()->create();
+    [$pending, $token] = alertsServer('pending');
+    [, $offToken] = alertsServer('off', ['reboot_pending_days' => 0]);
+    [, $calmToken] = alertsServer('calm');
+    $reportAll = function () use ($token, $offToken, $calmToken): void {
+        alertsReport($this, $token, ['reboot' => true]);
+        alertsReport($this, $offToken, ['reboot' => true]);
+        alertsReport($this, $calmToken);
+    };
+    $since = now()->toIso8601String();
+    $reportAll();
+    $this->actingAs($owner);
+
+    $this->travel(13)->days();
+    $reportAll();
+    $this->get("/servers/{$pending->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page->where('server.reboot_pending_since', null));
+    $this->get('/servers?filter[state]=warning')->assertInertia(fn (Assert $page): AssertableInertia => $page->has('servers', 0));
+
+    $this->travel(1)->days();
+    $reportAll();
+    $this->get("/servers/{$pending->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('server.reboot_pending_since', $since)->where('server.state', 'reporting')->has('server.issues', 0));
+    $this->get('/servers?filter[state]=warning')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('filters.state.value', 'warning')->has('servers', 1)->where('servers.0.name', 'pending'));
+    // The status sort puts the Warning above servers that only report.
+    $this->get('/servers')->assertInertia(fn (Assert $page): AssertableInertia => $page->where('servers.0.name', 'pending'));
+    $this->get('/status')->assertInertia(fn (Assert $page): AssertableInertia => $page->has('servers.issues', 0)
+        ->where('overallHealth.mark.servers_failed', 0)->where('overallHealth.mark.servers_check_error', 0));
+    expect(ServerIssue::query()->count())->toBe(0)
+        ->and(Event::query()->count())->toBe(0)
+        ->and(Delivery::query()->count())->toBe(0);
+});
+
+it('ranks an open issue and No report above the Warning in the badge data, the Warning filter and the Reporting filter alike', function (): void {
+    $owner = User::factory()->owner()->create();
+    [, $pendingToken] = alertsServer('pending');
+    [$busy, $busyToken] = alertsServer('busy');
+    [, $silentToken] = alertsServer('silent');
+    foreach ([$pendingToken, $busyToken, $silentToken] as $token) {
+        alertsReport($this, $token, ['reboot' => true]);
+    }
+    $this->travel(14)->days();
+    alertsReport($this, $silentToken, ['reboot' => true]);
+    $this->travel(5)->minutes();
+    alertsMinutes($this, $busyToken, 16, ['disks' => ['/' => 92], 'reboot' => true]);
+    alertsReport($this, $pendingToken, ['reboot' => true]);
+    $this->actingAs($owner);
+
+    $this->get("/servers/{$busy->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('server.issues.0.kind', 'disk_full')->where('server.reboot_pending_since', null));
+    $this->get('/servers?filter[state]=warning')->assertInertia(fn (Assert $page): AssertableInertia => $page->has('servers', 1)->where('servers.0.name', 'pending'));
+    $this->get('/servers?filter[state]=reporting')->assertInertia(fn (Assert $page): AssertableInertia => $page->has('servers', 1)->where('servers.0.name', 'busy'));
+    $this->get('/servers?filter[state]=no_report')->assertInertia(fn (Assert $page): AssertableInertia => $page->has('servers', 1)->where('servers.0.name', 'silent'));
+    $this->get('/servers')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('servers.0.name', 'busy')->where('servers.1.name', 'silent')->where('servers.2.name', 'pending'));
+});
+
+it('keeps a reboot\'s start until an unbroken hour of explicit false reports, which neither an unknown report nor silence count toward', function (): void {
+    $owner = User::factory()->owner()->create();
+    [$server, $token] = alertsServer();
+    $bootedAt = now()->subDay();
+    /** Reports once a minute, $count times; uptime counts from $bootedAt. */
+    $report = function (?bool $reboot, int $count = 1) use ($token, &$bootedAt): void {
+        for ($i = 0; $i < $count; $i++) {
+            alertsReport($this, $token, ['reboot' => $reboot, 'uptime' => (int) $bootedAt->diffInSeconds(now())]);
+            $this->travel(1)->minutes();
+        }
+    };
+    $pendingSince = fn (?string $since): TestResponse => $this->actingAs($owner)->get("/servers/{$server->id}")
+        ->assertInertia(fn (Assert $page): AssertableInertia => $page->where('server.reboot_pending_since', $since));
+    $since = now()->toIso8601String();
+    $report(true);
+    $this->travel(14)->days();
+    $report(true);
+    $pendingSince($since);
+
+    // One report without it, then it again: the start stays.
+    $report(false);
+    $report(true);
+    $pendingSince($since);
+
+    // Half an hour without it, an unknown report, then an hour of false reports: the run counts from after the unknown one.
+    $report(false, 30);
+    $report(null);
+    $report(false, 60);
+    $pendingSince($since);
+    $report(false);
+    $pendingSince(null);
+
+    // Required again; false reports with an hour of silence between them never make a run.
+    $since = now()->toIso8601String();
+    $report(true);
+    $this->travel(14)->days();
+    $report(false);
+    $this->travel(61)->minutes();
+    $report(false);
+    $pendingSince($since);
+});
+
+it('takes a clock step for no reboot, ends a reboot\'s start at once after a reboot, and starts a fresh one when the rebooted host still requires one', function (): void {
+    $owner = User::factory()->owner()->create();
+    [$server, $token] = alertsServer();
+    // The host booted two minutes before the reboot became required; the agent's clock runs nine minutes slow.
+    $bootedAt = now()->subMinutes(2);
+    $report = function (?bool $reboot, int $clockMinutes = 0) use ($token, &$bootedAt): void {
+        alertsReport($this, $token, ['reboot' => $reboot, 'uptime' => (int) $bootedAt->diffInSeconds(now())], now()->addMinutes($clockMinutes));
+        $this->travel(1)->minutes();
+    };
+    $pendingSince = fn (?string $since): TestResponse => $this->actingAs($owner)->get("/servers/{$server->id}")
+        ->assertInertia(fn (Assert $page): AssertableInertia => $page->where('server.reboot_pending_since', $since));
+    $since = now()->subMinutes(9)->toIso8601String();
+    $report(true, -9);
+    $this->travel(14)->days();
+    $report(true, -9);
+    $pendingSince($since);
+
+    // The clock steps nine minutes ahead: observed_at minus uptime now lands after the start, but the uptime kept counting.
+    $report(false);
+    $pendingSince($since);
+
+    // Rebooted, yet a newer kernel arrived meanwhile: the old start ends, a fresh one starts with this report.
+    $bootedAt = now()->subSeconds(30);
+    $fresh = now()->toIso8601String();
+    $report(true);
+    $this->travel(14)->days();
+    $report(true);
+    $pendingSince($fresh);
+
+    // A reboot without a requirement ends it at once, without an hour of false reports.
+    $bootedAt = now()->subSeconds(30);
+    $report(false);
+    $pendingSince(null);
 });
 
 it('does nothing while servers are off: no "No report" for their servers, no Servers row, and waiting alerts wait until servers are on again', function (): void {

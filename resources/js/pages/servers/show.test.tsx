@@ -34,6 +34,7 @@ it('only enables Save for a changed server settings draft and lets the server va
         load_per_core: 2,
         load_minutes: 15,
         no_report_minutes: 2,
+        reboot_pending_days: 14,
     };
     render(
         <ServerShow
@@ -55,6 +56,7 @@ it('only enables Save for a changed server settings draft and lets the server va
                 ips: [],
                 issues: [],
                 snoozed_until: null,
+                reboot_pending_since: null,
                 held: { memory: null, disks: {} },
                 disks: [],
             }}

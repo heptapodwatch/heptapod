@@ -37,7 +37,7 @@ final class ServerApi
     {
         $values = $server->values;
 
-        return [...self::item($server), 'thresholds' => $server->thresholds->toArray(), 'ignored_mounts' => $server->ignored_mounts,
+        return [...self::item($server), 'thresholds' => $server->thresholds->except('reboot_pending_days')->toArray(), 'ignored_mounts' => $server->ignored_mounts,
             'facts' => ['os' => $server->agent_os, 'arch' => $server->agent_arch, 'distro' => $server->agent_distro, 'kernel' => $server->agent_kernel,
                 'uptime_seconds' => $values?->uptime_seconds, 'reboot_required' => $values?->reboot_required,
                 'updates_pending' => $values?->updates_pending, 'updates_security' => $values?->updates_security],

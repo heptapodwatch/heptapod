@@ -562,6 +562,7 @@ readonly disks: {
 mount: string,
 used: number,
 }[],
+readonly reboot_pending_since: string | null,
 };
 export type ServerThresholdsData = {
 readonly disk_percent: number,
@@ -576,6 +577,7 @@ readonly memory_minutes: number,
 readonly load_per_core: number,
 readonly load_minutes: number,
 readonly no_report_minutes: number,
+readonly reboot_pending_days: number,
 };
 export type ServerValuesData = {
 readonly observed_at: string,

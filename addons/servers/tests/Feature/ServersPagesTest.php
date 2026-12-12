@@ -179,7 +179,7 @@ it('lists every server with its state from the newest sample, "No report" after 
         ->where('servers.1.name', 'awaiting')->where('servers.1.state', 'awaiting')->where('servers.1.values', null)
         ->where('servers.2.state', 'reporting')->where('servers.2.values.cpu_used_percent', 55.5)
         ->where('defaults', ['disk_percent' => 90, 'disk_minutes' => 15, 'mounts' => [], 'memory_percent' => 90, 'memory_minutes' => 10,
-            'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2])
+            'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14])
         // The 5-minute load, the one its alert threshold reads.
         ->where('servers.2.values.load_5', 1)
         ->where('servers.2.thresholds.no_report_minutes', 2));
