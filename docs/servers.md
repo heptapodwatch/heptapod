@@ -174,5 +174,5 @@ Heptapod monitors the server it runs on with the same agent and the same alert t
 - **Alerts:** its problems are system issues, not server issues. A disk at its threshold, low memory, high load and no report from its agent each open one. It shows in the **System** box on Status and under **System** in **Incidents**. Its System alert goes to Owners, opted-in Admins and team channels subscribed to System alerts.
 - **Not a server:** it is not listed under **Servers** and does not appear in the servers API, search, the server counts or a site's **Server** field.
 - **No report:** if its agent never starts or stops reporting, **No report from the Heptapod server's agent** opens as a system issue a few minutes later.
-- **Reported values:** public IP addresses and pending updates are not reported, because the agent runs in a container.
+- **Reported values:** public IP addresses are not reported, because the agent runs in a container. Pending and security updates come from the count Ubuntu shows at login (update-notifier); on other distributions they stay unknown.
 - **Free disk space:** System health keeps its own low free-space check of the folders Heptapod writes to (warning below 20 % free, critical below 10 %). A disk can therefore open both that issue and this server's disk issue.

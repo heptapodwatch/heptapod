@@ -18,6 +18,8 @@ use crate::send::ShutdownSignal;
 
 const MAX_LIST_ENTRIES: usize = 16;
 const APT_CHECK_PATH: &str = "usr/lib/update-notifier/apt-check";
+/// The update counts Ubuntu's update-notifier writes for the login message (motd), as root and in the C locale.
+const UPDATES_AVAILABLE_PATH: &str = "var/lib/update-notifier/updates-available";
 const APT_CHECK_RETRY: Duration = Duration::from_secs(15 * 60);
 const APT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -221,6 +223,8 @@ pub struct System {
     last_pressure: Option<PressureRead>,
     /// `apt-check` costs about a second of CPU, so its count is cached until dpkg or apt lists change.
     apt_check: AptCheckResult,
+    /// With `mounted`: the counts of UPDATES_AVAILABLE_PATH, keyed by its modification time.
+    updates_available: (String, Updates),
 }
 
 impl System {
@@ -237,6 +241,7 @@ impl System {
             stuck_mounts: Arc::new(Mutex::new(HashSet::new())),
             last_pressure: None,
             apt_check: AptCheckResult::default(),
+            updates_available: (String::new(), Updates::default()),
         }
     }
 
@@ -244,7 +249,8 @@ impl System {
     /// (/proc among them), as a slave of the host's mounts. Its mounts are the agent's own entries below `root`, renamed
     /// to their host path; a mount added later propagates in with its own device, so it is never reported under another
     /// disk's figures. The host name comes from `etc/hostname`, since uname names the container. apt-check is never run:
-    /// it would run the container's interpreter, if any, against the host's package lists.
+    /// it would run the container's interpreter, if any, against the host's package lists; the update counts come from
+    /// update-notifier's file instead (updates_available).
     pub fn mounted_host(root: PathBuf) -> Self {
         Self {
             root,
@@ -643,7 +649,10 @@ impl System {
 
     /// Runs Ubuntu's `apt-check`, the only update count available without root or network.
     fn updates(&mut self, distro_id: &str, shutdown: Option<&ShutdownSignal>) -> Updates {
-        if distro_id != "ubuntu" || self.mounted {
+        if self.mounted {
+            return self.updates_available();
+        }
+        if distro_id != "ubuntu" {
             return Updates::default();
         }
         let key = format!(
@@ -667,6 +676,21 @@ impl System {
             updates: value.clone(),
         };
         value
+    }
+
+    /// The counts in UPDATES_AVAILABLE_PATH, read again only after the file changed (as apt-check's are); both null
+    /// while the file is missing (not Ubuntu, or update-notifier not installed) or says something else.
+    fn updates_available(&mut self) -> Updates {
+        let key = self.mod_time(UPDATES_AVAILABLE_PATH);
+        if key != self.updates_available.0 {
+            let updates = self
+                .read(UPDATES_AVAILABLE_PATH)
+                .ok()
+                .and_then(|data| parse_updates_available(&String::from_utf8_lossy(&data)))
+                .unwrap_or_default();
+            self.updates_available = (key, updates);
+        }
+        self.updates_available.1.clone()
     }
 
     fn mod_time(&self, path: &str) -> String {
@@ -1216,6 +1240,48 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
 }
 
 /// Reads `apt-check`'s `pending;security` from the last non-empty line of its stderr.
+/// The counts of update-notifier's login message, in its English (C locale) wording, current and older:
+/// "5 updates can be applied immediately." / "3 of these updates are standard security updates." and
+/// "12 packages can be updated." / "7 updates are security updates." (singular forms too). The security line is left out
+/// when there are none. None without a pending count.
+fn parse_updates_available(text: &str) -> Option<Updates> {
+    const PENDING: &[&str] = &[
+        "updates can be applied immediately.",
+        "update can be applied immediately.",
+        "packages can be updated.",
+        "package can be updated.",
+    ];
+    const SECURITY: &[&str] = &[
+        "of these updates are standard security updates.",
+        "of these updates is a standard security update.",
+        "of these updates are security updates.",
+        "of these updates is a security update.",
+        "updates are security updates.",
+        "update is a security update.",
+    ];
+    let mut pending = None;
+    let mut security = None;
+    for line in text.lines() {
+        let Some((count, rest)) = line.trim().split_once(' ') else {
+            continue;
+        };
+        let Ok(count) = count.parse::<u64>() else {
+            continue;
+        };
+        let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        if PENDING.contains(&rest.as_str()) {
+            pending = Some(count);
+        } else if SECURITY.contains(&rest.as_str()) {
+            security = Some(count);
+        }
+    }
+    let pending = pending?;
+    Some(Updates {
+        pending: Some(pending),
+        security: Some(security.unwrap_or(0)),
+    })
+}
+
 fn parse_apt_check(stderr: &[u8]) -> Result<Updates, String> {
     let text = String::from_utf8_lossy(stderr);
     let mut last = "";
@@ -1343,6 +1409,7 @@ mod tests {
             stuck_mounts: Arc::new(Mutex::new(HashSet::new())),
             last_pressure: None,
             apt_check: AptCheckResult::default(),
+            updates_available: (String::new(), Updates::default()),
         };
         (temp, sys)
     }
@@ -1736,10 +1803,72 @@ mod tests {
         // Only the host's / is read-only in this table; of its writable submounts only /srv can be reached.
         assert_eq!(sys.writable_host_mounts().unwrap(), vec!["/srv"]);
         assert_json(&got.host.reboot_required, "true");
+        // No update-notifier file in this host: both counts unknown, as on Debian.
         assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
         assert!(
             !sys.root.join("usr/lib/update-notifier/runs").exists(),
             "apt-check ran against the mounted host"
+        );
+
+        // update-notifier wrote its file: read once, again only after it changed, and never through apt-check.
+        let file = sys.root.join(UPDATES_AVAILABLE_PATH);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(notifier_fixture("current"), &file).unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":5,"security":3}"#);
+        let unchanged = fs::metadata(&file).unwrap().modified().unwrap();
+        fs::copy(notifier_fixture("older"), &file).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(unchanged)
+            .unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":5,"security":3}"#);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(unchanged + Duration::from_secs(60))
+            .unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":12,"security":7}"#);
+        fs::remove_file(&file).unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
+        assert!(!sys.root.join("usr/lib/update-notifier/runs").exists());
+    }
+
+    fn notifier_fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata/update-notifier")
+            .join(name)
+    }
+
+    #[test]
+    fn test_parse_updates_available() {
+        let parse = |name: &str| {
+            let text = fs::read_to_string(notifier_fixture(name)).unwrap();
+            serde_json::to_string(&parse_updates_available(&text)).unwrap()
+        };
+        assert_eq!(parse("current"), r#"{"pending":5,"security":3}"#);
+        assert_eq!(parse("older"), r#"{"pending":12,"security":7}"#);
+        assert_eq!(parse("singular"), r#"{"pending":1,"security":1}"#);
+        // Without a security line there are none.
+        assert_eq!(parse("zero"), r#"{"pending":0,"security":0}"#);
+        assert_eq!(parse("garbage"), "null");
+        assert_eq!(
+            serde_json::to_string(&parse_updates_available("")).unwrap(),
+            "null"
+        );
+        // A security line alone is no count.
+        assert_eq!(
+            serde_json::to_string(&parse_updates_available(
+                "3 updates are security updates.\n"
+            ))
+            .unwrap(),
+            "null"
         );
     }
 

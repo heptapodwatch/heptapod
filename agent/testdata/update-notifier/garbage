@@ -1,0 +1,2 @@
+E: Unable to lock the administration directory (/var/lib/dpkg/lock-frontend)
+Some updates can be applied.

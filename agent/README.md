@@ -112,7 +112,8 @@ Every Heptapod install runs this agent as its `host-agent` service to monitor th
 - it reads every file below `/host` instead of `/`, and the host's mounts from its own mount table below `/host`, renamed to their host paths;
 - at its start it refuses to report while any mount below `/host` that it can reach is writable (`--allow-writable-host-mounts` lifts that for rootless Podman development stacks, which cannot mount recursively read-only);
 - the host name comes from `/host/etc/hostname`;
-- it never runs `apt-check`, so pending updates are `null`, and the container's own network interfaces have no public addresses to report;
+- it never runs `apt-check`; on Ubuntu it reads the update counts from `/host/var/lib/update-notifier/updates-available`, the login message's text that update-notifier writes (as root, in the C locale: "5 updates can be applied immediately.", "3 of these updates are standard security updates.", or the older "12 packages can be updated.", "7 updates are security updates."). It reads the file again only after it changed; a missing or unreadable file leaves both counts `null`;
+- the container's own network interfaces have no public addresses to report;
 - it reports only to `http://app:8081/agent/v1/report`, a fixed address on the Compose project's internal network, never through a proxy, and reads no endpoint file.
 
 The app writes the token into a volume the container reads at `/etc/heptapod-agent` (`CREDENTIALS_DIRECTORY` points there). Until the token is there, the agent waits and looks again every minute.
