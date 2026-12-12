@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Server as ServerIcon } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { MonitoringTime } from '@/components/monitoring';
-import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { ServerIssueNotice } from '@/components/server-issue-notice';
 import { ServerSettingsSheet } from '@/components/server-manage';
@@ -48,104 +47,98 @@ export default function HostServer({
     return (
         <>
             <Head title={t('system.server.title')} />
-            <PageContainer>
-                <PageHeader
-                    title={t('system.server.title')}
-                    description={t('system.server.description')}
-                    notices={
-                        server.issues.length > 0 ? (
-                            <>
-                                {server.issues.map((issue) => (
-                                    <ServerIssueNotice
-                                        key={issue.id}
-                                        issue={issue}
-                                        snoozedUntil={null}
-                                    />
-                                ))}
-                            </>
-                        ) : undefined
-                    }
-                    metadata={
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                            <ServerStateBadge server={server} />
-                            {server.last_report_at && (
-                                <span className="text-xs text-foreground-faint">
-                                    {t('servers.last_report')}{' '}
-                                    <MonitoringTime
-                                        value={server.last_report_at}
-                                        className="font-mono text-xs tabular-nums"
-                                    />
-                                </span>
-                            )}
-                            <TextLink
-                                className="text-xs"
-                                href={incidentsIndex.url({
-                                    query: {
-                                        'filter[type]': 'system',
-                                        'filter[period]': 'all',
-                                    },
-                                })}
-                            >
-                                {t('Past incidents')}
-                            </TextLink>
-                        </div>
-                    }
-                    meta={
-                        server.hostname !== null || server.values ? (
-                            <>
-                                <ServerAddress server={server} />
-                                {server.values && (
-                                    <ServerFacts values={server.values} />
-                                )}
-                            </>
-                        ) : undefined
-                    }
-                    gear={
-                        <SettingsGear
-                            label={t('servers.settings.title')}
-                            onClick={() => setSettings(true)}
-                        />
-                    }
-                />
-                {awaiting ? (
-                    <EmptyState
-                        icon={ServerIcon}
-                        title={t('system.server.awaiting.title')}
-                        description={t('system.server.awaiting.description')}
-                    />
-                ) : (
+            <PageHeader
+                title={t('system.server.title')}
+                description={t('system.server.description')}
+                notices={
+                    server.issues.length > 0 ? (
+                        <>
+                            {server.issues.map((issue) => (
+                                <ServerIssueNotice
+                                    key={issue.id}
+                                    issue={issue}
+                                    snoozedUntil={null}
+                                />
+                            ))}
+                        </>
+                    ) : undefined
+                }
+                // The System pages' header: no eyebrow; the state only when it is a problem, as System health shows one.
+                meta={
                     <>
-                        {server.values && metrics && (
-                            <ServerSummaryStrip
-                                server={{ ...server, values: server.values }}
-                                metrics={metrics}
-                                verdicts={verdicts}
-                            />
+                        {(server.state !== 'reporting' ||
+                            server.issues.length > 0) && (
+                            <ServerStateBadge server={server} />
                         )}
-                        {server.ignored_mounts.length > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                                {t('servers.mounts.hidden', {
-                                    mounts: server.ignored_mounts.join(', '),
-                                })}{' '}
-                                <TextLinkButton
-                                    onClick={() => setSettings(true)}
-                                >
-                                    {t('servers.mounts.change')}
-                                </TextLinkButton>
-                            </p>
+                        <ServerAddress server={server} />
+                        {server.values && (
+                            <ServerFacts values={server.values} />
                         )}
-                        {server.values && metrics && (
-                            <ServerMetricCharts
-                                history={history}
-                                disks={server.disks}
-                                values={server.values}
-                                thresholds={server.thresholds}
-                                metrics={metrics}
-                            />
+                        {server.last_report_at && (
+                            <span className="text-xs text-foreground-faint">
+                                {t('servers.last_report')}{' '}
+                                <MonitoringTime
+                                    value={server.last_report_at}
+                                    className="font-mono text-xs tabular-nums"
+                                />
+                            </span>
                         )}
+                        <TextLink
+                            className="text-xs"
+                            href={incidentsIndex.url({
+                                query: {
+                                    'filter[type]': 'system',
+                                    'filter[period]': 'all',
+                                },
+                            })}
+                        >
+                            {t('Past incidents')}
+                        </TextLink>
                     </>
-                )}
-            </PageContainer>
+                }
+                gear={
+                    <SettingsGear
+                        label={t('servers.settings.title')}
+                        onClick={() => setSettings(true)}
+                    />
+                }
+            />
+            {awaiting ? (
+                <EmptyState
+                    icon={ServerIcon}
+                    title={t('system.server.awaiting.title')}
+                    description={t('system.server.awaiting.description')}
+                />
+            ) : (
+                <>
+                    {server.values && metrics && (
+                        <ServerSummaryStrip
+                            server={{ ...server, values: server.values }}
+                            metrics={metrics}
+                            verdicts={verdicts}
+                        />
+                    )}
+                    {server.ignored_mounts.length > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                            {t('servers.mounts.hidden', {
+                                mounts: server.ignored_mounts.join(', '),
+                            })}{' '}
+                            <TextLinkButton onClick={() => setSettings(true)}>
+                                {t('servers.mounts.change')}
+                            </TextLinkButton>
+                        </p>
+                    )}
+                    {server.values && metrics && (
+                        <ServerMetricCharts
+                            history={history}
+                            disks={server.disks}
+                            values={server.values}
+                            thresholds={server.thresholds}
+                            metrics={metrics}
+                        />
+                    )}
+                </>
+            )}
             <ServerSettingsSheet
                 open={settings}
                 onOpenChange={setSettings}

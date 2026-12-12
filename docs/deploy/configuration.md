@@ -10,7 +10,8 @@ Day-to-day settings live in the web interface rather than `.env.prod`:
 - **Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
 - **Settings → Email**: email branding (logo, colors, and footer).
 - **Settings → Alerts** and **Client settings → Notifications**: notification channels, routing, quiet hours, and alert sensitivity.
-- **System → System health**: worker, queue, scheduler, dispatcher, database, and backup status.
+- **System → Health**: worker, queue, scheduler, dispatcher, database, and backup status.
+- **System → Database**: database size, growth projection, and free space on its disk.
 - **System → Updates & backups**: available releases, release notes, and manual backups.
 
 ## Apply a change

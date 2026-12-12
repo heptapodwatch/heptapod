@@ -842,6 +842,8 @@
     "Sending…": "Sending…",
     "Source": "Source",
     "System health": "System health",
+    "Health": "Health",
+    "system.database.title": "Database",
     "Refresh": "Refresh",
     "Updates & backups": "Updates & backups",
     "Finished": "Finished",

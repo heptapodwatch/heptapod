@@ -196,10 +196,10 @@ function ThresholdRow({
                     onReset={onReset}
                 />
             </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 @sm/content:flex">
                 <NumberField
                     id={id}
-                    className="sm:w-40"
+                    className="@sm/content:w-40"
                     unit={unit}
                     step={step}
                     min={min}
@@ -219,7 +219,7 @@ function ThresholdRow({
                             aria-label={t('servers.settings.duration', {
                                 label,
                             })}
-                            className="sm:w-40"
+                            className="@sm/content:w-40"
                             unit={t('servers.settings.minutes_unit')}
                             min={1}
                             max={1440}

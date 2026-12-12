@@ -15,6 +15,7 @@ import EmailController from './EmailController'
 import EmailPreviewController from './EmailPreviewController'
 import EmailLogoController from './EmailLogoController'
 import SystemHealthController from './SystemHealthController'
+import SystemDatabaseController from './SystemDatabaseController'
 import UpdateStatusController from './UpdateStatusController'
 import BackupController from './BackupController'
 
@@ -36,6 +37,7 @@ const Settings = {
     EmailPreviewController: Object.assign(EmailPreviewController, EmailPreviewController),
     EmailLogoController: Object.assign(EmailLogoController, EmailLogoController),
     SystemHealthController: Object.assign(SystemHealthController, SystemHealthController),
+    SystemDatabaseController: Object.assign(SystemDatabaseController, SystemDatabaseController),
     UpdateStatusController: Object.assign(UpdateStatusController, UpdateStatusController),
     BackupController: Object.assign(BackupController, BackupController),
 }

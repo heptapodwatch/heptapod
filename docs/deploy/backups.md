@@ -100,6 +100,6 @@ Test a restore on a separate server before you need one. Verifying that an archi
 
 ## Backup health alerts
 
-A failed backup opens the `backup_failed` system issue, and going **26 hours** without a successful backup opens `backup_stale`. Both appear under **System → System health** and notify Owners, opted-in Admins, and any team channels subscribed to System alerts.
+A failed backup opens the `backup_failed` system issue, and going **26 hours** without a successful backup opens `backup_stale`. Both appear under **System → Health** and notify Owners, opted-in Admins, and any team channels subscribed to System alerts.
 
 A stopped server cannot report itself. Configure an external [watchdog](../watchdog.md) to alert you when the server or scheduler goes down.

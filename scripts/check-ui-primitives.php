@@ -82,8 +82,6 @@ $viewportLayoutOwners = [
     'resources/js/components/ui/dialog.tsx' => 'Dialog footer: the phone puts the primary action first.',
     'resources/js/components/ui/sheet.tsx' => 'Sheet footer: the phone puts the primary action first.',
     'resources/js/components/sheet-form.tsx' => 'SheetForm footer: the phone puts the primary action first.',
-    'resources/js/components/server-manage.tsx' => 'Server detail controls: not yet moved to the content container.',
-    'resources/js/components/server-metrics.tsx' => 'Server metric grid: not yet moved to the content container.',
 ];
 /** Sheets that are not a SheetForm record editor (heptapod-ui-rules Containers). */
 $sheetContentOwners = [

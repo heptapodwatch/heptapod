@@ -842,6 +842,8 @@
     "Sending…": "Wird gesendet…",
     "Source": "Quelle",
     "System health": "Systemzustand",
+    "Health": "Zustand",
+    "system.database.title": "Datenbank",
     "Refresh": "Aktualisieren",
     "Updates & backups": "Updates & Sicherungen",
     "Finished": "Beendet",

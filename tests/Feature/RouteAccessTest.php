@@ -153,6 +153,7 @@ const RouteAccess = [
     'GET settings/security' => ['owner' => 423, 'admin' => 423, 'member' => 423, 'memberall' => 423, 'outsider' => 423, 'unroled' => 423, 'bearer' => 401, 'guest' => 401],
     'GET status' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system' => ['owner' => 200, 'admin' => 200, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
+    'GET system/database' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/updates' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/updates/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],

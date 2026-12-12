@@ -2373,6 +2373,9 @@ readonly total: number,
 readonly awaiting: number,
 readonly issues: Heptapod.Contracts.ServerIssueRowData[],
 };
+export type SystemDatabasePageData = {
+readonly growth: Heptapod.SystemHealth.DatabaseGrowthData | null,
+};
 export type SystemHealthPageData = {
 readonly health: Heptapod.SystemHealth.SystemHealthData,
 readonly observed_at: string,
@@ -2581,7 +2584,6 @@ readonly scheduler: Heptapod.SystemHealth.HealthMetric,
 readonly browserServices: Record<string, Heptapod.SystemHealth.HealthMetric>,
 readonly reverb: Heptapod.SystemHealth.HealthMetric,
 readonly databaseBytes: number,
-readonly databaseGrowth: Heptapod.SystemHealth.DatabaseGrowthData | null,
 readonly failedJobsTotal: number,
 readonly recentFailedJobs: Heptapod.SystemHealth.HealthMetric,
 readonly lastExternalPing: string | null,

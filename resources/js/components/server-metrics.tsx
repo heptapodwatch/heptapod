@@ -415,7 +415,8 @@ export function ServerSummaryStrip({
     return (
         <section
             aria-label={t('servers.gauge.title')}
-            className="grid grid-cols-1 gap-x-8 gap-y-6 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
+            // As many meters per row as the content holds, and no empty column: a server has three or more of them.
+            className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-x-8 gap-y-6 rounded-xl border bg-card p-4"
         >
             <SummaryCell
                 title={t(
@@ -488,7 +489,7 @@ export function ServerSummaryStrip({
                     />
                 </SummaryCell>
             ))}
-            <p className="flex items-center gap-1 text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">
+            <p className="col-span-full flex items-center gap-1 text-xs text-muted-foreground">
                 {t('servers.metrics.strip_legend')}
                 <InfoTooltip>
                     {t('servers.metrics.strip_legend_detail')}
