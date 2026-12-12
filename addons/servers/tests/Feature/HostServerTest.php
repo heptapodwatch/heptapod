@@ -32,7 +32,9 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-12-11T07:00:00Z'));
     $this->agentDirectory = storage_path('framework/testing/host-agent-'.bin2hex(random_bytes(6)));
     File::ensureDirectoryExists($this->agentDirectory);
-    config(['servers.host_agent.directory' => $this->agentDirectory, 'mail.default' => 'smtp']);
+    // Production writes the token as the agent's group, which the token service runs with (compose.prod.yaml); a test
+    // process may only hand a file to a group of its own.
+    config(['servers.host_agent.directory' => $this->agentDirectory, 'servers.host_agent.group' => posix_getegid(), 'mail.default' => 'smtp']);
     Mail::fake();
 });
 
