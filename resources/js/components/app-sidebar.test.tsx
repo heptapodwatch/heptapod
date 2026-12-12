@@ -41,7 +41,7 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
                 canViewUpdates: true,
             },
             notificationAttention: [],
-            // One site failed and one system issue: the mark counts 2, red for the failure.
+            // One site failed and one system issue: the mark plays an amber 1 (Failed), then an ink 1 (the rest).
             overallHealth: {
                 mark: {
                     count: 2,
@@ -97,8 +97,8 @@ it('orders the main navigation by its four questions, without group titles or co
     const mark = brand.querySelector('.hp-mark');
     expect(mark?.getAttribute('data-state')).toBe('count');
     expect(mark?.getAttribute('data-tone')).toBe('failed');
-    // The digit 2 lights a, b, g, e and d.
-    expect(mark?.querySelectorAll('[data-lit]')).toHaveLength(5);
+    // The sequence starts with the amber 1, which lights b and c.
+    expect(mark?.querySelectorAll('[data-lit]')).toHaveLength(2);
 });
 
 function SidebarWithShortcuts() {

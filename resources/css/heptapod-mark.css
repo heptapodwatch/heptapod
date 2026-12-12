@@ -77,22 +77,8 @@
     --hp-tone: var(--status-warn);
 }
 
-.hp-mark:is([data-state='count'], [data-state='over']) .hp-seg {
+.hp-mark[data-state='count'] .hp-seg {
     fill: var(--hp-tone);
-}
-
-/* Ten or more: the 9 alternates with the top bar ("over"), as the mark library defines it. */
-.hp-mark[data-state='over'] .hp-seg[data-lit]:not(.hp-a) {
-    animation: hp-over 1.62s step-end infinite;
-}
-
-@keyframes hp-over {
-    0% {
-        opacity: 1;
-    }
-    68% {
-        opacity: 0.16;
-    }
 }
 
 /* A hidden tab runs no mark animation. */

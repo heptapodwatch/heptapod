@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     HeptapodMark,
+    type MarkGroup,
     type MarkTone,
     type MarkUpdate,
 } from '@/components/heptapod-mark';
@@ -24,6 +25,8 @@ const recoveredMs = 2200;
 export type BrandState = {
     /** What is broken now across sites, servers and Heptapod itself, plus stopped monitoring or alerting (ShellMarkData). */
     count: number;
+    /** The same count per colour, for the mark's digit sequence. */
+    groups: MarkGroup[];
     /** Down among it: red; Failed: amber. During the recovered one-shot, the tone it recovered from. */
     tone: MarkTone;
     recovered: boolean;
@@ -50,7 +53,7 @@ export default function AppLogo({
     return (
         <span className="hp-brand" role="img" aria-label="Heptapod">
             <HeptapodMark
-                count={brand?.count ?? 0}
+                groups={brand?.groups ?? []}
                 tone={brand?.tone ?? null}
                 recovered={brand?.recovered ?? false}
                 update={brand?.update?.mark}
@@ -210,9 +213,27 @@ export function useBrandState(): BrandState {
                   mark.no_alert_route ? t('No alert route') : [],
               )
         : [];
+    const groups: MarkGroup[] = mark
+        ? [
+              { tone: 'down', count: mark.sites_down },
+              {
+                  tone: 'failed',
+                  count: mark.sites_failed + mark.servers_failed,
+              },
+              {
+                  tone: null,
+                  count:
+                      count -
+                      mark.sites_down -
+                      mark.sites_failed -
+                      mark.servers_failed,
+              },
+          ]
+        : [];
     return {
         update,
         count,
+        groups,
         tone: tone.tone,
         recovered: tone.recovered,
         href: tone.recovered ? null : '/status',
