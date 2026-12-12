@@ -140,9 +140,11 @@ services:
     # scripts start it alone after the core services are up and maintenance has ended (start_host_agent), with a time
     # limit and waiting for nothing; and it waits for its token instead of exiting (a host that never reports shows as
     # "No report"). Docker restarts it with the daemon like any other container.
-    # - The host's / with every submount, recursively read-only (Docker 25+, kernel 5.12+; elsewhere its start fails and
-    #   is reported, the app runs on) and private, so / need not be a shared mount. It is the whole tree because a disk
-    #   can be mounted anywhere; the agent reads its mounts from its own mount table.
+    # - The host's / with every submount, read-only. Docker makes the submounts read-only too (recursive by default,
+    #   Docker 25+ on Linux 5.12+); elsewhere they stay writable and the agent refuses to report. rslave, because Docker
+    #   requires it for a source that holds its own root (/var/lib/docker), and so a disk mounted later shows under its own
+    #   name; / must be a shared mount (the systemd default), else the start fails and is reported, the app runs on. It
+    #   is the whole tree because a disk can be mounted anywhere; the agent reads its mounts from its own mount table.
     # - No .env.prod, no capabilities, a read-only root, the nobody user and group (the token file's group), no host PID
     #   namespace. label=disable only because SELinux hides the host's files from a labelled container.
     host-agent:
@@ -167,8 +169,7 @@ services:
               target: /host
               read_only: true
               bind:
-                  propagation: rprivate
-                  recursive: readonly
+                  propagation: rslave
             # Written only by the provisioning run of the lifecycle scripts (start_host_agent); no service writes it.
             - host_agent:/etc/heptapod-agent:ro
         healthcheck:

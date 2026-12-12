@@ -107,10 +107,10 @@ gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapo
 
 ## Heptapod's own host
 
-Every Heptapod install runs this agent as its `host-agent` service to monitor the host it runs on (System → Server). There it runs in a container with `--host-root /host`, the host's `/` bind-mounted recursively, read-only and private at `/host`:
+Every Heptapod install runs this agent as its `host-agent` service to monitor the host it runs on (System → Server). There it runs in a container with `--host-root /host`, the host's `/` bind-mounted recursively and read-only at `/host`, as a slave of the host's mounts:
 
 - it reads every file below `/host` instead of `/`, and the host's mounts from its own mount table below `/host`, renamed to their host paths;
-- it refuses to report while any mount below `/host` is writable (`--allow-writable-host-mounts` lifts that for rootless Podman development stacks, which cannot mount recursively read-only);
+- at its start it refuses to report while any mount below `/host` that it can reach is writable (`--allow-writable-host-mounts` lifts that for rootless Podman development stacks, which cannot mount recursively read-only);
 - the host name comes from `/host/etc/hostname`;
 - it never runs `apt-check`, so pending updates are `null`, and the container's own network interfaces have no public addresses to report;
 - it reports only to `http://app:8081/agent/v1/report`, a fixed address on the Compose project's internal network, never through a proxy, and reads no endpoint file.

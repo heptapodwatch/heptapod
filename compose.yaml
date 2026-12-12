@@ -332,8 +332,8 @@ services:
             target: host-agent
             args:
                 HEPTAPOD_VERSION: dev
-        # Rootless Podman ignores bind.recursive (no recursive read-only), so its submounts of / stay writable; production
-        # Docker makes them read-only and the agent refuses to report without that. Dev stacks only.
+        # Rootless Podman cannot make the submounts of / read-only, so they stay writable; production Docker makes them
+        # read-only and the agent refuses to report without that. Dev stacks only.
         command: ['--host-root', '/host', '--allow-writable-host-mounts']
         init: true
         user: '65534:65534'
@@ -350,8 +350,7 @@ services:
               target: /host
               read_only: true
               bind:
-                  propagation: rprivate
-                  recursive: readonly
+                  propagation: rslave
             - host_agent:/etc/heptapod-agent:ro
 
     dispatcher:

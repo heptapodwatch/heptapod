@@ -135,9 +135,11 @@ for cold in 1; do
         echo 'The app mounts the host agent token volume' >&2; exit 1
     fi
     [ "$(dc exec -T host-agent stat -c '%a %g' /etc/heptapod-agent/token)" = '640 65534' ]
-    # The host's / and every submount are read-only in the agent (bind.recursive: readonly); the agent would refuse otherwise.
-    if dc exec -T host-agent cat /proc/self/mountinfo | awk '$5 ~ "^/host(/|$)" && $6 !~ /(^|,)ro(,|$)/ { found = 1 } END { exit !found }'; then
-        echo 'A host mount is writable in the host agent' >&2; exit 1
+    # The host's / and every submount the agent can reach are read-only in it (it would refuse otherwise); the container
+    # runtime's own mounts below 0700 directories (a network namespace under /run/docker) are out of its reach.
+    if dc exec -T host-agent sh -c 'awk '"'"'$5 ~ "^/host(/|$)" && $6 !~ /(^|,)ro(,|$)/ { print $5 }'"'"' /proc/self/mountinfo |
+        while read -r mount; do if [ -e "$mount" ]; then echo "$mount"; fi; done' | grep .; then
+        echo 'A host mount the host agent can reach is writable in it' >&2; exit 1
     fi
     echo "PASS: the host agent reports host $host over the unpublished internal listener on its egress-free network, without an operator step or instance secrets, its token 0640 and the host's / read-only throughout"
     # With HEPTAPOD_RUST_ENGINE_CHECK_TYPES empty the engine runs no PHP and advertises no type: PHP keeps every check.

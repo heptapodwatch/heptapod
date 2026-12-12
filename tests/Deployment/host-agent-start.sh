@@ -25,8 +25,8 @@ if printf '%s\n' "$core" | grep -q '^host-agent'; then echo 'A plain compose.pro
 [ "$(SERVER_NAME=monitor.example.com DB_PASSWORD=x docker compose -f prod.yaml --profile host-agent config --services | grep -c '^host-agent')" = 2 ]
 echo 'PASS: compose.prod.yaml keeps host-agent and host-agent-token in the host-agent profile only'
 
-# The same shape on a stand-in stack whose agent bind is rejected, as Docker 25+ rejects recursive read-only on Linux
-# before 5.12: its source does not exist.
+# The same shape on a stand-in stack whose agent bind is rejected, as Docker rejects the host's / when it is not a shared
+# mount: its source does not exist and cannot be created (procfs refuses new entries, also to root), on Docker and Podman.
 cat > compose.yaml <<'YAML'
 services:
     app:
@@ -42,12 +42,12 @@ services:
         command: ['sleep', '300']
         volumes:
             - type: bind
-              source: /nonexistent-host-root
+              source: /proc/heptapod-missing-host-root
               target: /host
               read_only: true
               bind:
-                  propagation: rprivate
-                  recursive: readonly
+                  propagation: rslave
+                  create_host_path: false
     host-agent-token:
         profiles: [host-agent]
         image: alpine:3
@@ -61,7 +61,11 @@ echo 'PASS: a plain up --wait starts and waits for the core services only, with 
 . "$root/scripts/lifecycle-lock.sh"
 start_host_agent docker compose 2> start.log || { echo 'start_host_agent failed the caller' >&2; exit 1; }
 cat start.log
-[ "$(wc -l < start.log)" = 1 ]
+if [ "$(wc -l < start.log)" != 1 ]; then
+    echo "Expected one warning line for the rejected agent bind; got $(wc -l < start.log) lines and these containers:" >&2
+    docker compose --profile host-agent ps -a >&2
+    exit 1
+fi
 grep -q '^WARNING: the host agent (System → Server) did not start; Heptapod runs without it and shows "No report" there: .' start.log
 [ "$(docker compose ps --format '{{.Service}}' --status running)" = app ]
 echo 'PASS: a rejected agent start is one warning line, the caller goes on and the core keeps running'

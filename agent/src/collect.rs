@@ -240,12 +240,11 @@ impl System {
         }
     }
 
-    /// The host seen from a container through `root`, its `/` bind-mounted recursively, read-only and private with its
-    /// submounts (/proc among them). Its mounts are the agent's own entries below `root`, renamed to their host path: a
-    /// private copy made at the container's start, so a mount added later is missing until a restart, never reported
-    /// under another disk's figures, and the host's `/` need not be a shared mount. The host name comes from
-    /// `etc/hostname`, since uname names the container. apt-check is never run: it would run the container's
-    /// interpreter, if any, against the host's package lists.
+    /// The host seen from a container through `root`, its `/` bind-mounted recursively and read-only with its submounts
+    /// (/proc among them), as a slave of the host's mounts. Its mounts are the agent's own entries below `root`, renamed
+    /// to their host path; a mount added later propagates in with its own device, so it is never reported under another
+    /// disk's figures. The host name comes from `etc/hostname`, since uname names the container. apt-check is never run:
+    /// it would run the container's interpreter, if any, against the host's package lists.
     pub fn mounted_host(root: PathBuf) -> Self {
         Self {
             root,
@@ -254,14 +253,18 @@ impl System {
         }
     }
 
-    /// With `mounted`, the host's mounts below `root` that are writable here: the bind must be recursively read-only, and
-    /// a runtime that cannot do that (Docker before 25, Linux before 5.12, rootless Podman) leaves the submounts writable.
+    /// With `mounted`, the host's mounts below `root` that are writable here and that this user can reach: the bind must
+    /// be recursively read-only, and a runtime that cannot do that (Docker before 25, Linux before 5.12, rootless Podman)
+    /// leaves the submounts writable. A mount below a directory this user cannot enter (the container runtime's own,
+    /// such as a network namespace under /run/docker, mode 0700) is out of reach whatever its flags.
     pub fn writable_host_mounts(&self) -> Result<Vec<String>, String> {
         let data = fs::read(&self.own_mountinfo)
             .map_err(|e| format!("{}: {e}", self.own_mountinfo.display()))?;
         Ok(below_root(parse_mountinfo(&data), &self.root)
             .into_iter()
-            .filter(|entry| !entry.read_only)
+            .filter(|entry| {
+                !entry.read_only && fs::symlink_metadata(self.join_root(&entry.mount)).is_ok()
+            })
             .map(|entry| entry.mount)
             .collect())
     }
@@ -1720,6 +1723,8 @@ mod tests {
         )
         .unwrap();
         fs::write(sys.root.join("etc/hostname"), "heptapod-host\n").unwrap();
+        // /srv can be reached here; the overlay below /var/lib/docker cannot (no such directory, as for a 0700 parent).
+        fs::create_dir_all(sys.root.join("srv")).unwrap();
 
         let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
         assert_json(
@@ -1728,11 +1733,8 @@ mod tests {
                 {"mount":"/srv","total_bytes":20000000000,"free_bytes":1000000000}]"#,
         );
         assert_eq!(got.host.hostname, "heptapod-host");
-        // Only the host's / is read-only in this table: its submounts below the root are writable.
-        assert_eq!(
-            sys.writable_host_mounts().unwrap(),
-            vec!["/srv", "/var/lib/docker/overlay2/abc/merged"]
-        );
+        // Only the host's / is read-only in this table; of its writable submounts only /srv can be reached.
+        assert_eq!(sys.writable_host_mounts().unwrap(), vec!["/srv"]);
         assert_json(&got.host.reboot_required, "true");
         assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
         assert!(
