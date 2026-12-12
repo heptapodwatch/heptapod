@@ -71,7 +71,7 @@ cleanup() {
         kill "$watcher"
         wait "$watcher" || [ "$?" = 143 ]
     fi
-    dc down --remove-orphans >/dev/null 2>&1 || echo 'WARNING: disposable diagnostics stack cleanup failed' >&2
+    dc --profile host-agent down --remove-orphans >/dev/null 2>&1 || echo 'WARNING: disposable diagnostics stack cleanup failed' >&2
     if [ -n "${fixture_registry_name:-}" ]; then stop_release_fixture; fi
     echo "Evidence directory: $HEPTAPOD_DIAGNOSTICS_DIR"
     echo "Fixture directory: $fresh (private generated environment, not an artifact)"

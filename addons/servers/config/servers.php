@@ -37,4 +37,13 @@ return [
         'forecast_max_days' => 365,
     ],
     'agent_release_url' => 'https://github.com/heptapodwatch/heptapod/releases/download',
+    // Heptapod's own host (System → Server), reported by the agent bundled with the install (the host-agent service).
+    'host_agent' => [
+        // The host_agent volume: the provisioning run writes the agent's token here (ProvisionHostAgent), the agent reads it.
+        'directory' => '/etc/heptapod-agent',
+        // The token file's group: the agent's (user 65534:65534 in the compose files), so the file is 0640.
+        'group' => 65534,
+        // "No report" for an own host that never reported counts from its row's creation plus this start-up grace.
+        'start_grace_minutes' => 5,
+    ],
 ];

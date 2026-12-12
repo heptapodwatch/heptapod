@@ -134,7 +134,7 @@ final readonly class ServerReader
     public function matching(CarbonImmutable $now, TextSearch $search, int $limit): array
     {
         $open = DB::table('server_issues')->whereNull('resolved_at')->distinct()->select('server_id');
-        $matches = DB::table('servers')->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
+        $matches = Server::customers(DB::table('servers'))->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
             ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
         $this->search($matches, $search);
@@ -222,6 +222,23 @@ final readonly class ServerReader
         return [$row, $this->metrics->fromRow($item, $row)];
     }
 
+    /**
+     * The own host with its 24-hour figures (System → Server), like serverWithMetrics(); null until it is recorded
+     * (ProvisionHostAgent).
+     *
+     * @return array{ServerRowData, ServerMetricsData|null}|null
+     */
+    public function hostWithMetrics(CarbonImmutable $now): ?array
+    {
+        $item = ServerMetrics::join(DB::query()->fromSub($this->query($now, ownHost: true), 'servers')->select('servers.*'), $now, everyMount: true)->first();
+        if ($item === null) {
+            return null;
+        }
+        $row = $this->row($item);
+
+        return [$row, $this->metrics->fromRow($item, $row)];
+    }
+
     /** The server the site runs on; null while it is not linked. */
     public function ofSite(CarbonImmutable $now, int $siteId): ?ServerRowData
     {
@@ -250,9 +267,9 @@ final readonly class ServerReader
 
     /**
      * Every server with its newest sample, its state and the values the list sorts by. "No report" once the newest
-     * report is older than the server's "No report after".
+     * report is older than the server's "No report after". Only the own host (HostServer) with $ownHost, else never it.
      */
-    private function query(CarbonImmutable $now): Builder
+    private function query(CarbonImmutable $now, bool $ownHost = false): Builder
     {
         $latest = DB::table('server_samples')->select(['observed_at', 'metrics', 'disk_used'])->whereColumn('server_id', 'servers.id')
             ->orderByDesc('observed_at')->limit(1);
@@ -266,7 +283,9 @@ final readonly class ServerReader
             ->selectRaw("coalesce(jsonb_agg(jsonb_build_object('at', observed_at, 'memory', memory_used_percent, 'disks', disk_used)
                 ORDER BY observed_at DESC), '[]') AS held_samples");
 
-        return DB::table('servers')->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
+        $servers = $ownHost ? DB::table('servers')->where('servers.own_host', true) : Server::customers(DB::table('servers'));
+
+        return $servers->leftJoinLateral($latest, 'latest')->leftJoinLateral($held, 'held')
             ->select(['servers.id', 'servers.name', 'servers.last_report_at', 'servers.agent_version', 'servers.settings', 'servers.hostname',
                 'servers.agent_os', 'servers.agent_arch', 'servers.agent_distro', 'servers.agent_kernel', 'servers.ips', 'latest.observed_at', 'latest.metrics',
                 'held.held_samples'])

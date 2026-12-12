@@ -126,6 +126,7 @@ const RouteAccess = [
     'GET maintenance' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET notifications/explain' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'GET pickers/{kind}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'GET system/server' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/runs' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET search' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET servers' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -152,6 +153,7 @@ const RouteAccess = [
     'GET settings/security' => ['owner' => 423, 'admin' => 423, 'member' => 423, 'memberall' => 423, 'outsider' => 423, 'unroled' => 423, 'bearer' => 401, 'guest' => 401],
     'GET status' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system' => ['owner' => 200, 'admin' => 200, 'member' => 302, 'memberall' => 302, 'outsider' => 302, 'unroled' => 302, 'bearer' => 401, 'guest' => 401],
+    'GET system/database' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/updates' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/updates/data' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -174,6 +176,7 @@ const RouteAccess = [
     'PATCH settings/instance' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH settings/members/{member}' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH settings/profile' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
+    'PATCH system/server' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH system/updates' => ['owner' => 422, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH sites/{site}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'PATCH sites/{site}/checks/{check}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -325,6 +328,8 @@ function routeAccessFixture(string $key): array
         'teams' => [], 'plan' => [['source_id' => '101', 'operation' => 'create', 'team_id' => 1]], 'results' => [], 'created_client_ids' => []]);
     $server = Server::named('route-access');
     $server->issueToken();
+    // Heptapod's own host (System → Server), as provisioning records it.
+    Server::named('Heptapod')->forceFill(['own_host' => true])->issueToken();
     $hash = str_repeat('a', 64);
     // The stored icon, logo and message only for the routes that serve them: a logo conversion per case would carry
     // every one of the many cases in a worker towards its memory limit.

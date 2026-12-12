@@ -17,6 +17,9 @@ x-dev: &dev
         - vendor:/workspace/vendor
         - bootstrap_cache:/workspace/bootstrap/cache
         - heavy_locks:/heavy-locks
+        # The bundled host agent's token: dev writes it from the app (docker/dev/entrypoint.sh, scripts/dev-up.sh);
+        # production writes it only from the lifecycle scripts' provisioning run.
+        - host_agent:/etc/heptapod-agent
     init: true
     dns_opt: ['timeout:2', 'attempts:2']
 
@@ -139,6 +142,7 @@ services:
             lighthouse-browser:
                 aliases: [heptapod-app]
             lighthouse-control:
+            host-agent:
         ports:
             - '127.0.0.1:${APP_PORT:-8088}:80'
         depends_on:
@@ -319,6 +323,36 @@ services:
             redis:
                 condition: service_healthy
 
+    # Heptapod's own host (System → Server), as in compose.prod.yaml (read the comment there): the agent reads the host
+    # through its / and reports to http://app:8081 over the host-agent network.
+    host-agent:
+        build:
+            context: .
+            dockerfile: docker/prod/Dockerfile
+            target: host-agent
+            args:
+                HEPTAPOD_VERSION: dev
+        # Rootless Podman cannot make the submounts of / read-only, so they stay writable; production Docker makes them
+        # read-only and the agent refuses to report without that. Dev stacks only.
+        command: ['--host-root', '/host', '--allow-writable-host-mounts']
+        init: true
+        user: '65534:65534'
+        environment:
+            CREDENTIALS_DIRECTORY: /etc/heptapod-agent
+        mem_limit: 32m
+        cap_drop: [ALL]
+        security_opt: ['no-new-privileges:true', 'label=disable']
+        read_only: true
+        networks: [host-agent]
+        volumes:
+            - type: bind
+              source: /
+              target: /host
+              read_only: true
+              bind:
+                  propagation: rslave
+            - host_agent:/etc/heptapod-agent:ro
+
     dispatcher:
         <<: *dev
         environment:
@@ -423,6 +457,8 @@ networks:
         internal: true
     lighthouse-control:
         internal: true
+    host-agent:
+        internal: true
 
 volumes:
     node_modules:
@@ -430,6 +466,7 @@ volumes:
     bootstrap_cache:
     postgres:
     redis:
+    host_agent:
     heavy_locks:
         external: true
         name: heptapod-heavy-locks

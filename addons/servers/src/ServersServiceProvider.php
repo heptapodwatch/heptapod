@@ -6,10 +6,11 @@ namespace Heptapod\Addons\Servers;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
+use Heptapod\Addons\Servers\Console\ProvisionHostAgentCommand;
 use Heptapod\Addons\Servers\Http\AgentResponses;
 use Heptapod\Addons\Servers\Http\Api\ServersApiDocument;
 use Heptapod\Contracts\ApiDocumentPart;
-use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServerSearch;
 use Heptapod\Contracts\SiteServers;
@@ -29,6 +30,7 @@ final class ServersServiceProvider extends ServiceProvider
         $this->app->bind(SiteServers::class, DatabaseSiteServers::class);
         $this->app->bind(ServerSearch::class, DatabaseServerSearch::class);
         $this->app->scoped(ServerIssues::class, DatabaseServerIssues::class);
+        $this->app->bind(HostServer::class, DatabaseHostServer::class);
         $this->app->tag([ServersApiDocument::class], ApiDocumentPart::class);
     }
 
@@ -44,17 +46,21 @@ final class ServersServiceProvider extends ServiceProvider
         RateLimiter::for('server-reports', static fn (Request $request): Limit => Limit::perMinute(300)->by('servers:ip:'.($request->ip() ?? 'unknown')));
         $this->loadRoutesFrom(__DIR__.'/../routes/servers.php');
         $this->app->make(HttpKernel::class)->prependMiddleware(AgentResponses::class);
+        if ($this->app->runningInConsole()) {
+            $this->commands([ProvisionHostAgentCommand::class]);
+        }
 
+        // Whatever the Servers switch: the own host (HostServer) is monitored on every install, and noReports() leaves out
+        // the other servers while servers are off.
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
-            $schedule->call(new PruneServerSamples)->name('servers:prune-samples')->hourly()->withoutOverlapping(120)
-                ->when(static fn (): bool => InstanceFeature::Servers->enabled());
+            $schedule->call(new PruneServerSamples)->name('servers:prune-samples')->hourly()->withoutOverlapping(120);
             // Hourly: today and yesterday are recomputed (a late report lands within the hour); after a deploy the older
             // days of the retention window are filled in once.
             $schedule->call(static fn (): int => app(ServerDailyStats::class)(CarbonImmutable::now('UTC')))->name('servers:roll-up-days')
-                ->hourlyAt(5)->withoutOverlapping(120)->when(static fn (): bool => InstanceFeature::Servers->enabled());
+                ->hourlyAt(5)->withoutOverlapping(120);
             // "No report" on the system issue evaluator's cadence; disk, RAM and load are evaluated as samples arrive.
             $schedule->call(static fn () => app(EvaluateServerIssues::class)->noReports(CarbonImmutable::now('UTC')))->name('servers:evaluate-no-report')
-                ->everyFiveMinutes()->withoutOverlapping(15)->when(static fn (): bool => InstanceFeature::Servers->enabled());
+                ->everyFiveMinutes()->withoutOverlapping(15);
         });
     }
 }

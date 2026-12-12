@@ -18,9 +18,9 @@ import { ListHeader, ListRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { focusRingClass } from '@/lib/interaction';
 import { StatTile } from '@/components/stat-tile';
-import { DatabaseGrowth } from '@/components/database-growth';
 import { useFormat } from '@/hooks/use-format';
 import { data as readData } from '@/routes/system/health';
+import { database as systemDatabase } from '@/routes/system';
 import { TextLink } from '@/components/text-link';
 import { index as incidentsIndex } from '@/routes/incidents';
 import {
@@ -189,9 +189,9 @@ export default function System({ systemPage }: { systemPage: Page }) {
 
     return (
         <div aria-busy={query.processing} className="space-y-6">
-            <Head title={t('System health')} />
+            <Head title={t('Health')} />
             <PageHeader
-                title={t('System health')}
+                title={t('Health')}
                 description={t('pages.system.description')}
                 notices={
                     <>
@@ -461,9 +461,14 @@ export default function System({ systemPage }: { systemPage: Page }) {
                             maximumFractionDigits: 1,
                         }),
                     })}
-                    meta={t(
-                        'Current database size. Growth is projected below.',
-                    )}
+                    meta={
+                        <>
+                            {t('Current database size.')}{' '}
+                            <TextLink href={systemDatabase.url()}>
+                                {t('Open Database')}
+                            </TextLink>
+                        </>
+                    }
                 />
             </div>
             <section aria-labelledby="queue-heading" className="space-y-2">
@@ -807,7 +812,6 @@ export default function System({ systemPage }: { systemPage: Page }) {
                     )}
                 </p>
             </section>
-            <DatabaseGrowth growth={health.databaseGrowth} />
         </div>
     );
 }

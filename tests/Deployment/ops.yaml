@@ -11,7 +11,8 @@ x-image-health: &image-health
 services:
     app:
         image: ${APP_IMAGE:?Set APP_IMAGE}
-        networks: [backend, browser, lighthouse-control, outbound-fixture]
+        networks:
+            [backend, browser, lighthouse-control, host-agent, outbound-fixture]
         build: !reset null
         pull_policy: never
         read_only: true
@@ -121,6 +122,20 @@ services:
             <<: *url-environment
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: scheduler
+    host-agent-token:
+        env_file: !reset []
+        image: ${APP_IMAGE}
+        build: !reset null
+        pull_policy: never
+        read_only: true
+        tmpfs: ['/tmp:mode=1777']
+        environment:
+            <<: *url-environment
+            RUN_MIGRATIONS: '0'
+            HEPTAPOD_ROLE: web
+    host-agent:
+        image: ${APP_IMAGE}
+        pull_policy: never
     engine:
         healthcheck: *image-health
         env_file: !reset []

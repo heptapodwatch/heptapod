@@ -1,5 +1,6 @@
 {
     "servers.title": "Servers",
+    "system.server.title": "Server",
     "servers.state.awaiting": "Awaiting first report",
     "servers.state.reporting": "Reporting",
     "servers.state.no_report": "No report",

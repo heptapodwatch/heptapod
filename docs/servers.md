@@ -161,5 +161,18 @@ Clear **Servers (experimental)** in **Settings → General**, or set `HEPTAPOD_S
 
 - **Servers**, individual server pages, site server cards, and the **Servers** notification category are hidden from the UI.
 - Server API endpoints and the agent ingest endpoint return `404` (installed agents back off and retry every 15 minutes).
-- Existing servers, samples, site links, and issues stay intact in the database, and samples are not pruned while Servers is off.
+- Existing servers, site links, and issues stay intact in the database. Samples older than 14 days are still deleted.
 - Unsent alerts wait until Servers is turned back on and fire then if their issue is still open.
+- Heptapod's own server stays monitored; see the next section.
+
+## Heptapod's own server
+
+Heptapod monitors the server it runs on with the same agent and the same alert thresholds, on every install and whether Servers is on or off. Nothing needs to be installed or added: installing or upgrading Heptapod starts the agent as the `host-agent` service.
+
+- **Where:** Owners and Admins open it under **System → Server**. It shows the same values, charts, 14-day summaries and disk-full forecasts as a server page. There is nothing to link, rename, remove or snooze.
+- **Settings:** the settings button on that page (**Server settings**) changes its thresholds and the mounts it shows, as **Settings…** does for a server.
+- **Alerts:** its problems are system issues, not server issues. A disk at its threshold, low memory, high load and no report from its agent each open one. It shows in the **System** box on Status and under **System** in **Incidents**. Its System alert goes to Owners, opted-in Admins and team channels subscribed to System alerts.
+- **Not a server:** it is not listed under **Servers** and does not appear in the servers API, search, the server counts or a site's **Server** field.
+- **No report:** if its agent never starts or stops reporting, **No report from the Heptapod server's agent** opens as a system issue a few minutes later.
+- **Reported values:** public IP addresses are not reported, because the agent runs in a container. Pending and security updates come from the count Ubuntu shows at login (update-notifier); on other distributions they stay unknown.
+- **Free disk space:** System health keeps its own low free-space check of the folders Heptapod writes to (warning below 20 % free, critical below 10 %). A disk can therefore open both that issue and this server's disk issue.

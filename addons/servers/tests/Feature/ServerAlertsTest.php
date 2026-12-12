@@ -430,7 +430,7 @@ it('shows open issues and the snooze on the server page and filters the list to 
     $this->actingAs($owner)->get('/servers')->assertInertia(fn (Assert $page): AssertableInertia => $page->where('servers.0.name', 'busy')->where('servers.1.name', 'calm'));
 });
 
-it('does nothing while servers are off: no evaluation, no Servers row, and waiting alerts wait until servers are on again', function (): void {
+it('does nothing while servers are off: no "No report" for their servers, no Servers row, and waiting alerts wait until servers are on again', function (): void {
     $owner = systemIssueRecipient('Owner');
     [$server, $token] = alertsServer();
     alertsMinutes($this, $token, 16, ['disks' => ['/' => 92]]);
@@ -441,7 +441,9 @@ it('does nothing while servers are off: no evaluation, no Servers row, and waiti
     $this->travel(1)->hours();
     dispatchNotifications();
 
-    expect($evaluation?->filtersPass($this->app))->toBeFalse()
+    // The pass runs for the own host (HostServer) whatever the switch, and leaves the other servers alone.
+    $evaluation?->run($this->app);
+    expect(alertsOpen($server))->toBe(['disk_full:/'])
         ->and(alertsDeliveries('opened')->sole())->toMatchObject(['suppressed' => false, 'state' => 'pending', 'last_reason' => 'servers_disabled']);
     Mail::assertNothingSent();
     $this->actingAs($owner)->getJson(route('settings.notifications.data'))->assertOk()

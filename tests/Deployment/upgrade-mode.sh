@@ -49,6 +49,8 @@ if [ "$1" = compose ]; then
     case " $* " in *" exec "*) cat > /dev/null ;; esac
     case "$*" in
         *'php artisan backup:run'*) [ "${FAIL_BACKUP:-false}" = false ] || exit 42 ;;
+        *'--profile host-agent run --rm --no-deps -T host-agent-token'*)
+            [ "${STUB_HOST_AGENT_FAIL:-false}" = false ] || { echo 'Error response from daemon: OPS host agent provisioning failed' >&2; exit 1; } ;;
         *'run --rm --no-deps -T --entrypoint sh worker'*'heptapod:worker-memory'*)
             [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'WORKER_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1640m.' >&2; exit 1; } ;;
         *'printf "HEPTAPOD_STORAGE_DISK='*)
@@ -286,8 +288,20 @@ awk '
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
     /up -d --wait --wait-timeout 300 worker scheduler dispatcher engine/ { if (!up) exit 1; writers=1 }
-    END { if (!writers) exit 1 }
+    / exec -T app php artisan up \| / { if (!writers) exit 1; released=1 }
+    / --profile host-agent run --rm --no-deps -T host-agent-token \| / { if (!released) exit 1; token=1 }
+    / --profile host-agent up -d --no-deps --force-recreate host-agent \| / { if (!token) exit 1; agent=1 }
+    # Nothing else names the host agent: no core start includes it.
+    /host-agent/ && !/ --profile host-agent (config --services|run --rm --no-deps -T host-agent-token|up -d --no-deps --force-recreate host-agent) \| / { exit 1 }
+    END { if (!writers || !agent) exit 1 }
 ' all-operations.log
+# The host agent never blocks an upgrade: a failed provisioning is one warning line, and the upgrade commits.
+: > docker-operations.log
+STUB_HOST_AGENT_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > host-agent-fail.log 2>&1 || { cat host-agent-fail.log >&2; exit 1; }
+[ "$(grep -c '^WARNING: the host agent (System → Server) did not start; Heptapod runs without it and shows "No report" there: Error response from daemon: OPS host agent provisioning failed$' host-agent-fail.log)" = 1 ]
+if grep -q 'up -d --no-deps --force-recreate host-agent' docker-operations.log; then echo 'The host agent started without its token' >&2; exit 1; fi
+grep -q 'exec -T app php artisan up$' docker-operations.log
+echo 'PASS: the upgrade starts the host agent alone after maintenance ends, waits on nothing, and a failed start is one warning line'
 # An install of a Horizon release without either memory key ran at that release's 1990m default; the upgrade keeps it.
 cp .env.prod with-cap.env
 sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod

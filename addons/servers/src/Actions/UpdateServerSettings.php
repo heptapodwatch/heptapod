@@ -14,6 +14,24 @@ final readonly class UpdateServerSettings
 {
     public function __construct(private EvaluateServerIssues $issues) {}
 
+    /** @return array<string, list<string>> the Settings… form (ServersController::update, HostServerController::update) */
+    public static function rules(): array
+    {
+        $minutes = ['required', 'integer', 'between:1,1440'];
+        $percent = ['required', 'integer', 'between:1,100'];
+        $mount = ['string', 'starts_with:/', 'max:256', 'distinct'];
+
+        return [
+            'name' => ['required', 'string', 'max:120'],
+            'mounts' => ['present', 'array', 'list', 'max:32'], 'mounts.*' => ['array:mount,percent,minutes'], 'mounts.*.mount' => ['required', ...$mount],
+            'mounts.*.percent' => $percent, 'mounts.*.minutes' => $minutes,
+            'ignored_mounts' => ['present', 'array', 'list', 'max:32'], 'ignored_mounts.*' => $mount,
+            'memory_percent' => $percent, 'memory_minutes' => $minutes,
+            'load_per_core' => ['required', 'numeric', 'between:0.1,100', 'decimal:0,1'], 'load_minutes' => $minutes,
+            'no_report_minutes' => ['required', 'integer', 'between:2,60'],
+        ];
+    }
+
     /**
      * Saves the name and keeps only the thresholds that differ from the instance defaults, so a server on the defaults
      * follows a later change of them; a mount's percent and duration are kept each on its own. An ignored mount keeps no

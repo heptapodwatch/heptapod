@@ -139,5 +139,8 @@
     "servers.verdict.full_in_other": "{{resource}}: full in about {{formattedCount}} days at the current rate",
     "servers.metrics.strip_legend_detail": "Grey: fine · orange: the level held for the alert's duration is near the alert threshold or over it, before the alert opens · red: the alert is open. A short peak never colours the line.",
     "servers.metrics.no_samples": "No samples in the last 24 hours",
-    "servers.metrics.disk_label_no_peak": "Disk {{mount}}: {{now}} % used, no samples in the last 24 hours, alert at {{threshold}} %"
+    "servers.metrics.disk_label_no_peak": "Disk {{mount}}: {{now}} % used, no samples in the last 24 hours, alert at {{threshold}} %",
+    "system.server.description": "The server Heptapod runs on, measured by the agent that comes with every install.",
+    "system.server.awaiting.title": "Waiting for the first report",
+    "system.server.awaiting.description": "The agent reports within a minute after Heptapod starts. If nothing arrives, check that the host-agent service runs."
 }

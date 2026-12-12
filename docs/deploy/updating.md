@@ -88,7 +88,7 @@ Once an upgrade reaches release acceptance (`artisan up`), `scripts/rollback.sh`
 
 ## After the upgrade
 
-Sign in, open a site, and run a check. Check **System → System health** (or run `sudo docker compose --env-file .env.prod exec app php artisan heptapod:system-health`) to confirm every service is healthy.
+Sign in, open a site, and run a check. Check **System → Health** (or run `sudo docker compose --env-file .env.prod exec app php artisan heptapod:system-health`) to confirm every service is healthy.
 
 Preview and apply the check-schedule rebalance so scheduled checks stay evenly spread across the hour:
 

@@ -226,7 +226,7 @@ final readonly class ServerMetrics
     {
         $servers = [];
         $all = Server::query();
-        $all->getQuery()->orderBy('id');
+        Server::customers($all->getQuery())->orderBy('id');
         foreach ($all->get(['id', 'settings']) as $server) {
             $servers[$server->id] = ['thresholds' => ServerThresholdsData::of($server->settings), 'ignored' => $server->settings['ignored_mounts'] ?? []];
         }

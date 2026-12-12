@@ -441,6 +441,31 @@ export type ServerResource = 'cpu' | 'memory' | 'io' | 'disk';
 export type ServerState = 'awaiting' | 'reporting' | 'no_report';
 export type ServerVerdictKind = 'unused' | 'tight' | 'short' | 'over' | 'full_in';
 namespace Data {
+export type HostServerPageData = {
+readonly server: Heptapod.Addons.Servers.Data.ServerRowData,
+readonly defaults: Heptapod.Addons.Servers.Data.ServerThresholdsData,
+readonly history: {
+range: string,
+step_seconds: number,
+psi: boolean,
+points: {
+at: string,
+cpu: number | null,
+load: number | null,
+memory: number | null,
+cpu_some: number | null,
+memory_some: number | null,
+io_some: number | null,
+disks: Record<string, number>,
+}[],
+lows: Record<string, {
+at: string,
+used: number,
+}[]>,
+},
+readonly metrics: Heptapod.Addons.Servers.Data.ServerMetricsData | null,
+readonly verdicts: Heptapod.Addons.Servers.Data.ServerVerdictData[],
+};
 export type ServerIssueData = {
 readonly id: number,
 readonly kind: Heptapod.Addons.Servers.ServerIssueKind,
@@ -2348,6 +2373,9 @@ readonly total: number,
 readonly awaiting: number,
 readonly issues: Heptapod.Contracts.ServerIssueRowData[],
 };
+export type SystemDatabasePageData = {
+readonly growth: Heptapod.SystemHealth.DatabaseGrowthData | null,
+};
 export type SystemHealthPageData = {
 readonly health: Heptapod.SystemHealth.SystemHealthData,
 readonly observed_at: string,
@@ -2556,7 +2584,6 @@ readonly scheduler: Heptapod.SystemHealth.HealthMetric,
 readonly browserServices: Record<string, Heptapod.SystemHealth.HealthMetric>,
 readonly reverb: Heptapod.SystemHealth.HealthMetric,
 readonly databaseBytes: number,
-readonly databaseGrowth: Heptapod.SystemHealth.DatabaseGrowthData | null,
 readonly failedJobsTotal: number,
 readonly recentFailedJobs: Heptapod.SystemHealth.HealthMetric,
 readonly lastExternalPing: string | null,
@@ -2580,7 +2607,7 @@ readonly severity: Heptapod.Enums.HealthStatus,
 readonly openedAt: string,
 readonly details: Record<string, number | string | null>,
 };
-export type SystemIssueKind = 'check_not_fresh' | 'disk_space_low' | 'maintenance_failed' | 'backup_failed' | 'backup_stale' | 'scheduler_stale' | 'checks_not_running' | 'mail_log_only' | 'mail_transport_dead' | 'notifications_stalled' | 'channel_failing' | 'monitor_outage' | 'site_deletion_stuck' | 'checks_waiting_for_engine';
+export type SystemIssueKind = 'check_not_fresh' | 'disk_space_low' | 'maintenance_failed' | 'backup_failed' | 'backup_stale' | 'scheduler_stale' | 'checks_not_running' | 'mail_log_only' | 'mail_transport_dead' | 'notifications_stalled' | 'channel_failing' | 'monitor_outage' | 'site_deletion_stuck' | 'checks_waiting_for_engine' | 'host_no_report' | 'host_disk_full' | 'host_memory_low' | 'host_load_high';
 export type SystemIssueRowData = {
 readonly title_key: string,
 readonly details: Record<string, number | string | null>,

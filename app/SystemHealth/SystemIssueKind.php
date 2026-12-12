@@ -27,6 +27,11 @@ enum SystemIssueKind: string
     case MonitorOutage = 'monitor_outage';
     case SiteDeletionStuck = 'site_deletion_stuck';
     case ChecksWaitingForEngine = 'checks_waiting_for_engine';
+    // Heptapod's own host (System → Server): its open server issues, mirrored (HostServer). Scope: the mount, else empty.
+    case HostNoReport = 'host_no_report';
+    case HostDiskFull = 'host_disk_full';
+    case HostMemoryLow = 'host_memory_low';
+    case HostLoadHigh = 'host_load_high';
 
     /** @param array<string, int|string|null> $details */
     public function titleKey(array $details = []): string
@@ -48,6 +53,7 @@ enum SystemIssueKind: string
                 : 'system_issue.monitor_outage.network.title',
             self::SiteDeletionStuck => 'A site deletion is not finishing',
             self::ChecksWaitingForEngine => 'Checks wait for the stopped check engine',
+            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.title',
         };
     }
 
@@ -74,6 +80,7 @@ enum SystemIssueKind: string
                 : 'system_issue.monitor_outage.network.action',
             self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
             self::ChecksWaitingForEngine => 'Broken link, mixed content and sitemap checks wait until the check engine runs again, because no PHP worker runs them. Start the engine service, or set HEPTAPOD_CRAWL_CONCURRENCY to 1 or more.',
+            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.action',
         };
     }
 
@@ -84,7 +91,9 @@ enum SystemIssueKind: string
             return ['action_key' => 'Open mail settings', 'href' => route('settings.email.edit')];
         }
         if ($user instanceof User && Capability::Manage->allows($user)) {
-            return ['action_key' => 'Open System health', 'href' => route('system.health')];
+            return $this->onHost()
+                ? ['action_key' => 'system_issue.open_host_server', 'href' => route('system.server.show')]
+                : ['action_key' => 'Open System health', 'href' => route('system.health')];
         }
 
         return ['action_key' => 'Learn more', 'href' => $this === self::MailLogOnly
@@ -95,9 +104,16 @@ enum SystemIssueKind: string
     public function severity(): HealthStatus
     {
         return match ($this) {
-            self::SchedulerStale, self::ChecksNotRunning, self::MailTransportDead, self::NotificationsStalled, self::MonitorOutage => HealthStatus::Down,
+            // A full disk can stop PostgreSQL and so all monitoring; memory, load and a silent agent only warn.
+            self::SchedulerStale, self::ChecksNotRunning, self::MailTransportDead, self::NotificationsStalled, self::MonitorOutage, self::HostDiskFull => HealthStatus::Down,
             default => HealthStatus::Warn,
         };
+    }
+
+    /** An issue of the own host (the one Heptapod runs on), mirrored from its server issues (HostServer). */
+    public function onHost(): bool
+    {
+        return in_array($this, [self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh], true);
     }
 
     /**

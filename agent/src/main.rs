@@ -24,6 +24,14 @@ pub const VERSION: &str = match option_env!("HEPTAPOD_AGENT_VERSION") {
 const UNIT_FILE: &str = include_str!("../packaging/heptapod-agent.service");
 const ENDPOINT_PATH: &str = "/etc/heptapod-agent/endpoint";
 
+/// The one address of `--host-root` (the host-agent service of Heptapod's own Compose project): the app's report
+/// listener on the project's internal network, which has no egress. In that mode no other endpoint can be configured,
+/// and no proxy ever sees the token (HttpSender).
+pub(crate) const BUNDLED_ENDPOINT: &str = "http://app:8081/agent/v1/report";
+
+/// How often the bundled agent looks for its token until the app has written it.
+const TOKEN_RETRY: Duration = Duration::from_secs(60);
+
 #[derive(Default)]
 struct CliOptions {
     once: bool,
@@ -31,6 +39,8 @@ struct CliOptions {
     print_unit: bool,
     print_version: bool,
     check_config: Option<PathBuf>,
+    host_root: Option<PathBuf>,
+    allow_writable_host_mounts: bool,
 }
 
 fn parse_args<I>(args: I) -> Result<CliOptions, String>
@@ -50,6 +60,15 @@ where
                     .next()
                     .ok_or_else(|| "flag needs an argument: --check-config".to_owned())?;
                 opts.check_config = Some(PathBuf::from(dir));
+            }
+            "--allow-writable-host-mounts" | "-allow-writable-host-mounts" => {
+                opts.allow_writable_host_mounts = true
+            }
+            "--host-root" | "-host-root" => {
+                let dir = iter
+                    .next()
+                    .ok_or_else(|| "flag needs an argument: --host-root".to_owned())?;
+                opts.host_root = Some(PathBuf::from(dir));
             }
             "--help" | "-h" | "-help" => {
                 print_usage();
@@ -80,6 +99,12 @@ fn print_usage() {
     eprintln!(
         "  --dry-run             with --once: print the sample as JSON instead of sending it"
     );
+    eprintln!(
+        "  --host-root <dir>     in a container: read the host through its / mounted read-only at <dir>"
+    );
+    eprintln!(
+        "  --allow-writable-host-mounts  with --host-root: report even when submounts of the host's / are writable (rootless Podman dev stacks only)"
+    );
     eprintln!("  --once                with --dry-run: collect a single sample");
     eprintln!("  --print-unit          print the systemd unit this binary expects and exit");
     eprintln!("  --version             print the version and exit");
@@ -99,9 +124,15 @@ fn main() {
         print!("{UNIT_FILE}");
         return;
     }
+    let bundled = opts.host_root.is_some();
     if let Some(dir) = opts.check_config {
-        match load_config(&dir.join("endpoint"), Some(dir.as_path())) {
-            Ok((endpoint, _)) => println!("config ok: reporting to {endpoint}"),
+        let checked = if bundled {
+            load_token(Some(dir.as_path())).map(|_| BUNDLED_ENDPOINT.to_owned())
+        } else {
+            load_config(&dir.join("endpoint"), Some(dir.as_path())).map(|(endpoint, _)| endpoint)
+        };
+        match checked {
+            Ok(endpoint) => println!("config ok: reporting to {endpoint}"),
             Err(err) => fatal(&err),
         }
         return;
@@ -109,9 +140,13 @@ fn main() {
     if opts.once != opts.dry_run {
         fatal("--once and --dry-run go together; without both the agent runs as a service");
     }
+    let system = || match &opts.host_root {
+        Some(root) => collect::System::mounted_host(root.clone()),
+        None => collect::System::host(),
+    };
     if opts.once {
         let mut stdout = io::stdout().lock();
-        if let Err(err) = print_sample(&mut stdout) {
+        if let Err(err) = print_sample(&mut stdout, system()) {
             fatal(&err);
         }
         return;
@@ -120,32 +155,77 @@ fn main() {
     let creds_dir = env::var_os("CREDENTIALS_DIRECTORY")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    let (endpoint, token) = match load_config(Path::new(ENDPOINT_PATH), creds_dir.as_deref()) {
-        Ok(cfg) => cfg,
-        Err(err) => fatal(&err),
-    };
-
     let shutdown = match send::ShutdownSignal::install() {
         Ok(sig) => sig,
         Err(err) => fatal(&format!("install signal handlers: {err}")),
     };
+    let (endpoint, token) = if bundled {
+        match wait_for_token(&shutdown, creds_dir.as_deref()) {
+            Some(token) => (BUNDLED_ENDPOINT.to_owned(), token),
+            None => return,
+        }
+    } else {
+        match load_config(Path::new(ENDPOINT_PATH), creds_dir.as_deref()) {
+            Ok(cfg) => cfg,
+            Err(err) => fatal(&err),
+        }
+    };
 
+    let mut sys = system();
+    if bundled && !opts.allow_writable_host_mounts {
+        let writable = match sys.writable_host_mounts() {
+            Ok(writable) => writable,
+            Err(err) => fatal(&err),
+        };
+        if let Some(first) = writable.first() {
+            // Stays up without reporting: the own host shows "No report" (System → Server), and no restart loop starts.
+            log_err(&format!(
+                "refusing to report: {} mounts of the host's / are writable here, the first {first}; the bind needs \
+                 recursive read-only (Docker 25 or later on Linux 5.12 or later)",
+                writable.len()
+            ));
+            while shutdown.sleep(Duration::from_secs(3600)) {}
+            return;
+        }
+    }
     log_err(&format!("heptapod-agent {VERSION} reporting to {endpoint}"));
-    let mut sys = collect::System::host();
     let sender = send::HttpSender::new(endpoint, token);
     if let Err(err) = send::run(&shutdown, &mut sys, &sender) {
         fatal(&err);
     }
 }
 
-pub(crate) fn print_sample<W: Write>(out: &mut W) -> Result<(), String> {
-    let mut sys = collect::System::host();
+pub(crate) fn print_sample<W: Write>(out: &mut W, mut sys: collect::System) -> Result<(), String> {
     let (before, _) = sys.cpu()?;
     let _ = sys.pressure();
     thread::sleep(Duration::from_secs(1));
     let (value, _) = sys.collect(before, Utc::now(), None)?;
     serde_json::to_writer_pretty(&mut *out, &value).map_err(|e| e.to_string())?;
     out.write_all(b"\n").map_err(|e| e.to_string())
+}
+
+/// The bundled agent may start before the app wrote its token, or without one when that failed: it waits instead of
+/// exiting, so its container keeps running and the own host shows "No report" (System → Server) until a token arrives.
+/// None on shutdown.
+fn wait_for_token(
+    shutdown: &send::ShutdownSignal,
+    credentials_dir: Option<&Path>,
+) -> Option<String> {
+    let mut logged: Option<String> = None;
+    loop {
+        match load_token(credentials_dir) {
+            Ok(token) => return Some(token),
+            Err(err) => {
+                if logged.as_deref() != Some(err.as_str()) {
+                    log_err(&format!("{err}; looking again every minute"));
+                    logged = Some(err);
+                }
+            }
+        }
+        if !shutdown.sleep(TOKEN_RETRY) {
+            return None;
+        }
+    }
 }
 
 /// Reads the endpoint file and the token from systemd's credentials directory (`LoadCredential=token:…`).
@@ -159,6 +239,12 @@ pub(crate) fn load_config(
     if let Err(err) = validate_endpoint(&endpoint) {
         return Err(format!("endpoint {}: {err}", endpoint_file.display()));
     }
+    Ok((endpoint, load_token(credentials_dir)?))
+}
+
+/// The token from the credentials directory: systemd's (`LoadCredential=token:…`) or, for `--host-root`, the volume the
+/// app writes it to.
+pub(crate) fn load_token(credentials_dir: Option<&Path>) -> Result<String, String> {
     let creds = credentials_dir
         .filter(|p| !p.as_os_str().is_empty())
         .ok_or_else(|| {
@@ -177,10 +263,11 @@ pub(crate) fn load_config(
     {
         return Err("token: expected one hpa_… token from the server's install command".to_owned());
     }
-    Ok((endpoint, token))
+    Ok(token)
 }
 
-/// Allows plain HTTP only to loopback, for local testing; the token must never cross a network in clear text.
+/// Allows plain HTTP only to loopback, for local testing; the token must never cross a network in clear text. The
+/// bundled agent's plain-HTTP address is not configured here: it is BUNDLED_ENDPOINT.
 pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     let parsed = Url::parse(endpoint).map_err(|e| e.to_string())?;
     let host = parsed.host_str().unwrap_or("");
@@ -199,9 +286,11 @@ pub(crate) fn validate_endpoint(endpoint: &str) -> Result<(), String> {
     }
 }
 
-/// True for an endpoint on this machine (`localhost` or a loopback IP); requests to it never go through a proxy.
-pub(crate) fn loopback_endpoint(endpoint: &str) -> bool {
-    Url::parse(endpoint).is_ok_and(|parsed| loopback_host(parsed.host_str().unwrap_or("")))
+/// True for an endpoint reached without any proxy: one on this machine (`localhost` or a loopback IP) or the bundled
+/// agent's BUNDLED_ENDPOINT. A proxy variable must never see the token of a plain-HTTP endpoint.
+pub(crate) fn direct_endpoint(endpoint: &str) -> bool {
+    endpoint == BUNDLED_ENDPOINT
+        || Url::parse(endpoint).is_ok_and(|parsed| loopback_host(parsed.host_str().unwrap_or("")))
 }
 
 fn loopback_host(host: &str) -> bool {
@@ -225,7 +314,7 @@ fn fatal(message: &str) -> ! {
 
 #[cfg(test)]
 mod tests {
-    use super::{loopback_endpoint, validate_endpoint};
+    use super::{BUNDLED_ENDPOINT, direct_endpoint, validate_endpoint};
 
     #[test]
     fn test_only_loopback_endpoints_bypass_the_proxy() {
@@ -234,7 +323,7 @@ mod tests {
             "http://127.0.0.1:8080/agent/v1/report",
             "http://[::1]:8080/agent/v1/report",
         ] {
-            assert!(loopback_endpoint(endpoint), "{endpoint} is loopback");
+            assert!(direct_endpoint(endpoint), "{endpoint} is loopback");
             assert!(validate_endpoint(endpoint).is_ok(), "{endpoint} is allowed");
         }
         for endpoint in [
@@ -242,8 +331,27 @@ mod tests {
             "http://127.0.0.1.example.com/agent/v1/report",
             "http://localhost.example.com/agent/v1/report",
         ] {
-            assert!(!loopback_endpoint(endpoint), "{endpoint} is not loopback");
+            assert!(!direct_endpoint(endpoint), "{endpoint} is not loopback");
         }
         assert!(validate_endpoint("http://127.0.0.1.example.com/agent/v1/report").is_err());
+    }
+
+    #[test]
+    fn test_plain_http_only_to_the_bundled_endpoint_and_never_through_a_proxy() {
+        // The bundled address is not configurable: an endpoint file may not name it or any other plain-HTTP host.
+        for endpoint in [
+            BUNDLED_ENDPOINT,
+            "http://app/agent/v1/report",
+            "http://app:8081/agent/v1/report/",
+            "http://heptapod.example.com/agent/v1/report",
+        ] {
+            assert!(
+                validate_endpoint(endpoint).is_err(),
+                "{endpoint} is refused"
+            );
+        }
+        assert!(direct_endpoint(BUNDLED_ENDPOINT));
+        assert!(!direct_endpoint("http://app/agent/v1/report"));
+        assert!(!direct_endpoint("https://app:8081/agent/v1/report"));
     }
 }

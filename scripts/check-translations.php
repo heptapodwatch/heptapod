@@ -242,6 +242,7 @@ preg_match_all("~\btitle:\s*'([^']+)'~", $navigationSource, $navigationTitles);
 $navigationTitleExceptions = [
     'Import' => 'the nav label is the verb "Importieren"; prose names the operation "Import" (noun), not the destination',
     'Alerts' => 'sentences start with the common noun ("Alerts about 3 sites…", "Alerts are snoozed until…"), not the destination',
+    'Server' => 'HTTP status texts ("Server Error", "Web Server is Down") name the common noun, not System → Server',
 ];
 /** EN phrases (case-insensitive) that name a destination without its exact nav title. */
 $navigationAliases = [];

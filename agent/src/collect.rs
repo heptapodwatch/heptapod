@@ -18,6 +18,8 @@ use crate::send::ShutdownSignal;
 
 const MAX_LIST_ENTRIES: usize = 16;
 const APT_CHECK_PATH: &str = "usr/lib/update-notifier/apt-check";
+/// The update counts Ubuntu's update-notifier writes for the login message (motd), as root and in the C locale.
+const UPDATES_AVAILABLE_PATH: &str = "var/lib/update-notifier/updates-available";
 const APT_CHECK_RETRY: Duration = Duration::from_secs(15 * 60);
 const APT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -188,6 +190,8 @@ struct MountEntry {
     device: String,
     mount: String,
     fs_type: String,
+    /// The mount's own `ro` flag (field 6), not the filesystem's.
+    read_only: bool,
 }
 
 struct StatfsResult {
@@ -204,6 +208,10 @@ type ClockFn = Box<dyn Fn() -> Instant>;
 /// The machine the agent reads. Production reads `/`; tests point `root` at a fixture tree.
 pub struct System {
     root: PathBuf,
+    /// `--host-root`: the agent runs in a container and `root` is the host's `/`, mounted read-only (System::mounted_host).
+    mounted: bool,
+    /// The agent's own mount table; with `mounted`, the host's mounts are the entries below `root` in it.
+    own_mountinfo: PathBuf,
     uname: UnameFn,
     statfs: StatfsFn,
     interface_addrs: InterfaceAddrsFn,
@@ -215,12 +223,16 @@ pub struct System {
     last_pressure: Option<PressureRead>,
     /// `apt-check` costs about a second of CPU, so its count is cached until dpkg or apt lists change.
     apt_check: AptCheckResult,
+    /// With `mounted`: the counts of UPDATES_AVAILABLE_PATH, keyed by its modification time.
+    updates_available: (String, Updates),
 }
 
 impl System {
     pub fn host() -> Self {
         Self {
             root: PathBuf::from("/"),
+            mounted: false,
+            own_mountinfo: PathBuf::from("/proc/self/mountinfo"),
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(Instant::now),
             uname: Box::new(host_uname),
@@ -229,7 +241,38 @@ impl System {
             stuck_mounts: Arc::new(Mutex::new(HashSet::new())),
             last_pressure: None,
             apt_check: AptCheckResult::default(),
+            updates_available: (String::new(), Updates::default()),
         }
+    }
+
+    /// The host seen from a container through `root`, its `/` bind-mounted recursively and read-only with its submounts
+    /// (/proc among them), as a slave of the host's mounts. Its mounts are the agent's own entries below `root`, renamed
+    /// to their host path; a mount added later propagates in with its own device, so it is never reported under another
+    /// disk's figures. The host name comes from `etc/hostname`, since uname names the container. apt-check is never run:
+    /// it would run the container's interpreter, if any, against the host's package lists; the update counts come from
+    /// update-notifier's file instead (updates_available).
+    pub fn mounted_host(root: PathBuf) -> Self {
+        Self {
+            root,
+            mounted: true,
+            ..Self::host()
+        }
+    }
+
+    /// With `mounted`, the host's mounts below `root` that are writable here and that this user can reach: the bind must
+    /// be recursively read-only, and a runtime that cannot do that (Docker before 25, Linux before 5.12, rootless Podman)
+    /// leaves the submounts writable. A mount below a directory this user cannot enter (the container runtime's own,
+    /// such as a network namespace under /run/docker, mode 0700) is out of reach whatever its flags.
+    pub fn writable_host_mounts(&self) -> Result<Vec<String>, String> {
+        let data = fs::read(&self.own_mountinfo)
+            .map_err(|e| format!("{}: {e}", self.own_mountinfo.display()))?;
+        Ok(below_root(parse_mountinfo(&data), &self.root)
+            .into_iter()
+            .filter(|entry| {
+                !entry.read_only && fs::symlink_metadata(self.join_root(&entry.mount)).is_ok()
+            })
+            .map(|entry| entry.mount)
+            .collect())
     }
 
     fn join_root(&self, path: &str) -> PathBuf {
@@ -258,7 +301,17 @@ impl System {
         shutdown: Option<&ShutdownSignal>,
     ) -> Result<(Sample, CpuTimes), String> {
         let (after, cores) = self.cpu()?;
-        let (hostname, kernel) = (self.uname)().map_err(|e| format!("uname: {e}"))?;
+        let (mut hostname, kernel) = (self.uname)().map_err(|e| format!("uname: {e}"))?;
+        if self.mounted
+            && let Ok(data) = self.read("etc/hostname")
+            && let Some(name) = String::from_utf8_lossy(&data)
+                .lines()
+                .next()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+        {
+            hostname = name.to_owned();
+        }
         let os_release = self.os_release()?;
         let distro = os_release
             .get("PRETTY_NAME")
@@ -459,8 +512,13 @@ impl System {
     }
 
     fn filesystems(&self) -> Result<Vec<Filesystem>, String> {
-        let data = self.read_checked("proc/self/mountinfo")?;
-        let mounts = real_mounts(parse_mountinfo(&data));
+        let mounts = if self.mounted {
+            let data = fs::read(&self.own_mountinfo)
+                .map_err(|e| format!("{}: {e}", self.own_mountinfo.display()))?;
+            real_mounts(below_root(parse_mountinfo(&data), &self.root))
+        } else {
+            real_mounts(parse_mountinfo(&self.read_checked("proc/self/mountinfo")?))
+        };
         let paths: Vec<PathBuf> = mounts
             .iter()
             .map(|entry| self.join_root(&entry.mount))
@@ -591,6 +649,9 @@ impl System {
 
     /// Runs Ubuntu's `apt-check`, the only update count available without root or network.
     fn updates(&mut self, distro_id: &str, shutdown: Option<&ShutdownSignal>) -> Updates {
+        if self.mounted {
+            return self.updates_available();
+        }
         if distro_id != "ubuntu" {
             return Updates::default();
         }
@@ -615,6 +676,21 @@ impl System {
             updates: value.clone(),
         };
         value
+    }
+
+    /// The counts in UPDATES_AVAILABLE_PATH, read again only after the file changed (as apt-check's are); both null
+    /// while the file is missing (not Ubuntu, or update-notifier not installed) or says something else.
+    fn updates_available(&mut self) -> Updates {
+        let key = self.mod_time(UPDATES_AVAILABLE_PATH);
+        if key != self.updates_available.0 {
+            let updates = self
+                .read(UPDATES_AVAILABLE_PATH)
+                .ok()
+                .and_then(|data| parse_updates_available(&String::from_utf8_lossy(&data)))
+                .unwrap_or_default();
+            self.updates_available = (key, updates);
+        }
+        self.updates_available.1.clone()
     }
 
     fn mod_time(&self, path: &str) -> String {
@@ -903,6 +979,7 @@ fn parse_mountinfo(data: &[u8]) -> Vec<MountEntry> {
             device: fields[2].to_owned(),
             mount: unescape_mount(fields[4]),
             fs_type: fields[separator + 1].to_owned(),
+            read_only: fields[5].split(',').any(|option| option == "ro"),
         };
         if let Some(&i) = index.get(&entry.mount) {
             entries[i] = entry;
@@ -937,6 +1014,25 @@ fn unescape_mount(path: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The entries mounted at or below `root`, renamed to their path there (`<root>/srv` is `/srv`).
+fn below_root(entries: Vec<MountEntry>, root: &Path) -> Vec<MountEntry> {
+    let root = root.to_string_lossy().trim_end_matches('/').to_owned();
+    entries
+        .into_iter()
+        .filter_map(|mut entry| {
+            let rest = entry.mount.strip_prefix(&root)?;
+            if rest.is_empty() {
+                entry.mount = "/".to_owned();
+            } else if rest.starts_with('/') {
+                entry.mount = rest.to_owned();
+            } else {
+                return None;
+            }
+            Some(entry)
+        })
+        .collect()
 }
 
 /// Drops pseudo/remote filesystems and keeps one mount per device (shortest path wins), sorted by path.
@@ -1144,6 +1240,48 @@ fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bo
 }
 
 /// Reads `apt-check`'s `pending;security` from the last non-empty line of its stderr.
+/// The counts of update-notifier's login message, in its English (C locale) wording, current and older:
+/// "5 updates can be applied immediately." / "3 of these updates are standard security updates." and
+/// "12 packages can be updated." / "7 updates are security updates." (singular forms too). The security line is left out
+/// when there are none. None without a pending count.
+fn parse_updates_available(text: &str) -> Option<Updates> {
+    const PENDING: &[&str] = &[
+        "updates can be applied immediately.",
+        "update can be applied immediately.",
+        "packages can be updated.",
+        "package can be updated.",
+    ];
+    const SECURITY: &[&str] = &[
+        "of these updates are standard security updates.",
+        "of these updates is a standard security update.",
+        "of these updates are security updates.",
+        "of these updates is a security update.",
+        "updates are security updates.",
+        "update is a security update.",
+    ];
+    let mut pending = None;
+    let mut security = None;
+    for line in text.lines() {
+        let Some((count, rest)) = line.trim().split_once(' ') else {
+            continue;
+        };
+        let Ok(count) = count.parse::<u64>() else {
+            continue;
+        };
+        let rest = rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        if PENDING.contains(&rest.as_str()) {
+            pending = Some(count);
+        } else if SECURITY.contains(&rest.as_str()) {
+            security = Some(count);
+        }
+    }
+    let pending = pending?;
+    Some(Updates {
+        pending: Some(pending),
+        security: Some(security.unwrap_or(0)),
+    })
+}
+
 fn parse_apt_check(stderr: &[u8]) -> Result<Updates, String> {
     let text = String::from_utf8_lossy(stderr);
     let mut last = "";
@@ -1238,6 +1376,8 @@ mod tests {
 
         let sys = System {
             root: temp.path().to_path_buf(),
+            mounted: false,
+            own_mountinfo: temp.path().join("proc/self/mountinfo"),
             statfs_budget: Duration::from_secs(3),
             clock: Box::new(move || base_instant),
             uname: Box::new(move || Ok(("web-1".to_owned(), kernel_owned.clone()))),
@@ -1269,6 +1409,7 @@ mod tests {
             stuck_mounts: Arc::new(Mutex::new(HashSet::new())),
             last_pressure: None,
             apt_check: AptCheckResult::default(),
+            updates_available: (String::new(), Updates::default()),
         };
         (temp, sys)
     }
@@ -1624,6 +1765,114 @@ mod tests {
     }
 
     #[test]
+    fn test_mounted_host_reads_its_own_mounts_below_the_root_and_the_host_name_and_runs_no_apt_check()
+     {
+        let disks = HashMap::from([
+            ("/".to_owned(), (40_000_000_000, 30_000_000_000)),
+            ("/srv".to_owned(), (20_000_000_000, 1_000_000_000)),
+        ]);
+        let (_tmp, mut sys) = fixture_system("ubuntu2404", "6.8.0-88-generic", disks);
+        sys.mounted = true;
+        // The container's own table: its overlay root and volume, and the host's / with its submounts below the root.
+        let root = sys.root.display().to_string();
+        sys.own_mountinfo = sys.root.join("own-mountinfo");
+        fs::write(
+            &sys.own_mountinfo,
+            format!(
+                "500 400 0:90 / / rw,relatime - overlay overlay rw\n\
+                 501 500 8:1 /var/lib/docker/volumes/x/_data /etc/heptapod-agent ro,relatime - ext4 /dev/sda1 rw\n\
+                 502 500 8:1 / {root} ro,relatime - ext4 /dev/sda1 rw\n\
+                 503 502 8:17 / {root}/srv rw,relatime - ext4 /dev/sdb1 rw\n\
+                 504 502 0:22 / {root}/proc ro,relatime - proc proc rw\n\
+                 505 502 0:50 / {root}/var/lib/docker/overlay2/abc/merged rw - overlay overlay rw\n\
+                 506 500 8:33 / {root}x/data rw - ext4 /dev/sdc1 rw\n"
+            ),
+        )
+        .unwrap();
+        fs::write(sys.root.join("etc/hostname"), "heptapod-host\n").unwrap();
+        // /srv can be reached here; the overlay below /var/lib/docker cannot (no such directory, as for a 0700 parent).
+        fs::create_dir_all(sys.root.join("srv")).unwrap();
+
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(
+            &got.filesystems,
+            r#"[{"mount":"/","total_bytes":40000000000,"free_bytes":30000000000},
+                {"mount":"/srv","total_bytes":20000000000,"free_bytes":1000000000}]"#,
+        );
+        assert_eq!(got.host.hostname, "heptapod-host");
+        // Only the host's / is read-only in this table; of its writable submounts only /srv can be reached.
+        assert_eq!(sys.writable_host_mounts().unwrap(), vec!["/srv"]);
+        assert_json(&got.host.reboot_required, "true");
+        // No update-notifier file in this host: both counts unknown, as on Debian.
+        assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
+        assert!(
+            !sys.root.join("usr/lib/update-notifier/runs").exists(),
+            "apt-check ran against the mounted host"
+        );
+
+        // update-notifier wrote its file: read once, again only after it changed, and never through apt-check.
+        let file = sys.root.join(UPDATES_AVAILABLE_PATH);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(notifier_fixture("current"), &file).unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":5,"security":3}"#);
+        let unchanged = fs::metadata(&file).unwrap().modified().unwrap();
+        fs::copy(notifier_fixture("older"), &file).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(unchanged)
+            .unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":5,"security":3}"#);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(unchanged + Duration::from_secs(60))
+            .unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":12,"security":7}"#);
+        fs::remove_file(&file).unwrap();
+        let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+        assert_json(&got.updates, r#"{"pending":null,"security":null}"#);
+        assert!(!sys.root.join("usr/lib/update-notifier/runs").exists());
+    }
+
+    fn notifier_fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("testdata/update-notifier")
+            .join(name)
+    }
+
+    #[test]
+    fn test_parse_updates_available() {
+        let parse = |name: &str| {
+            let text = fs::read_to_string(notifier_fixture(name)).unwrap();
+            serde_json::to_string(&parse_updates_available(&text)).unwrap()
+        };
+        assert_eq!(parse("current"), r#"{"pending":5,"security":3}"#);
+        assert_eq!(parse("older"), r#"{"pending":12,"security":7}"#);
+        assert_eq!(parse("singular"), r#"{"pending":1,"security":1}"#);
+        // Without a security line there are none.
+        assert_eq!(parse("zero"), r#"{"pending":0,"security":0}"#);
+        assert_eq!(parse("garbage"), "null");
+        assert_eq!(
+            serde_json::to_string(&parse_updates_available("")).unwrap(),
+            "null"
+        );
+        // A security line alone is no count.
+        assert_eq!(
+            serde_json::to_string(&parse_updates_available(
+                "3 updates are security updates.\n"
+            ))
+            .unwrap(),
+            "null"
+        );
+    }
+
+    #[test]
     fn test_failed_apt_check_is_retried_after_fifteen_minutes() {
         let (_tmp, mut sys) = fixture_system("ubuntu2404", "6.8.0-88-generic", HashMap::new());
         let script = sys.root.join("usr/lib/update-notifier/apt-check");
@@ -1790,7 +2039,7 @@ mod tests {
     #[test]
     fn test_host_sample_matches_contract() {
         let mut out = Vec::new();
-        crate::print_sample(&mut out).expect("print_sample");
+        crate::print_sample(&mut out, System::host()).expect("print_sample");
         let problems = contract_problems(&out);
         assert!(
             problems.is_empty(),

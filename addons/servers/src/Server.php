@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\DateFormat;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
  * @property list<string>|null $ips
  * @property array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>} $settings only what differs from the instance defaults
  * @property CarbonImmutable|null $snoozed_until alerts wait until then; past means not snoozed
+ * @property bool $own_host Heptapod's own host (HostServer), never a customer server; at most one
  * @property CarbonImmutable $created_at
  */
 #[DateFormat('Y-m-d H:i:s.uP')]
@@ -47,6 +49,38 @@ final class Server extends Model
         return $token;
     }
 
+    /**
+     * The one filter of every customer-server read (the Servers pages and API, search, site linking, the server counts,
+     * the mark, the verdicts, {server} routes): every row but the own host's (HostServer). $serverId is the column that
+     * names the server; a removed server's issue (server_id null) stays. One probe of servers_one_own_host.
+     *
+     * @param  literal-string  $serverId
+     * @return literal-string
+     */
+    public static function customerSql(string $serverId = 'servers.id'): string
+    {
+        return $serverId.' IS DISTINCT FROM (SELECT coalesce(max(own.id), 0) FROM servers own WHERE own.own_host)';
+    }
+
+    /**
+     * customerSql() on a query.
+     *
+     * @param  literal-string  $serverId
+     */
+    public static function customers(QueryBuilder $query, string $serverId = 'servers.id'): QueryBuilder
+    {
+        return $query->whereRaw(self::customerSql($serverId));
+    }
+
+    /** The own host is System → Server only: every {server} route answers 404 for it. */
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        $query = self::query()->where($field ?? $this->getRouteKeyName(), $value);
+        self::customers($query->getQuery());
+
+        return $query->first();
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -56,6 +90,7 @@ final class Server extends Model
             'created_at' => 'immutable_datetime',
             'ips' => 'array',
             'settings' => 'array',
+            'own_host' => 'boolean',
         ];
     }
 }

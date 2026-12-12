@@ -10,6 +10,7 @@ use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
@@ -81,7 +82,7 @@ final readonly class EvaluateSystemIssues
                     $this->probe->run($dead);
                 }
                 foreach (SystemIssueKind::cases() as $kind) {
-                    if (! in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::CheckNotFresh, SystemIssueKind::ChannelFailing], true)) {
+                    if (! in_array($kind, [SystemIssueKind::DiskSpaceLow, SystemIssueKind::CheckNotFresh, SystemIssueKind::ChannelFailing], true) && ! $kind->onHost()) {
                         $this->apply($kind, $now);
                     }
                 }
@@ -98,6 +99,8 @@ final readonly class EvaluateSystemIssues
                 }
                 $this->applyCheckFreshness($now);
                 $this->applyChannelFailing($now);
+                $host = app()->bound(HostServer::class) && app(HostServer::class)->monitored() ? app(HostServer::class) : null;
+                $this->applyHostIssues($now, $host?->openIssues() ?? []);
                 $this->sendDue();
             });
         } catch (Throwable $exception) {
@@ -188,6 +191,36 @@ final readonly class EvaluateSystemIssues
         }
     }
 
+    /**
+     * The own host's open server issues as system issues, one per kind and mount: each opens while its server issue is
+     * open and resolves once that one resolved (EvaluateServerIssues decides both). Not monitored, they all resolve.
+     *
+     * @param  list<array{kind: string, scope: string, details: array<string, int|float|string|null>}>  $hostIssues
+     */
+    private function applyHostIssues(CarbonImmutable $now, array $hostIssues): void
+    {
+        $current = [];
+        foreach ($hostIssues as $issue) {
+            $kind = SystemIssueKind::from('host_'.$issue['kind']);
+            $current[$kind->value.':'.$issue['scope']] = ['kind' => $kind, 'scope' => $issue['scope'],
+                'details' => array_map(static fn (int|float|string|null $value): int|string|null => is_float($value) ? (string) $value : $value, $issue['details'])];
+        }
+        $hostKinds = array_filter(SystemIssueKind::cases(), static fn (SystemIssueKind $kind): bool => $kind->onHost());
+        $query = SystemIssue::open();
+        $query->getQuery()->whereIn('kind', array_column($hostKinds, 'value'));
+        $open = $query->get()->keyBy(static fn (SystemIssue $issue): string => $issue->kind->value.':'.$issue->scope);
+        foreach ($current as $key => $issue) {
+            if (! $open->has($key)) {
+                $this->transition($issue['kind'], $now, null, $issue['details'], $issue['scope']);
+            }
+        }
+        foreach ($open as $key => $issue) {
+            if (! isset($current[$key])) {
+                $this->transition($issue->kind, $now, $issue, null, $issue->scope);
+            }
+        }
+    }
+
     private function apply(SystemIssueKind $kind, CarbonImmutable $now): void
     {
         $open = SystemIssue::open()->where('kind', $kind->value)->where('scope', '')->first();
@@ -244,6 +277,7 @@ final readonly class EvaluateSystemIssues
     {
         return match ($kind) {
             SystemIssueKind::CheckNotFresh, SystemIssueKind::DiskSpaceLow, SystemIssueKind::ChannelFailing => throw new \LogicException('Scoped issues require a scope.'),
+            SystemIssueKind::HostNoReport, SystemIssueKind::HostDiskFull, SystemIssueKind::HostMemoryLow, SystemIssueKind::HostLoadHigh => throw new \LogicException('Host issues mirror server issues (applyHostIssues).'),
             SystemIssueKind::MaintenanceFailed => $this->maintenanceFailed($now),
             SystemIssueKind::BackupFailed => $this->backupFailed(),
             SystemIssueKind::BackupStale => $this->backupStale($now),

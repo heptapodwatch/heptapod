@@ -338,6 +338,9 @@ printf 'rolled-back\n' > "$state/phase.tmp"
 persist_lifecycle_file "$state/phase"
 phase=rolled-back
 dc exec -T app php artisan up
+# The previous release's host agent, from its image, only after maintenance has ended and without failing the rollback;
+# a release before it has none, and the orphan removal above already took the newer one away.
+start_host_agent docker compose --project-directory "$PWD" --env-file "$previous/.env.prod"
 if [ "$restore" = true ]; then
     if validate_extract_volume && docker volume rm "$extract_volume"; then
         echo "Removed this run's temporary extraction volume: $extract_volume"

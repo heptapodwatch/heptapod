@@ -8,12 +8,17 @@ import { edit as importEdit } from '@/routes/settings/import/ohdear';
 import { edit as emailEdit } from '@/routes/settings/email';
 import { edit as instanceEdit } from '@/routes/settings/instance';
 import { index as membersIndex } from '@/routes/settings/members';
-import { health as systemHealth } from '@/routes/system';
+import {
+    database as systemDatabase,
+    health as systemHealth,
+} from '@/routes/system';
+import { show as hostServerShow } from '@/routes/system/server';
 import { edit as updatesEdit } from '@/routes/system/updates';
 import type { Auth } from '@/types';
 import {
     Activity,
     BellRing,
+    Database,
     Cpu,
     Globe,
     HeartPulse,
@@ -53,6 +58,11 @@ export type NavigationGroup =
 export type NavigationEntry = {
     /** Translation key; the nav label and the destination's h1 use the same key. */
     title: string;
+    /**
+     * Translation key of its label inside its rail, where the rail already names the parent ("Health" in System); the
+     * destination's h1 uses it too. Everywhere without that context (the palette, the shortcut list) keeps `title`.
+     */
+    railTitle?: string;
     href: string;
     icon: LucideIcon;
     group: NavigationGroup;
@@ -174,11 +184,27 @@ export const navigation: NavigationEntry[] = [
     },
     {
         title: 'System health',
+        railTitle: 'Health',
         href: systemHealth.url(),
         icon: HeartPulse,
         group: 'System',
         permission: 'canViewSystemHealth',
         shortcut: 'h',
+    },
+    {
+        title: 'system.server.title',
+        href: hostServerShow.url(),
+        icon: Server,
+        group: 'System',
+        permission: 'canViewHostServer',
+    },
+    {
+        title: 'system.database.title',
+        href: systemDatabase.url(),
+        icon: Database,
+        group: 'System',
+        permission: 'canViewSystemHealth',
+        shortcut: 'd',
     },
     {
         title: 'Runs',

@@ -9,7 +9,9 @@ use Heptapod\Addons\Servers\Data\ServerThresholdsData;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Addons\Servers\ServerIssueKind;
+use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\InstanceAvailability;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ServerIssueAlerts;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  * observed_at) is evaluated, so a late sample is stored but never closes or opens an issue. "No report" is about receipt:
  * it opens on the scheduled pass once the last receipt is older than the server's "No report after" and resolves at the
  * receipt of the next sample; it skips downtime of the instance that core's /up heartbeat sees (InstanceAvailability).
- * An issue never resolves before it opened (server_issues_resolved_after_opening).
+ * An issue never resolves before it opened (server_issues_resolved_after_opening). The own host's issues send no server
+ * alert: core mirrors them as system issues (HostServer).
  *
  * @phpstan-type Metrics array{cpu: array{cores: int}, load: array{5: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}
  */
@@ -39,7 +42,7 @@ final readonly class EvaluateServerIssues
      */
     public const int ResumeGraceMinutes = 1 + 1 + 1;
 
-    public function __construct(private ServerIssueAlerts $alerts, private InstanceAvailability $instance) {}
+    public function __construct(private ServerIssueAlerts $alerts, private InstanceAvailability $instance, private HostServer $host) {}
 
     /**
      * After a stored sample (RecordServerReport, same transaction).
@@ -100,17 +103,23 @@ final readonly class EvaluateServerIssues
         }
         $availableSince = $instance->since;
         $default = config()->integer('servers.thresholds.no_report_minutes');
+        $grace = config()->integer('servers.host_agent.start_grace_minutes');
+        // The own host counts from its provisioning plus a start-up grace before its first report (silentSince()); any
+        // other server waits for its first report: null never compares.
         /** @var list<int> $due */
-        $due = DB::table('servers')->whereNotNull('last_report_at')
-            ->whereRaw("last_report_at < ?::timestamptz - make_interval(mins => coalesce((settings->>'no_report_minutes')::int, ?))", [$now->utc()->format('Y-m-d H:i:s.uP'), $default])
+        $due = DB::table('servers')
+            ->whereRaw("coalesce(last_report_at, CASE WHEN own_host THEN created_at + make_interval(mins => ?) END)
+                < ?::timestamptz - make_interval(mins => coalesce((settings->>'no_report_minutes')::int, ?))", [$grace, $now->utc()->format('Y-m-d H:i:s.uP'), $default])
             ->whereNotExists(static fn (Builder $open): Builder => $open->from('server_issues')->whereColumn('server_id', 'servers.id')
                 ->where('kind', ServerIssueKind::NoReport->value)->whereNull('resolved_at'))
+            ->when(! InstanceFeature::Servers->enabled(), static fn (Builder $servers): Builder => $servers->where('own_host', true))
+            ->when(! $this->host->monitored(), static fn (Builder $servers): Builder => $servers->where('own_host', false))
             ->orderBy('id')->pluck('id')->all();
         foreach ($due as $serverId) {
             DB::transaction(function () use ($serverId, $now, $availableSince): void {
                 $server = $this->lock($serverId);
-                $last = $server?->last_report_at;
-                if (! $server instanceof Server || $last === null) {
+                $last = $server instanceof Server ? $this->silentSince($server) : null;
+                if (! $server instanceof Server || ! $last instanceof CarbonImmutable) {
                     return;
                 }
                 $minutes = ServerThresholdsData::of($server->settings)->no_report_minutes;
@@ -121,9 +130,21 @@ final readonly class EvaluateServerIssues
                     || isset($this->openIssues($server)[ServerIssueKind::NoReport->value.':'])) {
                     return;
                 }
-                $this->open($server, ServerIssueKind::NoReport, '', $dueAt, ['last_report_at' => $last->utc()->toIso8601String(), 'minutes' => $minutes]);
+                $this->open($server, ServerIssueKind::NoReport, '', $dueAt, [...($server->last_report_at === null ? []
+                    : ['last_report_at' => $server->last_report_at->utc()->toIso8601String()]), 'minutes' => $minutes]);
             });
         }
+    }
+
+    /**
+     * Since when the server is silent: its last report, or for the own host (HostServer) before its first one, its
+     * provisioning plus servers.host_agent.start_grace_minutes, so an agent that never starts shows as "No report".
+     * Null for any other server before its first report.
+     */
+    private function silentSince(Server $server): ?CarbonImmutable
+    {
+        return $server->last_report_at ?? ($server->own_host
+            ? $server->created_at->addMinutes(config()->integer('servers.host_agent.start_grace_minutes')) : null);
     }
 
     /**
@@ -254,7 +275,9 @@ final readonly class EvaluateServerIssues
     private function open(Server $server, ServerIssueKind $kind, string $scope, CarbonImmutable $at, array $values): void
     {
         $issue = ServerIssue::query()->create(['server_id' => $server->id, 'kind' => $kind, 'scope' => $scope, 'opened_at' => $at, 'opened_values' => $values]);
-        $this->alerts->opened($issue->id, $server->id, $server->name, $at, $this->facts($issue));
+        if (! $server->own_host) {
+            $this->alerts->opened($issue->id, $server->id, $server->name, $at, $this->facts($issue));
+        }
     }
 
     /** @param array<string, string|int|float> $values */
@@ -265,6 +288,9 @@ final readonly class EvaluateServerIssues
         $issue->update(['resolved_at' => $at, 'resolved_values' => $values]);
         // While snoozed an issue resolves without a recovery alert, as a snoozed check's events do.
         $snoozed = $server->snoozed_until !== null && $server->snoozed_until->isFuture();
+        if ($server->own_host) {
+            return;
+        }
         $this->alerts->resolved($issue->id, $server->id, $server->name, $at, $this->facts($issue), $silencedBy ?? ($snoozed ? 'snooze' : null));
     }
 

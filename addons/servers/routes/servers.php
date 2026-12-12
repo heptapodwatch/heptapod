@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Heptapod\Addons\Servers\Http\HostServerController;
 use Heptapod\Addons\Servers\Http\ServerReportController;
 use Heptapod\Addons\Servers\Http\ServersController;
 use Heptapod\Addons\Servers\Http\ServerSitesController;
@@ -26,4 +27,10 @@ Route::middleware(['web', 'feature:servers', 'auth', 'verified'])->group(static 
     Route::post('servers/{server}/sites', [ServerSitesController::class, 'store'])->whereNumber('server')->name('servers.sites.store');
     Route::delete('servers/{server}/sites/{site}', [ServerSitesController::class, 'destroy'])->whereNumber(['server', 'site'])->name('servers.sites.destroy');
     Route::delete('servers/{server}', [ServersController::class, 'destroy'])->whereNumber('server')->name('servers.destroy');
+});
+
+// Heptapod's own host under System, whatever the Servers switch (HostServer::monitored decides).
+Route::middleware(['web', 'auth', 'verified'])->group(static function (): void {
+    Route::get('system/server', [HostServerController::class, 'show'])->name('system.server.show');
+    Route::patch('system/server', [HostServerController::class, 'update'])->name('system.server.update');
 });

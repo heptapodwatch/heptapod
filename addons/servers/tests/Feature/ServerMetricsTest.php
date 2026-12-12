@@ -79,8 +79,9 @@ it('rolls days up from the day the server was added, keeps older days as written
         [CarbonImmutable::parse('2026-11-27T06:00:00Z'), ['cpu' => 10.0]],
     ]);
     expect(rollUpEvent()->expression)->toBe('5 * * * *');
+    // Whatever the switch: the own host (HostServer) always reports.
     InstanceFeature::Servers->turn(false);
-    expect(rollUpEvent()->filtersPass(app()))->toBeFalse();
+    expect(rollUpEvent()->filtersPass(app()))->toBeTrue();
     InstanceFeature::Servers->turn(true);
 
     rollUpEvent()->run(app());

@@ -40,6 +40,8 @@ const CuratedConfiguration = 'admin-curated configuration, shown in full (heptap
 
 /** Page lists a user never walks page by page. @var array<string, string> "Class::$property" => reason */
 const BoundedPageLists = [
+    'Heptapod\Addons\Servers\Data\HostServerPageData::$history.points' => 'one chart point per step of the chosen window',
+    'Heptapod\Addons\Servers\Data\HostServerPageData::$verdicts' => 'at most one verdict per resource and mount of the own host',
     'Heptapod\Addons\Servers\Data\ServerPageData::$history.points' => 'one chart point per step of the chosen window',
     'Heptapod\Addons\Servers\Data\ServerPageData::$verdicts' => 'at most one verdict per resource and mount of one server',
     'Heptapod\Addons\Servers\Data\ServersPageData::$metrics' => 'one entry per row of the paged servers',

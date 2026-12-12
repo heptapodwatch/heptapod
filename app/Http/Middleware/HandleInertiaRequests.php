@@ -3,6 +3,7 @@
 namespace Heptapod\Http\Middleware;
 
 use Heptapod\Contracts\Export\Table;
+use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\ServersAccess;
@@ -96,6 +97,9 @@ class HandleInertiaRequests extends Middleware
                 // Lazy, and the role before the switch: only Owners and Admins of an instance that allows servers read the setting.
                 'canViewServers' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user)
                     && InstanceFeature::Servers->enabled(),
+                // System → Server, Heptapod's own host: whatever the Servers switch, for those who may see System health.
+                'canViewHostServer' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user)
+                    && app()->bound(HostServer::class) && app(HostServer::class)->monitored(),
             ],
             // The installed version for the help dialog; release checks stay with Owners and Admins, who may open Updates & backups.
             'heptapodVersion' => $user instanceof User ? config()->string('heptapod.version') : null,

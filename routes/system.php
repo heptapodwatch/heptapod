@@ -3,6 +3,7 @@
 use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\RunsController;
 use Heptapod\Http\Controllers\Settings\BackupController;
+use Heptapod\Http\Controllers\Settings\SystemDatabaseController;
 use Heptapod\Http\Controllers\Settings\SystemHealthController;
 use Heptapod\Http\Controllers\Settings\UpdateStatusController;
 use Illuminate\Http\RedirectResponse;
@@ -17,6 +18,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     Route::middleware('can:'.Capability::Manage->value)->group(function (): void {
         Route::get('system/data', SystemHealthController::class)->name('system.health.data');
+        Route::get('system/database', SystemDatabaseController::class)->name('system.database');
         Route::get('system/updates', [UpdateStatusController::class, 'edit'])->name('system.updates.edit');
         Route::get('system/updates/data', [UpdateStatusController::class, 'show'])->name('system.updates.status');
     });

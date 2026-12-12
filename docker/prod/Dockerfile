@@ -18,6 +18,24 @@ COPY engine/crates ./crates
 RUN chmod -R u=rwX,go=rX /src/engine \
     && cargo auditable build --release --locked --bin heptapod-engine
 
+# The server agent ships in this image too: the host-agent service runs it against Heptapod's own host (System → Server).
+# Built from agent/ like the release binaries (agent/build.sh): static on musl, for this image's architecture.
+FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS agent
+# hadolint ignore=DL3018
+RUN apk add --no-cache musl-dev cargo-auditable
+WORKDIR /src/agent
+COPY --chmod=0644 agent/Cargo.toml agent/Cargo.lock ./
+COPY agent/src ./src
+COPY agent/packaging ./packaging
+ARG HEPTAPOD_VERSION=unknown
+RUN chmod -R u=rwX,go=rX /src/agent \
+    && HEPTAPOD_AGENT_VERSION="${HEPTAPOD_VERSION#v}" cargo auditable build --release --locked
+
+# The agent alone, for the dev stack's host-agent service (compose.yaml); production runs it from the app image.
+FROM scratch AS host-agent
+COPY --from=agent /src/agent/target/release/heptapod-agent /heptapod-agent
+ENTRYPOINT ["/heptapod-agent"]
+
 FROM dunglas/frankenphp:1.14.1-php8.5.13@sha256:5d79780df5aabf790f6812481b2515a209a5a9a16d6a9515b7e727f3a1dc30f7 AS php
 
 COPY --chmod=0644 docker/php-extensions.txt /usr/local/etc/php/extensions.txt
@@ -54,13 +72,14 @@ RUN npm ci --ignore-scripts && npm run build
 
 FROM php AS runtime
 COPY --from=engine --chmod=0755 /src/engine/target/release/heptapod-engine /usr/local/bin/heptapod-engine
+COPY --from=agent --chmod=0755 /src/agent/target/release/heptapod-agent /usr/local/bin/heptapod-agent
 COPY --from=dependencies --chown=www-data:www-data /app /app
 COPY --from=assets --chown=www-data:www-data /app/public/build /app/public/build
 COPY --chmod=0644 docker/prod/Caddyfile /etc/caddy/Caddyfile
 COPY --chmod=0644 docker/prod/php.ini /usr/local/etc/php/conf.d/prod.ini
 # High ports need no bind capability; inherited file caps conflict with cap_drop: ALL.
-RUN mkdir -p /backups /data/caddy /config/caddy storage/app/private storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs \
-    && chown -R www-data:www-data /backups /data /config /app/storage /app/bootstrap/cache \
+RUN mkdir -p /backups /data/caddy /config/caddy /etc/heptapod-agent storage/app/private storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs \
+    && chown -R www-data:www-data /backups /data /config /etc/heptapod-agent /app/storage /app/bootstrap/cache \
     && ln -s /app/storage/app/public /app/public/storage \
     && setcap -r /usr/local/bin/frankenphp
 ARG HEPTAPOD_VERSION=unknown

@@ -3,7 +3,7 @@ import token from './token'
 import sites from './sites'
 /**
 * @see \Heptapod\Addons\Servers\Http\ServerReportController::__invoke
-* @see addons/servers/src/Http/ServerReportController.php:35
+* @see addons/servers/src/Http/ServerReportController.php:36
 * @route '/agent/v1/report'
 */
 export const report = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -18,7 +18,7 @@ report.definition = {
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServerReportController::__invoke
-* @see addons/servers/src/Http/ServerReportController.php:35
+* @see addons/servers/src/Http/ServerReportController.php:36
 * @route '/agent/v1/report'
 */
 report.url = (options?: RouteQueryOptions) => {
@@ -27,7 +27,7 @@ report.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServerReportController::__invoke
-* @see addons/servers/src/Http/ServerReportController.php:35
+* @see addons/servers/src/Http/ServerReportController.php:36
 * @route '/agent/v1/report'
 */
 report.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -37,7 +37,7 @@ report.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServerReportController::__invoke
-* @see addons/servers/src/Http/ServerReportController.php:35
+* @see addons/servers/src/Http/ServerReportController.php:36
 * @route '/agent/v1/report'
 */
 const reportForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -47,7 +47,7 @@ const reportForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =>
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServerReportController::__invoke
-* @see addons/servers/src/Http/ServerReportController.php:35
+* @see addons/servers/src/Http/ServerReportController.php:36
 * @route '/agent/v1/report'
 */
 reportForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -391,7 +391,7 @@ update.form = updateForm
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::snooze
-* @see addons/servers/src/Http/ServersController.php:141
+* @see addons/servers/src/Http/ServersController.php:130
 * @route '/servers/{server}/snooze'
 */
 export const snooze = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -406,7 +406,7 @@ snooze.definition = {
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::snooze
-* @see addons/servers/src/Http/ServersController.php:141
+* @see addons/servers/src/Http/ServersController.php:130
 * @route '/servers/{server}/snooze'
 */
 snooze.url = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -439,7 +439,7 @@ snooze.url = (args: { server: number | { id: number } } | [server: number | { id
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::snooze
-* @see addons/servers/src/Http/ServersController.php:141
+* @see addons/servers/src/Http/ServersController.php:130
 * @route '/servers/{server}/snooze'
 */
 snooze.post = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -449,7 +449,7 @@ snooze.post = (args: { server: number | { id: number } } | [server: number | { i
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::snooze
-* @see addons/servers/src/Http/ServersController.php:141
+* @see addons/servers/src/Http/ServersController.php:130
 * @route '/servers/{server}/snooze'
 */
 const snoozeForm = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -459,7 +459,7 @@ const snoozeForm = (args: { server: number | { id: number } } | [server: number 
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::snooze
-* @see addons/servers/src/Http/ServersController.php:141
+* @see addons/servers/src/Http/ServersController.php:130
 * @route '/servers/{server}/snooze'
 */
 snoozeForm.post = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -471,7 +471,7 @@ snooze.form = snoozeForm
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::unsnooze
-* @see addons/servers/src/Http/ServersController.php:149
+* @see addons/servers/src/Http/ServersController.php:138
 * @route '/servers/{server}/snooze'
 */
 export const unsnooze = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -486,7 +486,7 @@ unsnooze.definition = {
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::unsnooze
-* @see addons/servers/src/Http/ServersController.php:149
+* @see addons/servers/src/Http/ServersController.php:138
 * @route '/servers/{server}/snooze'
 */
 unsnooze.url = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -519,7 +519,7 @@ unsnooze.url = (args: { server: number | { id: number } } | [server: number | { 
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::unsnooze
-* @see addons/servers/src/Http/ServersController.php:149
+* @see addons/servers/src/Http/ServersController.php:138
 * @route '/servers/{server}/snooze'
 */
 unsnooze.delete = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -529,7 +529,7 @@ unsnooze.delete = (args: { server: number | { id: number } } | [server: number |
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::unsnooze
-* @see addons/servers/src/Http/ServersController.php:149
+* @see addons/servers/src/Http/ServersController.php:138
 * @route '/servers/{server}/snooze'
 */
 const unsnoozeForm = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -544,7 +544,7 @@ const unsnoozeForm = (args: { server: number | { id: number } } | [server: numbe
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::unsnooze
-* @see addons/servers/src/Http/ServersController.php:149
+* @see addons/servers/src/Http/ServersController.php:138
 * @route '/servers/{server}/snooze'
 */
 unsnoozeForm.delete = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -561,7 +561,7 @@ unsnooze.form = unsnoozeForm
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::destroy
-* @see addons/servers/src/Http/ServersController.php:157
+* @see addons/servers/src/Http/ServersController.php:146
 * @route '/servers/{server}'
 */
 export const destroy = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -576,7 +576,7 @@ destroy.definition = {
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::destroy
-* @see addons/servers/src/Http/ServersController.php:157
+* @see addons/servers/src/Http/ServersController.php:146
 * @route '/servers/{server}'
 */
 destroy.url = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -609,7 +609,7 @@ destroy.url = (args: { server: number | { id: number } } | [server: number | { i
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::destroy
-* @see addons/servers/src/Http/ServersController.php:157
+* @see addons/servers/src/Http/ServersController.php:146
 * @route '/servers/{server}'
 */
 destroy.delete = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -619,7 +619,7 @@ destroy.delete = (args: { server: number | { id: number } } | [server: number | 
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::destroy
-* @see addons/servers/src/Http/ServersController.php:157
+* @see addons/servers/src/Http/ServersController.php:146
 * @route '/servers/{server}'
 */
 const destroyForm = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -634,7 +634,7 @@ const destroyForm = (args: { server: number | { id: number } } | [server: number
 
 /**
 * @see \Heptapod\Addons\Servers\Http\ServersController::destroy
-* @see addons/servers/src/Http/ServersController.php:157
+* @see addons/servers/src/Http/ServersController.php:146
 * @route '/servers/{server}'
 */
 destroyForm.delete = (args: { server: number | { id: number } } | [server: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

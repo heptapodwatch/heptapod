@@ -94,8 +94,9 @@ impl HttpSender {
 
     fn with_timeout(endpoint: String, token: String, timeout: Duration) -> Self {
         let config = ureq::Agent::config_builder()
-            // A proxy variable must never see the token of a plain-http loopback endpoint; others keep ureq's env proxy.
-            .proxy(if crate::loopback_endpoint(&endpoint) {
+            // A proxy variable must never see the token of a plain-HTTP endpoint (loopback or the bundled agent's);
+            // others keep ureq's env proxy.
+            .proxy(if crate::direct_endpoint(&endpoint) {
                 None
             } else {
                 ureq::Proxy::try_from_env()

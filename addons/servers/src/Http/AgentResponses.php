@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers\Http;
 
 use Closure;
+use Heptapod\Addons\Servers\Server;
+use Heptapod\Addons\Servers\ServerToken;
+use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\InstanceFeature;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,8 +15,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Global middleware for /agent, a namespace reserved for agent traffic: switched off, every method answers 404 before
- * routing; switched on, every refusal (from the controller, the throttle or the web fallback route for a wrong method)
- * gets one small JSON word as its body and no-store, never a page. The framework's other headers (Retry-After) stay;
+ * routing, except the reports of the own host (HostServer), which is monitored whatever the switch. Switched on, every
+ * refusal (from the controller, the throttle or the web fallback route for a wrong method) gets one small JSON word as
+ * its body and no-store, never a page. The framework's other headers (Retry-After) stay;
  * a 503 without one (maintenance mode, `artisan down` without --retry) gets MaintenanceRetryAfterSeconds.
  */
 final readonly class AgentResponses
@@ -31,7 +35,7 @@ final readonly class AgentResponses
         if (! $request->is('agent', 'agent/*')) {
             return $next($request);
         }
-        if (! InstanceFeature::Servers->enabled()) {
+        if (! InstanceFeature::Servers->enabled() && ! $this->fromOwnHost($request)) {
             return self::error(404);
         }
         $response = $next($request);
@@ -48,6 +52,15 @@ final readonly class AgentResponses
         }
 
         return $response;
+    }
+
+    /** The bearer names the own host; the controller still checks the token itself. */
+    private function fromOwnHost(Request $request): bool
+    {
+        $token = ServerToken::parse($request->bearerToken());
+
+        return $token instanceof ServerToken && app(HostServer::class)->monitored()
+            && Server::query()->where('own_host', true)->where('public_id', $token->publicId)->getQuery()->exists();
     }
 
     private static function body(int $status): string

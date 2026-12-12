@@ -18,6 +18,7 @@
     "pages.profile.description": "Ihr Profil und Ihre persönlichen Einstellungen.",
     "pages.security.description": "Den Zugriff auf Ihr Konto schützen.",
     "pages.system.description": "Prüfen, ob das Monitoring selbst funktioniert.",
+    "pages.database.description": "Wie groß die Datenbank ist und wie groß sie wird.",
     "pages.updates.description": "Ihre Installation aktuell und gesichert halten.",
     "pages.add_site.description": "Das Monitoring für eine Website einrichten.",
     "pages.client.internal_description": "Websites, die keinem Kunden zugeordnet sind.",

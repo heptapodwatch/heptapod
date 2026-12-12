@@ -35,7 +35,7 @@ The agent honours `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY` (upper
 - It does not update itself. You upgrade by re-running the install script.
 - It sends no logs, process lists, package lists, file contents or traces.
 - It runs no subprocess except `apt-check` on Ubuntu.
-- It does not follow redirects, and it sends its token only over HTTPS. Plain HTTP is allowed only to `localhost`, for testing.
+- It does not follow redirects, and it sends its token only over HTTPS. Plain HTTP is allowed only to `localhost`, for testing, and with `--host-root` to its one fixed address (see below).
 - It never logs response bodies or the token.
 
 ## Permissions
@@ -104,6 +104,19 @@ After the install, check the binary the same way:
 gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapod \
   --signer-workflow heptapodwatch/heptapod/.github/workflows/release-bundle.yml
 ```
+
+## Heptapod's own host
+
+Every Heptapod install runs this agent as its `host-agent` service to monitor the host it runs on (System → Server). There it runs in a container with `--host-root /host`, the host's `/` bind-mounted recursively and read-only at `/host`, as a slave of the host's mounts:
+
+- it reads every file below `/host` instead of `/`, and the host's mounts from its own mount table below `/host`, renamed to their host paths;
+- at its start it refuses to report while any mount below `/host` that it can reach is writable (`--allow-writable-host-mounts` lifts that for rootless Podman development stacks, which cannot mount recursively read-only);
+- the host name comes from `/host/etc/hostname`;
+- it never runs `apt-check`; on Ubuntu it reads the update counts from `/host/var/lib/update-notifier/updates-available`, the login message's text that update-notifier writes (as root, in the C locale: "5 updates can be applied immediately.", "3 of these updates are standard security updates.", or the older "12 packages can be updated.", "7 updates are security updates."). It reads the file again only after it changed; a missing or unreadable file leaves both counts `null`;
+- the container's own network interfaces have no public addresses to report;
+- it reports only to `http://app:8081/agent/v1/report`, a fixed address on the Compose project's internal network, never through a proxy, and reads no endpoint file.
+
+The app writes the token into a volume the container reads at `/etc/heptapod-agent` (`CREDENTIALS_DIRECTORY` points there). Until the token is there, the agent waits and looks again every minute.
 
 ## Debugging
 

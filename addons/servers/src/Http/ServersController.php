@@ -110,19 +110,8 @@ final class ServersController
     public function update(Request $request, Server $server, UpdateServerSettings $update): RedirectResponse
     {
         Gate::authorize('update', $server);
-        $minutes = ['required', 'integer', 'between:1,1440'];
-        $percent = ['required', 'integer', 'between:1,100'];
-        $mount = ['string', 'starts_with:/', 'max:256', 'distinct'];
         /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string} $values */
-        $values = Validator::make($request->all(), [
-            'name' => ['required', 'string', 'max:120'],
-            'mounts' => ['present', 'array', 'list', 'max:32'], 'mounts.*' => ['array:mount,percent,minutes'], 'mounts.*.mount' => ['required', ...$mount],
-            'mounts.*.percent' => $percent, 'mounts.*.minutes' => $minutes,
-            'ignored_mounts' => ['present', 'array', 'list', 'max:32'], 'ignored_mounts.*' => $mount,
-            'memory_percent' => $percent, 'memory_minutes' => $minutes,
-            'load_per_core' => ['required', 'numeric', 'between:0.1,100', 'decimal:0,1'], 'load_minutes' => $minutes,
-            'no_report_minutes' => ['required', 'integer', 'between:2,60'],
-        ])->validate();
+        $values = Validator::make($request->all(), UpdateServerSettings::rules())->validate();
         $update($server, $values);
 
         return back();

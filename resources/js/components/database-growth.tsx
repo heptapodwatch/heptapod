@@ -11,7 +11,6 @@ import {
 } from 'recharts';
 import { EmptyState } from '@/components/empty-state';
 import { InfoTooltip } from '@/components/info-tooltip';
-import { SectionHeading } from '@/components/section-heading';
 import { StatTile } from '@/components/stat-tile';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -361,22 +360,11 @@ function DatabaseGrowthSection({
     description?: string;
     children: ReactNode;
 }) {
-    const { t } = useTranslation();
     return (
-        <section
-            aria-labelledby="database-growth-heading"
-            className="space-y-3"
-        >
-            <div className="space-y-1">
-                <SectionHeading id="database-growth-heading">
-                    {t('Database growth')}
-                </SectionHeading>
-                {description !== undefined && (
-                    <p className="text-xs text-muted-foreground">
-                        {description}
-                    </p>
-                )}
-            </div>
+        <section className="space-y-3">
+            {description !== undefined && (
+                <p className="text-xs text-muted-foreground">{description}</p>
+            )}
             {children}
         </section>
     );
