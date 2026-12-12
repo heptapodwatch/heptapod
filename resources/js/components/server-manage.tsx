@@ -75,6 +75,7 @@ type SettingsForm = {
     load_per_core: NumberFieldValue;
     load_minutes: NumberFieldValue;
     no_report_minutes: NumberFieldValue;
+    reboot_pending_days: NumberFieldValue;
 };
 
 /** Every mount the server reported or the user ignored: ignored ones are hidden from the values but kept here. */
@@ -109,6 +110,7 @@ function settingsOf(server: ServerRow): SettingsForm {
         load_per_core: thresholds.load_per_core,
         load_minutes: thresholds.load_minutes,
         no_report_minutes: thresholds.no_report_minutes,
+        reboot_pending_days: thresholds.reboot_pending_days,
     };
 }
 
@@ -608,6 +610,35 @@ export function ServerSettingsSheet({
                             })
                         }
                         errors={[errors.no_report_minutes]}
+                    />
+                    <ThresholdRow
+                        id="server-reboot-pending"
+                        label={t('servers.settings.reboot_pending_after')}
+                        value={data.reboot_pending_days}
+                        unit={t('servers.settings.days_unit')}
+                        min={0}
+                        max={365}
+                        onChange={(value) =>
+                            set({ reboot_pending_days: value })
+                        }
+                        isDefault={
+                            data.reboot_pending_days ===
+                            defaults.reboot_pending_days
+                        }
+                        defaultText={t('servers.settings.days', {
+                            count: defaults.reboot_pending_days,
+                            formattedCount: format.number(
+                                defaults.reboot_pending_days,
+                            ),
+                        })}
+                        onReset={() =>
+                            set({
+                                reboot_pending_days:
+                                    defaults.reboot_pending_days,
+                            })
+                        }
+                        hint={t('servers.settings.reboot_pending_hint')}
+                        errors={[errors.reboot_pending_days]}
                     />
                 </section>
             </SheetForm>

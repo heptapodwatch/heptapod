@@ -32,6 +32,8 @@ enum SystemIssueKind: string
     case HostDiskFull = 'host_disk_full';
     case HostMemoryLow = 'host_memory_low';
     case HostLoadHigh = 'host_load_high';
+    // A reboot the own host has needed for its reboot_pending_days: a quiet Warning (quiet()).
+    case HostRebootPending = 'host_reboot_pending';
 
     /** @param array<string, int|string|null> $details */
     public function titleKey(array $details = []): string
@@ -53,7 +55,7 @@ enum SystemIssueKind: string
                 : 'system_issue.monitor_outage.network.title',
             self::SiteDeletionStuck => 'A site deletion is not finishing',
             self::ChecksWaitingForEngine => 'Checks wait for the stopped check engine',
-            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.title',
+            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh, self::HostRebootPending => 'system_issue.'.$this->value.'.title',
         };
     }
 
@@ -80,7 +82,7 @@ enum SystemIssueKind: string
                 : 'system_issue.monitor_outage.network.action',
             self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
             self::ChecksWaitingForEngine => 'Broken link, mixed content and sitemap checks wait until the check engine runs again, because no PHP worker runs them. Start the engine service, or set HEPTAPOD_CRAWL_CONCURRENCY to 1 or more.',
-            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.action',
+            self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh, self::HostRebootPending => 'system_issue.'.$this->value.'.action',
         };
     }
 
@@ -113,7 +115,22 @@ enum SystemIssueKind: string
     /** An issue of the own host (the one Heptapod runs on), mirrored from its server issues (HostServer). */
     public function onHost(): bool
     {
-        return in_array($this, [self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh], true);
+        return in_array($this, [self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh, self::HostRebootPending], true);
+    }
+
+    /**
+     * A Warning that only System health and System → Server show: routine maintenance left undone, not a fault. Its
+     * opening reaches no channel, and it is not in the mark, on Status or among Incidents.
+     */
+    public function quiet(): bool
+    {
+        return $this === self::HostRebootPending;
+    }
+
+    /** @return list<string> the values of the quiet() kinds, for queries */
+    public static function quietValues(): array
+    {
+        return array_values(array_map(static fn (self $kind): string => $kind->value, array_filter(self::cases(), static fn (self $kind): bool => $kind->quiet())));
     }
 
     /**

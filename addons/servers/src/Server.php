@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * @property array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>} $settings only what differs from the instance defaults
  * @property CarbonImmutable|null $snoozed_until alerts wait until then; past means not snoozed
  * @property bool $own_host Heptapod's own host (HostServer), never a customer server; at most one
+ * @property CarbonImmutable|null $reboot_required_since since when the agent reports a required reboot (EvaluateServerIssues::trackReboot)
  * @property CarbonImmutable $created_at
  */
 #[DateFormat('Y-m-d H:i:s.uP')]
@@ -87,6 +88,7 @@ final class Server extends Model
         return [
             'last_report_at' => 'immutable_datetime',
             'snoozed_until' => 'immutable_datetime',
+            'reboot_required_since' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'ips' => 'array',
             'settings' => 'array',

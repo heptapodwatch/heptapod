@@ -43,7 +43,7 @@ final class ServersController
         $filters = ListFilters::read($request, [
             'search' => ['kind' => FilterKind::Search, 'label' => 'servers.list.search', 'rules' => ['nullable', 'string', 'max:255'], 'matches' => $reader->search(...)],
             'state' => ['kind' => FilterKind::Select, 'label' => 'Status', 'empty_label' => 'servers.list.all_states', 'rules' => ['nullable'],
-                'options' => [ServerReader::NeedsAttention => 'Needs attention', ServerState::NoReport->value => 'servers.state.no_report', ServerState::Awaiting->value => 'servers.state.awaiting', ServerState::Reporting->value => 'servers.state.reporting'], 'predicate' => ListFilters::literalPredicate($reader->filterState(...))],
+                'options' => [ServerReader::NeedsAttention => 'Needs attention', ServerState::NoReport->value => 'servers.state.no_report', ServerReader::Warning => 'Warning', ServerState::Awaiting->value => 'servers.state.awaiting', ServerState::Reporting->value => 'servers.state.reporting'], 'predicate' => ListFilters::literalPredicate($reader->filterState(...))],
             'verdict' => ['kind' => FilterKind::Select, 'label' => 'servers.list.verdict', 'empty_label' => 'servers.list.all_verdicts', 'rules' => ['nullable'],
                 'options' => ServerReader::VerdictFilters, 'predicate' => ListFilters::literalPredicate($reader->filterVerdict(...))],
         ], ['sort' => ['sometimes', 'string', Rule::in([...$sorts, ...array_map(static fn (string $key): string => '-'.$key, $sorts)])]], nested: 'filter', queryOnly: true);
@@ -110,7 +110,7 @@ final class ServersController
     public function update(Request $request, Server $server, UpdateServerSettings $update): RedirectResponse
     {
         Gate::authorize('update', $server);
-        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string} $values */
+        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string} $values */
         $values = Validator::make($request->all(), UpdateServerSettings::rules())->validate();
         $update($server, $values);
 

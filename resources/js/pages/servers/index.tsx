@@ -167,8 +167,10 @@ export default function ServersIndex({
     const servers_pagination = buffered.pagination;
     const draftFilters = withFilterValues(filters, { search: search || null });
     const hasFilters = filtersActive(draftFilters);
+    // Once the reboot is the Warning, the state badge names it.
     const reboot = (server: ServerRow) =>
-        server.values?.reboot_required === true && (
+        server.values?.reboot_required === true &&
+        server.reboot_pending_since === null && (
             <span className="text-xs text-status-warn">
                 {t('servers.fact.reboot_required')}
             </span>

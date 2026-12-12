@@ -15,6 +15,8 @@ return [
         'load' => ['per_core' => 2.0, 'minutes' => 15],
         // "No report" once the newest report is this old: two missed intervals.
         'no_report_minutes' => 2,
+        // A Warning (no alert, not in the mark) once the agent has reported a required reboot for this many days; 0 never.
+        'reboot_pending_days' => 14,
     ],
     // The Waiting line and the cut-offs of the verdicts over the rolled-up days (ServerMetrics::verdicts).
     'verdicts' => [

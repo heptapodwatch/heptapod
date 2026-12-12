@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
  * An issue never resolves before it opened (server_issues_resolved_after_opening). The own host's issues send no server
  * alert: core mirrors them as system issues (HostServer).
  *
- * @phpstan-type Metrics array{cpu: array{cores: int}, load: array{5: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>}
+ * @phpstan-type Metrics array{cpu: array{cores: int}, load: array{5: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, host: array{uptime_seconds: int, reboot_required: bool|null}}
  */
 final readonly class EvaluateServerIssues
 {
@@ -41,6 +41,9 @@ final readonly class EvaluateServerIssues
      * before the downtime (a duplicate does not count as a report) and request latency. Change it together with those.
      */
     public const int ResumeGraceMinutes = 1 + 1 + 1;
+
+    /** A required reboot ends without a reboot only once no sample required it for this long (trackReboot()). */
+    public const int RebootClearMinutes = 60;
 
     public function __construct(private ServerIssueAlerts $alerts, private InstanceAvailability $instance, private HostServer $host) {}
 
@@ -61,6 +64,7 @@ final readonly class EvaluateServerIssues
         if (DB::table('server_samples')->where('server_id', $server->id)->where('observed_at', '>=', $observedAt->utc()->format('Y-m-d H:i:s.uP'))->count() > 1) {
             return;
         }
+        $this->trackReboot($server, $metrics['host'], $observedAt);
         $thresholds = ServerThresholdsData::of($server->settings);
         $ignored = $server->settings['ignored_mounts'] ?? [];
         $watched = [];
@@ -86,6 +90,38 @@ final readonly class EvaluateServerIssues
             if ($issue->kind === ServerIssueKind::DiskFull && ! isset($watched[$key])) {
                 $this->resolve($server, $issue, $observedAt, ['reason' => in_array($issue->scope, $ignored, true) ? 'mount_ignored' : 'mount_not_reported']);
             }
+        }
+    }
+
+    /**
+     * Keeps reboot_required_since, the start of the reboot the server needs now (ServerReader: Warning once it is older
+     * than the server's reboot_pending_days). It starts with the first sample that requires one. A sample without the
+     * requirement (false, or null: unknown) ends it once the host booted after it started, or once no sample required it
+     * for RebootClearMinutes of reports; a single such sample keeps it.
+     *
+     * @param  array{uptime_seconds: int, reboot_required: bool|null}  $host
+     */
+    private function trackReboot(Server $server, array $host, CarbonImmutable $observedAt): void
+    {
+        $since = $server->reboot_required_since;
+        if ($host['reboot_required'] === true) {
+            if ($since === null) {
+                $server->forceFill(['reboot_required_since' => $observedAt])->save();
+            }
+
+            return;
+        }
+        if ($since === null) {
+            return;
+        }
+        $rebooted = $observedAt->subSeconds($host['uptime_seconds'])->greaterThan($since);
+        // The first sample after the newest one that required the reboot: both through the (server_id, observed_at) index.
+        $cleared = $rebooted ? null : DB::selectOne("SELECT min(observed_at) AS at FROM server_samples WHERE server_id = ? AND observed_at > coalesce(
+                (SELECT max(observed_at) FROM server_samples WHERE server_id = ? AND observed_at <= ? AND metrics->'host'->'reboot_required' = 'true'), ?)",
+            [$server->id, $server->id, $observedAt->utc()->format('Y-m-d H:i:s.uP'), $since->utc()->format('Y-m-d H:i:s.uP')]);
+        /** @var object{at: string|null}|null $cleared */
+        if ($rebooted || ($cleared?->at !== null && CarbonImmutable::parse($cleared->at)->lessThanOrEqualTo($observedAt->subMinutes(self::RebootClearMinutes)))) {
+            $server->forceFill(['reboot_required_since' => null])->save();
         }
     }
 

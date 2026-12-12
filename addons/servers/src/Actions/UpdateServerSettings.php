@@ -29,6 +29,7 @@ final readonly class UpdateServerSettings
             'memory_percent' => $percent, 'memory_minutes' => $minutes,
             'load_per_core' => ['required', 'numeric', 'between:0.1,100', 'decimal:0,1'], 'load_minutes' => $minutes,
             'no_report_minutes' => ['required', 'integer', 'between:2,60'],
+            'reboot_pending_days' => ['required', 'integer', 'between:0,365'],
         ];
     }
 
@@ -37,7 +38,7 @@ final readonly class UpdateServerSettings
      * follows a later change of them; a mount's percent and duration are kept each on its own. An ignored mount keeps no
      * threshold, and its open disk issue ends without a recovery alert. Changed thresholds apply from the next sample.
      *
-     * @param  array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string}  $values  validated (ServersController::update), numbers possibly as text
+     * @param  array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string}  $values  validated (ServersController::update), numbers possibly as text
      */
     public function __invoke(Server $server, array $values): void
     {
@@ -56,7 +57,7 @@ final readonly class UpdateServerSettings
         $settings = array_filter([
             'memory_percent' => (int) $values['memory_percent'], 'memory_minutes' => (int) $values['memory_minutes'],
             'load_per_core' => (float) $values['load_per_core'], 'load_minutes' => (int) $values['load_minutes'],
-            'no_report_minutes' => (int) $values['no_report_minutes'],
+            'no_report_minutes' => (int) $values['no_report_minutes'], 'reboot_pending_days' => (int) $values['reboot_pending_days'],
         ], static fn (int|float $value, string $key): bool => $value !== $defaults->{$key}, ARRAY_FILTER_USE_BOTH);
         if ($mounts !== []) {
             $settings['mounts'] = $mounts;

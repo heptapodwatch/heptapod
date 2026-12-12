@@ -24,14 +24,14 @@ final readonly class ServerReader
 {
     /**
      * The list's sort keys and their SQL order; `-key` reverses one. The first click puts what needs attention on top:
-     * status an open issue, No report, Awaiting, Reporting; disk (the fullest shown mount now), RAM (the 24-hour peak) and
+     * status an open issue, No report, Warning (a reboot pending for long), Awaiting, Reporting; disk (the fullest shown mount now), RAM (the 24-hour peak) and
      * Waiting highest first; last report oldest first. Waiting sorts by the number the column shows: the waited share,
      * and after every server with PSI the others by their share of samples over the load threshold. Servers without the
      * value come last either way; ties go by name.
      */
     public const array SortKeys = [
         'name' => ['lower(name)'],
-        'status' => ["CASE WHEN needs_attention THEN 0 WHEN state = 'no_report' THEN 1 WHEN state = 'awaiting' THEN 2 ELSE 3 END"],
+        'status' => ["CASE WHEN needs_attention THEN 0 WHEN state = 'no_report' THEN 1 WHEN reboot_pending THEN 2 WHEN state = 'awaiting' THEN 3 ELSE 4 END"],
         // The used share of the first of `disks`: the very mount and number the Disk column shows.
         'disk' => ["-((disks->0->>'used')::float8)"],
         'memory' => ['-memory_peak'],
@@ -44,6 +44,16 @@ final readonly class ServerReader
     private const string StateSql = "CASE WHEN servers.last_report_at IS NULL THEN 'awaiting'
         WHEN servers.last_report_at < ?::timestamptz - make_interval(mins => coalesce((servers.settings->>'no_report_minutes')::int, ?)) THEN 'no_report'
         ELSE 'reporting' END";
+
+    /**
+     * The Warning "Reboot pending": the agent has reported a required reboot for the server's reboot_pending_days or
+     * longer (0 never); bindings as StateSql's (stateBindings) plus the default days (rebootBindings).
+     */
+    private const string RebootPendingSql = 'coalesce(servers.reboot_required_since <= ?::timestamptz - make_interval(days => coalesce((servers.settings->>\'reboot_pending_days\')::int, ?))
+        AND coalesce((servers.settings->>\'reboot_pending_days\')::int, ?) > 0, false)';
+
+    /** The list filter for servers with a reboot pending for long (RebootPendingSql). */
+    public const string Warning = 'warning';
 
     /** The list filter for servers with an open issue ("Needs attention"). */
     public const string NeedsAttention = 'attention';
@@ -113,6 +123,8 @@ final readonly class ServerReader
     {
         if ($state === self::NeedsAttention) {
             $query->where('needs_attention', true);
+        } elseif ($state === self::Warning) {
+            $query->where('reboot_pending', true);
         } else {
             $query->where('state', $state);
         }
@@ -136,7 +148,8 @@ final readonly class ServerReader
         $open = DB::table('server_issues')->whereNull('resolved_at')->distinct()->select('server_id');
         $matches = Server::customers(DB::table('servers'))->leftJoinSub($open, 'open', 'open.server_id', '=', 'servers.id')
             ->select(['servers.id', 'servers.name', 'servers.hostname', 'servers.ips', 'servers.snoozed_until'])
-            ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now));
+            ->selectRaw('open.server_id IS NOT NULL AS needs_attention')->selectRaw(self::StateSql.' AS state', $this->stateBindings($now))
+            ->selectRaw(self::RebootPendingSql.' AS reboot_pending', $this->rebootBindings($now));
         $this->search($matches, $search);
         [$rank, $rankBindings] = $search->rank($this->searchFields());
         $matches->selectRaw($rank.' AS search_rank', $rankBindings);
@@ -182,6 +195,18 @@ final readonly class ServerReader
     private function stateBindings(CarbonImmutable $now): array
     {
         return [$now->utc()->format('Y-m-d H:i:s.uP'), config()->integer('servers.thresholds.no_report_minutes')];
+    }
+
+    /**
+     * The bindings of RebootPendingSql: now and the default reboot_pending_days, twice.
+     *
+     * @return list<string|int>
+     */
+    private function rebootBindings(CarbonImmutable $now): array
+    {
+        $days = config()->integer('servers.thresholds.reboot_pending_days');
+
+        return [$now->utc()->format('Y-m-d H:i:s.uP'), $days, $days];
     }
 
     /** ServerIssueKind order as a Postgres array, for array_position. */
@@ -237,6 +262,14 @@ final readonly class ServerReader
         $row = $this->row($item);
 
         return [$row, $this->metrics->fromRow($item, $row)];
+    }
+
+    /** Since when the own host has needed a reboot, once that is the Warning (RebootPendingSql); null otherwise or before it is recorded. */
+    public function hostRebootPendingSince(CarbonImmutable $now): ?CarbonImmutable
+    {
+        $since = DB::table('servers')->where('own_host', true)->whereRaw(self::RebootPendingSql, $this->rebootBindings($now))->value('reboot_required_since');
+
+        return is_string($since) ? CarbonImmutable::parse($since) : null;
     }
 
     /** The server the site runs on; null while it is not linked. */
@@ -297,6 +330,7 @@ final readonly class ServerReader
                 ORDER BY array_position(?::text[], i.kind::text), i.scope), '[]') FROM server_issues i WHERE i.server_id = servers.id AND i.resolved_at IS NULL) AS issues",
                 [$this->kindOrder()])
             ->selectRaw(self::StateSql.' AS state', $this->stateBindings($now))
+            ->addSelect('servers.reboot_required_since')->selectRaw(self::RebootPendingSql.' AS reboot_pending', $this->rebootBindings($now))
             // The newest sample's shown disks (its disk_used map without the ignored mounts), fullest first, ties by name.
             ->selectRaw("(SELECT coalesce(jsonb_agg(jsonb_build_object('mount', d.key, 'used', d.value::float8) ORDER BY d.value::float8 DESC, d.key), '[]')
                 FROM jsonb_each_text(latest.disk_used) d WHERE NOT jsonb_exists(coalesce(servers.settings->'ignored_mounts', '[]'::jsonb), d.key)) AS disks");
@@ -340,12 +374,12 @@ final readonly class ServerReader
 
     private function row(object $row): ServerRowData
     {
-        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, disks: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string} $row */
+        /** @var object{id: int, name: string, last_report_at: string|null, agent_version: string|null, settings: string, held_samples: string, disks: string, site_count: int, hostname: string|null, agent_os: string|null, agent_arch: string|null, agent_distro: string|null, agent_kernel: string|null, ips: string|null, observed_at: string|null, metrics: string|null, state: string, snoozed_until: string|null, issues: string, reboot_required_since: string|null, reboot_pending: bool} $row */
         /** @var list<array{id: int, kind: string, scope: string, opened_at: string, values: array<string, string|int|float>}> $open */
         $open = json_decode($row->issues, true, flags: JSON_THROW_ON_ERROR);
         $issues = array_map(static fn (array $issue): ServerIssueData => new ServerIssueData($issue['id'], ServerIssueKind::from($issue['kind']), $issue['scope'],
             CarbonImmutable::parse($issue['opened_at'])->toIso8601String(), $issue['values']), $open);
-        /** @var array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>} $settings */
+        /** @var array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, reboot_pending_days?: int, ignored_mounts?: list<string>} $settings */
         $settings = json_decode($row->settings, true, flags: JSON_THROW_ON_ERROR);
         $ignored = $settings['ignored_mounts'] ?? [];
         /** @var list<string> $ips */
@@ -356,7 +390,8 @@ final readonly class ServerReader
             $row->observed_at === null || $row->metrics === null ? null : ServerValuesData::fromSample($row->observed_at, $row->metrics, $ignored),
             ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
             $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
-            $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks));
+            $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks),
+            $row->reboot_pending && $row->reboot_required_since !== null ? CarbonImmutable::parse($row->reboot_required_since)->toIso8601String() : null);
     }
 
     /**

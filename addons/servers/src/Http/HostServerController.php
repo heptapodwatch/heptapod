@@ -53,7 +53,7 @@ final class HostServerController
     public function update(#[CurrentUser] Authenticatable $user, Request $request, ServersAccess $access, HostServer $host, UpdateServerSettings $update): RedirectResponse
     {
         $server = $this->host($user, $access, $host);
-        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string} $values */
+        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string} $values */
         $values = Validator::make(['name' => $server->name, ...$request->except('name')], UpdateServerSettings::rules())->validate();
         $update($server, $values);
 

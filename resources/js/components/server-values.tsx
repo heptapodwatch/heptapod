@@ -30,20 +30,44 @@ export function isServerSnoozed(
     );
 }
 
+/** The whole days since a reboot became required, as the Warning names them. */
+export function rebootPendingDays(since: string, now: number): number {
+    return Math.floor((now - Date.parse(since)) / 86_400_000);
+}
+
 /**
  * The server's state: its first open issue by plain name in the Failed colour ("No report" in the Check error shape,
- * never Down), "+N" for more, else what the instance hears from it. A snoozed server carries the snoozed mark.
+ * never Down), "+N" for more; else a reboot pending for long as a Warning while it reports; else what the instance
+ * hears from it. A snoozed server carries the snoozed mark.
  */
 export function ServerStateBadge({
     server,
 }: {
-    server: Pick<ServerRow, 'state' | 'snoozed_until'> & {
+    server: Pick<
+        ServerRow,
+        'state' | 'snoozed_until' | 'reboot_pending_since'
+    > & {
         issues: Pick<ServerRow['issues'][number], 'kind'>[];
     };
 }) {
     const { t } = useTranslation();
     const [issue, ...more] = server.issues;
-    const snoozed = isServerSnoozed(server, Date.now());
+    const now = Date.now();
+    const snoozed = isServerSnoozed(server, now);
+    if (
+        issue === undefined &&
+        server.state === 'reporting' &&
+        server.reboot_pending_since !== null
+    )
+        return (
+            <StatusBadge
+                state="warning"
+                label={t('servers.reboot_pending', {
+                    count: rebootPendingDays(server.reboot_pending_since, now),
+                })}
+                snoozed={snoozed}
+            />
+        );
     if (issue === undefined)
         return <StatusBadge {...stateBadge[server.state]} snoozed={snoozed} />;
     const name = t(`servers.issue.${issue.kind}`);

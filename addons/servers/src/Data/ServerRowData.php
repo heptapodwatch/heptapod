@@ -19,6 +19,7 @@ final class ServerRowData extends Data
      * @param  string|null  $snoozed_until  alerts wait until then while it is in the future
      * @param  list<array{mount: string, used: float}>  $disks  the newest sample's shown disks with a size, fullest first, ties by name: the list's Disk column shows and sorts by the first
      * @param  array{memory: float|null, disks: array<string, float>}  $held  the level each alert compares (EvaluateServerIssues::heldLevel), unrounded: null or left out while the streak is broken
+     * @param  string|null  $reboot_pending_since  since when a reboot is required, only once that is the Warning (thresholds.reboot_pending_days)
      */
     public function __construct(
         public readonly int $id,
@@ -40,5 +41,6 @@ final class ServerRowData extends Data
         public readonly ?string $snoozed_until,
         public readonly array $held,
         public readonly array $disks,
+        public readonly ?string $reboot_pending_since,
     ) {}
 }
