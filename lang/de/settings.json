@@ -264,7 +264,6 @@
     "Preserve an off-host backup and the required keys before upgrading. Restore on a fresh instance with the same revision.": "Vor einem Upgrade eine externe Sicherung anlegen und die nötigen Schlüssel aufbewahren. Auf einer neuen Instanz mit derselben Revision wiederherstellen.",
     "Current database size.": "Aktuelle Datenbankgröße.",
     "Open Database": "Datenbank öffnen",
-    "Database growth": "Datenbankwachstum",
     "No database size sample yet": "Noch keine Messung der Datenbankgröße",
     "The scheduler records the first sample within the hour.": "Der Zeitplaner erfasst die erste Messung innerhalb einer Stunde.",
     "Measured once a day; projected from the last week of intake and the retention that is enforced.": "Einmal täglich gemessen; hochgerechnet aus dem Zuwachs der letzten Woche und der Aufbewahrung, die tatsächlich gilt.",
