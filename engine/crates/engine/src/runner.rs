@@ -128,7 +128,8 @@ async fn build_runtime(
     let encrypter = env.encrypter().context("invalid APP_KEY configuration")?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
 
-    let availability = CheckTypeAvailability::new(env.mail_delivery_enabled, &encrypter);
+    let availability =
+        CheckTypeAvailability::new(env.mail_delivery_enabled, env.browser_enabled, &encrypter);
     let claim_service = Arc::new(DbClaimService::new(
         pool.clone(),
         live.clone(),
@@ -816,6 +817,7 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
     let availability = CheckTypeAvailability::new(
         env.mail_delivery_enabled,
+        env.browser_enabled,
         &env.encrypter().context("invalid APP_KEY configuration")?,
     );
     let claim_service = DbClaimService::new(pool, live, availability);
