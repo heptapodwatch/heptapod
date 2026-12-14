@@ -4,7 +4,7 @@ description: Verify that a site's outbound mail actually arrives by sending sche
 ---
 
 :::caution
-Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`), and enable **Mail delivery (experimental)** in **Settings → General**.
+Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler engine`), and enable **Mail delivery (experimental)** in **Settings → General**.
 :::
 
 Sending an email from your app only proves that the app handed the message to an SMTP server or mail API. The mail delivery check verifies the full delivery path by having your site send a scheduled canary email to a mail relay that reports each arrival back to Heptapod. If a provider account locks up, SMTP credentials expire, a queue worker stalls, or DNS authentication breaks, Heptapod catches it.

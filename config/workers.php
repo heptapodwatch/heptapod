@@ -21,7 +21,7 @@ return [
     | plain `php artisan queue:work` processes with these options; the worker memory budget, System health and the
     | dev queue reset read the same list. Each queue belongs to exactly one pool. A pool of 0 processes starts no
     | program; only a check pool whose check types all run on the Rust engine may be 0. checks-fast keeps at least one
-    | process: PHP alone runs mail delivery checks and the control probe there.
+    | process: PHP alone runs the control probe there.
     */
 
     'pools' => [

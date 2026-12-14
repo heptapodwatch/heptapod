@@ -129,7 +129,7 @@ if (is_string($rustEngineCheckTypesValue) && trim($rustEngineCheckTypesValue) !=
     if (in_array(CheckKey::Lighthouse->value, $rustEngineCheckTypes, true)) {
         throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists lighthouse, which runs on PHP only; remove it.');
     }
-    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => ! in_array($key, [CheckKey::MailDelivery, CheckKey::Lighthouse], true)));
+    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => $key !== CheckKey::Lighthouse));
     $unknownRustEngineTypes = array_diff($rustEngineCheckTypes, $rustEngineTypes);
     if ($unknownRustEngineTypes !== []) {
         throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists unknown check types: '.implode(', ', $unknownRustEngineTypes).'. Use a comma list of: '.implode(', ', $rustEngineTypes).'.');

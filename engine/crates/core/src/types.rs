@@ -39,6 +39,7 @@ impl CheckKey {
         CheckKey::Cron,
         CheckKey::ApplicationHealth,
         CheckKey::Sitemap,
+        CheckKey::MailDelivery,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -81,7 +82,7 @@ impl CheckKey {
             Self::Dns | Self::Domain => 120,
             Self::CertificateHealth | Self::ApplicationHealth | Self::Cron => 30,
             Self::Lighthouse => 170,
-            Self::MailDelivery => 60,
+            Self::MailDelivery => 10,
         }
     }
 

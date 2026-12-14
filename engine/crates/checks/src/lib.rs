@@ -6,6 +6,7 @@ pub mod cron;
 pub mod dns;
 pub mod domain;
 pub mod lighthouse;
+pub mod mail_delivery;
 pub mod performance;
 pub mod registry;
 pub mod sitemap;

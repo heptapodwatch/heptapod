@@ -11,8 +11,8 @@ use heptapod_checks::{
 };
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
-    CheckDataMaintenance, ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv,
-    LiveSignalPublisher, RedisConfig, RetentionPolicy,
+    CheckDataMaintenance, CheckTypeAvailability, ClaimedCheck, DbClaimService, DbResultRecorder,
+    EngineEnv, LiveSignalPublisher, RedisConfig, RetentionPolicy,
 };
 use heptapod_http::{
     GuardedHttpClient, GuardedHttpClientConfig, GuardedTlsFetcher, SystemTargetResolver,
@@ -128,12 +128,18 @@ async fn build_runtime(
     let encrypter = env.encrypter().context("invalid APP_KEY configuration")?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
 
-    let claim_service = Arc::new(DbClaimService::new(pool.clone(), live.clone()));
+    let availability = CheckTypeAvailability::new(env.mail_delivery_enabled, &encrypter);
+    let claim_service = Arc::new(DbClaimService::new(
+        pool.clone(),
+        live.clone(),
+        availability.clone(),
+    ));
     let recorder = Arc::new(DbResultRecorder::new(
         pool.clone(),
         encrypter.clone(),
         env.raw_retention_days,
         live.clone(),
+        availability,
     ));
 
     let resolver = Arc::new(SystemTargetResolver);
@@ -808,7 +814,11 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let owned_types = resolve_owned_types(&cfg.owned_types, &env);
     let pool = env.db.connect_pool().await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
-    let claim_service = DbClaimService::new(pool, live);
+    let availability = CheckTypeAvailability::new(
+        env.mail_delivery_enabled,
+        &env.encrypter().context("invalid APP_KEY configuration")?,
+    );
+    let claim_service = DbClaimService::new(pool, live, availability);
 
     // A debug claim must not advertise ownership: PHP would give these types up for 60 s with no daemon running them.
     let claimed = claim_service

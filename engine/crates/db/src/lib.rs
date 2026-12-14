@@ -1,3 +1,4 @@
+pub mod availability;
 pub mod claim;
 pub mod config;
 pub mod error;
@@ -9,6 +10,7 @@ pub mod maintenance;
 mod outbox;
 pub mod recorder;
 
+pub use availability::CheckTypeAvailability;
 pub use claim::{AttemptControl, ClaimedCheck, DbClaimService, GapRecoveryState};
 pub use config::{DbConfig, EngineEnv, RedisConfig, ReverbConfig, parse_check_types};
 pub use error::DbError;

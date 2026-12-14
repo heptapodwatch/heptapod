@@ -246,7 +246,7 @@ Per-service default caps total 3968 MiB with browser services and 2304 MiB witho
 | Lighthouse |             1536 |
 | Proxy      |              128 |
 
-The worker service runs supervisord and one `php artisan queue:work` program per pool in `config/workers.php`: `checks-fast`, `checks-crawl`, one dedicated `checks-browser`, one dedicated `notifications`, one shared `icons,reports`, and one dedicated `broadcasts`. While the [Rust check engine](#rust-check-engine) runs the checks (the default), PHP keeps one `checks-fast` worker for mail delivery checks and the monitor outage control probe, and no crawl worker: five queue workers in all. `HEPTAPOD_FAST_CONCURRENCY` sizes the `checks-fast` pool (at least 1); it runs uptime, performance, certificate, DNS, domain, cron and application health checks for the types PHP runs, one at a time per worker. Each extra worker adds 80 MiB to the worker budget. `HEPTAPOD_CRAWL_CONCURRENCY` sizes only the crawl pool; 0 is allowed only while the engine runs every crawl type. The browser pool stays at one worker because the Lighthouse service admits one audit at a time. `WORKER_MEMORY_LIMIT` sets the shared worker service cap (these variables live in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once):
+The worker service runs supervisord and one `php artisan queue:work` program per pool in `config/workers.php`: `checks-fast`, `checks-crawl`, one dedicated `checks-browser`, one dedicated `notifications`, one shared `icons,reports`, and one dedicated `broadcasts`. While the [Rust check engine](#rust-check-engine) runs the checks (the default), PHP keeps one `checks-fast` worker for the monitor outage control probe, and no crawl worker: five queue workers in all. `HEPTAPOD_FAST_CONCURRENCY` sizes the `checks-fast` pool (at least 1); it runs uptime, performance, certificate, DNS, domain, cron and application health checks for the types PHP runs, one at a time per worker. Each extra worker adds 80 MiB to the worker budget. `HEPTAPOD_CRAWL_CONCURRENCY` sizes only the crawl pool; 0 is allowed only while the engine runs every crawl type. The browser pool stays at one worker because the Lighthouse service admits one audit at a time. `WORKER_MEMORY_LIMIT` sets the shared worker service cap (these variables live in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once):
 
 | Checks run by               | `HEPTAPOD_FAST_CONCURRENCY` | `HEPTAPOD_CRAWL_CONCURRENCY` | `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` | `WORKER_MEMORY_LIMIT` | All-service caps without/with browser |
 | --------------------------- | --------------------------: | ---------------------------: | -------------------------------: | --------------------: | ------------------------------------: |
@@ -737,8 +737,8 @@ image, so it always runs the revision of the PHP code whose schema and queue pay
 
 `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` in `.env.prod` selects the check types it runs, as a comma list. The default, which
 `.env.prod.example` ships and `install.sh` writes, is every type but `lighthouse`:
-`uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content`. Mail
-delivery and Lighthouse checks always run in PHP; the engine refuses `lighthouse` in the list. An empty list keeps every
+`uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery`.
+Lighthouse checks always run in PHP; the engine refuses `lighthouse` in the list. An empty list keeps every
 type on the PHP workers; the engine then idles: it claims nothing, writes no heartbeat and holds one database connection.
 Notification delivery, reports, backups, maintenance and the dispatcher's health duties stay in PHP.
 
@@ -757,7 +757,7 @@ with the PHP pools of the first row below runs every check in PHP. Apply it with
 (`sudo ./scripts/upgrade.sh`) or now with `sudo docker compose --env-file .env.prod up -d --wait`. Compose recreates
 every app role with the new list; the worker drains its running jobs first (up to 1275 s while a crawl runs). Valid
 types are `uptime`, `performance`, `certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `cron`,
-`application_health` and `sitemap`. `lighthouse` and `mail_delivery` always run on PHP; listing `lighthouse` is refused
+`application_health`, `sitemap` and `mail_delivery`. `lighthouse` always runs on PHP; listing it is refused
 like an unknown type. An unknown type stops every PHP role at boot and the engine at start; an upgrade refuses it in the
 candidate check, before maintenance. PHP takes types back as soon as its roles run without
 them in the list.
@@ -824,7 +824,7 @@ ends as a check error, not a killed container. Raise the pools again before swit
 `HEPTAPOD_CRAWL_CONCURRENCY=0` (the default row) starts no crawl worker: measured idle on the worker, that is one process
 of about 62 MiB less, and its budget drops from 920m to 560m. The worker refuses to start, and an upgrade refuses before
 maintenance, unless `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` lists `broken_links`, `mixed_content` and `sitemap`.
-`HEPTAPOD_FAST_CONCURRENCY` stays at least 1: PHP alone runs mail delivery checks and the monitor outage control probe in
+`HEPTAPOD_FAST_CONCURRENCY` stays at least 1: PHP alone runs the monitor outage control probe in
 that pool, and `lighthouse` keeps its browser worker. With no crawl worker PHP never takes these three types back. During
 an engine outage their due checks wait, and a "Run now" waits too, until the engine runs again; it then runs the
 overdue checks, spread out as after any gap of more than five minutes. For a longer outage, let PHP run them: set

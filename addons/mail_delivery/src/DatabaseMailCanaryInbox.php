@@ -72,13 +72,15 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
      * Records an evaluation at $at and returns since when the check has been watching: the first evaluation, or the first
      * one after a silence longer than GapMinutes (check or site paused, check turned off, scheduler stopped), so that time
      * never counts as missing mail. A relay or feature coming back restarts watching explicitly (restartWatching), however short.
+     * An evaluation older than the recorded one (a revoked run finishing late) moves neither clock back.
      */
     public function watch(int $checkId, CarbonImmutable $at): CarbonImmutable
     {
         $now = $at->format('Y-m-d H:i:s.uP');
         $row = DB::selectOne('UPDATE mail_delivery_inboxes SET watching_since = CASE WHEN evaluated_at IS NULL OR evaluated_at < ?
-            THEN ?::timestamptz ELSE watching_since END, evaluated_at = ? WHERE check_id = ? RETURNING watching_since',
-            [$at->subMinutes(self::GapMinutes)->format('Y-m-d H:i:s.uP'), $now, $now, $checkId]);
+            THEN ?::timestamptz ELSE watching_since END, evaluated_at = ? WHERE check_id = ? AND (evaluated_at IS NULL OR evaluated_at < ?)
+            RETURNING watching_since', [$at->subMinutes(self::GapMinutes)->format('Y-m-d H:i:s.uP'), $now, $now, $checkId, $now])
+            ?? DB::selectOne('SELECT watching_since FROM mail_delivery_inboxes WHERE check_id = ?', [$checkId]);
         if (! is_object($row) || ! isset($row->watching_since) || ! is_string($row->watching_since)) {
             throw new \LogicException('Watching needs the inbox.');
         }

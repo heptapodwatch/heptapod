@@ -12,6 +12,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{FromRow, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
+use crate::availability::CheckTypeAvailability;
 use crate::error::DbError;
 use crate::incidents::{
     IncidentApplyContext, apply_incident_transitions, dependent_check_ids, incident_is_grouped,
@@ -96,6 +97,7 @@ pub struct DbResultRecorder {
     encrypter: LaravelEncrypter,
     raw_retention_days: i64,
     live: LiveSignalPublisher,
+    availability: CheckTypeAvailability,
 }
 
 impl std::fmt::Debug for DbResultRecorder {
@@ -112,17 +114,25 @@ impl DbResultRecorder {
         encrypter: LaravelEncrypter,
         raw_retention_days: i64,
         live: LiveSignalPublisher,
+        availability: CheckTypeAvailability,
     ) -> Self {
         Self {
             pool,
             encrypter,
             raw_retention_days: raw_retention_days.max(1),
             live,
+            availability,
         }
     }
 
     pub fn with_defaults(pool: PgPool, encrypter: LaravelEncrypter) -> Self {
-        Self::new(pool, encrypter, 30, LiveSignalPublisher::noop())
+        Self::new(
+            pool,
+            encrypter,
+            30,
+            LiveSignalPublisher::noop(),
+            CheckTypeAvailability::default(),
+        )
     }
 
     /// Records a check execution result inside a single PostgreSQL transaction, retrying once on
@@ -319,8 +329,11 @@ impl DbResultRecorder {
             }
         }
 
-        // 3. Inactive check.
-        if !check.enabled || site.paused_at.is_some() {
+        // 3. Inactive check (Check::isActive(), the type's availability included).
+        if !check.enabled
+            || site.paused_at.is_some()
+            || !self.availability.is_available(&mut tx, check_key).await?
+        {
             if let Some(active_run_id) = check.active_run_id {
                 finalizer
                     .discard(&mut tx, active_run_id, run.claim_token)

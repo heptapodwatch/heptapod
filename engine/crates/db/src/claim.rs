@@ -11,6 +11,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{FromRow, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
+use crate::availability::CheckTypeAvailability;
 use crate::error::DbError;
 use crate::internal::{
     SiteAlertOverrides, awaits_confirming_run, decrypt_execution_secrets,
@@ -41,6 +42,7 @@ pub struct GapRecoveryState {
 pub struct DbClaimService {
     pool: PgPool,
     live: LiveSignalPublisher,
+    availability: CheckTypeAvailability,
     gap_state: Mutex<Option<GapRecoveryState>>,
 }
 
@@ -51,16 +53,25 @@ impl std::fmt::Debug for DbClaimService {
 }
 
 impl DbClaimService {
-    pub fn new(pool: PgPool, live: LiveSignalPublisher) -> Self {
+    pub fn new(
+        pool: PgPool,
+        live: LiveSignalPublisher,
+        availability: CheckTypeAvailability,
+    ) -> Self {
         Self {
             pool,
             live,
+            availability,
             gap_state: Mutex::new(None),
         }
     }
 
     pub fn with_defaults(pool: PgPool) -> Self {
-        Self::new(pool, LiveSignalPublisher::noop())
+        Self::new(
+            pool,
+            LiveSignalPublisher::noop(),
+            CheckTypeAvailability::default(),
+        )
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -110,10 +121,18 @@ impl DbClaimService {
             return Ok(Vec::new());
         }
 
+        let mut tx = self.pool.begin().await?;
+        // PHP's Check::active(): no claim, gap recovery included, for a type that cannot run now.
+        let owned_types = self
+            .availability
+            .available_types(&mut tx, owned_types)
+            .await?;
+        if owned_types.is_empty() {
+            tx.rollback().await?;
+            return Ok(Vec::new());
+        }
         let type_names: Vec<&str> = owned_types.iter().map(|k| k.as_str()).collect();
         let initial_gap = self.gap_state.lock().ok().and_then(|guard| guard.clone());
-
-        let mut tx = self.pool.begin().await?;
         let at = match now {
             Some(ts) => ts,
             None => {
@@ -484,7 +503,14 @@ impl DbClaimService {
             DbError::Invariant(format!("attempt for claim_token {claim_token} not found"))
         })?;
 
-        if !check.enabled || site.paused_at.is_some() {
+        let check_key: CheckKey = check
+            .check_type
+            .parse()
+            .map_err(|_| DbError::Invariant(format!("unknown check type: {}", check.check_type)))?;
+        if !check.enabled
+            || site.paused_at.is_some()
+            || !self.availability.is_available(&mut tx, check_key).await?
+        {
             sqlx::query(
                 "UPDATE check_run_attempts SET phase = 'skipped', finished_at = $2, note = 'check_unavailable' WHERE id = $1",
             )
@@ -540,10 +566,6 @@ impl DbClaimService {
             ));
         }
 
-        let check_key: CheckKey = check
-            .check_type
-            .parse()
-            .map_err(|_| DbError::Invariant(format!("unknown check type: {}", check.check_type)))?;
         let timeout_seconds = check_key.timeout_seconds();
         let running_lease = ExecutionBudget::running_lease_seconds(timeout_seconds);
 
