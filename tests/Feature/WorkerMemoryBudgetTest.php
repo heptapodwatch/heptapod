@@ -163,5 +163,7 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
     $programs = parse_ini_file($path, true, INI_SCANNER_RAW);
     expect($programs['program:dispatcher']['command'])->toBe("php {$artisan} heptapod:dispatch")
         ->and($programs['program:scheduler']['command'])->toBe('sh '.base_path('docker/prod/scheduler.sh'))
+        // The loop drains its in-flight runs only when SIGTERM reaches it alone.
+        ->and($programs['program:scheduler']['stopasgroup'])->toBe('false')
         ->and($programs['group:workers']['programs'])->toEndWith(',broadcasts,dispatcher,scheduler');
 });
