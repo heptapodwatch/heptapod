@@ -333,7 +333,7 @@ impl System {
             sample_id: new_sample_id()?,
             observed_at: now.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
             agent: AgentInfo {
-                version: cap_runes(VERSION, 32),
+                version: cap_runes(&VERSION, 32),
                 os: "linux".to_owned(),
                 arch: agent_arch().to_owned(),
                 distro: cap_runes(distro, 64),

@@ -126,7 +126,7 @@ impl HttpSender {
             .header("Authorization", &format!("Bearer {}", self.token))
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .header("User-Agent", &format!("heptapod-agent/{VERSION}"))
+            .header("User-Agent", &format!("heptapod-agent/{}", *VERSION))
             .send(body);
 
         let mut response = match response {

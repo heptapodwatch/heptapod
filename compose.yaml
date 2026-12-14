@@ -330,8 +330,6 @@ services:
             context: .
             dockerfile: docker/prod/Dockerfile
             target: host-agent
-            args:
-                HEPTAPOD_VERSION: dev
         # Rootless Podman cannot make the submounts of / read-only, so they stay writable; production Docker makes them
         # read-only and the agent refuses to report without that. Dev stacks only.
         command: ['--host-root', '/host', '--allow-writable-host-mounts']
