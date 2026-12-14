@@ -12,6 +12,7 @@ import {
 import { EmptyState } from '@/components/empty-state';
 import { InfoTooltip } from '@/components/info-tooltip';
 import { StatTile } from '@/components/stat-tile';
+import { TextLink } from '@/components/text-link';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     ChartContainer,
@@ -24,6 +25,8 @@ import { ListHeader, ListRow } from '@/components/ui/table';
 import { useFormat } from '@/hooks/use-format';
 
 type Growth = Heptapod.SystemHealth.DatabaseGrowthData;
+const databaseDiskDocsUrl =
+    'https://heptapod.watch/docs/running-it/configuration/#storage-backups-and-history-retention';
 
 const classLabels: Record<Heptapod.Enums.DatabaseDataClass, string> = {
     check_results: 'system.data_class.check_results',
@@ -143,21 +146,32 @@ export function DatabaseGrowth({ growth }: { growth: Growth | null }) {
                             : format.bytes(disk.freeBytes)
                     }
                     meta={
-                        disk.path === null
-                            ? t(
-                                  'The database disk is not visible to Heptapod. Set HEPTAPOD_POSTGRES_DATA_PATH to a folder on that disk.',
-                              )
-                            : disk.failure !== null
-                              ? t(`disk.read_failure.${disk.failure}`, {
-                                    path: disk.path,
-                                })
-                              : disk.fillsOn !== null
-                                ? t('The disk would fill around :date', {
-                                      date: calendarDay(day(disk.fillsOn)),
-                                  })
-                                : t('Fits for a year with :size to spare', {
-                                      size: format.bytes(disk.spareBytes ?? 0),
-                                  })
+                        disk.path === null ? (
+                            <>
+                                {t(
+                                    'Heptapod cannot see the disk the database is on.',
+                                )}{' '}
+                                <TextLink
+                                    external
+                                    variant="secondary"
+                                    href={databaseDiskDocsUrl}
+                                >
+                                    {t('How to show its free space')}
+                                </TextLink>
+                            </>
+                        ) : disk.failure !== null ? (
+                            t(`disk.read_failure.${disk.failure}`, {
+                                path: disk.path,
+                            })
+                        ) : disk.fillsOn !== null ? (
+                            t('The disk would fill around :date', {
+                                date: calendarDay(day(disk.fillsOn)),
+                            })
+                        ) : (
+                            t('Fits for a year with :size to spare', {
+                                size: format.bytes(disk.spareBytes ?? 0),
+                            })
+                        )
                     }
                 />
             </div>
