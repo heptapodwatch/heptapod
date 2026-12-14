@@ -26,6 +26,7 @@ enum SystemIssueKind: string
     case ChannelFailing = 'channel_failing';
     case MonitorOutage = 'monitor_outage';
     case SiteDeletionStuck = 'site_deletion_stuck';
+    /** The Rust engine has not run a listed check type for ten minutes; named when it covered only types without a PHP worker. */
     case ChecksWaitingForEngine = 'checks_waiting_for_engine';
     // Heptapod's own host (System → Server): its open server issues, mirrored (HostServer). Scope: the mount, else empty.
     case HostNoReport = 'host_no_report';
@@ -52,7 +53,7 @@ enum SystemIssueKind: string
                 ? 'system_issue.monitor_outage.dns.title'
                 : 'system_issue.monitor_outage.network.title',
             self::SiteDeletionStuck => 'A site deletion is not finishing',
-            self::ChecksWaitingForEngine => 'Checks wait for the stopped check engine',
+            self::ChecksWaitingForEngine => 'The check engine is not running',
             self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.title',
         };
     }
@@ -79,7 +80,7 @@ enum SystemIssueKind: string
                 ? 'system_issue.monitor_outage.dns.action'
                 : 'system_issue.monitor_outage.network.action',
             self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
-            self::ChecksWaitingForEngine => 'Broken link, mixed content and sitemap checks wait until the check engine runs again, because no PHP worker runs them. Start the engine service, or set HEPTAPOD_CRAWL_CONCURRENCY to 1 or more.',
+            self::ChecksWaitingForEngine => 'PHP workers run its check types meanwhile, more slowly. With HEPTAPOD_CRAWL_CONCURRENCY=0, broken link, mixed content and sitemap checks wait instead. Start the engine service and read its log.',
             self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.action',
         };
     }

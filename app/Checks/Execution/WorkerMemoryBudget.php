@@ -21,11 +21,11 @@ final class WorkerMemoryBudget
 
     public const int ActiveJobsMiB = 64;
 
-    /** Crawl worker PHP memory_limit (MiB) of the default profile (hosts with 6 GiB or more); WORKER_MEMORY_LIMIT 1640m. */
+    /**
+     * Crawl worker PHP memory_limit (MiB) without HEPTAPOD_CRAWL_MEMORY_LIMIT_MB: the PHP pools of an install from before
+     * the engine default, whose WORKER_MEMORY_LIMIT falls back to 1640m in compose.prod.yaml.
+     */
     public const int DefaultCrawlPhpLimitMiB = 768;
-
-    /** Crawl worker PHP memory_limit (MiB) of the small profile (hosts below 6 GiB); WORKER_MEMORY_LIMIT 1320m. */
-    public const int SmallCrawlPhpLimitMiB = 512;
 
     /** The setting operators raise when a crawl stops at its PHP limit. */
     public const string CrawlLimitSetting = 'HEPTAPOD_CRAWL_MEMORY_LIMIT_MB';

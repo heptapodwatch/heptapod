@@ -27,7 +27,7 @@ When running without a host Rust toolchain, execute those commands inside the pi
 
 - **Zero schema changes**: Laravel migrations are the sole owner of the Postgres schema. Rust never runs DDL migrations outside daily `check_runs_YYYY_MM_DD` partition maintenance (disabled by default via `HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE=false`).
 - **Coexistence & liveness**:
-  - `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` defaults to empty; PHP only relinquishes a check type while a fresh `rust-engine:*` heartbeat exists in `dispatcher_heartbeats`.
+  - `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` is empty in code (config, compose), so an `.env.prod` without it runs PHP; `.env.prod.example` holds the release default (every type but `lighthouse`) that install writes and upgrade adds when the key is missing. PHP only relinquishes a pooled check type while a fresh `rust-engine:*` heartbeat exists in `dispatcher_heartbeats`; a type with no PHP worker (crawl pool 0) waits for the engine.
   - Rust heartbeats use the `rust-engine:` prefix and are excluded from PHP dispatcher-health and gap-recovery queries.
   - When `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` is empty, the Rust engine writes no heartbeat and runs no maintenance.
 - **Exact DB invariants**:

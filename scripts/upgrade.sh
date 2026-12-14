@@ -225,6 +225,13 @@ if [ "$cap_lines" -gt 1 ] || [ "$plain_cap_lines" != "$cap_lines" ]; then
     echo 'Ambiguous worker memory cap in .env.prod: keep a single WORKER_MEMORY_LIMIT=<size> line (no export, no HORIZON_MEMORY_LIMIT), then run the upgrade again.' >&2
     exit 1
 fi
+# Unset means "not decided yet" and gets this release's default list below; a set key, also an empty one, is the
+# operator's decision and stays untouched.
+engine_key_lines=$(cap_assignments HEPTAPOD_RUST_ENGINE_CHECK_TYPES)
+if [ "$engine_key_lines" -gt 1 ] || [ "$(grep -cE '^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=' .env.prod || [ "$?" = 1 ])" != "$engine_key_lines" ]; then
+    echo 'Ambiguous HEPTAPOD_RUST_ENGINE_CHECK_TYPES in .env.prod: keep a single HEPTAPOD_RUST_ENGINE_CHECK_TYPES=<types> line (no export; empty keeps every check on PHP), then run the upgrade again.' >&2
+    exit 1
+fi
 if [ "$browser_mentions" = 0 ] && [ "$profile_mentions" = 0 ]; then
     # Legacy installations always ran Lighthouse. Preserve that behavior explicitly.
     umask 077
@@ -275,6 +282,11 @@ upgrade_exit() {
     [ "$status" -ne 0 ] || return 0
     case "$phase" in
         recorded|candidate-ready)
+            # The engine default may have rewritten .env.prod after the snapshot; the old stack keeps its own values.
+            if ! cmp -s "$previous/.env.prod" .env.prod; then
+                cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod ||
+                    echo "WARNING: could not restore .env.prod; copy $previous/.env.prod back before the next start." >&2
+            fi
             rm -f "$state/phase"
             echo 'Upgrade aborted before maintenance; old stack untouched.' >&2 ;;
         freezing|frozen|pinned)
@@ -467,6 +479,38 @@ if [ "$resume" = false ]; then
     # Only recording a new generation may retire an earlier acceptance boundary.
     rm -f "$state/release-intent"
     write_phase recorded
+    # The engine default, after the snapshot: an abort before maintenance and rollback.sh restore the pre-upgrade
+    # .env.prod, so the PHP pools come back with the release they were sized for. The candidate preflight below checks
+    # the new values.
+    if [ "$engine_key_lines" = 0 ]; then
+        engine_types=$(release_default HEPTAPOD_RUST_ENGINE_CHECK_TYPES)
+        printf '\nHEPTAPOD_RUST_ENGINE_CHECK_TYPES=%s\n' "$engine_types" >> .env.prod
+        echo "Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=$engine_types to .env.prod. To keep every check on PHP, empty it and set the PHP pools from https://heptapod.watch/docs/running-it/configuration/#rust-check-engine, then run docker compose --env-file .env.prod up -d --wait."
+        # A pool key's value; unset or empty is its code default $2, an exported or repeated definition counts as customised.
+        pool_value() {
+            [ "$(cap_assignments "$1")" -le 1 ] && [ "$(cap_assignments "$1")" = "$(grep -cE "^$1=" .env.prod || [ "$?" = 1 ])" ] || { echo customised; return; }
+            pool_text=$(sed -n "s/^$1=//p" .env.prod | tr -d "\"'")
+            printf '%s\n' "${pool_text:-$2}"
+        }
+        engine_pools=
+        for pool_key in HEPTAPOD_FAST_CONCURRENCY HEPTAPOD_CRAWL_CONCURRENCY HEPTAPOD_CRAWL_MEMORY_LIMIT_MB WORKER_MEMORY_LIMIT; do
+            pool_default=$(release_default "$pool_key")
+            engine_pools="${engine_pools:+$engine_pools }$pool_key=$pool_default"
+        done
+        case "$(pool_value HEPTAPOD_FAST_CONCURRENCY 2):$(pool_value HEPTAPOD_CRAWL_CONCURRENCY 1):$(pool_value HEPTAPOD_CRAWL_MEMORY_LIMIT_MB "$php_default_crawl_memory_limit_mb"):$(pool_value WORKER_MEMORY_LIMIT "$php_default_worker_memory_limit")" in
+            "2:1:$php_default_crawl_memory_limit_mb:$php_default_worker_memory_limit"|"2:1:$php_small_crawl_memory_limit_mb:$php_small_worker_memory_limit")
+                for pool_setting in $engine_pools; do
+                    if grep -q "^${pool_setting%%=*}=" .env.prod; then
+                        sed -i "s/^${pool_setting%%=*}=.*/$pool_setting/" .env.prod
+                    else
+                        printf '%s\n' "$pool_setting" >> .env.prod
+                    fi
+                done
+                echo "Rust check engine: set the PHP worker pools in .env.prod to $engine_pools." ;;
+            *) echo "Rust check engine: your PHP worker pool values in .env.prod stay. With the engine running every listed type, these are enough: $engine_pools." ;;
+        esac
+        sync .env.prod
+    fi
     if [ "$build" = true ]; then
         release_version=
         candidate_app="$local_repository/app:$release_sha"
