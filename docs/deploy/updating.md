@@ -31,7 +31,7 @@ sudo ./scripts/upgrade.sh --to vX.Y.Z
 
 What `scripts/upgrade.sh` does:
 
-- Checks free disk space (at least 12 GiB plus twice the current database size), worker memory budgets (`heptapod:worker-memory`), and `.env.prod` configuration while the current stack stays online.
+- Checks free disk space (at least 12 GiB plus twice the current database size), worker memory budgets (`heptapod:worker-memory`), and `.env.prod` configuration while the current stack stays online. If the release images are already pulled, the disk floor is 6 GiB instead of 12 GiB.
 - Adds this release's Rust check engine list when `.env.prod` has no `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` line. If the PHP worker pools still hold an installer default, it also sets `HEPTAPOD_FAST_CONCURRENCY=1`, `HEPTAPOD_CRAWL_CONCURRENCY=0`, `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256`, and `WORKER_MEMORY_LIMIT=560m`. Other pool values stay, and the script prints the suggested ones. A set list, including an empty one, never changes (see [Configuration](./configuration.md#rust-check-engine)).
 - Downloads and checksum-verifies the release bundle, unpacks it into `releases/<tag>`, pulls and verifies the release images, and pins immutable image digests in `.env.prod`.
 - Turns on maintenance mode, stops `worker`, `dispatcher`, `scheduler`, and `engine` gracefully, and creates a local pre-upgrade encrypted backup (retaining the latest `HEPTAPOD_UPGRADE_BACKUP_KEEP` archives, default `3`).

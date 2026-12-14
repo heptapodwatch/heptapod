@@ -215,7 +215,21 @@ case "$profiles" in
 esac
 # shellcheck source=scripts/check-disk.sh
 . "$release_dir/scripts/check-disk.sh"
-if [ "$resume" = false ]; then require_deployment_disk "$required_kb"; fi
+# Published release images already in the local store (pulled beforehand, or by a refused earlier run) need no pull
+# space: only the backup share and the database copies are reserved. A legacy install without browser keys runs Lighthouse.
+disk_minimum_kb=12582912
+if [ "$build" = false ] && [ "$resume" = false ]; then
+    release_checkout "$staged_revision"
+    if [ "$browser" = false ]; then disk_browser=false; else disk_browser=true; fi
+    if release_images_present "$disk_browser"; then
+        disk_minimum_kb=6291456
+        required_kb=$disk_minimum_kb
+        echo "Disk preflight: the release images for $release_sha are already present locally; reserving 6 GiB backup headroom plus 2 x the database size, no image pull space."
+    else
+        echo "Disk preflight: reserving 6 GiB for the image pull and 6 GiB backup headroom plus 2 x the database size (the release images for $release_sha are not all present locally)."
+    fi
+fi
+if [ "$resume" = false ]; then require_deployment_disk "$required_kb" "$disk_minimum_kb"; fi
 # Releases up to v0.26.0 read HORIZON_MEMORY_LIMIT. Only one plain assignment of one of the two cap keys carries over
 # unambiguously; refuse anything else before .env.prod changes.
 cap_assignments() { grep -cE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env.prod || [ "$?" = 1 ]; }
@@ -395,7 +409,7 @@ if [ "$resume" = true ]; then
     require_resume_disk "$remaining_kb"
 else
     required_kb=$(awk -v base="$required_kb" -v db="$database_bytes" 'BEGIN { printf "%.0f", base + 2 * db / 1024 }')
-    require_deployment_disk "$required_kb"
+    require_deployment_disk "$required_kb" "$disk_minimum_kb"
     runtime_environment=$(dc exec -T app sh -ec 'printf "HEPTAPOD_STORAGE_DISK=%s\nBACKUP_DISK=%s\nBACKUP_PATH=%s\n" "${HEPTAPOD_STORAGE_DISK:-local}" "${BACKUP_DISK:-${HEPTAPOD_STORAGE_DISK:-backups}}" "${BACKUP_PATH:-/backups}"')
 fi
 storage_disk=$(printf '%s\n' "$runtime_environment" | sed -n 's/^HEPTAPOD_STORAGE_DISK=//p')
