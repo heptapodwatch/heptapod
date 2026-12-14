@@ -736,9 +736,9 @@ runs it as the `engine` service (`HEPTAPOD_ROLE=engine`, no PHP process). It shi
 image, so it always runs the revision of the PHP code whose schema and queue payloads it mirrors.
 
 `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` in `.env.prod` selects the check types it runs, as a comma list. The default, which
-`.env.prod.example` ships and `install.sh` writes, is every type but `lighthouse`:
-`uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery`.
-Lighthouse checks always run in PHP; the engine refuses `lighthouse` in the list. An empty list keeps every
+`.env.prod.example` ships and `install.sh` writes, is every type:
+`uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery,lighthouse`.
+An empty list keeps every
 type on the PHP workers; the engine then idles: it claims nothing, writes no heartbeat and holds one database connection.
 Notification delivery, reports, backups, maintenance and the dispatcher's health duties stay in PHP.
 
@@ -756,8 +756,8 @@ Opt out, or switch single types, with the same line in `.env.prod`: for example 
 with the PHP pools of the first row below runs every check in PHP. Apply it with the next upgrade
 (`sudo ./scripts/upgrade.sh`) or now with `sudo docker compose --env-file .env.prod up -d --wait`. Compose recreates
 every app role with the new list; the worker drains its running jobs first (up to 1275 s while a crawl runs). Valid
-types are `uptime`, `performance`, `certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `cron`,
-`application_health`, `sitemap` and `mail_delivery`. `lighthouse` always runs on PHP; listing it is refused
+types are `uptime`, `performance`, `certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `lighthouse`,
+`cron`, `application_health`, `sitemap` and `mail_delivery`. Any other value is refused
 like an unknown type. An unknown type stops every PHP role at boot and the engine at start; an upgrade refuses it in the
 candidate check, before maintenance. PHP takes types back as soon as its roles run without
 them in the list.

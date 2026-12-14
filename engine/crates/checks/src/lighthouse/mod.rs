@@ -784,6 +784,8 @@ fn map_render_error_to_outcome(
                 LIGHTHOUSE_AUDIT_FAILED_CLASS,
                 "Lighthouse audit did not complete.",
             ));
+            // An audit over its budget hit our limit, not a site failure: a Check error without an incident or alert.
+            outcome.monitor_outage = failure.code == LighthouseFailureCode::AuditBudgetExceeded;
             outcome
         }
         RenderError::ServiceUnavailable => {
@@ -1757,6 +1759,62 @@ mod tests {
             outcome.summary_params.get("last_unrecognised_event"),
             Some(&json!("CustomEvent"))
         );
+    }
+
+    /// PHP: LighthouseFailureCauseTest 'records each audit ending as a named check error ...' and 'records an audit over
+    /// its budget as a Check error without an incident': only an overrun is monitor-side.
+    #[tokio::test]
+    async fn records_each_audit_ending_as_a_check_error_and_only_an_overrun_as_monitor_side() {
+        let clock = test_clock();
+        for (code, summary) in [
+            (
+                "audit_budget_exceeded",
+                "lighthouse.cause.audit_budget_exceeded",
+            ),
+            ("page_hung", "lighthouse.cause.page_hung"),
+            ("page_crashed", "lighthouse.cause.page_crashed"),
+            ("no_content", "lighthouse.cause.no_content"),
+            ("not_html", "lighthouse.cause.not_html"),
+            ("page_load_failed", "lighthouse.cause.page_load_failed"),
+            ("report_unscored", "lighthouse.cause.report_unscored"),
+            ("report_too_large", "lighthouse.cause.report_too_large"),
+            ("audit_incomplete", "causes.engine.lighthouse_incomplete"),
+        ] {
+            let mut failure = json!({ "code": code, "stage": "gathering", "message": null });
+            if code == "audit_budget_exceeded" {
+                failure["budgetSeconds"] = json!(120);
+            }
+            let http = standard_lighthouse_http(json!({ "auditFailure": failure }).to_string());
+            let renderer = HttpChromiumRenderer::with_components(
+                http,
+                None,
+                Arc::new(AdvancingSleeper::new(clock.clone())),
+                test_service_config(),
+            );
+            let store = MemoryLighthouseStore::default();
+            let ctx = test_context(clock.as_ref(), json!({}));
+
+            let outcome = LighthouseCheck::new()
+                .execute_with(
+                    &renderer,
+                    &store,
+                    &ctx,
+                    &AlwaysActiveLiveness,
+                    None,
+                    clock.as_ref(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(outcome.result, RunResult::Errored, "{code}");
+            assert_eq!(outcome.summary, summary, "{code}");
+            assert!(outcome.metrics.is_none(), "{code}");
+            assert_eq!(
+                outcome.monitor_outage,
+                code == "audit_budget_exceeded",
+                "{code}"
+            );
+        }
     }
 
     #[tokio::test]

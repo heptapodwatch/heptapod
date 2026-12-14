@@ -200,7 +200,7 @@ for memory in 3985000 8000000; do
     for key in HEPTAPOD_RUST_ENGINE_CHECK_TYPES HEPTAPOD_FAST_CONCURRENCY HEPTAPOD_CRAWL_CONCURRENCY HEPTAPOD_CRAWL_MEMORY_LIMIT_MB WORKER_MEMORY_LIMIT; do
         [ "$(grep -c "^$key=" .env.prod)" = 1 ] && grep -qx "$(grep "^$key=" "$root/.env.prod.example")" .env.prod
     done
-    grep -qx 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery' .env.prod
+    grep -qx 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery,lighthouse' .env.prod
     # A rerun on an existing configuration never rewrites these values.
     cp .env.prod profile-before.env
     printf 'MemTotal:        3985000 kB\n' > host.meminfo

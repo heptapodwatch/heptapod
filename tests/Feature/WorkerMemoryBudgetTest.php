@@ -62,10 +62,10 @@ it('falls back to the default PHP pool profile in compose and config when .env.p
         ->and(config('heptapod.worker_memory.crawl_php_limit_mib'))->toBe((int) $values['php_default_crawl_memory_limit_mb']);
 });
 
-it('ships every check type but lighthouse on the engine, with PHP pools at exactly their budget', function (): void {
+it('ships every check type on the engine, with PHP pools at exactly their budget', function (): void {
     $shipped = shippedEnvironment();
     $types = explode(',', $shipped['HEPTAPOD_RUST_ENGINE_CHECK_TYPES']);
-    $expected = array_values(array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => $key !== CheckKey::Lighthouse)));
+    $expected = array_map(static fn (CheckKey $key): string => $key->value, CheckKey::cases());
     expect($types)->toEqualCanonicalizing($expected)->toHaveCount(count(array_unique($types)));
 
     config([
