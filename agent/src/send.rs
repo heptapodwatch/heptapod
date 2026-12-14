@@ -250,7 +250,7 @@ impl Schedule {
                 Decision {
                     wait: NOT_FOUND_WAIT,
                     keep_sample: false,
-                    log_line: "endpoint not found (HTTP 404): servers are off on the instance or this server was removed; retrying every 15 minutes".to_owned(),
+                    log_line: "endpoint not found (HTTP 404): this server was removed from the instance; retrying every 15 minutes".to_owned(),
                 },
             ),
             413 | 422 => {
