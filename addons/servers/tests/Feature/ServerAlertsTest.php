@@ -90,7 +90,7 @@ function alertsReport(TestCase $test, string $token, array $values = [], ?Carbon
     $sample = ['sample_id' => (string) Str::uuid(), 'observed_at' => ($observedAt ?? now())->utc()->format('Y-m-d\TH:i:s\Z'),
         'agent' => ['version' => '0.1.0', 'os' => 'linux', 'arch' => 'amd64', 'distro' => 'Debian 13', 'kernel' => '6.12.0-1-amd64'],
         'host' => ['hostname' => 'web-1', 'uptime_seconds' => $values['uptime'] ?? 3600, 'reboot_required' => array_key_exists('reboot', $values) ? $values['reboot'] : false,
-            'ips' => $values['ips'] ?? ['49.12.88.204']],
+            'ips' => $values['ips'] ?? ['198.51.100.10']],
         'cpu' => ['cores' => 4, 'used_percent' => 20], 'load' => ['1' => 1.0, '5' => $values['load'] ?? 1.0, '15' => 1.0],
         'memory' => ['total_bytes' => $memory, 'available_bytes' => (int) round($memory * (100 - ($values['memory'] ?? 50)) / 100)],
         'filesystems' => array_map(static fn (string $mount, float|int $used): array => ['mount' => $mount, 'total_bytes' => $total,

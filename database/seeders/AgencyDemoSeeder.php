@@ -63,9 +63,12 @@ final class AgencyDemoSeeder extends Seeder
 {
     use RecordsReviewRuns;
 
-    /** Hosts whose health endpoint reports spatie security advisories in the current run, with the advisory packages. */
+    /** Hosts with an Application health check, with the packages its spatie security advisories report in the current run. */
     private const array AdvisoryPackages = [
         'app.kestrelmobility.example' => ['dompdf/dompdf', 'phenx/php-svg-lib', 'phpmailer/phpmailer'],
+        'shop.osterberghaus.example' => [],
+        'booking.calloway-hotels.example' => [],
+        'tickets.lumenfilmfestival.example' => [],
         'donate.fenwicktrust.example' => [],
     ];
 

@@ -44,7 +44,7 @@ final class ServersDemoSeeder extends Seeder
 
         /** @var array<string, array{host: string, ips: list<string>, cores: int, memory: int, distro: string, mounts: array<string, int>, rebootDaysAgo?: int, settings?: array<string, mixed>, sample: \Closure(float, int): array{cpu: float, load: float, psi: array<string, array{float, float}>, memory: float, disks: array<string, float>}}> $servers */
         $servers = [
-            'web-busy' => ['host' => 'web-busy.fsn1.example.net', 'ips' => ['203.0.113.10', '10.0.0.2'], 'cores' => 2, 'memory' => 4 * $gib, 'distro' => 'Debian 13',
+            'web-busy' => ['host' => 'web-busy.fsn1.example.net', 'ips' => ['203.0.113.16', '10.0.0.2'], 'cores' => 2, 'memory' => 4 * $gib, 'distro' => 'Debian 13',
                 'mounts' => ['/' => 80 * $gb], 'sample' => static function (float $h) use ($traffic, $backup, $dumpKept, $noise, $clamp, $random): array {
                     $a = $clamp($traffic($h) + $noise(0.15) + ($random->getInt(0, 40) === 0 ? 0.5 : 0), 0, 1.2);
                     $perCore = $clamp(0.5 + 3.5 * $a ** 2 + $noise(0.2), 0.3, 5);

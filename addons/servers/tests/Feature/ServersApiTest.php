@@ -402,17 +402,17 @@ it('names the server a monitor runs on only for Owner and Admin tokens with serv
 });
 
 it('finds servers in the command palette by name, host name and IP, for Owners and Admins only, in one query', function (): void {
-    $web = apiServer('web-1', ['49.12.88.204']);
+    $web = apiServer('web-1', ['198.51.100.10']);
     apiIssue($web, ServerIssueKind::DiskFull, '2026-11-27T06:40:00Z', scope: '/');
-    apiServer('db-1', ['78.47.11.23']);
+    apiServer('db-1', ['203.0.113.23']);
     $this->actingAs(apiUser('Admin'));
 
     $this->getJson('/search?q=web-1')->assertOk()->assertExactJsonStructure(['sites', 'clients', 'incidents', 'servers' => [['id', 'name', 'hostname', 'ips', 'state', 'issues', 'snoozed_until']]])
-        ->assertJsonPath('servers.0', ['id' => $web->id, 'name' => 'web-1', 'hostname' => 'web-1.example.com', 'ips' => ['49.12.88.204'], 'state' => 'reporting',
+        ->assertJsonPath('servers.0', ['id' => $web->id, 'name' => 'web-1', 'hostname' => 'web-1.example.com', 'ips' => ['198.51.100.10'], 'state' => 'reporting',
             'issues' => [['kind' => 'disk_full']], 'snoozed_until' => null]);
     // The host name that starts with the search leads; the similar one follows.
     $this->getJson('/search?q=db-1.example')->assertOk()->assertJsonPath('servers.*.name', ['db-1', 'web-1']);
-    $this->getJson('/search?q=49.12.88')->assertOk()->assertJsonPath('servers.*.name', ['web-1']);
+    $this->getJson('/search?q=198.51.100')->assertOk()->assertJsonPath('servers.*.name', ['web-1']);
     $this->getJson('/search?q=1')->assertOk()->assertJsonPath('servers.*.name', ['web-1', 'db-1']);
     // At most 10, what needs attention first: the one bulk server with an open issue leads, the rest by name.
     foreach (range(1, 11) as $n) {
