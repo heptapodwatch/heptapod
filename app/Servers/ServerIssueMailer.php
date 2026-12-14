@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Servers;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\Cell;
 use Heptapod\Contracts\Mail\FactsBlock;
 use Heptapod\Contracts\Mail\MailModel;
@@ -75,16 +74,12 @@ final readonly class ServerIssueMailer implements AlertRule, ServerIssueAlerts
     }
 
     /**
-     * The server alert part of the send-time rule, also for digest items: servers on, the channel may hear about servers, an
+     * The server alert part of the send-time rule, also for digest items: the channel may hear about servers, an
      * opening's issue is still open, and the server is not snoozed. A snooze holds an opening until it ends and silences
      * a recovery. Null when the alert may go.
      */
     public function refusal(Event $event, NotificationDestination $channel, CarbonImmutable $at): ?DeliveryDecision
     {
-        // Servers switched off is temporary: the alert waits (also a digest line) and goes once they are on, if still open.
-        if (! InstanceFeature::Servers->enabled()) {
-            return DeliveryDecision::hold($at->addHour(), 'servers_disabled', setReason: true);
-        }
         $reason = self::ineligibility($channel) ?? ($channel->enabled ? null : 'destination_disabled');
         if ($reason !== null) {
             return DeliveryDecision::suppress($reason);

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Http\Controllers;
 
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServersAccess;
@@ -44,7 +43,7 @@ final class StatusController extends Controller
         $read = static function () use ($reader, $user, $sort, &$page): LengthAwarePaginator {
             return $page ??= $reader->attentionPage($user, $sort);
         };
-        $showsServers = InstanceFeature::Servers->enabled() && $servers->allows($user);
+        $showsServers = $servers->allows($user);
 
         return Inertia::render('status', new StatusPageData(
             sites: Lazy::closure(static fn (): array => $reader->listRows($read()->getCollection())),

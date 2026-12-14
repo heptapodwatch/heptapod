@@ -69,14 +69,12 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
     },
     feature_toggles: [
         {
-            feature: 'servers',
+            feature: 'mail_delivery',
             enabled: false,
-            label_key: 'instance.servers.label',
-            description_key: 'instance.servers.description',
+            label_key: 'instance.mail_delivery.label',
+            description_key: 'instance.mail_delivery.description',
         },
     ],
-    servers_enabled: false,
-    servers_enabled_by_server: true,
     canary_mail_endpoint: null,
     canary_mail_address: null,
     canary_mail_secret_set: false,
@@ -107,13 +105,15 @@ it('sends no feature toggle when only the name changed, so a stale tab keeps the
 it('sends only the toggle changed in this tab', async () => {
     const data = await submitted(() =>
         fireEvent.click(
-            screen.getByRole('checkbox', { name: 'instance.servers.label' }),
+            screen.getByRole('checkbox', {
+                name: 'instance.mail_delivery.label',
+            }),
         ),
     );
 
     expect(data).toEqual({
         name: 'Heptapod',
         timezone: 'UTC',
-        features: { servers: true },
+        features: { mail_delivery: true },
     });
 });

@@ -30,7 +30,7 @@ Heptapod is not a drop-in Oh Dear replacement. Some of these gaps will close; fu
 
 - Checks run from your one server, not multiple regions. Heptapod cannot alert you when that server goes down, so use an external [watchdog](https://heptapod.watch/docs/running-it/watchdog/).
 - No status pages, and no scheduled monthly email or PDF reports. You can send a client an incident summary or current findings by hand.
-- Websites over HTTP/HTTPS only, plus Linux servers through an experimental agent. No ping, TCP, port, DNS blocklist or AI checks.
+- Websites over HTTP/HTTPS only, plus Linux servers through a read-only agent. No ping, TCP, port, DNS blocklist or AI checks.
 - No Zoom, PagerDuty, Opsgenie or SMS. [Supported channels](https://heptapod.watch/docs/alerts/channels/) are email, Slack (bot token or incoming webhook), Microsoft Teams (Workflows URL), Discord (bot or webhook), Google Chat, Telegram (your own bot), Pushover, ntfy and signed JSON webhooks.
 - Routing works by category (outage, failure, check error, warning, expiring, recovery, changes, system, servers) plus an optional check-type filter per channel. One channel cannot set different categories per check (such as uptime recoveries without DNS recoveries) or pick a single event inside a category.
 
@@ -77,7 +77,7 @@ Every instance exposes a REST API with scoped tokens and serves OpenAPI 3.1 at `
 - [Cron jobs](https://heptapod.watch/docs/checks/cron-heartbeats/): private ping URLs for scheduled tasks; warns on late finishes and fails on missed runs or non-zero exits.
 - [Application health](https://heptapod.watch/docs/checks/application-health/): polls a `spatie/laravel-health` JSON endpoint, including Composer security advisories.
 - [Sitemap](https://heptapod.watch/docs/checks/sitemap/): validates XML sitemaps and indexes, rotating through listed URLs on large sites.
-- [Servers](https://heptapod.watch/docs/checks/servers/) (experimental, off by default): disk, memory, CPU and Linux PSI pressure from a read-only agent, linked to hosted sites.
+- [Servers](https://heptapod.watch/docs/checks/servers/): disk, memory, CPU and Linux PSI pressure from a read-only agent, linked to hosted sites.
 - [Mail delivery](https://heptapod.watch/docs/checks/mail-delivery/) (experimental, off by default): scheduled canary emails checked through a mail relay for arrival, SPF, DKIM and DMARC.
 
 <table>
@@ -108,9 +108,9 @@ Every instance exposes a REST API with scoped tokens and serves OpenAPI 3.1 at `
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/assets/server-dark.png">
-        <img alt="Experimental server page for web-busy showing 15% PSI waiting time, 73% 24-hour RAM peak, 62% root disk use and 24-hour charts for waiting, load per vCPU, CPU and RAM." src=".github/assets/server-light.png">
+        <img alt="Server page for web-busy showing 15% PSI waiting time, 73% 24-hour RAM peak, 62% root disk use and 24-hour charts for waiting, load per vCPU, CPU and RAM." src=".github/assets/server-light.png">
       </picture>
-      Experimental server page with PSI waiting time, RAM, disk and 24-hour charts.
+      Server page with PSI waiting time, RAM, disk and 24-hour charts.
     </td>
   </tr>
 </table>
@@ -133,7 +133,7 @@ The installer verifies the bundle checksum, unpacks it into `/opt/heptapod`, wri
 
 The `docs/` directory is the reference for this release and is also published at https://heptapod.watch/docs/:
 
-- Checks: [runs and queues](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md), [sitemap limits](docs/checks/sitemap.md), [servers](docs/servers.md) (experimental) and [mail delivery](docs/checks/mail-delivery.md) (experimental).
+- Checks: [runs and queues](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md), [sitemap limits](docs/checks/sitemap.md), [servers](docs/servers.md) and [mail delivery](docs/checks/mail-delivery.md) (experimental).
 - Alerts and workflow: [notifications](docs/notifications.md), [channels](docs/channels.md), [webhook receivers](docs/webhook-receivers.md), [maintenance](docs/maintenance.md), [Oh Dear migration](docs/migrate-from-oh-dear.md), [API](docs/api.md) and [UI behavior](docs/ui.md).
 
 The app itself does not serve `/docs/api`; read `docs/api.md` or fetch `/api/openapi.json` from any running instance.

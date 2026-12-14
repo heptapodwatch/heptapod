@@ -25,14 +25,7 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.features.servers' => true]);
-    apiSwitch(true);
 });
-
-function apiSwitch(bool $on): void
-{
-    InstanceFeature::Servers->turn($on);
-}
 
 function apiUser(string $role): User
 {
@@ -241,7 +234,7 @@ it('denies a token limited to one client and a Member, even with a wildcard toke
     expect($web->refresh()->snoozed_until)->toBeNull();
 })->with(['Owner limited to one client', 'Member with a wildcard token']);
 
-it('offers the servers abilities to Owners and Admins only while servers are on, and keeps them stored on tokens while off', function (): void {
+it('offers the servers abilities to Owners and Admins only', function (): void {
     $owner = apiUser('Owner');
     $member = apiUser('Member');
     $create = app(CreateApiToken::class);
@@ -255,51 +248,8 @@ it('offers the servers abilities to Owners and Admins only while servers are on,
         ->and($create->presets($owner)['read'])->not->toContain('servers:read');
     expect($this->actingAs($owner)->getJson('/settings/api-tokens/data')->assertOk()->json('abilities'))->toContain('servers:read', 'servers:snooze');
     $this->actingAs($member)->postJson('/settings/api-tokens', ['name' => 'x', 'abilities' => ['servers:read']])->assertUnprocessable();
-
-    apiSwitch(false);
-    expect($create->allowedAbilities($owner))->not->toContain('servers:read')->not->toContain('servers:snooze')
-        ->and($create->startingPoints($owner)['read-everything'])->not->toContain('servers:read')
-        ->and($create->startingPoints($owner)['full-access'])->not->toContain('servers:snooze');
-    expect($this->actingAs($owner)->getJson('/settings/api-tokens/data')->assertOk()->json('abilities'))->not->toContain('servers:read');
-    $this->actingAs($owner)->postJson('/settings/api-tokens', ['name' => 'x', 'abilities' => ['servers:read']])->assertUnprocessable();
-    expect(DB::table('personal_access_tokens')->where('name', 'agent')->value('abilities'))->toBe('["servers:read"]');
-
-    apiSwitch(true);
     serversApi('GET', "/api/servers/{$server->id}", $token)->assertOk();
 });
-
-it('answers every server operation while switched off exactly like an unknown API route, before the token is checked', function (string $switch): void {
-    config(['app.debug' => false]);
-    $web = apiServer('web-1');
-    $token = apiToken(apiUser('Owner'), ['servers:read', 'servers:snooze']);
-    $switch === 'environment' ? config(['heptapod.features.servers' => false]) : apiSwitch(false);
-    // Status, body (its path written as {path}) and header names, as a client sees them.
-    $seen = static function (string $method, string $uri, ?string $bearer): array {
-        $response = serversApi($method, $uri, $bearer, $method === 'POST' ? ['minutes' => 30] : []);
-        $headers = array_diff(array_keys($response->headers->all()), ['date']);
-        sort($headers);
-
-        return [$response->status(), str_replace(ltrim($uri, '/'), '{path}', (string) $response->getContent()), $headers];
-    };
-
-    foreach ([$token, null] as $bearer) {
-        // OPTIONS and a method no server route takes too: switched on, the router would answer them with 200/405 and Allow.
-        $operations = [['GET', '/api/servers'], ['GET', "/api/servers/{$web->id}"], ['GET', "/api/servers/{$web->id}/issues"],
-            ['POST', "/api/servers/{$web->id}/snooze"], ['POST', "/api/servers/{$web->id}/unsnooze"], ['OPTIONS', '/api/servers'],
-            ['PUT', "/api/servers/{$web->id}"], ['DELETE', "/api/servers/{$web->id}/snooze"]];
-        foreach ($operations as [$method, $uri]) {
-            expect($seen($method, $uri, $bearer))->toBe($seen($method, '/api/no-such-route', $bearer))
-                ->and($seen($method, $uri, $bearer)[0])->toBe(404);
-        }
-    }
-    expect($web->refresh()->snoozed_until)->toBeNull();
-
-    // Switched on, the same requests reach the routes: the router's method handling, then authentication.
-    apiSwitch(true);
-    config(['heptapod.features.servers' => true]);
-    expect(serversApi('PUT', "/api/servers/{$web->id}", null)->status())->toBe(405)
-        ->and(serversApi('GET', '/api/servers', null)->status())->toBe(401);
-})->with(['environment', 'Owner toggle']);
 
 it('never grants the servers abilities to a token limited to one client, and offers them only without a limit', function (): void {
     $owner = apiUser('Owner');
@@ -321,7 +271,7 @@ it('never grants the servers abilities to a token limited to one client, and off
     $this->postJson('/settings/api-tokens', ['name' => 'all clients', 'abilities' => ['servers:read'], 'client_id' => null])->assertCreated();
 });
 
-it('serves the OpenAPI document with the server operations only while servers are on', function (): void {
+it('serves the OpenAPI document with the server operations', function (): void {
     $on = $this->getJson('/api/openapi.json')->assertOk()->json();
     expect(array_keys(array_filter($on['paths'], static fn (string $path): bool => str_starts_with($path, '/servers'), ARRAY_FILTER_USE_KEY)))
         ->toBe(['/servers', '/servers/{server}', '/servers/{server}/issues', '/servers/{server}/snooze', '/servers/{server}/unsnooze'])
@@ -329,19 +279,6 @@ it('serves the OpenAPI document with the server operations only while servers ar
         ->and($on['components']['schemas'])->toHaveKeys(['ServerItem', 'ServerDetail', 'ServerIssue'])
         ->and($on['components']['schemas']['MonitorResource']['properties'])->toHaveKey('server')
         ->and($on['components']['securitySchemes']['bearerAuth']['description'])->toContain('`servers:read`: listServers, getServer, listServerIssues');
-
-    apiSwitch(false);
-    $raw = $this->get('/api/openapi.json')->assertOk()->getContent();
-    $off = json_decode((string) $raw, true, flags: JSON_THROW_ON_ERROR);
-    expect($raw)->not->toContain('servers:')->not->toContain('#/components/schemas/Server')
-        ->and(array_filter(array_keys($off['paths']), static fn (string $path): bool => str_starts_with($path, '/servers')))->toBe([])
-        ->and(array_column($off['tags'], 'name'))->not->toContain('Servers')
-        ->and(array_filter(array_keys($off['components']['schemas']), static fn (string $name): bool => str_starts_with($name, 'Server')))->toBe([])
-        ->and($off['components']['schemas']['MonitorResource']['properties'])->not->toHaveKey('server')
-        // Everything else is the committed document unchanged, empty objects included (the getIncident example's `{}`).
-        ->and($off['paths'])->toBe(array_filter($on['paths'], static fn (string $path): bool => ! str_starts_with($path, '/servers'), ARRAY_FILTER_USE_KEY))
-        ->and(array_column($off['tags'], 'name'))->toBe(array_values(array_diff(array_column($on['tags'], 'name'), ['Servers'])))
-        ->and($raw)->toContain('"unrecorded_reasons": {}');
 });
 
 it('serves no server operation while the addon routes none, as without the addon installed', function (): void {
@@ -365,18 +302,19 @@ it('serves no server operation while the addon routes none, as without the addon
         ->and($served['paths'])->toBe(array_filter($committed['paths'], static fn (string $path): bool => ! str_starts_with($path, '/servers'), ARRAY_FILTER_USE_KEY));
 });
 
-it('makes caches revalidate the served OpenAPI document, which changes with the servers switch', function (): void {
+it('makes caches revalidate the served OpenAPI document, which changes with an instance feature switch', function (): void {
     $on = $this->get('/api/openapi.json')->assertOk()->assertHeader('Cache-Control', 'no-cache, private');
     $etag = (string) $on->headers->get('ETag');
     expect($etag)->not->toBe('');
     $this->get('/api/openapi.json', ['If-None-Match' => $etag])->assertStatus(304)->assertContent('');
 
-    apiSwitch(false);
-    $off = $this->get('/api/openapi.json', ['If-None-Match' => $etag])->assertOk();
-    expect($off->headers->get('ETag'))->not->toBe($etag)->and($off->getContent())->not->toContain('/servers');
+    config(['heptapod.features.mail_delivery' => true]);
+    InstanceFeature::MailDelivery->turn(true);
+    $switched = $this->get('/api/openapi.json', ['If-None-Match' => $etag])->assertOk();
+    expect($switched->headers->get('ETag'))->not->toBe($etag);
 });
 
-it('names the server a monitor runs on only for Owner and Admin tokens with servers:read while servers are on', function (): void {
+it('names the server a monitor runs on only for Owner and Admin tokens with servers:read', function (): void {
     $web = apiServer('web-1');
     $client = Client::factory()->create();
     $linked = Site::factory()->for($client)->create();
@@ -396,9 +334,6 @@ it('names the server a monitor runs on only for Owner and Admin tokens with serv
         serversApi('GET', "/api/monitors/{$linked->id}", $token)->assertOk()->assertJsonMissingPath('server');
         expect(serversApi('GET', '/api/monitors', $token)->assertOk()->getContent())->not->toContain('web-1');
     }
-    apiSwitch(false);
-    serversApi('GET', "/api/monitors/{$linked->id}", $reader)->assertOk()->assertJsonMissingPath('server');
-    expect(serversApi('GET', '/api/monitors', $reader)->assertOk()->getContent())->not->toContain('web-1');
 });
 
 it('finds servers in the command palette by name, host name and IP, for Owners and Admins only, in one query', function (): void {
@@ -437,10 +372,6 @@ it('finds servers in the command palette by name, host name and IP, for Owners a
     expect($serverQueries())->toBe(1);
 
     $this->actingAs(apiUser('Member'));
-    $this->getJson('/search?q=web-1')->assertOk()->assertJsonPath('servers', []);
-    expect($serverQueries())->toBe(0);
-    $this->actingAs(apiUser('Owner'));
-    apiSwitch(false);
     $this->getJson('/search?q=web-1')->assertOk()->assertJsonPath('servers', []);
     expect($serverQueries())->toBe(0);
 });

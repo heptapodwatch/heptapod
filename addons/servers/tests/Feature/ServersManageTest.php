@@ -6,8 +6,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\SiteServers;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Site;
@@ -16,20 +14,12 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.features.servers' => true]);
-    manageSwitch(true);
 });
-
-function manageSwitch(bool $on): void
-{
-    InstanceFeature::Servers->turn($on);
-}
 
 function manageUser(string $role): User
 {
@@ -292,13 +282,11 @@ it('leaves sites that cannot be linked out before the 20 strongest suggestions a
     expect(array_column(array_column(linkChoices($this, $server)['suggestions'], 'site'), 'id'))->toBe([$visible->id]);
 });
 
-it('refuses the Link site choices to Members and answers 404 while servers are off', function (): void {
+it('refuses the Link site choices to Members', function (): void {
     $server = reportingServer('web-1');
     $this->actingAs(manageUser('Member'))->getJson("/servers/{$server->id}/sites")->assertForbidden();
     $owner = manageUser('Owner');
     $this->actingAs($owner)->getJson("/servers/{$server->id}/sites")->assertOk();
-    manageSwitch(false);
-    $this->actingAs($owner)->getJson("/servers/{$server->id}/sites")->assertNotFound();
 });
 
 it('searches the sites to pick on the server, at most 20 a time', function (): void {
@@ -314,7 +302,7 @@ it('searches the sites to pick on the server, at most 20 a time', function (): v
         ->and(linkChoices($this, $server, 'nothing-like-this')['sites'])->toBe([]);
 });
 
-it('shows the server parts on site pages to Owners and Admins only, and nothing while servers are off', function (string $role, bool $shown): void {
+it('shows the server parts on site pages to Owners and Admins only', function (string $role, bool $shown): void {
     $site = Site::factory()->create();
     Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
     $server = reportingServer('web-1', ['49.12.88.204']);
@@ -329,9 +317,6 @@ it('shows the server parts on site pages to Owners and Admins only, and nothing 
     if ($shown) {
         $this->get("/sites/{$site->id}/settings")->assertInertia(fn (Assert $page): Assert => $page
             ->where('server.server_id', $server->id)->where('server.servers', [['id' => $server->id, 'name' => 'web-1', 'ips' => ['49.12.88.204']]]));
-        manageSwitch(false);
-        $this->get("/sites/{$site->id}")->assertInertia(fn (Assert $page): Assert => $page->where('server', null));
-        $this->get("/sites/{$site->id}/settings")->assertInertia(fn (Assert $page): Assert => $page->where('server', null));
     } else {
         $this->get("/sites/{$site->id}/settings")->assertForbidden();
     }
@@ -374,10 +359,6 @@ it('links, moves and unlinks a site with the Site settings Save, and refuses the
         ->and(DB::table('server_sites')->pluck('server_id', 'site_id')->all())->toBe([$site->id => $second->id]);
     $save(['server_id' => null])->assertRedirect();
     expect(DB::table('server_sites')->count())->toBe(0);
-
-    manageSwitch(false);
-    $save(['server_id' => $first->id])->assertForbidden();
-    expect(DB::table('server_sites')->count())->toBe(0);
 });
 
 it('treats a server change as an extra setting: a site of an archived client takes a move only', function (): void {
@@ -395,19 +376,6 @@ it('treats a server change as an extra setting: a site of an archived client tak
     $this->patch("/sites/{$site->id}", ['client_id' => $active->id])->assertRedirect();
     $this->patch("/sites/{$site->id}", ['server_id' => $server->id])->assertRedirect();
     expect($site->fresh()->client_id)->toBe($active->id)->and(DB::table('server_sites')->pluck('server_id', 'site_id')->all())->toBe([$site->id => $server->id]);
-});
-
-it('reads and writes no server link through SiteServers while servers are off', function (): void {
-    $site = Site::factory()->create();
-    $server = reportingServer('web-1');
-    DB::table('server_sites')->insert(['site_id' => $site->id, 'server_id' => $server->id, 'created_at' => now()]);
-    $servers = app(SiteServers::class);
-    manageSwitch(false);
-
-    expect($servers->ofSite($site->id))->toBeNull()->and($servers->choices($site->id))->toBeNull()
-        ->and(fn () => $servers->link($site->id, null))->toThrow(NotFoundHttpException::class)
-        ->and(fn () => $servers->holdServer($server->id))->toThrow(NotFoundHttpException::class)
-        ->and(DB::table('server_sites')->count())->toBe(1);
 });
 
 it('unlinks every site when the server is removed, and names how many on the page', function (): void {
@@ -531,7 +499,7 @@ it('installs the agent of the newest known release on a source build, and names 
         ->where('install.release_url', $version === null ? null : 'https://github.com/heptapodwatch/heptapod/releases/download/'.$version));
 })->with([['v0.19.0', 'v0.19.0'], [null, null], ['main', null]]);
 
-it('reads no server table while servers are off, none for Members and one for Owners while on', function (string $role, string $page): void {
+it('reads no server table for Members and one for Owners', function (string $role, string $page): void {
     $client = Client::factory()->create();
     $site = Site::factory()->for($client)->create();
     Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
@@ -540,8 +508,8 @@ it('reads no server table while servers are off, none for Members and one for Ow
     $user = manageUser($role);
     $user->clients()->attach($client);
     $path = $page === 'overview' ? "/sites/{$site->id}" : "/sites/{$site->id}/settings";
-    /** @return array{int, list<string>} every query, and those on a server table */
-    $count = function () use ($user, $path): array {
+    /** @return list<string> the queries on a server table */
+    $serverQueries = function () use ($user, $path): array {
         $this->actingAs($user)->get($path);
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -549,21 +517,15 @@ it('reads no server table while servers are off, none for Members and one for Ow
         $queries = array_column(DB::getQueryLog(), 'query');
         DB::disableQueryLog();
 
-        return [count($queries), array_values(array_filter($queries, fn (string $query): bool => preg_match('/\b(servers|server_sites|server_samples)\b/', $query) === 1))];
+        return array_values(array_filter($queries, fn (string $query): bool => preg_match('/\b(servers|server_sites|server_samples)\b/', $query) === 1));
     };
-    config(['heptapod.features.servers' => false]);
-    [$off, $serverQueriesOff] = $count();
-    config(['heptapod.features.servers' => true]);
-    [$on, $serverQueriesOn] = $count();
 
-    // Off, no query touches a server table; on, Members still read none and Owners one more: the page's own read. The
-    // mark's read of the open server issues also names servers, to leave out the own host (HostServer).
-    expect($serverQueriesOff)->toBe([])
-        ->and($on - $off)->toBeLessThanOrEqual($role === 'Member' ? 0 : 1)
-        ->and(count($serverQueriesOn))->toBe($role === 'Member' ? 0 : 2);
+    // Members read none; Owners the page's own read and the mark's read of the open server issues, which names servers
+    // to leave out the own host (HostServer).
+    expect($serverQueries())->toHaveCount($role === 'Member' ? 0 : 2);
 })->with([['Owner', 'overview'], ['Owner', 'settings'], ['Member', 'overview']]);
 
-it('gives Status the servers summary and every open issue in the alert\'s words, and nothing to a Member or while servers are off', function (): void {
+it('gives Status the servers summary and every open issue in the alert\'s words, and nothing to a Member', function (): void {
     $full = reportingServer('files');
     $quiet = reportingServer('staging');
     reportingServer('healthy');
@@ -596,6 +558,4 @@ it('gives Status the servers summary and every open issue in the alert\'s words,
 
     $this->actingAs(manageUser('Member'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('servers', null)
         ->where('overallHealth.mark.servers_failed', 0)->where('overallHealth.mark.servers_check_error', 0));
-    manageSwitch(false);
-    $this->actingAs(manageUser('Owner'))->get('/status')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('servers', null));
 });

@@ -11,7 +11,6 @@ use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Addons\Servers\ServerIssueKind;
 use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\InstanceAvailability;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ServerIssueAlerts;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -171,7 +170,6 @@ final readonly class EvaluateServerIssues
                 < ?::timestamptz - make_interval(mins => coalesce((settings->>'no_report_minutes')::int, ?))", [$grace, $now->utc()->format('Y-m-d H:i:s.uP'), $default])
             ->whereNotExists(static fn (Builder $open): Builder => $open->from('server_issues')->whereColumn('server_id', 'servers.id')
                 ->where('kind', ServerIssueKind::NoReport->value)->whereNull('resolved_at'))
-            ->when(! InstanceFeature::Servers->enabled(), static fn (Builder $servers): Builder => $servers->where('own_host', true))
             ->when(! $this->host->monitored(), static fn (Builder $servers): Builder => $servers->where('own_host', false))
             ->orderBy('id')->pluck('id')->all();
         foreach ($due as $serverId) {

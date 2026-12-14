@@ -19,7 +19,6 @@ use Heptapod\Models\Client;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Settings\InstanceSettings;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -99,48 +98,9 @@ foreach ([
     $moved = $request('GET', $old);
     verify($moved->getStatusCode() === 301 && $moved->getHeader('Location') === ['https://monitor.example.com:8443'.$new], "Old address {$old} must move permanently to {$new}: ".$moved->getStatusCode().' '.$moved->getHeaderLine('Location'));
 }
-// Servers are allowed by this stack's environment (ops.yaml) but switched off until an Owner turns them on: nothing exists yet.
-foreach ([['GET', '/servers'], ['GET', '/servers/1'], ['POST', '/agent/v1/report']] as [$method, $path]) {
-    $serversGuest = $request($method, $path);
-    verify($serversGuest->getStatusCode() === 404 && $serversGuest->getHeader('Location') === [], "Switched-off servers: guest {$method} {$path} must answer a raw 404: ".$serversGuest->getStatusCode());
-}
-// The servers API, as a client without cookies sees it: switched off, every method answers before routing exactly like an
-// unknown API path, so the addon cannot be detected. Compared: the status, the body (its own path written as {path}) and every
-// header with its values. Values that differ between any two requests (the API entry throttle's remaining count, Content-Length
-// with the path's length) are checked on their own; Date and the body framing are left out. Every api/* request counts against the 60-per-minute
-// API entry throttle of this one client address, so each method's unknown-path answer is read once per round.
 $apiCall = fn (string $method, string $path, array $headers = []): ResponseInterface => $http->request($method, $path,
     ['headers' => ['Host' => 'monitor.example.com:8443', 'Accept' => 'application/json', ...$headers]]);
-$apiSeen = static function (ResponseInterface $response, string $path): array {
-    $body = (string) $response->getBody();
-    $headers = array_change_key_case($response->getHeaders());
-    $limit = $headers['x-ratelimit-limit'][0] ?? '';
-    $remaining = $headers['x-ratelimit-remaining'][0] ?? '';
-    verify($limit === '60' && ctype_digit($remaining) && (int) $remaining < 60 && ($headers['content-length'] ?? [(string) strlen($body)]) === [(string) strlen($body)]
-        && ! isset($headers['location']), "API {$path}: throttle headers, Content-Length or a redirect wrong: {$limit}/{$remaining} ".($headers['content-length'][0] ?? '-'));
-    // Date, the body framing (Content-Length or chunked) and the remaining count belong to the request, not the route: checked above or not at all.
-    $stable = array_diff_key($headers, ['date' => true, 'content-length' => true, 'transfer-encoding' => true, 'x-ratelimit-remaining' => true]);
-    ksort($stable);
-
-    return [$response->getStatusCode(), $stable, str_replace(ltrim($path, '/'), '{path}', $body)];
-};
 $serverApiOperations = [['GET', '/api/servers'], ['GET', '/api/servers/1'], ['GET', '/api/servers/1/issues'], ['POST', '/api/servers/1/snooze'], ['POST', '/api/servers/1/unsnooze']];
-$serverApiSwitchedOff = function (string $when) use ($apiCall, $apiSeen, $serverApiOperations): void {
-    $bearer = ['Authorization' => 'Bearer 1|not-a-token'];
-    // Every operation as a guest, OPTIONS and two methods no server route takes (which the router would answer with Allow),
-    // and one with a bearer token, which must not reach authentication either.
-    $requests = [...array_map(static fn (array $operation): array => [...$operation, []], $serverApiOperations),
-        ['OPTIONS', '/api/servers', []], ['PUT', '/api/servers/1', []], ['DELETE', '/api/servers/1/snooze', []], ['GET', '/api/servers', $bearer]];
-    $unknown = [];
-    foreach ($requests as [$method, $path, $headers]) {
-        $seen = $apiSeen($apiCall($method, $path, $headers), $path);
-        $key = $method.($headers === [] ? '' : ' bearer');
-        $unknown[$key] ??= $apiSeen($apiCall($method, '/api/no-such-ops-route', $headers), '/api/no-such-ops-route');
-        verify($seen[0] === 404 && $seen === $unknown[$key],
-            "Switched-off servers API ({$when}): {$key} {$path} must answer exactly like an unknown API path: ".$seen[0].' '.implode(',', array_keys($seen[1])));
-    }
-};
-$serverApiSwitchedOff('before first use');
 $devLoginPage = $request('GET', '/dev-login');
 verify($devLoginPage->getStatusCode() === 404 && $devLoginPage->getHeader('Location') === [], 'Production must not serve /dev-login: '.$devLoginPage->getStatusCode());
 $loginLink = $request('POST', '/laravel-login-link-login', ['form_params' => ['email' => $user->email]]);
@@ -231,11 +191,6 @@ foreach (['csv' => 'text/csv; charset=UTF-8', 'md' => 'text/markdown; charset=UT
     verify($format !== 'csv' || str_starts_with((string) $export->getBody(), "\xEF\xBB\xBFID,"), 'Incidents CSV must start with the byte order mark and its header row');
 }
 $xsrf = urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')));
-$serversSwitch = function (bool $on) use ($request, &$cookies): void {
-    $response = $request('PATCH', '/settings/instance', ['headers' => ['X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))],
-        'json' => ['name' => app(InstanceSettings::class)->name, 'servers_enabled' => $on]]);
-    verify($response->getStatusCode() === 302 && $response->getHeader('Location') === ['https://monitor.example.com:8443/settings/instance'], 'Servers switch must save and redirect to the canonical HTTPS settings origin: '.$response->getStatusCode().' '.$response->getHeaderLine('Location'));
-};
 // As the agent sends it: a JSON body and the bearer token, no Accept header.
 $serverReport = fn (?string $token): ResponseInterface => $request('POST', '/agent/v1/report', ['headers' => $token === null ? [] : ['Authorization' => 'Bearer '.$token],
     'json' => ['sample_id' => (string) Str::uuid(), 'observed_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
@@ -246,20 +201,18 @@ $serverReport = fn (?string $token): ResponseInterface => $request('POST', '/age
         'filesystems' => [['mount' => '/', 'total_bytes' => 42949672960, 'free_bytes' => 21474836480]], 'updates' => ['pending' => null, 'security' => null]]]);
 $agentError = fn (ResponseInterface $response, int $status, string $error): bool => $response->getStatusCode() === $status && $response->getHeader('Location') === []
     && $response->getHeader('Content-Type') === ['application/json'] && json_decode((string) $response->getBody(), true, flags: JSON_THROW_ON_ERROR) === ['error' => $error];
-verify($request('GET', '/servers')->getStatusCode() === 404 && $agentError($serverReport(null), 404, 'not_found'), 'Switched-off servers must answer 404 to the Owner and the agent');
-verify($agentError($request('OPTIONS', '/agent/v1/report'), 404, 'not_found') && $agentError($request('PUT', '/agent/v1/report'), 404, 'not_found'), 'Switched-off agent endpoint must answer every method with the JSON 404');
-$serversSwitch(true);
-// Switched on, the servers API answers like every other API route: a raw JSON 401 without a bearer token.
+verify($agentError($request('OPTIONS', '/agent/v1/report'), 404, 'not_found') && $agentError($request('PUT', '/agent/v1/report'), 404, 'not_found'), 'The agent endpoint must answer any other method with the JSON 404');
+// The servers API answers like every other API route: a raw JSON 401 without a bearer token.
 foreach ($serverApiOperations as [$method, $path]) {
     $serverApiGuest = $apiCall($method, $path);
     verify($serverApiGuest->getStatusCode() === 401 && $serverApiGuest->getHeader('Location') === [] && $serverApiGuest->getHeader('Content-Type') === ['application/json']
-        && json_decode((string) $serverApiGuest->getBody(), true, flags: JSON_THROW_ON_ERROR) === ['error' => 'Unauthenticated.'], "{$method} {$path} must answer a raw 401 JSON without a bearer token once servers are on: ".$serverApiGuest->getStatusCode());
+        && json_decode((string) $serverApiGuest->getBody(), true, flags: JSON_THROW_ON_ERROR) === ['error' => 'Unauthenticated.'], "{$method} {$path} must answer a raw 401 JSON without a bearer token: ".$serverApiGuest->getStatusCode());
 }
 $openApiOn = $apiCall('GET', '/api/openapi.json');
 verify(str_contains((string) $openApiOn->getBody(), '"/servers/{server}/snooze"') && str_contains($openApiOn->getHeaderLine('Cache-Control'), 'no-cache'),
-    'Switched on, the served OpenAPI document must list the servers API and be revalidated: '.$openApiOn->getHeaderLine('Cache-Control'));
+    'The served OpenAPI document must list the servers API and be revalidated: '.$openApiOn->getHeaderLine('Cache-Control'));
 $serversPage = $request('GET', '/servers');
-verify($serversPage->getStatusCode() === 200 && str_contains((string) $serversPage->getBody(), 'https://monitor.example.com:8443'), 'Owner servers page must be served on the canonical HTTPS origin once switched on');
+verify($serversPage->getStatusCode() === 200 && str_contains((string) $serversPage->getBody(), 'https://monitor.example.com:8443'), 'Owner servers page must be served on the canonical HTTPS origin');
 $addServer = $request('POST', '/servers', ['headers' => ['X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))], 'form_params' => ['name' => 'ops-server']]);
 verify($addServer->getStatusCode() === 302 && preg_match('#^https://monitor\.example\.com:8443/servers/(\d+)$#', $addServer->getHeaderLine('Location'), $addedServer) === 1, 'Add server must redirect to the new server on the canonical HTTPS origin: '.$addServer->getHeaderLine('Location'));
 $serverPage = $request('GET', '/servers/'.$addedServer[1]);
@@ -284,12 +237,7 @@ $acceptedReport = $serverReport($serverToken);
 verify($acceptedReport->getStatusCode() === 202 && json_decode((string) $acceptedReport->getBody(), true, flags: JSON_THROW_ON_ERROR) === ['interval_seconds' => 60], 'Agent report through nginx must be accepted: '.$acceptedReport->getStatusCode().' '.$acceptedReport->getBody());
 $tooSoon = $serverReport($serverToken);
 verify($agentError($tooSoon, 429, 'too_many_reports') && (int) $tooSoon->getHeaderLine('Retry-After') > 0, 'A second report within 20 s must answer the JSON 429 with Retry-After: '.$tooSoon->getStatusCode());
-$serversSwitch(false);
-verify($request('GET', '/servers/'.$addedServer[1])->getStatusCode() === 404 && $agentError($serverReport($serverToken), 404, 'not_found'), 'Switched-off servers must answer 404 again');
-verify(DB::table('server_samples')->where('server_id', (int) $addedServer[1])->count() === 1, 'Switching servers off must keep their data');
-$serverApiSwitchedOff('after use');
-verify(! str_contains((string) $apiCall('GET', '/api/openapi.json')->getBody(), '/servers'), 'Switched off, the served OpenAPI document must not list the servers API');
-echo "PASS: servers switched off answer 404s (agent JSON for every method, the API like an unknown API path); switched on, the API's raw 401, Add server, the shown-once token, the agent report, its JSON 401/429 and the web server's 413 before PHP work through nginx on the canonical HTTPS origin; off again keeps the data\n";
+echo "PASS: the servers API's raw 401, Add server, the shown-once token, the agent report, its JSON 401/404/429 and the web server's 413 before PHP work through nginx on the canonical HTTPS origin\n";
 if (in_array('--public-probe-only', $argv, true)) {
     $before = [Site::query()->count(), Check::query()->count(), CheckRun::query()->count(), Incident::query()->count()];
     $response = $request('POST', '/sites/probe', ['headers' => ['Accept' => 'application/json', 'X-XSRF-TOKEN' => $xsrf], 'json' => ['url' => 'https://example.com/']]);

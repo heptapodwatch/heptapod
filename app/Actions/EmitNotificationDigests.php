@@ -103,7 +103,7 @@ final readonly class EmitNotificationDigests
                             $pending->where('state', DeliveryState::Pending->value)->where('next_attempt_at', '<=', $at->format('Y-m-d H:i:s.uP'))
                                 ->getQuery()->whereNull('digest_event_id');
                         })->orWhere(function (Builder $sent) use ($at, $local): void {
-                            // A recurring line on hold (a snoozed or switched-off server) waits until its hold ends.
+                            // A recurring line on hold (a snoozed server) waits until its hold ends.
                             $sent->where('state', DeliveryState::Sent->value)->where('sent_at', '<', $local->startOfDay()->utc()->format('Y-m-d H:i:s.uP'))
                                 ->where('next_attempt_at', '<=', $at->format('Y-m-d H:i:s.uP'));
                         });
@@ -121,8 +121,8 @@ final readonly class EmitNotificationDigests
                     $refusal = $this->digests->itemDecision($source, $event, $destination, $at);
                     if ($refusal instanceof DeliveryDecision) {
                         // A waiting item that may never go is suppressed; a sent one that recurs stays: recurrence ends on
-                        // terminal conditions (ServerIssueMailer::resolved, an archived channel). A held item (a snoozed or
-                        // switched-off server) keeps its hold until it ends, waiting or recurring.
+                        // terminal conditions (ServerIssueMailer::resolved, an archived channel). A held item (a snoozed
+                        // server) keeps its hold until it ends, waiting or recurring.
                         if ($refusal->kind === DeliveryDecisionKind::Suppress && $source->state === DeliveryState::Pending) {
                             $source->update(['suppressed' => true, 'suppression_reason' => $refusal->reason, 'suppression_evaluated_at' => $at]);
                             $source->announceChanges();

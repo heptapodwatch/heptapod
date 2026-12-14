@@ -864,7 +864,7 @@ readonly client_name: string | null,
 export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
-export type InstanceFeature = 'servers' | 'mail_delivery';
+export type InstanceFeature = 'mail_delivery';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -1818,8 +1818,6 @@ enabled: boolean,
 label_key: string,
 description_key: string,
 }[],
-readonly servers_enabled: boolean,
-readonly servers_enabled_by_server: boolean,
 readonly canary_mail_endpoint: string | null,
 readonly canary_mail_address: string | null,
 readonly canary_mail_secret_set: boolean,

@@ -11,7 +11,7 @@ namespace Heptapod\Contracts;
  */
 interface HostServer
 {
-    /** Whether the own host is monitored. The one switch: on for every install, apart from InstanceFeature::Servers. */
+    /** Whether the own host is monitored: on for every install. */
     public function monitored(): bool;
 
     /**

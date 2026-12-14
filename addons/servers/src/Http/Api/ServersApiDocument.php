@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers\Http\Api;
 
 use Heptapod\Contracts\ApiDocumentPart;
-use Heptapod\Contracts\InstanceFeature;
 
 /**
  * The servers API in docs/openapi.json: the bodies of ServerApi, the text of the routes/api.php operations and their
@@ -15,16 +14,16 @@ final class ServersApiDocument implements ApiDocumentPart
 {
     private const string Ref = '#/components/schemas/';
 
-    public function feature(): InstanceFeature
+    public function feature(): null
     {
-        return InstanceFeature::Servers;
+        return null;
     }
 
     public function tags(): array
     {
         return [
-            'Servers' => 'Experimental, may change or be removed: the servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, No report). '
-                .'Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client; while servers are switched off these operations answer 404.',
+            'Servers' => 'The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, No report). '
+                .'Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client.',
         ];
     }
 
@@ -93,13 +92,13 @@ final class ServersApiDocument implements ApiDocumentPart
     {
         return ['MonitorResource' => [
             'server' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['id', 'name'], 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string']],
-                'description' => 'Experimental: the server the site runs on (getServer). Present only while servers are on, for Owner and Admin tokens with `servers:read`, when the site is linked.'],
+                'description' => 'The server the site runs on (getServer). Present only for Owner and Admin tokens with `servers:read`, when the site is linked.'],
         ]];
     }
 
     public function tokenNote(): string
     {
-        return 'Servers (experimental): `servers:read`, `servers:snooze` belong to the experimental servers addon: Owners and Admins only, never on a token limited to a client, and only while servers are switched on.';
+        return 'Servers: `servers:read`, `servers:snooze` belong to the servers addon: Owners and Admins only, never on a token limited to a client.';
     }
 
     public function requestBodies(): array

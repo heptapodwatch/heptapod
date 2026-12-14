@@ -65,7 +65,7 @@ final class MonitorResource extends JsonResource
 
     /**
      * The server each site runs on, by site id (Gap 2 of the servers addon): only for Owner and Admin tokens with
-     * `servers:read`, never one limited to a client, and only while servers are on (SiteServers fails closed).
+     * `servers:read`, never one limited to a client.
      *
      * @param  Collection<int, Site>  $sites
      * @return array<int, array{id: int, name: string}>

@@ -94,10 +94,8 @@ class HandleInertiaRequests extends Middleware
                 'canViewSystemHealth' => $user instanceof User && Capability::Manage->allows($user),
                 'canViewUpdates' => $user instanceof User && Capability::Manage->allows($user),
                 'canManageChannels' => $user instanceof User && Capability::Manage->allows($user),
-                // Lazy, and the role before the switch: only Owners and Admins of an instance that allows servers read the setting.
-                'canViewServers' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user)
-                    && InstanceFeature::Servers->enabled(),
-                // System → Server, Heptapod's own host: whatever the Servers switch, for those who may see System health.
+                'canViewServers' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user),
+                // System → Server, Heptapod's own host, for those who may see System health.
                 'canViewHostServer' => static fn (): bool => $user instanceof User && app(ServersAccess::class)->allows($user)
                     && app()->bound(HostServer::class) && app(HostServer::class)->monitored(),
             ],

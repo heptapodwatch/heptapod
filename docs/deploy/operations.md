@@ -700,19 +700,15 @@ Compose v5.1.2 does not treat inactive-profile services as orphans. After backup
 a browser-disabled upgrade explicitly removes Lighthouse and its proxy, then uses
 `up --remove-orphans` for services removed from the model. That also removes the
 retired Gotenberg container on upgrades from releases that still ran it. A rollback
-to v0.11.1 or earlier does not start Gotenberg again: that release's Settings ›
+to v0.11.1 or earlier does not start Gotenberg again: that release's Settings →
 System health then shows the PDF renderer as unreachable. Nothing uses it, and it
 opens no system issue and sends no email.
 
-## Experimental servers
+## Servers
 
-Servers (an agent on each server reports disk, memory and CPU) are off by default.
-`HEPTAPOD_SERVERS_ENABLED=true` in `.env.prod` allows them after the app and scheduler
-containers are recreated; an Owner then switches them on in Settings › General ›
-Servers (experimental). `HEPTAPOD_SERVERS_ENABLED=false` is a hard off that the UI
-cannot override. While servers are off, `/servers` and the agent endpoint
-`POST /agent/v1/report` answer 404 and no server job runs; stored servers and samples
-are kept. Agents push to `/agent/v1/report` on `APP_URL`, so that HTTPS origin must be
+Servers (an agent on each server reports disk, memory and CPU) are always on, for Owners
+and Admins. An existing `HEPTAPOD_SERVERS_ENABLED` line in `.env.prod` is ignored and
+can be removed; the upgrade leaves it in place. Agents push to `/agent/v1/report` on `APP_URL`, so that HTTPS origin must be
 reachable from every monitored server, including instances behind a VPN. The image's web
 server refuses report bodies above 16 KiB with 413 before PHP reads them; a reverse proxy
 in front needs no limit of its own for this path. Samples are kept for 14 days; the hourly
@@ -722,7 +718,7 @@ scheduled task `servers:prune-samples` deletes older ones.
 
 Mail delivery checks (a site's app sends a canary mail, a mail relay reports its arrival) are off by default.
 `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod` allows them after the app and scheduler containers are recreated; an
-Owner then switches them on in Settings › General › Mail delivery (experimental). `false` is a hard off that the UI cannot
+Owner then switches them on in Settings → General → Mail delivery (experimental). `false` is a hard off that the UI cannot
 override. While mail delivery is off, the check type is not offered, stored mail delivery checks are neither evaluated nor
 alerted, `POST /mail/canary` answers 404 and the served OpenAPI document does not list the check type. The image's web
 server refuses canary reports above 8 KiB on `/mail/canary`; a reverse proxy in front without that image needs the same

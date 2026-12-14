@@ -18,7 +18,7 @@ final class StatusPageData extends Data
      * @param  ClosureLazy|list<SiteRowData>  $sites  The sites that need attention, without uptime; that is in $sites_history.
      * @param  ClosureLazy|list<SiteHistoryData>  $sites_history
      * @param  ClosureLazy|list<ClientData>  $clients
-     * @param  ClosureLazy|StatusServersData|null  $servers  Null for a viewer without Servers, or while servers are off.
+     * @param  ClosureLazy|StatusServersData|null  $servers  Null for a viewer without Servers.
      * @param  ClosureLazy|list<SystemIssueData>|null  $system  The open system issues; null for a viewer who cannot open System health.
      */
     public function __construct(

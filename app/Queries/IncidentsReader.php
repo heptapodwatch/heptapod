@@ -9,7 +9,6 @@ use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\EngineMessage;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -153,7 +152,7 @@ final readonly class IncidentsReader
     {
         return array_values(array_filter([
             IncidentType::Site,
-            InstanceFeature::Servers->enabled() && $this->servers->allows($user) ? IncidentType::Server : null,
+            $this->servers->allows($user) ? IncidentType::Server : null,
             Capability::Manage->allows($user) ? IncidentType::System : null,
         ]));
     }

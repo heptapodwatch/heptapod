@@ -9,24 +9,23 @@ use Heptapod\Addons\Servers\Actions\LinkSites;
 use Heptapod\Addons\Servers\Actions\UnlinkSite;
 use Heptapod\Addons\Servers\Data\ServerRowData;
 use Heptapod\Addons\Servers\Data\SiteServerChoicesData;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\SiteServers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-/** One read each; nothing is read or written while servers are off. */
+/** One read each. */
 final readonly class DatabaseSiteServers implements SiteServers
 {
     public function __construct(private ServerReader $reader, private LinkSites $linkSites, private UnlinkSite $unlinkSite) {}
 
     public function ofSite(int $siteId): ?ServerRowData
     {
-        return InstanceFeature::Servers->enabled() ? $this->reader->ofSite(CarbonImmutable::now(), $siteId) : null;
+        return $this->reader->ofSite(CarbonImmutable::now(), $siteId);
     }
 
     public function serversOfSites(array $siteIds): array
     {
-        if (! InstanceFeature::Servers->enabled() || $siteIds === []) {
+        if ($siteIds === []) {
             return [];
         }
         /** @var list<object{site_id: int, id: int, name: string}> $rows */
@@ -40,11 +39,8 @@ final readonly class DatabaseSiteServers implements SiteServers
         return $servers;
     }
 
-    public function choices(int $siteId): ?SiteServerChoicesData
+    public function choices(int $siteId): SiteServerChoicesData
     {
-        if (! InstanceFeature::Servers->enabled()) {
-            return null;
-        }
         /** @var list<object{id: int, name: string, ips: string|null, linked: bool}> $rows */
         $rows = DB::select('SELECT servers.id, servers.name, servers.ips, server_sites.site_id IS NOT NULL AS linked
             FROM servers LEFT JOIN server_sites ON server_sites.server_id = servers.id AND server_sites.site_id = ?
@@ -61,7 +57,6 @@ final readonly class DatabaseSiteServers implements SiteServers
 
     public function holdServer(?int $serverId): void
     {
-        abort_unless(InstanceFeature::Servers->enabled(), 404);
         // FOR SHARE: a removal waits until the caller's transaction ends, so the link written after the site never dangles.
         if ($serverId !== null && Server::customers(DB::table('servers')->where('id', $serverId))->sharedLock()->doesntExist()) {
             throw ValidationException::withMessages(['server_id' => __('validation.exists', ['attribute' => __('servers.site.field')])]);
@@ -70,7 +65,6 @@ final readonly class DatabaseSiteServers implements SiteServers
 
     public function link(int $siteId, ?int $serverId): void
     {
-        abort_unless(InstanceFeature::Servers->enabled(), 404);
         if ($serverId === null) {
             ($this->unlinkSite)($siteId);
 

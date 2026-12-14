@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use DateTimeInterface;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Enums\Capability;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Models\User;
@@ -21,7 +20,7 @@ final readonly class CreateApiToken
 
     public const array Abilities = [...self::HistoricalAbilities, 'activity:read', 'upcoming:read', 'checks:run', 'clients:read', 'clients:write', ...self::ServerAbilities];
 
-    /** The experimental servers addon's: Owners and Admins only, never with a client limit, and only while servers are on (InstanceFeature::Servers). */
+    /** The servers addon's: Owners and Admins only, never with a client limit. */
     public const array ServerAbilities = ['servers:read', 'servers:snooze'];
 
     public const array ReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'uptime:read', 'downtime:read', 'tags:read', 'clients:read', 'maintenance:read'];
@@ -104,7 +103,7 @@ final readonly class CreateApiToken
      */
     public function allowedAbilities(User $user, bool $limitedToClient = false): array
     {
-        $abilities = InstanceFeature::Servers->enabled() && ! $limitedToClient ? self::Abilities : array_values(array_diff(self::Abilities, self::ServerAbilities));
+        $abilities = ! $limitedToClient ? self::Abilities : array_values(array_diff(self::Abilities, self::ServerAbilities));
 
         return Capability::Manage->allows($user) ? $abilities
             : array_values(array_diff($abilities, [...self::AdminAbilities, ...self::ServerAbilities]));

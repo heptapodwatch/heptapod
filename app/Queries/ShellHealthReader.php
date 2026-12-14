@@ -7,7 +7,6 @@ namespace Heptapod\Queries;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Data\Ui\ShellHealthData;
@@ -60,7 +59,7 @@ final readonly class ShellHealthReader
         }
         // Every part is one aggregate row, so the shell stays one read however many kinds the mark counts.
         $read = DB::query()->fromSub($checkStats, 'check_stats')->crossJoinSub($siteStates, 'site_states')->select(['check_stats.*', 'site_states.*']);
-        if (InstanceFeature::Servers->enabled() && app(ServersAccess::class)->allows($user)) {
+        if (app(ServersAccess::class)->allows($user)) {
             $read->crossJoinSub(DB::query()->fromSub(app(ServerIssues::class)->openIssueServers(), 'open_issue_servers')
                 ->selectRaw('count(*) FILTER (WHERE failed) AS servers_failed, count(*) FILTER (WHERE NOT failed) AS servers_check_error'), 'server_states')
                 ->addSelect('server_states.*');
