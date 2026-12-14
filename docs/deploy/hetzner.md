@@ -15,7 +15,7 @@ This page covers the Hetzner Cloud specifics on top of the [install guide](./ope
 - Choose **Ubuntu 24.04**. Release images (`ghcr.io/heptapodwatch/heptapod-app` and `ghcr.io/heptapodwatch/heptapod-lighthouse`) ship for both `amd64` and `arm64`.
 - Keep at least **12 GiB free** on the Docker filesystem (6 GiB for images and 6 GiB for backup headroom). Larger databases and retained check history need additional space.
 - On a 4 GB server (`CX23` or `CAX11`), pass `--without-browser`.
-- Checks run in a small Rust engine inside the app image. Lighthouse checks stay in the PHP worker.
+- Checks run in a small Rust engine inside the app image.
 
 ## Firewall and DNS
 

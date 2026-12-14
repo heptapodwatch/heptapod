@@ -366,12 +366,30 @@ pub struct LighthouseMetrics {
     pub best_practices_score: i64,
     pub seo_score: i64,
     pub progressive_web_app_score: Option<i64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub first_contentful_paint_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub speed_index_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub largest_contentful_paint_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub time_to_interactive_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub total_blocking_time_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub cumulative_layout_shift: Option<f64>,
+}
+
+/// PHP's json_encode writes a whole float without its fraction (13.0 as 13); the stored metrics match it.
+fn serialize_php_float<S: serde::Serializer>(
+    value: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match *value {
+        Some(v) if v.fract() == 0.0 && v.abs() < 1e15 => serializer.serialize_i64(v as i64),
+        Some(v) => serializer.serialize_f64(v),
+        None => serializer.serialize_none(),
+    }
 }
 
 impl LighthouseMetrics {
@@ -784,6 +802,8 @@ fn map_render_error_to_outcome(
                 LIGHTHOUSE_AUDIT_FAILED_CLASS,
                 "Lighthouse audit did not complete.",
             ));
+            // An audit over its budget hit our limit, not a site failure: a Check error without an incident or alert.
+            outcome.monitor_outage = failure.code == LighthouseFailureCode::AuditBudgetExceeded;
             outcome
         }
         RenderError::ServiceUnavailable => {
@@ -1346,9 +1366,32 @@ mod tests {
 
     #[tokio::test]
     async fn executes_mobile_and_desktop_fixtures_with_progress_and_exact_metrics() {
-        for (device, fixture, expected_tti) in [
-            ("mobile", MOBILE_FIXTURE, 787.2195000000002_f64),
-            ("desktop", DESKTOP_FIXTURE, 300.0_f64),
+        // The metrics exactly as PHP stores them for the same fixture: json_encode writes a whole float as an integer.
+        for (device, fixture, expected_tti, stored_metrics) in [
+            (
+                "mobile",
+                MOBILE_FIXTURE,
+                787.2195000000002_f64,
+                json!({
+                    "performance_score": 100, "accessibility_score": 96, "best_practices_score": 100,
+                    "seo_score": 80, "progressive_web_app_score": null,
+                    "first_contentful_paint_in_ms": 787.2195, "speed_index_in_ms": 787.2195,
+                    "largest_contentful_paint_in_ms": 787.2195, "time_to_interactive_in_ms": 787.2195000000002,
+                    "total_blocking_time_in_ms": 0, "cumulative_layout_shift": 0.005102622397998007,
+                }),
+            ),
+            (
+                "desktop",
+                DESKTOP_FIXTURE,
+                300.0_f64,
+                json!({
+                    "performance_score": 100, "accessibility_score": 96, "best_practices_score": 100,
+                    "seo_score": 80, "progressive_web_app_score": null,
+                    "first_contentful_paint_in_ms": 300, "speed_index_in_ms": 300,
+                    "largest_contentful_paint_in_ms": 300, "time_to_interactive_in_ms": 300,
+                    "total_blocking_time_in_ms": 0, "cumulative_layout_shift": 0.001251874616933719,
+                }),
+            ),
         ] {
             let clock = test_clock();
             let http = standard_lighthouse_http(fixture.to_owned());
@@ -1376,6 +1419,7 @@ mod tests {
 
             assert_eq!(outcome.result, RunResult::Succeeded);
             assert_eq!(outcome.summary, "lighthouse.succeeded");
+            assert_eq!(outcome.metrics.as_ref(), Some(&stored_metrics), "{device}");
             let metrics: LighthouseMetrics =
                 serde_json::from_value(outcome.metrics.unwrap()).unwrap();
             assert_eq!(metrics.performance_score, 100);
@@ -1757,6 +1801,62 @@ mod tests {
             outcome.summary_params.get("last_unrecognised_event"),
             Some(&json!("CustomEvent"))
         );
+    }
+
+    /// PHP: LighthouseFailureCauseTest 'records each audit ending as a named check error ...' and 'records an audit over
+    /// its budget as a Check error without an incident': only an overrun is monitor-side.
+    #[tokio::test]
+    async fn records_each_audit_ending_as_a_check_error_and_only_an_overrun_as_monitor_side() {
+        let clock = test_clock();
+        for (code, summary) in [
+            (
+                "audit_budget_exceeded",
+                "lighthouse.cause.audit_budget_exceeded",
+            ),
+            ("page_hung", "lighthouse.cause.page_hung"),
+            ("page_crashed", "lighthouse.cause.page_crashed"),
+            ("no_content", "lighthouse.cause.no_content"),
+            ("not_html", "lighthouse.cause.not_html"),
+            ("page_load_failed", "lighthouse.cause.page_load_failed"),
+            ("report_unscored", "lighthouse.cause.report_unscored"),
+            ("report_too_large", "lighthouse.cause.report_too_large"),
+            ("audit_incomplete", "causes.engine.lighthouse_incomplete"),
+        ] {
+            let mut failure = json!({ "code": code, "stage": "gathering", "message": null });
+            if code == "audit_budget_exceeded" {
+                failure["budgetSeconds"] = json!(120);
+            }
+            let http = standard_lighthouse_http(json!({ "auditFailure": failure }).to_string());
+            let renderer = HttpChromiumRenderer::with_components(
+                http,
+                None,
+                Arc::new(AdvancingSleeper::new(clock.clone())),
+                test_service_config(),
+            );
+            let store = MemoryLighthouseStore::default();
+            let ctx = test_context(clock.as_ref(), json!({}));
+
+            let outcome = LighthouseCheck::new()
+                .execute_with(
+                    &renderer,
+                    &store,
+                    &ctx,
+                    &AlwaysActiveLiveness,
+                    None,
+                    clock.as_ref(),
+                )
+                .await
+                .unwrap();
+
+            assert_eq!(outcome.result, RunResult::Errored, "{code}");
+            assert_eq!(outcome.summary, summary, "{code}");
+            assert!(outcome.metrics.is_none(), "{code}");
+            assert_eq!(
+                outcome.monitor_outage,
+                code == "audit_budget_exceeded",
+                "{code}"
+            );
+        }
     }
 
     #[tokio::test]

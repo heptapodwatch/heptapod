@@ -10,8 +10,8 @@ use heptapod_core::{
     CheckContext, CheckKey, CheckOutcome, LaravelEncrypter, PolicyRefusals, RunResult,
 };
 use heptapod_db::{
-    CheckTypeAvailability, DbClaimService, DbConfig, DbResultRecorder, NoopFinalizer,
-    RecordableRun, RunOutcome,
+    CheckTypeAvailability, DbClaimService, DbConfig, DbResultRecorder, LiveSignalPublisher,
+    NoopFinalizer, RecordableRun, RunOutcome,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -58,7 +58,7 @@ fn at(value: &Value) -> Option<DateTime<Utc>> {
 }
 
 /// A client, site and mail delivery check of its own; `delete_client` removes them and, by cascade, the inbox.
-async fn create_check(pool: &PgPool) -> (i64, i64, i64) {
+async fn create_check(pool: &PgPool, check_type: CheckKey) -> (i64, i64, i64) {
     let suffix = Uuid::new_v4().simple().to_string();
     let client_id: i64 = sqlx::query_scalar(
         "INSERT INTO clients (name, slug, locale, is_internal, created_at, updated_at)
@@ -83,10 +83,11 @@ async fn create_check(pool: &PgPool) -> (i64, i64, i64) {
     let check_id: i64 = sqlx::query_scalar(
         "INSERT INTO checks (site_id, type, config, enabled, interval_seconds, failure_threshold, next_run_at,
              latest_run_result, summary_params, consecutive_failures, manual_run, lost_attempts, created_at, updated_at)
-         VALUES ($1, 'mail_delivery', '{}'::jsonb, true, 300, 1, NOW(), 'pending', '{}'::jsonb, 0, false, 0, NOW(), NOW())
+         VALUES ($1, $2, '{}'::jsonb, true, 300, 1, NOW(), 'pending', '{}'::jsonb, 0, false, 0, NOW(), NOW())
          RETURNING id",
     )
     .bind(site_id)
+    .bind(check_type.as_str())
     .fetch_one(pool)
     .await
     .unwrap();
@@ -112,7 +113,7 @@ async fn evaluates_the_shared_parity_cases() {
     let pool = test_pool().await;
     for case in cases("evaluations") {
         let name = case["name"].as_str().unwrap();
-        let (client_id, site_id, check_id) = create_check(&pool).await;
+        let (client_id, site_id, check_id) = create_check(&pool, CheckKey::MailDelivery).await;
         if let Some(inbox) = case["inbox"].as_object() {
             sqlx::query(
                 "INSERT INTO mail_delivery_inboxes (check_id, last_mail, last_mail_at, watching_since, evaluated_at)
@@ -222,6 +223,7 @@ async fn reports_the_shared_availability_cases() {
 
         let available = CheckTypeAvailability::new(
             case["environment"].as_bool().unwrap(),
+            true,
             &fixture_encrypter(),
         )
         .is_available(&mut tx, CheckKey::MailDelivery)
@@ -240,16 +242,40 @@ async fn reports_the_shared_availability_cases() {
 async fn never_claims_starts_or_records_an_unavailable_type() {
     let pool = test_pool().await;
     let encrypter = fixture_encrypter();
-    let (client_id, site_id, check_id) = create_check(&pool).await;
-    let claims = DbClaimService::with_defaults(pool.clone());
+    let availability = CheckTypeAvailability::new(false, true, &encrypter);
+    assert_never_claims_starts_or_records(&pool, CheckKey::MailDelivery, availability).await;
+}
+
+/// LighthouseCheck::availability(): the same with HEPTAPOD_BROWSER_ENABLED off.
+#[tokio::test]
+async fn never_claims_starts_or_records_a_lighthouse_check_while_the_browser_is_off() {
+    let pool = test_pool().await;
+    let encrypter = fixture_encrypter();
+    let availability = CheckTypeAvailability::new(false, false, &encrypter);
+    assert_never_claims_starts_or_records(&pool, CheckKey::Lighthouse, availability).await;
+}
+
+async fn assert_never_claims_starts_or_records(
+    pool: &PgPool,
+    check_type: CheckKey,
+    availability: CheckTypeAvailability,
+) {
+    let pool = pool.clone();
+    let encrypter = fixture_encrypter();
+    let (client_id, site_id, check_id) = create_check(&pool, check_type).await;
+    let claims = DbClaimService::new(
+        pool.clone(),
+        LiveSignalPublisher::noop(),
+        availability.clone(),
+    );
 
     let claimed = claims
-        .dispatch_due(&[CheckKey::MailDelivery], 10, None, &NoopFinalizer)
+        .dispatch_due(&[check_type], 10, None, &NoopFinalizer)
         .await
         .unwrap();
 
     let queued = Uuid::new_v4();
-    claim(&pool, check_id, queued, "queued").await;
+    claim(&pool, check_id, check_type, queued, "queued").await;
     let started = claims
         .start_attempt(&encrypter, check_id, queued, Utc::now())
         .await
@@ -257,26 +283,32 @@ async fn never_claims_starts_or_records_an_unavailable_type() {
     let after_start = attempt_state(&pool, check_id, queued).await;
 
     let running = Uuid::new_v4();
-    claim(&pool, check_id, running, "running").await;
-    let recorded = DbResultRecorder::with_defaults(pool.clone(), encrypter)
-        .record(
-            &RecordableRun {
-                check_id,
-                claim_token: running,
-                started_at: Utc::now() - Duration::seconds(1),
-                ended_at: Utc::now(),
-                outcome: Some(RunOutcome::Completed(Box::new(CheckOutcome::new(
-                    RunResult::Succeeded,
-                    "mail_delivery.received",
-                    BTreeMap::new(),
-                    Some(json!({ "seconds_since_last_mail": 60 })),
-                )))),
-                acceptance_revision: None,
-            },
-            &NoopFinalizer,
-        )
-        .await
-        .unwrap();
+    claim(&pool, check_id, check_type, running, "running").await;
+    let recorded = DbResultRecorder::new(
+        pool.clone(),
+        encrypter,
+        30,
+        LiveSignalPublisher::noop(),
+        availability,
+    )
+    .record(
+        &RecordableRun {
+            check_id,
+            claim_token: running,
+            started_at: Utc::now() - Duration::seconds(1),
+            ended_at: Utc::now(),
+            outcome: Some(RunOutcome::Completed(Box::new(CheckOutcome::new(
+                RunResult::Succeeded,
+                "mail_delivery.received",
+                BTreeMap::new(),
+                Some(json!({ "seconds_since_last_mail": 60 })),
+            )))),
+            acceptance_revision: None,
+        },
+        &NoopFinalizer,
+    )
+    .await
+    .unwrap();
     let after_record = attempt_state(&pool, check_id, running).await;
     let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM check_runs WHERE check_id = $1")
         .bind(check_id)
@@ -287,7 +319,7 @@ async fn never_claims_starts_or_records_an_unavailable_type() {
 
     assert!(
         claimed.iter().all(|c| c.check_id != check_id),
-        "a due check of an unavailable type was claimed"
+        "a due {check_type} check of an unavailable type was claimed"
     );
     assert!(started.is_none());
     assert_eq!(
@@ -311,7 +343,7 @@ async fn never_claims_starts_or_records_an_unavailable_type() {
 }
 
 /// Claims the check with a `queued` attempt, as PHP's ClaimService does, and for `running` also starts it.
-async fn claim(pool: &PgPool, check_id: i64, token: Uuid, phase: &str) {
+async fn claim(pool: &PgPool, check_id: i64, check_type: CheckKey, token: Uuid, phase: &str) {
     let started = (phase == "running").then(Utc::now);
     sqlx::query(
         "UPDATE checks SET claim_token = $2, dispatched_at = NOW(), lease_expires_at = NOW() + interval '60 seconds',
@@ -326,12 +358,13 @@ async fn claim(pool: &PgPool, check_id: i64, token: Uuid, phase: &str) {
     .unwrap();
     sqlx::query(
         "INSERT INTO check_run_attempts (check_id, claim_token, phase, queue, origin, requested_at, due_at, started_at)
-         VALUES ($1, $2, $3, 'checks-fast', 'system', NOW(), NOW(), $4)",
+         VALUES ($1, $2, $3, $5, 'system', NOW(), NOW(), $4)",
     )
     .bind(check_id)
     .bind(token.to_string())
     .bind(phase)
     .bind(started)
+    .bind(check_type.queue())
     .execute(pool)
     .await
     .unwrap();

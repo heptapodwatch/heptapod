@@ -609,13 +609,57 @@ impl DbResultRecorder {
         };
         let settings = load_instance_alert_settings(&mut tx).await?;
 
+        let mut monitor_side_resolved = false;
         let (mut current_latest_result, incident_outcome) = if outcome.monitor_outage {
-            let open_inc: Option<(i64, String, Value)> = sqlx::query_as(
+            let mut open_inc: Option<(i64, String, Value)> = sqlx::query_as(
                 "SELECT id, cause, evidence FROM incidents WHERE check_id = $1 AND resolved_at IS NULL LIMIT 1",
             )
             .bind(check.id)
             .fetch_optional(&mut *tx)
             .await?;
+
+            // A Check error incident this same monitor-side condition opened before it stopped opening incidents (a
+            // Lighthouse audit over its budget) ends quietly when the condition repeats: it never was a site failure.
+            if let Some((inc_id, cause, evidence)) = &open_inc
+                && cause == "errored"
+                && evidence.get("summary").and_then(Value::as_str) == Some(summary_key.as_str())
+            {
+                sqlx::query("UPDATE incidents SET resolved_at = $2, updated_at = $2 WHERE id = $1")
+                    .bind(inc_id)
+                    .bind(run.ended_at)
+                    .execute(&mut *tx)
+                    .await?;
+                record_outbox_event(
+                    &mut tx,
+                    OutboxRecordParams {
+                        site: &site_snapshot,
+                        check_id: check.id,
+                        check_type: check_key,
+                        occurred_at: run.ended_at,
+                        event_type: "incident.resolved",
+                        from_result,
+                        to_result,
+                        payload: json!({
+                            "run_id": stored_id,
+                            "run_ended_at": format_iso_micros(run.ended_at),
+                            "summary": &summary_key,
+                            "summary_params": &summary_params_value,
+                        }),
+                        incident_id: Some(*inc_id),
+                        incident_is_grouped: incident_is_grouped(evidence),
+                        cause: Some(cause.as_str()),
+                        dedupe_key: None,
+                        payload_version: 1,
+                        subject: SuppressionSubject::whole_check(check.id),
+                        explicit_suppression_reason: Some("monitor_side"),
+                        redaction: &redaction,
+                        raw_retention_days: self.raw_retention_days,
+                    },
+                )
+                .await?;
+                monitor_side_resolved = true;
+                open_inc = None;
+            }
 
             if open_inc.is_none() {
                 sqlx::query(
@@ -824,7 +868,8 @@ impl DbResultRecorder {
             .is_some_and(|i| incident_is_grouped(&i.evidence));
 
         // 8. Outbox events.
-        let mut recorded_outbox = incident_outcome.opened
+        let mut recorded_outbox = monitor_side_resolved
+            || incident_outcome.opened
             || incident_outcome.cause_changed
             || incident_outcome
                 .incident

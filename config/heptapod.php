@@ -125,11 +125,7 @@ if (is_string($rustEngineCheckTypesValue) && trim($rustEngineCheckTypesValue) !=
         static fn (string $type): bool => $type !== '',
     )));
     // The engine refuses the same list at its start; failing here too stops an upgrade before maintenance.
-    // Lighthouse runs on PHP only: the engine does not record an audit over its budget as monitor-side (no incident).
-    if (in_array(CheckKey::Lighthouse->value, $rustEngineCheckTypes, true)) {
-        throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists lighthouse, which runs on PHP only; remove it.');
-    }
-    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, array_filter(CheckKey::cases(), static fn (CheckKey $key): bool => $key !== CheckKey::Lighthouse));
+    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, CheckKey::cases());
     $unknownRustEngineTypes = array_diff($rustEngineCheckTypes, $rustEngineTypes);
     if ($unknownRustEngineTypes !== []) {
         throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists unknown check types: '.implode(', ', $unknownRustEngineTypes).'. Use a comma list of: '.implode(', ', $rustEngineTypes).'.');

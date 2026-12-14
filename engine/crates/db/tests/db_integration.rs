@@ -849,3 +849,225 @@ async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
     assert_eq!(next_run_at, slot.min(db_now + Duration::seconds(600)));
     fixture.cleanup(&pool).await;
 }
+
+/// Claims the due check at `at` and records `outcome` as its run (started `at`, ended a second later).
+async fn record_run_at(
+    pool: &PgPool,
+    check_id: i64,
+    check_type: CheckKey,
+    at: chrono::DateTime<Utc>,
+    outcome: CheckOutcome,
+) {
+    sqlx::query("UPDATE checks SET next_run_at = $2 WHERE id = $1")
+        .bind(check_id)
+        .bind(at - Duration::seconds(1))
+        .execute(pool)
+        .await
+        .unwrap();
+    let claims = DbClaimService::with_defaults(pool.clone());
+    let claimed = claims
+        .dispatch_due(&[check_type], 1000, Some(at), &NoopFinalizer)
+        .await
+        .unwrap();
+    let mine = claimed
+        .iter()
+        .find(|c| c.check_id == check_id)
+        .expect("our due check must be claimed");
+    claims
+        .start_attempt(&test_encrypter(), check_id, mine.claim_token, at)
+        .await
+        .unwrap()
+        .expect("start_attempt should yield CheckContext");
+    let recorded = DbResultRecorder::with_defaults(pool.clone(), test_encrypter())
+        .record(
+            &RecordableRun {
+                check_id,
+                claim_token: mine.claim_token,
+                started_at: at,
+                ended_at: at + Duration::seconds(1),
+                outcome: Some(RunOutcome::Completed(Box::new(outcome))),
+                acceptance_revision: None,
+            },
+            &NoopFinalizer,
+        )
+        .await
+        .unwrap();
+    assert!(recorded.accepted);
+}
+
+/// The Lighthouse addon's outcome for an audit that ended with `code` (LighthouseCheck::execute in PHP).
+fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
+    let mut outcome = CheckOutcome::new(
+        RunResult::Errored,
+        format!("lighthouse.cause.{code}"),
+        BTreeMap::new(),
+        None,
+    );
+    outcome.error = Some(heptapod_core::CheckError::new(
+        "Heptapod\\Addons\\Lighthouse\\LighthouseAuditFailed",
+        "Lighthouse audit did not complete.",
+    ));
+    outcome.monitor_outage = code == "audit_budget_exceeded";
+    outcome
+}
+
+/// The same scenario as LighthouseFailureCauseTest "records an audit over its budget as a Check error without an
+/// incident, while a page that fails to load still opens one".
+#[tokio::test]
+async fn records_a_lighthouse_overrun_as_a_check_error_without_an_incident() {
+    let _serial = serial().await;
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
+    let db_now = DbClaimService::db_now(&pool).await.unwrap();
+    let fixture = TestFixture::create(&pool).await;
+    let check_id = fixture
+        .add_check(&pool, CheckKey::Lighthouse, 86_400, 1, db_now)
+        .await;
+    let day = |n: i64| db_now + Duration::days(n);
+
+    for n in [0, 1] {
+        record_run_at(
+            &pool,
+            check_id,
+            CheckKey::Lighthouse,
+            day(n),
+            lighthouse_audit_failure("audit_budget_exceeded"),
+        )
+        .await;
+    }
+    let (latest, summary): (String, String) =
+        sqlx::query_as("SELECT latest_run_result, summary FROM checks WHERE id = $1")
+            .bind(check_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(latest, CheckResult::Errored.as_str());
+    assert_eq!(summary, "lighthouse.cause.audit_budget_exceeded");
+    let incidents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM incidents WHERE check_id = $1")
+        .bind(check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(incidents, 0);
+    let incident_events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM events WHERE check_id = $1 AND type LIKE 'incident.%'",
+    )
+    .bind(check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(incident_events, 0);
+
+    record_run_at(
+        &pool,
+        check_id,
+        CheckKey::Lighthouse,
+        day(2),
+        lighthouse_audit_failure("page_load_failed"),
+    )
+    .await;
+    let incident_id: i64 =
+        sqlx::query_scalar("SELECT id FROM incidents WHERE check_id = $1 AND resolved_at IS NULL")
+            .bind(check_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let opened_suppressed: bool = sqlx::query_scalar(
+        "SELECT suppressed FROM events WHERE incident_id = $1 AND type = 'incident.opened'",
+    )
+    .bind(incident_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!opened_suppressed);
+
+    // A later overrun says nothing about the page: the real failure's incident stays open.
+    record_run_at(
+        &pool,
+        check_id,
+        CheckKey::Lighthouse,
+        day(3),
+        lighthouse_audit_failure("audit_budget_exceeded"),
+    )
+    .await;
+    let resolved_at: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT resolved_at FROM incidents WHERE id = $1")
+            .bind(incident_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(resolved_at.is_none());
+
+    fixture.cleanup(&pool).await;
+}
+
+/// The same scenario as LighthouseFailureCauseTest "quietly ends an incident an audit over its budget opened before
+/// overruns stopped opening incidents".
+#[tokio::test]
+async fn quietly_ends_an_incident_a_lighthouse_overrun_opened_before() {
+    let _serial = serial().await;
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
+    let db_now = DbClaimService::db_now(&pool).await.unwrap();
+    let fixture = TestFixture::create(&pool).await;
+    let check_id = fixture
+        .add_check(&pool, CheckKey::Lighthouse, 86_400, 1, db_now)
+        .await;
+    record_run_at(
+        &pool,
+        check_id,
+        CheckKey::Lighthouse,
+        db_now,
+        lighthouse_audit_failure("page_hung"),
+    )
+    .await;
+    // The opening snapshot as the recorder stored it when an overrun still opened an incident (reef incident 422).
+    let incident_id: i64 = sqlx::query_scalar(
+        r#"
+        UPDATE incidents
+        SET evidence = evidence || '{"summary": "lighthouse.cause.audit_budget_exceeded", "summary_params": {"seconds": 150}}'::jsonb
+        WHERE check_id = $1 AND resolved_at IS NULL
+        RETURNING id
+        "#,
+    )
+    .bind(check_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    record_run_at(
+        &pool,
+        check_id,
+        CheckKey::Lighthouse,
+        db_now + Duration::days(1),
+        lighthouse_audit_failure("audit_budget_exceeded"),
+    )
+    .await;
+
+    let resolved_at: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT resolved_at FROM incidents WHERE id = $1")
+            .bind(incident_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(resolved_at.is_some());
+    let (suppressed, reason): (bool, Option<String>) = sqlx::query_as(
+        "SELECT suppressed, suppression_reason FROM events WHERE incident_id = $1 AND type = 'incident.resolved'",
+    )
+    .bind(incident_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(suppressed);
+    assert_eq!(reason.as_deref(), Some("monitor_side"));
+    let latest: String = sqlx::query_scalar("SELECT latest_run_result FROM checks WHERE id = $1")
+        .bind(check_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(latest, CheckResult::Errored.as_str());
+
+    fixture.cleanup(&pool).await;
+}

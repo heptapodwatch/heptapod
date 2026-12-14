@@ -7,16 +7,33 @@ use sqlx::PgConnection;
 
 use crate::error::DbError;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CheckTypeAvailability {
     /// `None` while `HEPTAPOD_MAIL_DELIVERY_ENABLED` is off; the encrypter reads the relay secret.
     mail_delivery: Option<LaravelEncrypter>,
+    /// `HEPTAPOD_BROWSER_ENABLED`.
+    browser_enabled: bool,
+}
+
+/// The environment defaults: mail delivery off, the browser on.
+impl Default for CheckTypeAvailability {
+    fn default() -> Self {
+        Self {
+            mail_delivery: None,
+            browser_enabled: true,
+        }
+    }
 }
 
 impl CheckTypeAvailability {
-    pub fn new(mail_delivery_enabled: bool, encrypter: &LaravelEncrypter) -> Self {
+    pub fn new(
+        mail_delivery_enabled: bool,
+        browser_enabled: bool,
+        encrypter: &LaravelEncrypter,
+    ) -> Self {
         Self {
             mail_delivery: mail_delivery_enabled.then(|| encrypter.clone()),
+            browser_enabled,
         }
     }
 
@@ -30,6 +47,7 @@ impl CheckTypeAvailability {
                 None => Ok(false),
                 Some(encrypter) => mail_delivery_ready(conn, encrypter).await,
             },
+            CheckKey::Lighthouse => Ok(lighthouse_available(self.browser_enabled)),
             _ => Ok(true),
         }
     }
@@ -47,6 +65,11 @@ impl CheckTypeAvailability {
         }
         Ok(available)
     }
+}
+
+/// `LighthouseCheck::availability()`: Lighthouse checks run only while the browser services are enabled.
+const fn lighthouse_available(browser_enabled: bool) -> bool {
+    browser_enabled
 }
 
 /// `MailDeliveryCheck::availability()` once the environment allows it: the Owner switched it on, and the instance has a
