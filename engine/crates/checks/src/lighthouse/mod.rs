@@ -366,12 +366,30 @@ pub struct LighthouseMetrics {
     pub best_practices_score: i64,
     pub seo_score: i64,
     pub progressive_web_app_score: Option<i64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub first_contentful_paint_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub speed_index_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub largest_contentful_paint_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub time_to_interactive_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub total_blocking_time_in_ms: Option<f64>,
+    #[serde(serialize_with = "serialize_php_float")]
     pub cumulative_layout_shift: Option<f64>,
+}
+
+/// PHP's json_encode writes a whole float without its fraction (13.0 as 13); the stored metrics match it.
+fn serialize_php_float<S: serde::Serializer>(
+    value: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match *value {
+        Some(v) if v.fract() == 0.0 && v.abs() < 1e15 => serializer.serialize_i64(v as i64),
+        Some(v) => serializer.serialize_f64(v),
+        None => serializer.serialize_none(),
+    }
 }
 
 impl LighthouseMetrics {
@@ -1348,9 +1366,32 @@ mod tests {
 
     #[tokio::test]
     async fn executes_mobile_and_desktop_fixtures_with_progress_and_exact_metrics() {
-        for (device, fixture, expected_tti) in [
-            ("mobile", MOBILE_FIXTURE, 787.2195000000002_f64),
-            ("desktop", DESKTOP_FIXTURE, 300.0_f64),
+        // The metrics exactly as PHP stores them for the same fixture: json_encode writes a whole float as an integer.
+        for (device, fixture, expected_tti, stored_metrics) in [
+            (
+                "mobile",
+                MOBILE_FIXTURE,
+                787.2195000000002_f64,
+                json!({
+                    "performance_score": 100, "accessibility_score": 96, "best_practices_score": 100,
+                    "seo_score": 80, "progressive_web_app_score": null,
+                    "first_contentful_paint_in_ms": 787.2195, "speed_index_in_ms": 787.2195,
+                    "largest_contentful_paint_in_ms": 787.2195, "time_to_interactive_in_ms": 787.2195000000002,
+                    "total_blocking_time_in_ms": 0, "cumulative_layout_shift": 0.005102622397998007,
+                }),
+            ),
+            (
+                "desktop",
+                DESKTOP_FIXTURE,
+                300.0_f64,
+                json!({
+                    "performance_score": 100, "accessibility_score": 96, "best_practices_score": 100,
+                    "seo_score": 80, "progressive_web_app_score": null,
+                    "first_contentful_paint_in_ms": 300, "speed_index_in_ms": 300,
+                    "largest_contentful_paint_in_ms": 300, "time_to_interactive_in_ms": 300,
+                    "total_blocking_time_in_ms": 0, "cumulative_layout_shift": 0.001251874616933719,
+                }),
+            ),
         ] {
             let clock = test_clock();
             let http = standard_lighthouse_http(fixture.to_owned());
@@ -1378,6 +1419,7 @@ mod tests {
 
             assert_eq!(outcome.result, RunResult::Succeeded);
             assert_eq!(outcome.summary, "lighthouse.succeeded");
+            assert_eq!(outcome.metrics.as_ref(), Some(&stored_metrics), "{device}");
             let metrics: LighthouseMetrics =
                 serde_json::from_value(outcome.metrics.unwrap()).unwrap();
             assert_eq!(metrics.performance_score, 100);
