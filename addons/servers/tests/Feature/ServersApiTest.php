@@ -119,7 +119,7 @@ it('lists servers with their state, newest values, open issue count and snooze, 
     $list = serversApi('GET', '/api/servers', $token)->assertOk()->assertJsonPath('meta.total', 3)->assertJsonPath('data.*.name', ['web-1', 'quiet-db', 'new-box']);
     $list->assertJsonPath('data.0', ['id' => $web->id, 'name' => 'web-1', 'hostname' => 'web-1.example.com', 'ips' => ['203.0.113.10'], 'state' => 'reporting',
         'open_issue_count' => 1, 'last_report_at' => '2026-11-27T06:59:30+00:00', 'agent_version' => '0.3.0', 'snoozed_until' => null,
-        'values' => ['observed_at' => '2026-11-27T06:59:30+00:00', 'cpu_cores' => 2, 'cpu_used_percent' => 20, 'load_5' => 3, 'memory_total_bytes' => 400,
+        'reboot_required_since' => null, 'reboot_pending' => false, 'values' => ['observed_at' => '2026-11-27T06:59:30+00:00', 'cpu_cores' => 2, 'cpu_used_percent' => 20, 'load_5' => 3, 'memory_total_bytes' => 400,
             'memory_available_bytes' => 100, 'memory_used_percent' => 75, 'filesystems' => [['mount' => '/', 'total_bytes' => 1000, 'free_bytes' => 100, 'used_percent' => 90]]]]);
     $list->assertJsonPath('data.1.state', 'no_report')->assertJsonPath('data.1.snoozed_until', '2026-11-27T08:00:00+00:00')
         ->assertJsonPath('data.2.state', 'awaiting')->assertJsonPath('data.2.values', null);
@@ -148,6 +148,23 @@ it('reads one server with its thresholds, facts, linked sites and open issues', 
         ->assertJson(['issues' => [['kind' => 'disk_full', 'scope' => '/', 'opened_at' => '2026-11-27T06:40:00+00:00', 'resolved_at' => null,
             'opened_values' => ['value' => 91, 'threshold' => 90, 'minutes' => 15]]]]);
     serversApi('GET', '/api/servers/999999', apiToken(apiUser('Owner'), ['servers:read']))->assertNotFound();
+});
+
+it('shows since when a server needs a reboot and whether that is the Warning, as the server page does', function (): void {
+    $pending = apiServer('pending');
+    $recent = apiServer('recent');
+    $busy = apiServer('busy');
+    $pending->forceFill(['reboot_required_since' => now()->subDays(15)])->save();
+    $recent->forceFill(['reboot_required_since' => now()->subDays(3)])->save();
+    $busy->forceFill(['reboot_required_since' => now()->subDays(15)])->save();
+    // An open issue ranks above the Warning.
+    apiIssue($busy, ServerIssueKind::DiskFull, '2026-11-27T06:40:00Z', scope: '/');
+    $token = apiToken(apiUser('Owner'), ['servers:read']);
+
+    serversApi('GET', '/api/servers', $token)->assertOk()->assertJsonPath('data.*.reboot_pending', [true, false, false])
+        ->assertJsonPath('data.*.reboot_required_since', ['2026-11-12T07:00:00+00:00', '2026-11-24T07:00:00+00:00', '2026-11-12T07:00:00+00:00']);
+    serversApi('GET', "/api/servers/{$pending->id}", $token)->assertOk()->assertJsonPath('reboot_pending', true)
+        ->assertJsonPath('reboot_required_since', '2026-11-12T07:00:00+00:00')->assertJsonPath('state', 'reporting')->assertJsonPath('open_issue_count', 0);
 });
 
 it('pages a server\'s issues, open and resolved, newest opening first, and only that server\'s', function (): void {

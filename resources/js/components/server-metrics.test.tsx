@@ -64,6 +64,7 @@ const server: Heptapod.Addons.Servers.Data.ServerRowData & {
     issues: [],
     snoozed_until: null,
     reboot_pending_since: null,
+    reboot_required_since: null,
     held: { memory: 50, disks: {} },
     disks: [
         { mount: '/srv', used: 70 },

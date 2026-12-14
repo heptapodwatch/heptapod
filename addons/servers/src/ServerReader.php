@@ -378,6 +378,7 @@ final readonly class ServerReader
             CarbonImmutable::parse($issue['opened_at'])->toIso8601String(), $issue['values']), $open);
         /** @var array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, reboot_pending_days?: int, ignored_mounts?: list<string>} $settings */
         $settings = json_decode($row->settings, true, flags: JSON_THROW_ON_ERROR);
+        $rebootRequiredSince = $row->reboot_required_since === null ? null : CarbonImmutable::parse($row->reboot_required_since)->toIso8601String();
         $ignored = $settings['ignored_mounts'] ?? [];
         /** @var list<string> $ips */
         $ips = $row->ips === null ? [] : json_decode($row->ips, true, flags: JSON_THROW_ON_ERROR);
@@ -388,7 +389,7 @@ final readonly class ServerReader
             ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
             $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
             $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks),
-            $row->reboot_pending && $row->reboot_required_since !== null ? CarbonImmutable::parse($row->reboot_required_since)->toIso8601String() : null);
+            $row->reboot_pending ? $rebootRequiredSince : null, $rebootRequiredSince);
     }
 
     /**
