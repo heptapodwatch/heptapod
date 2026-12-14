@@ -44,7 +44,7 @@ final class ServersDemoSeeder extends Seeder
 
         /** @var array<string, array{host: string, ips: list<string>, cores: int, memory: int, distro: string, mounts: array<string, int>, rebootDaysAgo?: int, settings?: array<string, mixed>, sample: \Closure(float, int): array{cpu: float, load: float, psi: array<string, array{float, float}>, memory: float, disks: array<string, float>}}> $servers */
         $servers = [
-            'web-busy' => ['host' => 'web-busy.fsn1.example.net', 'ips' => ['49.12.88.204', '10.0.0.2'], 'cores' => 2, 'memory' => 4 * $gib, 'distro' => 'Debian 13',
+            'web-busy' => ['host' => 'web-busy.fsn1.example.net', 'ips' => ['203.0.113.10', '10.0.0.2'], 'cores' => 2, 'memory' => 4 * $gib, 'distro' => 'Debian 13',
                 'mounts' => ['/' => 80 * $gb], 'sample' => static function (float $h) use ($traffic, $backup, $dumpKept, $noise, $clamp, $random): array {
                     $a = $clamp($traffic($h) + $noise(0.15) + ($random->getInt(0, 40) === 0 ? 0.5 : 0), 0, 1.2);
                     $perCore = $clamp(0.5 + 3.5 * $a ** 2 + $noise(0.2), 0.3, 5);
@@ -53,7 +53,7 @@ final class ServersDemoSeeder extends Seeder
                         'psi' => ['cpu' => [$clamp(4 + 38 * $a ** 2 + $noise(3)), 0], 'memory' => [$clamp(0.2 + $noise(0.2)), 0.05], 'io' => [$clamp(0.8 + 7 * $backup($h) + $noise(0.5)), $clamp(0.2 + 3 * $backup($h))]],
                         'memory' => $clamp(55 + 6 * $a + 18 * $backup($h) + $noise(2)), 'disks' => ['/' => 62 + 8 * $dumpKept($h)]];
                 }],
-            'db-iowait' => ['host' => 'db-1', 'ips' => ['78.47.11.23'], 'cores' => 4, 'memory' => 16 * $gib, 'distro' => 'Ubuntu 24.04', 'rebootDaysAgo' => 5,
+            'db-iowait' => ['host' => 'db-1', 'ips' => ['203.0.113.11'], 'cores' => 4, 'memory' => 16 * $gib, 'distro' => 'Ubuntu 24.04', 'rebootDaysAgo' => 5,
                 'mounts' => ['/' => 40 * $gb, '/var/lib/postgresql' => 200 * $gb], 'sample' => static function (float $h, int $i) use ($traffic, $backup, $dumpKept, $noise, $clamp): array {
                     $a = $clamp($traffic($h) + $noise(0.2), 0, 1.2);
                     $io = $clamp(3 + 16 * $a + 12 * $backup($h) + $noise(3));
@@ -62,12 +62,12 @@ final class ServersDemoSeeder extends Seeder
                         'psi' => ['cpu' => [$clamp(1.5 + $noise(1)), 0], 'memory' => [$clamp(0.8 + 2 * $backup($h) + $noise(0.4)), $clamp(0.2 + $backup($h))], 'io' => [$io, $clamp($io * 0.55)]],
                         'memory' => $clamp(73 + 3 * $a + 17 * $backup($h) + $noise(1.5)), 'disks' => ['/' => 45 + 8 * $dumpKept($h), '/var/lib/postgresql' => 71 + 0.05 * $i / 1440]];
                 }],
-            'staging' => ['host' => 'staging', 'ips' => ['95.217.40.12', '2a01:4f9:3a:1f::2'], 'cores' => 2, 'memory' => 2 * $gib, 'distro' => 'Debian 12',
+            'staging' => ['host' => 'staging', 'ips' => ['203.0.113.12', '2001:db8::12'], 'cores' => 2, 'memory' => 2 * $gib, 'distro' => 'Debian 12',
                 'mounts' => ['/' => 40 * $gb], 'sample' => static fn (float $h): array => ['cpu' => $clamp(1.5 + $noise(1) + 20 * $backup($h), 0.2),
                     'load' => $clamp(0.05 + $noise(0.04) + 0.6 * $backup($h), 0, 4),
                     'psi' => ['cpu' => [$clamp(0.05 + $noise(0.05)), 0], 'memory' => [0.0, 0.0], 'io' => [$clamp(0.1 + 2 * $backup($h) + $noise(0.1)), $clamp($backup($h))]],
                     'memory' => $clamp(37 + 15 * $backup($h) + $noise(1)), 'disks' => ['/' => 22 + 8 * $dumpKept($h)]]],
-            'files' => ['host' => 'files.hel1.example.net', 'ips' => ['65.108.4.71'], 'cores' => 4, 'memory' => 8 * $gib, 'distro' => 'Debian 13',
+            'files' => ['host' => 'files.hel1.example.net', 'ips' => ['203.0.113.13'], 'cores' => 4, 'memory' => 8 * $gib, 'distro' => 'Debian 13',
                 'mounts' => ['/' => 60 * $gb, '/srv/files' => 100 * $gb], 'sample' => static function (float $h, int $i) use ($traffic, $backup, $dumpKept, $noise, $clamp): array {
                     $a = $clamp($traffic($h) + $noise(0.15), 0, 1);
 
@@ -76,7 +76,7 @@ final class ServersDemoSeeder extends Seeder
                         // 0.4 GB a day on /srv/files (100 GB): +0.4 points a day.
                         'memory' => $clamp(48 + 5 * $a + 16 * $backup($h) + $noise(1.5)), 'disks' => ['/' => 41 + 8 * $dumpKept($h), '/srv/files' => 74 + 0.4 * $i / 1440 + 2 * $dumpKept($h)]];
                 }],
-            'legacy-centos' => ['host' => 'legacy-centos', 'ips' => ['88.198.23.9'], 'cores' => 4, 'memory' => 8 * $gib, 'distro' => 'CentOS 7',
+            'legacy-centos' => ['host' => 'legacy-centos', 'ips' => ['203.0.113.14'], 'cores' => 4, 'memory' => 8 * $gib, 'distro' => 'CentOS 7',
                 'settings' => ['mounts' => [['mount' => '/', 'percent' => 80]]],
                 'mounts' => ['/' => 100 * $gb], 'sample' => static function (float $h) use ($traffic, $backup, $dumpKept, $noise, $clamp): array {
                     $a = $clamp($traffic($h) + $noise(0.2), 0, 1.2);
@@ -86,7 +86,7 @@ final class ServersDemoSeeder extends Seeder
                     return ['cpu' => $clamp(15 + 35 * $a + 40 * $import + $noise(5), 1), 'load' => $clamp(1 + 2 * $a + 8 * $import + $noise(0.5), 0.1, 16), 'psi' => [],
                         'memory' => $clamp(61 + 4 * $a + 18 * $backup($h) + $noise(1.5)), 'disks' => ['/' => 84 + 6 * $dumpKept($h)]];
                 }],
-            'mail-relay' => ['host' => 'mx1.example.net', 'ips' => ['116.203.9.14'], 'cores' => 1, 'memory' => $gib, 'distro' => 'Debian 12',
+            'mail-relay' => ['host' => 'mx1.example.net', 'ips' => ['203.0.113.15'], 'cores' => 1, 'memory' => $gib, 'distro' => 'Debian 12',
                 'mounts' => ['/' => 25 * $gb], 'sample' => static function (float $h, int $i) use ($traffic, $noise, $clamp): array {
                     $a = $clamp($traffic($h) + $noise(0.2), 0, 1);
 
