@@ -370,7 +370,7 @@ services:
         <<: *dev
         environment:
             HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
-        command: ['php', 'artisan', 'schedule:work']
+        command: ['sh', 'docker/prod/scheduler.sh']
         depends_on:
             app:
                 condition: service_healthy
