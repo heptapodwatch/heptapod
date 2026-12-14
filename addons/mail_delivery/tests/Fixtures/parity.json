@@ -1,0 +1,618 @@
+{
+    "evaluations": [
+        {
+            "name": "the first evaluation creates the inbox and waits for the first mail",
+            "config": {},
+            "started_at": "2026-11-29T10:00:00.250000+00:00",
+            "inbox": null,
+            "expected": {
+                "no_result": "mail_delivery_awaiting_first_mail"
+            },
+            "watching_since": "2026-11-29T10:00:00.250000+00:00"
+        },
+        {
+            "name": "waits for the first mail within interval and grace",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:10:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:05:00.000000+00:00"
+            },
+            "expected": {
+                "no_result": "mail_delivery_awaiting_first_mail"
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "fails when no mail arrives within interval and grace",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:15:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:10:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": null
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "names the delay of a received mail",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.500000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "succeeded",
+                "summary": "mail_delivery.received_after",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00",
+                    "delay_seconds": 42
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 300
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "names no delay for a mail without a Date header",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": null,
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": null,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "succeeded",
+                "summary": "mail_delivery.received",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 300
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "warns and names DKIM and DMARC fails",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "fail",
+                    "dmarc": "fail",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "warning",
+                "summary": "mail_delivery.authentication_failed",
+                "summary_params": {
+                    "checks": "DKIM, DMARC"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 300
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "warns on an SPF fail reported with domains",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "fail",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": "bounce.provider.example",
+                    "dkim_domains": [
+                        {
+                            "domain": "provider.example",
+                            "verdict": "pass"
+                        },
+                        {
+                            "domain": null,
+                            "verdict": "pass"
+                        }
+                    ],
+                    "from_domain": "client.example",
+                    "dmarc_policy": "reject"
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "warning",
+                "summary": "mail_delivery.authentication_failed",
+                "summary_params": {
+                    "checks": "SPF"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 300
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "treats unreported and non-fail verdicts as no failure",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "softfail",
+                    "dkim": null,
+                    "dmarc": "temperror",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "succeeded",
+                "summary": "mail_delivery.received_after",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00",
+                    "delay_seconds": 42
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 300
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "fails once the last mail's window has passed",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:20:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:15:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 4800
+                }
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "counts missing mail from the watch start when the last arrival is older",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:20:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T09:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T09:00:00.000000+00:00",
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:15:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 8400
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "restarts watching after a gap and ignores a mail older than its window",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T12:00:00.000000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:00:00.000000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:00:00.000000+00:00",
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:30:00.000000+00:00"
+            },
+            "expected": {
+                "no_result": "mail_delivery_awaiting_first_mail"
+            },
+            "watching_since": "2026-11-29T12:00:00.000000+00:00"
+        },
+        {
+            "name": "restarts watching after a gap instead of failing",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T12:00:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T08:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T09:00:00.000000+00:00"
+            },
+            "expected": {
+                "no_result": "mail_delivery_awaiting_first_mail"
+            },
+            "watching_since": "2026-11-29T12:00:00.000000+00:00"
+        },
+        {
+            "name": "keeps watching across a silence of exactly the gap",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:15:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": null
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "reports zero seconds for an arrival after the evaluation started",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T10:05:00.250000+00:00",
+            "inbox": {
+                "last_mail": {
+                    "received_at": "2026-11-29T10:05:00.500000+00:00",
+                    "sent_at": "2026-11-29T09:59:18+00:00",
+                    "from": "bounce@client.example",
+                    "message_id": "<canary-20261129@client.example>",
+                    "delay_seconds": 42,
+                    "spf": "pass",
+                    "dkim": "pass",
+                    "dmarc": "pass",
+                    "spf_domain": null,
+                    "dkim_domains": null,
+                    "from_domain": null,
+                    "dmarc_policy": null
+                },
+                "last_mail_at": "2026-11-29T10:05:00.500000+00:00",
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "succeeded",
+                "summary": "mail_delivery.received_after",
+                "summary_params": {
+                    "date": "2026-11-29T10:05:00+00:00",
+                    "delay_seconds": 42
+                },
+                "metrics": {
+                    "seconds_since_last_mail": 0
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "reads an interval only a newer release offers as daily",
+            "config": {
+                "expected_interval": "monthly",
+                "grace_minutes": 15,
+                "newer_key": true
+            },
+            "started_at": "2026-11-29T11:15:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:10:00.000000+00:00"
+            },
+            "expected": {
+                "no_result": "mail_delivery_awaiting_first_mail"
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "fails exactly at the end of a weekly window",
+            "config": {
+                "expected_interval": "weekly",
+                "grace_minutes": 5
+            },
+            "started_at": "2026-11-29T10:05:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-22T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T10:00:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-22T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": null
+                }
+            },
+            "watching_since": "2026-11-22T10:00:00.000000+00:00"
+        },
+        {
+            "name": "uses the default grace with six hours",
+            "config": {
+                "expected_interval": "six_hours"
+            },
+            "started_at": "2026-11-29T17:00:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T16:55:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": null
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+        },
+        {
+            "name": "refuses a grace below five minutes without touching the inbox",
+            "config": {
+                "grace_minutes": 3
+            },
+            "started_at": "2026-11-29T10:00:00.000000+00:00",
+            "inbox": null,
+            "expected": {
+                "config_invalid": true
+            },
+            "watching_since": null
+        },
+        {
+            "name": "refuses a grace above a day",
+            "config": {
+                "grace_minutes": 1441
+            },
+            "started_at": "2026-11-29T10:00:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T09:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T09:55:00.000000+00:00"
+            },
+            "expected": {
+                "config_invalid": true
+            },
+            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+        },
+        {
+            "name": "refuses a fractional grace",
+            "config": {
+                "grace_minutes": 15.5
+            },
+            "started_at": "2026-11-29T10:00:00.000000+00:00",
+            "inbox": null,
+            "expected": {
+                "config_invalid": true
+            },
+            "watching_since": null
+        },
+        {
+            "name": "refuses an interval that is not a string",
+            "config": {
+                "expected_interval": 60
+            },
+            "started_at": "2026-11-29T10:00:00.000000+00:00",
+            "inbox": null,
+            "expected": {
+                "config_invalid": true
+            },
+            "watching_since": null
+        }
+    ],
+    "availability": [
+        {
+            "name": "available with the feature on, an address and a relay secret",
+            "environment": true,
+            "owner_toggle": true,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": true,
+            "available": true
+        },
+        {
+            "name": "off in the environment",
+            "environment": false,
+            "owner_toggle": true,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": true,
+            "available": false
+        },
+        {
+            "name": "switched off by the Owner",
+            "environment": true,
+            "owner_toggle": false,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": true,
+            "available": false
+        },
+        {
+            "name": "never switched on by the Owner",
+            "environment": true,
+            "owner_toggle": null,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": true,
+            "available": false
+        },
+        {
+            "name": "without a canary address",
+            "environment": true,
+            "owner_toggle": true,
+            "canary_mail_address": null,
+            "relay_secret": true,
+            "available": false
+        },
+        {
+            "name": "without a relay secret",
+            "environment": true,
+            "owner_toggle": true,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": false,
+            "available": false
+        }
+    ]
+}

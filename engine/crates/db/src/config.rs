@@ -255,6 +255,7 @@ pub struct EngineEnv {
     pub certificate_health_ca_file: Option<String>,
     pub uptime_max_response_bytes: usize,
     pub browser_enabled: bool,
+    pub mail_delivery_enabled: bool,
     pub lighthouse_url: Option<String>,
     pub lighthouse_proxy_control_url: Option<String>,
     pub crawl_timeout_seconds: Option<i64>,
@@ -374,6 +375,12 @@ impl EngineEnv {
             lookup("HEPTAPOD_BROWSER_ENABLED"),
             true,
         )?;
+        // config/heptapod.php `features.mail_delivery`: a hard off below the Owner toggle.
+        let mail_delivery_enabled = parse_bool(
+            "HEPTAPOD_MAIL_DELIVERY_ENABLED",
+            lookup("HEPTAPOD_MAIL_DELIVERY_ENABLED"),
+            false,
+        )?;
         let lighthouse_url = if browser_enabled {
             Some(
                 nullable_env(lookup("HEPTAPOD_LIGHTHOUSE_URL"))
@@ -415,6 +422,7 @@ impl EngineEnv {
             certificate_health_ca_file,
             uptime_max_response_bytes,
             browser_enabled,
+            mail_delivery_enabled,
             lighthouse_url,
             lighthouse_proxy_control_url,
             crawl_timeout_seconds,

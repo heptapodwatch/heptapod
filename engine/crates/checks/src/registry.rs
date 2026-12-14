@@ -30,6 +30,7 @@ use crate::cron::{
 use crate::dns::{DnsError, DnsPersistenceFinalizer, execute_dns};
 use crate::domain::{DomainError, DomainPersistenceFinalizer, execute_domain};
 use crate::lighthouse::{LighthouseError, LighthousePersistenceFinalizer, execute_lighthouse};
+use crate::mail_delivery::{MailDeliveryError, execute_mail_delivery};
 use crate::performance::{PerformanceCheck, PerformanceError};
 use crate::sitemap::{SitemapError, execute_sitemap};
 use crate::uptime::{UptimeCheck, UptimeError};
@@ -126,6 +127,7 @@ impl CheckRunner {
                 | CheckKey::Domain
                 | CheckKey::Lighthouse
                 | CheckKey::Cron
+                | CheckKey::MailDelivery
         )
     }
 
@@ -678,10 +680,20 @@ impl CheckRunner {
                         ))))
                     }
                 },
-                other => {
-                    self.http_client.evict_scope(&context);
-                    return Err(CheckRunnerError::UnsupportedCheckType(other));
-                }
+                CheckKey::MailDelivery => match execute_mail_delivery(&self.pool, &context).await {
+                    Ok(run_outcome) => Some(run_outcome),
+                    Err(MailDeliveryError::InvalidConfig(msg)) => {
+                        Some(RunOutcome::Completed(Box::new(config_invalid_outcome(
+                            &msg,
+                            &context.secrets,
+                            std::slice::from_ref(&context.url),
+                        ))))
+                    }
+                    Err(MailDeliveryError::Db(err)) => {
+                        self.http_client.evict_scope(&context);
+                        return Err(CheckRunnerError::Db(err));
+                    }
+                },
             },
         };
 
