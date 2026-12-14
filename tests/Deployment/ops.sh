@@ -44,9 +44,11 @@ assert_worker_cli_cache() {
     dc exec -T "$1" sh -eu -c '
         found=0
         for process in /proc/[0-9]*; do
-            command=$(tr "\000" " " < "$process/cmdline")
+            # The scheduler loop starts short-lived processes (sleep, schedule:run); one may exit between the glob and the read.
+            command=$(tr "\000" " " 2>/dev/null < "$process/cmdline") || continue
+            comm=$(cat 2>/dev/null < "$process/comm") || continue
             # The scheduler loop holds no PHP between runs; its schedule:run children inherit its environment.
-            case "$(cat "$process/comm"):$command" in
+            case "$comm:$command" in
                 php:*"artisan queue:work"*|"sh:sh /app/docker/prod/scheduler.sh ") ;;
                 *) continue ;;
             esac
