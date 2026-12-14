@@ -9,6 +9,7 @@ use Carbon\CarbonInterface;
 use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Checks\History\RollupReader;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\SiteDeploys;
 use Heptapod\Data\Ui\DailyMetricHistoryData;
 use Heptapod\Data\Ui\MonthlyUptimeData;
 use Heptapod\Data\Ui\ResponseTimeBucketData;
@@ -29,7 +30,7 @@ final readonly class HistoryReader
     /** "All" reads at most 156 weeks of daily rollups, counted back from the week of the last included day (yesterday). */
     private const int AllWeeks = 156;
 
-    public function __construct(private SitePolicy $policy, private RollupReader $history, private UptimeReader $uptimeReader) {}
+    public function __construct(private SitePolicy $policy, private RollupReader $history, private UptimeReader $uptimeReader, private SiteDeploys $deploys) {}
 
     /** @return list<UptimeBucketData> */
     public function read(User $user, ?int $siteId = null, ?int $checkId = null): array
@@ -133,8 +134,9 @@ final readonly class HistoryReader
     /**
      * One range of one check's response time: average and 95th percentile per bucket. Each range reads one bounded index
      * range; past 7 days buckets are UTC days or weeks (local days would need hourly rollups, which deletion may remove).
+     * The site's deploys come with the 24-hour and 7-day ranges, whose buckets are short enough to place one.
      */
-    public function responseTime(int $checkId, ResponseTimeRange $range): ResponseTimeSeriesData
+    public function responseTime(int $checkId, int $siteId, ResponseTimeRange $range): ResponseTimeSeriesData
     {
         $now = CarbonImmutable::now('UTC');
         $today = $now->startOfDay();
@@ -164,8 +166,13 @@ final readonly class HistoryReader
             }
         }
         $average = $this->history->recentResponseTimes([$checkId], $now->subMinutes(15), $now)[$checkId];
+        $deploys = match ($range) {
+            ResponseTimeRange::Hours24 => $this->deploys->markers([$siteId], $now->subDay(), $now),
+            ResponseTimeRange::Days7 => $this->deploys->markers([$siteId], $now->startOfHour()->subDays(7), $now),
+            default => [],
+        };
 
-        return new ResponseTimeSeriesData($range, $points, $average === null ? null : round($average, 2));
+        return new ResponseTimeSeriesData($range, $points, $average === null ? null : round($average, 2), $deploys);
     }
 
     /** @param non-empty-list<string> $metrics */

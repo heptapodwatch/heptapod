@@ -13,10 +13,17 @@ use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Http\AgentResponses;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
+use Heptapod\Addons\Uptime\UptimeMetrics;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
+use Heptapod\Contracts\RunResult;
+use Heptapod\Enums\AlertReminders;
+use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
@@ -27,6 +34,7 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -1168,4 +1176,32 @@ it('counts "No report" as without a heartbeat once /up has not been called for 1
     $this->travel(2)->minutes();
     alertsScheduledPass();
     expect(ServerIssue::query()->where('server_id', $server->id)->sole()->opened_at->equalTo($reported->addMinutes(2)))->toBeTrue();
+});
+
+it('never holds a server\'s alerts, nor those of its other sites, while one of its sites deploys', function (): void {
+    config(['heptapod.features.deploys' => true]);
+    InstanceFeature::Deploys->turn(true);
+    systemIssueRecipient('Owner');
+    $team = notificationRoute(alertsTeamWebhook(), [NotificationCategory::Outage]);
+    [$server, $token] = alertsServer();
+    $deploying = Site::factory()->create();
+    $neighbour = Check::factory()->for(Site::factory()->create(['alert_after_minutes' => 1, 'alert_recovery_checks' => 1,
+        'alert_confirms_other_checks' => false, 'alert_reminders' => AlertReminders::Standard]))->create(['type' => CheckKey::Uptime, 'failure_threshold' => 1]);
+    foreach ([$deploying->id, $neighbour->site_id] as $siteId) {
+        DB::table('server_sites')->insert(['site_id' => $siteId, 'server_id' => $server->id, 'created_at' => now()]);
+    }
+    // A deploy as POST /api/deploys records it: an hour of grace for its site only.
+    DB::table('deploys')->insert(['site_id' => $deploying->id, 'started_at' => now(), 'grace_until' => now()->addHour()]);
+
+    $this->travel(1)->minutes();
+    $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
+    $run = ClaimedRun::start($neighbour, CarbonImmutable::now('UTC')->subSecond());
+    app(ResultRecorder::class)->record(new RecordableRun($neighbour->id, $run->claimToken, $run->startedAt, CarbonImmutable::now('UTC'),
+        new CheckOutcome(RunResult::Failed, 'uptime.status', [], new UptimeMetrics(503, null, null, null, null, 0.1, $curl, now()->toIso8601String()))));
+    alertsMinutes($this, $token, 16, ['disks' => ['/' => 92]]);
+    dispatchNotifications();
+
+    expect(alertsDeliveries('opened')->pluck('state')->unique()->all())->toBe(['sent'])
+        ->and(collect(alertsWebhookBodies())->pluck('site_id')->filter()->values()->all())->toBe([$neighbour->site_id])
+        ->and(DB::table('deliveries')->where('destination_id', $team->id)->where('state', 'sent')->count())->toBe(2);
 });

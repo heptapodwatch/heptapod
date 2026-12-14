@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
+use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -184,3 +186,27 @@ it('adds no layout query on a server table for Members and at most one for Owner
 
     expect(count($serverQueries))->toBeLessThanOrEqual($role === 'Member' ? 0 : 1);
 })->with(['Owner', 'Member']);
+
+it('marks the deploys of the linked sites the viewer can see on the server page, and none while deploys are off', function (): void {
+    config(['heptapod.features.deploys' => true]);
+    InstanceFeature::Deploys->turn(true);
+    $this->actingAs(serversUser('Owner'));
+    $this->post('/servers', ['name' => 'web-1']);
+    $server = Server::query()->sole();
+    $linked = Site::factory()->create(['friendly_name' => 'Shop']);
+    $elsewhere = Site::factory()->create();
+    DB::table('server_sites')->insert(['site_id' => $linked->id, 'server_id' => $server->id, 'created_at' => now()]);
+    foreach ([$linked, $elsewhere] as $site) {
+        DB::table('deploys')->insert(['site_id' => $site->id, 'started_at' => now()->subHours(2), 'finished_at' => now()->subHours(2)->addMinutes(3),
+            'grace_until' => now()->subHours(2)->addMinutes(4), 'ref' => 'a1b2c3']);
+    }
+    // Older than the 24-hour range: left out until the 7-day range is chosen.
+    DB::table('deploys')->insert(['site_id' => $linked->id, 'started_at' => now()->subDays(3), 'grace_until' => now()->subDays(3)->addMinutes(5)]);
+
+    $this->get("/servers/{$server->id}")->assertOk()->assertInertia(fn (Assert $page): Assert => $page->has('deploys', 1)
+        ->where('deploys.0.site_name', 'Shop')->where('deploys.0.ref', 'a1b2c3')->where('deploys.0.finished_at', '2026-11-27T05:03:00+00:00'));
+    $this->get("/servers/{$server->id}?range=7d")->assertOk()->assertInertia(fn (Assert $page): Assert => $page->has('deploys', 2));
+
+    InstanceFeature::Deploys->turn(false);
+    $this->get("/servers/{$server->id}")->assertOk()->assertInertia(fn (Assert $page): Assert => $page->has('deploys', 0));
+});

@@ -10,7 +10,8 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { Mail, MessageSquareText, Repeat, Shuffle } from 'lucide-react';
+import { Mail, MessageSquareText, Repeat, Rocket, Shuffle } from 'lucide-react';
+import { useDeployFacts, useDeployTitle } from '@/components/deploy-marks';
 import { useTranslation } from 'react-i18next';
 import { EvidenceFacts } from '@/components/evidence-facts';
 import {
@@ -123,6 +124,8 @@ export function IncidentBlock({
     const incident = incidentState.rows[0];
     if (!incident) throw new Error('Incident state missing.');
     const resolved = incident.resolved_at !== null;
+    const deployTitle = useDeployTitle();
+    const deployFacts = useDeployFacts();
     const timeline = useBufferedChanges(
         block.timeline,
         (entry) => entry.id,
@@ -503,9 +506,11 @@ export function IncidentBlock({
                               'incident.still_down'
                                 ? Repeat
                                 : Mail
-                            : entry.note !== null
-                              ? MessageSquareText
-                              : Shuffle;
+                            : entry.deploy
+                              ? Rocket
+                              : entry.note !== null
+                                ? MessageSquareText
+                                : Shuffle;
                         return (
                             <li key={entry.id}>
                                 {(!previous ||
@@ -574,6 +579,15 @@ export function IncidentBlock({
                                                     'incident.opened' && opening
                                                     ? `${t('Observed at opening')}: ${opening}`
                                                     : entry.event.message}
+                                            </p>
+                                        </div>
+                                    ) : entry.deploy ? (
+                                        <div className="space-y-1 text-sm">
+                                            <p className="font-medium break-words">
+                                                {deployTitle(entry.deploy)}
+                                            </p>
+                                            <p className="text-xs break-words text-muted-foreground">
+                                                {deployFacts(entry.deploy)}
                                             </p>
                                         </div>
                                     ) : entry.note !== null ? (

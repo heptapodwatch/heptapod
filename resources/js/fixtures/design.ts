@@ -1254,7 +1254,7 @@ function responseTimeSeries(
     const recent_average_ms = recent.length
         ? recent.reduce((sum, value) => sum + value, 0) / recent.length
         : null;
-    return { key: '24h', points: minutes, recent_average_ms };
+    return { key: '24h', points: minutes, recent_average_ms, deploys: [] };
 }
 function checkSettingsFixture(
     site: SiteDto,

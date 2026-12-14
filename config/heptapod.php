@@ -136,6 +136,7 @@ return [
     // Experimental features (InstanceFeature), one line per case: a hard off that an Owner's toggle cannot override.
     'features' => [
         'mail_delivery' => $featureEnabled('HEPTAPOD_MAIL_DELIVERY_ENABLED', false),
+        'deploys' => $featureEnabled('HEPTAPOD_DEPLOYS_ENABLED', false),
     ],
     'browser' => ['enabled' => $browserEnabled],
     // Crawl worker PHP memory_limit; the worker container budget (WORKER_MEMORY_LIMIT) is derived from it.

@@ -18,19 +18,25 @@ final readonly class CreateApiToken
     /** The abilities of the write and manage presets. */
     public const array HistoricalAbilities = ['identity:read', 'monitors:read', 'monitors:write', 'checks:read', 'checks:write', 'checks:snooze', 'incidents:read', 'incidents:note', 'uptime:read', 'downtime:read', 'tags:read', 'tags:write', 'maintenance:read', 'maintenance:write'];
 
-    public const array Abilities = [...self::HistoricalAbilities, 'activity:read', 'upcoming:read', 'checks:run', 'clients:read', 'clients:write', ...self::ServerAbilities];
+    public const array Abilities = [...self::HistoricalAbilities, 'activity:read', 'upcoming:read', 'checks:run', 'clients:read', 'clients:write', ...self::ServerAbilities, ...self::DeployAbilities];
 
     /** The servers addon's: Owners and Admins only, never with a client limit. */
     public const array ServerAbilities = ['servers:read', 'servers:snooze'];
+
+    /** The experimental deploys' (InstanceFeature::Deploys): only while deploys are on. */
+    public const array DeployAbilities = ['deploys:read', 'deploys:write'];
 
     public const array ReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'uptime:read', 'downtime:read', 'tags:read', 'clients:read', 'maintenance:read'];
 
     public const array AgentReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'activity:read', 'upcoming:read'];
 
     /** Abilities only Owners and Admins can issue. */
-    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write'];
+    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'deploys:write'];
 
-    /** The UI starting point for CI deploys: open a window, request a run, and the reads to look up IDs and poll the receipt. */
+    /**
+     * The UI starting point for CI deploys: open a window, request a run, and the reads to look up IDs and poll the receipt;
+     * with deploys on, also report the deploy.
+     */
     public const array DeployAutomation = ['monitors:read', 'checks:read', 'checks:run', 'maintenance:read', 'maintenance:write'];
 
     /**
@@ -57,7 +63,7 @@ final readonly class CreateApiToken
         $allowed = $this->allowedAbilities($user);
 
         return ['read-everything' => array_values(array_filter($allowed, static fn (string $ability): bool => str_ends_with($ability, ':read'))),
-            'deploy-automation' => array_diff(self::DeployAutomation, $allowed) === [] ? array_values(array_intersect($allowed, self::DeployAutomation)) : null,
+            'deploy-automation' => array_diff(self::DeployAutomation, $allowed) === [] ? array_values(array_intersect($allowed, [...self::DeployAutomation, ...self::DeployAbilities])) : null,
             // Every ability the role may issue today, listed: never `*`, so a later ability is not granted silently.
             'full-access' => $allowed];
     }
@@ -103,7 +109,8 @@ final readonly class CreateApiToken
      */
     public function allowedAbilities(User $user, bool $limitedToClient = false): array
     {
-        $abilities = ! $limitedToClient ? self::Abilities : array_values(array_diff(self::Abilities, self::ServerAbilities));
+        $abilities = array_values(array_diff(self::Abilities, $limitedToClient ? self::ServerAbilities : [],
+            InstanceFeature::Deploys->enabled() ? [] : self::DeployAbilities));
 
         return Capability::Manage->allows($user) ? $abilities
             : array_values(array_diff($abilities, [...self::AdminAbilities, ...self::ServerAbilities]));

@@ -39,7 +39,12 @@ final readonly class RoutingContext
             default => $event->check_type ?? $event->check?->type,
         };
 
-        return new self($site, $category, $types->severity($event), $types->critical($event),
-            UptimeAlertEpisode::notBefore($event) ?? AlertConfirmation::notBefore($event), $filterCheckType);
+        $severity = $types->severity($event);
+        $delay = UptimeAlertEpisode::notBefore($event) ?? AlertConfirmation::notBefore($event);
+        $deploy = DeployGrace::notBefore($event, $severity);
+        // The later of the two: the alert waits for both.
+        $notBefore = $deploy instanceof CarbonImmutable && (! $delay instanceof CarbonImmutable || $deploy->greaterThan($delay)) ? $deploy : $delay;
+
+        return new self($site, $category, $severity, $types->critical($event), $notBefore, $filterCheckType);
     }
 }

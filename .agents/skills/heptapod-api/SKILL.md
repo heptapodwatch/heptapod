@@ -1,6 +1,6 @@
 ---
 name: heptapod-api
-description: Read and act on a self-hosted website-monitoring instance through its REST API - triage incidents, activity and upcoming expiries, page row-level findings, request a check run and read its exact receipt, schedule a deploy maintenance window, find the site linked to a repository, and move from Oh Dear. Use when a task mentions this monitoring app, its incidents, broken links, certificates, domains, maintenance or check runs.
+description: Read and act on a self-hosted website-monitoring instance through its REST API - triage incidents, activity and upcoming expiries, page row-level findings, request a check run and read its exact receipt, report a deploy or schedule a deploy maintenance window, find the site linked to a repository, and move from Oh Dear. Use when a task mentions this monitoring app, its incidents, broken links, certificates, domains, maintenance or check runs.
 ---
 
 <!-- Authoring rule: a project skill states product intent, judgement and short decision guides. Name the canonical component, contract or check once; if a rule can be made a default, type, guard or test, give it that owner instead of specifying it twice. -->
@@ -13,7 +13,7 @@ The app monitors websites (uptime, certificates, domains, DNS, broken links and 
 
 - **Origin:** ask the user for the instance URL; never guess it. Only that origin ever receives the token.
 - **Contract:** `GET <origin>/api/openapi.json` (no token) owns paths, limits, errors and abilities (`x-sanctum-abilities`). Read it before calling a new operation.
-- **Token:** ask for a short-lived token: **Settings → API tokens**, starting point **Read everything** (`identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `maintenance:read`, `activity:read`, `upcoming:read`, `clients:read`, plus `servers:read` for Owners and Admins when Servers are enabled and access is not limited to one client), with **One client** for a one-client task and a short expiry. Ask for **Checks → Request runs** (`checks:run`) or **Maintenance → Change** (`maintenance:write`) only when an authorized task needs it. Never ask for broad write (`monitors:write`, `checks:write`, `clients:write`) or `*`.
+- **Token:** ask for a short-lived token: **Settings → API tokens**, starting point **Read everything** (`identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `maintenance:read`, `activity:read`, `upcoming:read`, `clients:read`, plus `servers:read` for Owners and Admins when Servers are enabled and access is not limited to one client, and `deploys:read` when Deploys are enabled), with **One client** for a one-client task and a short expiry. Ask for **Checks → Request runs** (`checks:run`), **Maintenance → Change** (`maintenance:write`) or **Deploys → Change** (`deploys:write`) only when an authorized task needs it. Never ask for broad write (`monitors:write`, `checks:write`, `clients:write`) or `*`.
 - Keep the token in an environment variable; never print it, write it to a file or put it in a URL.
 
 ```sh
@@ -102,6 +102,19 @@ api -X POST "$HEPTAPOD_URL/api/monitors/12/stop-maintenance"
 ```
 
 **Stop-maintenance ends all maintenance for the site.** It takes no window ID: each call ends every site window active at that moment and takes the site out of every active shared client or tag window. Send it only when the user authorized ending all maintenance for the site. After an ambiguous response (timeout, lost reply, 5xx), never retry automatically: list the site's windows to report the state, and let the user decide. The list reports state; it never authorizes another stop. Shared windows are edited in the web app.
+
+## Report a deploy (experimental)
+
+Where deploys are switched on, an Owner or Admin token with `deploys:write` reports a deploy instead of opening a window: the site's new alerts wait for the grace period (`grace_until` in the reply), a problem still there afterwards alerts as usual, and clients never see maintenance. A 404 means deploys are off; use a maintenance window.
+
+```sh
+key="deploy-$(git rev-parse --short HEAD)"   # once per deploy; reuse on retries
+api -X POST -H "Idempotency-Key: $key" -H 'Content-Type: application/json' "$HEPTAPOD_URL/api/deploys" \
+    -d '{"site": "example.com", "ref": "a1b2c3", "message": "Release 2.4"}'
+api -X POST "$HEPTAPOD_URL/api/deploys/latest/finish?site=example.com"   # or /api/deploys/<id>/finish
+```
+
+`site` is a monitor ID or a host name; a host name that matches several sites answers 422, then send the monitor ID. Finishing again changes nothing. `GET /api/deploys?site=…` (`deploys:read`) lists a site's deploys, newest first.
 
 ## Servers
 

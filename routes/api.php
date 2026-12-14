@@ -28,6 +28,13 @@ Route::middleware(['auth:sanctum', RequireApiToken::class, 'throttle:api'])->nam
         Route::delete('maintenance-periods/{maintenancePeriod}', [Api\MaintenancePeriodController::class, 'destroy'])
             ->whereNumber('maintenancePeriod')->name('deleteMaintenancePeriod');
     });
+    // Switched off, every method on api/deploys answers like an unknown API path (InstanceFeature::Deploys->apiPaths()).
+    Route::get('deploys', [Api\DeployController::class, 'index'])->middleware(CheckAbilities::class.':deploys:read')->name('listDeploys');
+    Route::middleware(CheckAbilities::class.':deploys:write')->group(function (): void {
+        Route::post('deploys', [Api\DeployController::class, 'store'])->name('startDeploy');
+        Route::post('deploys/latest/finish', Api\FinishLatestDeployController::class)->name('finishLatestDeploy');
+        Route::post('deploys/{deploy}/finish', Api\FinishDeployController::class)->whereNumber('deploy')->name('finishDeploy');
+    });
     Route::get('monitors/{monitor}/cron-checks', [Api\CronTaskController::class, 'index'])->middleware(CheckAbilities::class.':checks:read')->name('listCronChecks');
     Route::middleware(CheckAbilities::class.':checks:write')->group(function (): void {
         Route::post('monitors/{monitor}/cron-checks', [Api\CronTaskController::class, 'create'])->name('createCronCheck');

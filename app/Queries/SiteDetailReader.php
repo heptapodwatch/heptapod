@@ -32,6 +32,7 @@ use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\SiteDeploys;
 use Heptapod\Contracts\SiteServers;
 use Heptapod\Data\Ui\AlertSensitivityData;
 use Heptapod\Data\Ui\CheckOptionData;
@@ -47,6 +48,7 @@ use Heptapod\Data\Ui\IncidentData;
 use Heptapod\Data\Ui\IncidentDeliveryData;
 use Heptapod\Data\Ui\IncidentEvidenceData;
 use Heptapod\Data\Ui\IncidentNotificationPageData;
+use Heptapod\Data\Ui\IncidentTimelineEntryData;
 use Heptapod\Data\Ui\MaintenanceSiteHeaderData;
 use Heptapod\Data\Ui\MetricSeriesData;
 use Heptapod\Data\Ui\MonthlyUptimeData;
@@ -147,7 +149,8 @@ final readonly class SiteDetailReader
             $this->maintenance($user, $stored), $stored->icon_fetched_at?->toIso8601String(), $stored->icon_manual_result, $redirectTarget, $redirectSummary, \DateTimeZone::listIdentifiers(),
             $this->checkSettings($site, $checks, static fn (Check $check): bool => Gate::forUser($user)->allows('update', $check)),
             array_map(fn (CheckKey $key): CheckOptionData => CheckOptionData::fromType($this->registry->get($key)), $this->registry->offeredKeys()),
-            SiteRepositoryData::forSite($siteId), $this->siteServers($user)?->choices($siteId));
+            SiteRepositoryData::forSite($siteId), $this->siteServers($user)?->choices($siteId),
+            InstanceFeature::Deploys->enabled() ? $stored->deploy_grace_minutes : null);
     }
 
     /** The site link of the servers addon, when it is installed and the user may see servers. */
@@ -367,7 +370,7 @@ final readonly class SiteDetailReader
                 ?? throw new \LogicException('Scoped site projection must contain its check.')),
             detail: Lazy::closure(fn (): ?CheckDetailData => $this->detail($check)),
             monthly_uptime: Lazy::closure(fn (): ?MonthlyUptimeData => $check->type === CheckKey::Uptime ? $this->history->monthlyUptime($check, $user->resolvedTimezone()) : null),
-            response_time: Lazy::closure(fn (): ?ResponseTimeSeriesData => $check->type === CheckKey::Uptime ? $this->history->responseTime($checkId, $responseRange) : null),
+            response_time: Lazy::closure(fn (): ?ResponseTimeSeriesData => $check->type === CheckKey::Uptime ? $this->history->responseTime($checkId, $siteId, $responseRange) : null),
             daily_metric_history: Lazy::closure(function () use ($check, $metricRange): ?DailyMetricHistoryData {
                 $type = in_array($check->type, $this->registry->keys(), true) ? $this->registry->get($check->type) : null;
 
@@ -434,7 +437,7 @@ final readonly class SiteDetailReader
             alert_preview_available: Lazy::closure(static fn (): bool => Capability::Manage->allows($user) && app()->bound(AlertPreviewRenderer::class)),
             opened_during_maintenance: Lazy::closure(static fn (): bool => $getIncident()->opened_during_maintenance_window_id !== null),
             opening_presentation: Lazy::closure(fn (): ?CheckRunPresentationData => $this->presentations->atOpening($getIncident())),
-            timeline: Lazy::closure(fn (): array => $this->incidents->timeline($user, $getIncident())),
+            timeline: Lazy::closure(fn (): array => $this->timelineWithDeploys($user, $getIncident())),
             expanded_notifications: Lazy::closure(fn (): ?IncidentNotificationPageData => $notifications === null ? null
                 : $this->incidents->expandedNotifications($user, $getIncident(), $notifications['group'], $notifications['cursor'], requireGroup: $notifications['required'])),
             can_snooze: Lazy::closure(static fn (): bool => $isOpen() && $getCheck()->type === CheckKey::Uptime && $getIncident()->cause === IncidentCause::Failed
@@ -442,6 +445,27 @@ final readonly class SiteDetailReader
                 && Gate::forUser($user)->allows('snooze', $getCheck())),
             can_unsnooze: Lazy::closure(static fn (): bool => $isOpen() && $getIncident()->snoozed_until?->isFuture() === true && Gate::forUser($user)->allows('snooze', $getCheck())),
         );
+    }
+
+    /**
+     * The incident's timeline and, as context, the site's deploys from an hour before its first failure until it resolved.
+     *
+     * @return list<IncidentTimelineEntryData>
+     */
+    private function timelineWithDeploys(User $user, Incident $incident): array
+    {
+        $entries = $this->incidents->timeline($user, $incident);
+        $deploys = app(SiteDeploys::class)->markers([$incident->site_id], $incident->first_failure_at->subHour(), $incident->resolved_at ?? CarbonImmutable::now('UTC'));
+        if ($deploys === []) {
+            return $entries;
+        }
+        foreach ($deploys as $deploy) {
+            $entries[] = new IncidentTimelineEntryData('deploy:'.$deploy->id, $deploy->started_at, deploy: $deploy);
+        }
+        // Stable: an entry keeps its place among those of the same instant.
+        usort($entries, static fn (IncidentTimelineEntryData $a, IncidentTimelineEntryData $b): int => CarbonImmutable::parse($a->time)->getPreciseTimestamp() <=> CarbonImmutable::parse($b->time)->getPreciseTimestamp());
+
+        return $entries;
     }
 
     /** @param list<CheckRunData> $runs */

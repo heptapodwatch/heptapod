@@ -21,6 +21,7 @@ use Heptapod\Contracts\FilterKind;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServersAccess;
+use Heptapod\Contracts\SiteDeploys;
 use Heptapod\Contracts\SiteDirectory;
 use Heptapod\Contracts\SnoozeEnd;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -74,7 +75,7 @@ final class ServersController
         return to_route('servers.show', $server);
     }
 
-    public function show(#[CurrentUser] Authenticatable $user, Request $request, Server $server, ServerReader $reader, ServerMetrics $metrics, ServersAccess $access, SiteDirectory $directory): Response
+    public function show(#[CurrentUser] Authenticatable $user, Request $request, Server $server, ServerReader $reader, ServerMetrics $metrics, ServersAccess $access, SiteDirectory $directory, SiteDeploys $deploys): Response
     {
         Gate::authorize('view', $server);
         /** @var array{range?: string} $query */
@@ -103,6 +104,9 @@ final class ServersController
             Lazy::closure(static fn (): PaginationData => $getLinked()['pagination']),
             Lazy::closure(static fn (): ?ServerMetricsData => $withMetrics()[1]),
             Lazy::closure(static fn (): array => $metrics->verdicts([$server->id => ['thresholds' => $getRow()->thresholds, 'ignored' => $getRow()->ignored_mounts]], $now)[$server->id]),
+            // The deploys of the sites that run here, as markers over the history's range.
+            Lazy::closure(static fn (): array => $deploys->markers(array_column($directory->visible($user, $reader->linkedSiteIds($server->id)), 'id'),
+                $now->subDays(['24h' => 1, '7d' => 7, '14d' => 14][$range]), $now)),
         ));
     }
 

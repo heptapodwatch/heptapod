@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Heptapod\Http\Requests;
 
+use Heptapod\Actions\StartDeploy;
 use Heptapod\Concerns\AlertSensitivityValidationRules;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\Site;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -29,6 +31,8 @@ final class UpdateSiteAlertSensitivityRequest extends FormRequest
             throw new \LogicException('Site timing validation requires a bound site.');
         }
 
-        return $this->alertSensitivityRules($site->alert_after_minutes, true);
+        // Switched off, the deploy grace answers like an unknown site setting (UpdateSite).
+        return [...$this->alertSensitivityRules($site->alert_after_minutes, true),
+            ...(InstanceFeature::Deploys->enabled() ? ['deploy_grace_minutes' => ['sometimes', 'required', 'integer', 'between:0,'.StartDeploy::MaxGraceMinutes]] : [])];
     }
 }

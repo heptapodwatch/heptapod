@@ -7,6 +7,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import { DeployMarks } from '@/components/deploy-marks';
 import { HistorySampleMarks } from '@/components/history-sample-marks';
 import {
     historySampleStatus,
@@ -34,10 +35,12 @@ export function ResponseTimePlot({
     points,
     active,
     hasValues,
+    deploys,
 }: {
     points: Heptapod.Data.Ui.ResponseTimeSeriesData['points'];
     active: Range;
     hasValues: boolean;
+    deploys: Heptapod.Data.Ui.ResponseTimeSeriesData['deploys'];
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -68,6 +71,10 @@ export function ResponseTimePlot({
             </InfoTooltip>
         </span>
     );
+    // A deploy sits on the bucket that holds its instant: the last one starting at or before it.
+    const bucketOf = (time: string) =>
+        points.findLast((point) => Date.parse(point.time) <= Date.parse(time))
+            ?.time;
     const label = (value: unknown) => {
         if (typeof value !== 'string')
             throw new Error('Response chart requires a date label');
@@ -201,6 +208,8 @@ export function ResponseTimePlot({
                             .length <= fewPoints
                     }
                 />
+                {/* Above the series, so the whole band takes the pointer. */}
+                <DeployMarks deploys={deploys} at={bucketOf} />
             </ComposedChart>
         </ChartContainer>
     );
