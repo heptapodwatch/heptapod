@@ -118,6 +118,10 @@ it('accounts for every registered API route in the Oh Dear spec or native allow-
         'api.listServerIssues',
         'api.snoozeServer',
         'api.unsnoozeServer',
+        'api.listDeploys',
+        'api.startDeploy',
+        'api.finishDeploy',
+        'api.finishLatestDeploy',
     ];
     $registered = collect(Route::getRoutes()->getRoutes())
         ->map(fn (Illuminate\Routing\Route $route): ?string => $route->getName())

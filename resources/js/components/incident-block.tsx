@@ -11,7 +11,7 @@ import {
     type ReactNode,
 } from 'react';
 import { Mail, MessageSquareText, Repeat, Rocket, Shuffle } from 'lucide-react';
-import { useDeployFacts, useDeployTitle } from '@/components/deploy-marks';
+import { useDeployFacts, useDeployTitle } from '@/hooks/use-deploy-text';
 import { useTranslation } from 'react-i18next';
 import { EvidenceFacts } from '@/components/evidence-facts';
 import {

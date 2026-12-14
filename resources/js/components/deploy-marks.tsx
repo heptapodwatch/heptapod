@@ -1,5 +1,4 @@
 import { useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { useTranslation } from 'react-i18next';
 import { ReferenceArea, ReferenceLine } from 'recharts';
 import {
     Tooltip,
@@ -7,42 +6,13 @@ import {
     TooltipDetails,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useDeployFacts, useDeployTitle } from '@/hooks/use-deploy-text';
 import { useFormat } from '@/hooks/use-format';
 
 type Deploy = Heptapod.Contracts.DeployMarkerData;
 type AxisValue = string | number;
 
 const ink = 'var(--muted-foreground)';
-
-/** "Deploy a1b2c3", or "Deploy" without a ref; the ref is untrusted text and renders as text. */
-export function useDeployTitle() {
-    const { t } = useTranslation();
-    return (deploy: Deploy) =>
-        deploy.ref
-            ? t('deploys.marker', { ref: deploy.ref })
-            : t('deploys.marker_unnamed');
-}
-
-/** "Duration 2 minutes" or "Not finished", then the message: what a deploy's title does not say. */
-export function useDeployFacts() {
-    const { t } = useTranslation();
-    const format = useFormat();
-    return (deploy: Deploy) =>
-        [
-            deploy.finished_at
-                ? t('deploys.duration', {
-                      duration: format.duration(
-                          (Date.parse(deploy.finished_at) -
-                              Date.parse(deploy.started_at)) /
-                              1000,
-                      ),
-                  })
-                : t('deploys.not_finished'),
-            deploy.message,
-        ]
-            .filter(Boolean)
-            .join(' · ');
-}
 
 function DeployTooltip({
     deploy,
