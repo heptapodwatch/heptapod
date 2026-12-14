@@ -131,15 +131,36 @@ release_tag_at() {
         END { if (best != "") print best }'
 }
 
-resolve_release_images() {
-    release_browser=${1:?Pass the browser selection}
-    release_version=$(release_tag_at "$release_sha")
+# The registry release images come from: HEPTAPOD_IMAGE_REGISTRY, or the registry of compose.prod.yaml's defaults.
+release_registry() {
     default_app_repository=$(bash "$release_dir/scripts/image-reference.sh" app) || return 1
     registry=${HEPTAPOD_IMAGE_REGISTRY:-${default_app_repository%/*}}
     registry_host=${registry%%/*}
     case "$registry" in
         ''|*://*|/*|*/|*[!a-zA-Z0-9._:/-]*) echo 'Invalid HEPTAPOD_IMAGE_REGISTRY; use a registry/repository prefix without a scheme, or run unset HEPTAPOD_IMAGE_REGISTRY to use the official registry. See https://heptapod.watch/docs/running-it/hetzner/#recover-a-failed-first-install' >&2; exit 1 ;;
     esac
+}
+
+# Succeeds when every image resolve_release_images would pull for $release_sha is already in the local store, with one
+# release digest of its repository and the release's revision label: the same checks it runs after its pull.
+release_images_present() {
+    release_browser=${1:?Pass the browser selection}
+    release_registry || return 1
+    for component in app lighthouse; do
+        [ "$component" != lighthouse ] || [ "$release_browser" = true ] || continue
+        default_repository=$(bash "$release_dir/scripts/image-reference.sh" "$component") || return 1
+        repository="$registry/${default_repository##*/}"
+        digests=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$repository:$release_sha" 2>/dev/null) || return 1
+        digest=$(printf '%s\n' "$digests" | awk -v prefix="$repository@sha256:" 'index($0, prefix) == 1')
+        [ "$(printf '%s\n' "$digest" | wc -l | tr -d ' ')" = 1 ] && printf '%s\n' "${digest#"$repository@"}" | grep -Eq '^sha256:[a-f0-9]{64}$' || return 1
+        [ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$digest" 2>/dev/null)" = "$release_sha" ] || return 1
+    done
+}
+
+resolve_release_images() {
+    release_browser=${1:?Pass the browser selection}
+    release_version=$(release_tag_at "$release_sha")
+    release_registry || return 1
     candidate_app=
     candidate_lighthouse=
     for component in app lighthouse; do

@@ -22,8 +22,11 @@ operation_phase=none
 if [ -f .heptapod/upgrade/phase ]; then operation_phase=$(cat .heptapod/upgrade/phase); fi
 printf '%s | %s | phase=%s | pin=%s\n' "${COMPOSE_FILE:-unset}" "$*" "$operation_phase" "$(if [ -f .env.prod ]; then sed -n 's/^APP_IMAGE=//p' .env.prod; fi)" >> all-operations.log
 case "$*" in
-    'pull '*) [ "${FAIL_PULL:-false}" = false ] || exit 42 ;;
-    'image inspect --format {{range .RepoDigests}}{{println .}}{{end}} '*) printf '%s@sha256:%064d\n' "${5%:*}" 1 ;;
+    'pull '*) [ "${FAIL_PULL:-false}" = false ] || exit 42; touch "stub-pulled-${2##*/heptapod-}" ;;
+    'image inspect --format {{range .RepoDigests}}{{println .}}{{end}} '*)
+        # STUB_MISSING_IMAGE=app|lighthouse: that release image is absent from the local store until it is pulled.
+        case "${5##*/heptapod-}" in "${STUB_MISSING_IMAGE:-none}":*) [ -f "stub-pulled-${5##*/heptapod-}" ] || exit 1 ;; esac
+        printf '%s@sha256:%064d\n' "${5%:*}" 1 ;;
     'image inspect --format {{index .Config.Labels "org.opencontainers.image.revision"}} '*) if [ "${STUB_BAD_REVISION:-false}" = true ]; then printf '%040d\n' 2; else printf '%040d\n' 1; fi ;;
     'inspect --format {{index .Config.Labels "org.opencontainers.image.revision"}} '*) echo "${STUB_RUNNING_REVISION:-}" ;;
     'inspect --format {{index .Config.Labels "com.docker.compose.project"}} '*) echo upgrade-mode-test ;;
@@ -487,11 +490,29 @@ grep -q 'Revision label mismatch' bad-revision.log
 if grep -q 'php artisan down\|backup:run' docker-operations.log; then exit 1; fi
 cmp failure-before.env .env.prod
 : > docker-operations.log
-if STUB_FREE_KB=12582912 env -u COMPOSE_FILE ./scripts/upgrade.sh > restore-headroom.log 2>&1; then exit 1; fi
-grep -q 'require 12582914 KiB' restore-headroom.log
-if grep -q 'php artisan down\|backup:run' docker-operations.log; then exit 1; fi
+# case disk-rule: a release image missing from the local store keeps the pull allowance (12 GiB minimum + 2 x the
+# database); with every release image present only the backup share counts (6 GiB minimum + 2 x the database).
+rm -f stub-pulled-*
+: > all-operations.log
+release_commit=$(printf '%040d' 1)
+if STUB_MISSING_IMAGE=lighthouse STUB_FREE_KB=12582913 env -u COMPOSE_FILE ./scripts/upgrade.sh > restore-headroom.log 2>&1; then exit 1; fi
+grep -qx "Disk preflight: reserving 6 GiB for the image pull and 6 GiB backup headroom plus 2 x the database size (the release images for $release_commit are not all present locally)." restore-headroom.log
+grep -q 'require 12582914 KiB (minimum 12 GiB: 6 GiB image pull/unpack' restore-headroom.log
+if grep -q 'php artisan down\|backup:run' docker-operations.log || grep -q '| pull ' all-operations.log; then exit 1; fi
 cmp failure-before.env .env.prod
-cat bad-revision.log restore-headroom.log
+: > docker-operations.log
+: > all-operations.log
+if STUB_FREE_KB=6291457 env -u COMPOSE_FILE ./scripts/upgrade.sh > present-headroom.log 2>&1; then exit 1; fi
+grep -qx "Disk preflight: the release images for $release_commit are already present locally; reserving 6 GiB backup headroom plus 2 x the database size, no image pull space." present-headroom.log
+grep -q 'require 6291458 KiB (minimum 6 GiB backup headroom; the release images are already present locally)' present-headroom.log
+if grep -q 'php artisan down\|backup:run' docker-operations.log || grep -q '| pull ' all-operations.log; then exit 1; fi
+cmp failure-before.env .env.prod
+STUB_FREE_KB=6291458 env -u COMPOSE_FILE ./scripts/upgrade.sh > present-upgrade.log 2>&1 || { cat present-upgrade.log >&2; exit 1; }
+[ "$(cat "$lifecycle_state/phase")" = committed ]
+cp failure-before.env .env.prod
+cat bad-revision.log restore-headroom.log present-headroom.log
+printf 'PASS: a missing release image keeps the 12 GiB pull and backup rule; present release images need 6 GiB plus 2 x the database, and the preflight names the rule\n'
+# end case
 : > all-operations.log
 if FAIL_BACKUP=true env -u COMPOSE_FILE ./scripts/upgrade.sh > failed-backup.log 2>&1; then exit 1; fi
 grep -q 'Upgrade aborted before any data change; old version resumed' failed-backup.log
