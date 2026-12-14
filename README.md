@@ -20,8 +20,8 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/sites-dark.png">
-  <img alt="The Sites page of a demo agency: one site is down with HTTP 503, and the Needs attention list shows failed cron tasks, broken links, an expiring certificate and a Lighthouse drop across client sites." src=".github/assets/sites-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/status-dark.png">
+  <img alt="The Status page of a demo agency with 18 client sites. Boxes for Sites, Servers and System, then the seven sites that need attention, worst first: an API is down with HTTP 503, and the other rows name security advisories, a failing scheduled task, broken links, an expiring certificate, a Lighthouse drop and an expiring domain." src=".github/assets/status-light.png">
 </picture>
 
 ## Limitations
@@ -32,7 +32,7 @@ Heptapod is not a complete Oh Dear replacement. Some of the gaps below will clos
 
 - No scheduled client reports (monthly email or PDF). You can send a client the current findings or an incident summary by hand.
 - No status pages.
-- Websites over HTTP only: no ping, TCP or other monitor types.
+- Websites over HTTP, and Linux servers through the experimental agent. No ping, TCP or other monitor types.
 - Nothing like Oh Dear's AI, ports or DNS blocklist checks.
 - All checks run from your one server, not from several locations. Heptapod cannot tell you when that server is down, so [set up a watchdog](https://heptapod.watch/docs/running-it/watchdog/).
 
@@ -69,7 +69,8 @@ More in the [import reference](https://heptapod.watch/docs/reference/api/#import
 ## Why Heptapod
 
 - **You own it.** Heptapod runs with Docker Compose on your server, and results stay in your PostgreSQL database. No subscription, no per-site fees, no account with us.
-- **One box for a maintenance retainer.** Uptime, certificates, domains, DNS, broken links, Lighthouse, cron jobs and application health sit on one Sites page, so you stop stitching five tools together.
+- **One box for a maintenance retainer.** Uptime, certificates, domains, DNS, broken links, Lighthouse, cron jobs and application health for every client site, so you stop stitching five tools together. The Status page lists what needs you, worst first, with the cause on every row.
+- **Light on your server.** Most checks run in a Rust engine. Without Lighthouse, all services together are capped at about 2.3 GiB of memory, so a 4 GB VPS is enough.
 - **Made for client work.** Group sites by client and give each client its own alert channels, silent until you turn a category on. Send a client the current findings or an incident summary by email, in their language and time zone.
 - **Alerts that say what happened.** Each alert names the site, the cause and the time. Alert sensitivity sets how long an outage lasts before anyone is told, and maintenance windows mute planned work. Alerts go to email, Slack, Microsoft Teams, Discord, Google Chat, Telegram, Pushover, ntfy or a webhook.
 - **Ready for scripts and coding agents.** A REST API with scoped tokens, an OpenAPI 3.1 document on every instance, the docs as Markdown at [llms.txt](https://heptapod.watch/llms.txt), and an [agent skill](https://heptapod.watch/docs/reference/coding-agents/) for Claude Code, Codex and others.
@@ -86,6 +87,43 @@ More in the [import reference](https://heptapod.watch/docs/reference/api/#import
 - [Cron jobs](https://heptapod.watch/docs/checks/cron-heartbeats/): scheduled tasks ping Heptapod; it warns about late finishes and fails missed or failed runs.
 - [Application health](https://heptapod.watch/docs/checks/application-health/): what your application reports about itself, in the spatie/laravel-health format.
 - [Sitemap](https://heptapod.watch/docs/checks/sitemap/): the sitemap and the URLs it lists.
+- [Servers](https://heptapod.watch/docs/checks/servers/) (experimental, off by default): disk, memory and CPU pressure of your Linux servers, reported by a small read-only agent and linked to the sites they host.
+- [Mail delivery](https://heptapod.watch/docs/checks/mail-delivery/) (experimental, off by default): canary messages that show whether a site's mail arrives, with the SPF, DKIM and DMARC results.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/check-dark.png">
+        <img alt="The uptime check of an API that is down with HTTP 503 Service Unavailable: the list of the site's checks on the left, the response times of the last 24 hours and the monthly uptime." src=".github/assets/check-light.png">
+      </picture>
+      A check page: the state and its cause first, then the evidence.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/incidents-dark.png">
+        <img alt="The Incidents list: four open incidents for broken links, a scheduled task, security advisories and an uptime outage, then resolved outages with their start and duration." src=".github/assets/incidents-light.png">
+      </picture>
+      Incidents of every site, with their cause and duration.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/client-dark.png">
+        <img alt="The page of a client with three sites, one of them down, and the client's open and resolved incidents." src=".github/assets/client-light.png">
+      </picture>
+      A client: its sites and its incidents.
+    </td>
+    <td width="50%" valign="top">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/assets/server-dark.png">
+        <img alt="The page of a Linux server: meters for waiting processes, memory and disk, then charts of the last 24 hours for waiting, load, CPU and memory." src=".github/assets/server-light.png">
+      </picture>
+      A server (experimental): its resources and their history.
+    </td>
+  </tr>
+</table>
 
 ## Install
 
@@ -107,6 +145,7 @@ The installer verifies the release bundle, writes the configuration, starts the 
 
 - [Check runs](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md) and [sitemap limits](docs/checks/sitemap.md).
 - [Notifications](docs/notifications.md), [channel setup](docs/channels.md), [webhook receivers](docs/webhook-receivers.md), [maintenance](docs/maintenance.md), the [API](docs/api.md) and [interface behavior](docs/ui.md).
+- [Servers](docs/servers.md) and [mail delivery](docs/checks/mail-delivery.md), both experimental.
 
 The app does not serve an API guide at `/docs/api`. Operators distributing these guides must provide an accessible copy alongside their instance.
 
