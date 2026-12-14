@@ -3182,16 +3182,16 @@
         },
         {
             "name": "laravel/reverb",
-            "version": "v1.14.0",
+            "version": "v1.15.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/reverb.git",
-                "reference": "0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4"
+                "reference": "866e5b4672030bdd81b6acdec3788433dc2247a3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/reverb/zipball/0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4",
-                "reference": "0547bcc5f0dcc8331a1be4818bb9a8bbc94ec1d4",
+                "url": "https://api.github.com/repos/laravel/reverb/zipball/866e5b4672030bdd81b6acdec3788433dc2247a3",
+                "reference": "866e5b4672030bdd81b6acdec3788433dc2247a3",
                 "shasum": ""
             },
             "require": {
@@ -3256,9 +3256,9 @@
                 "websocket"
             ],
             "support": {
-                "source": "https://github.com/laravel/reverb/tree/v1.14.0"
+                "source": "https://github.com/laravel/reverb/tree/v1.15.0"
             },
-            "time": "2026-11-16T17:01:04+00:00"
+            "time": "2026-12-08T15:19:50+00:00"
         },
         {
             "name": "laravel/sanctum",
@@ -7638,16 +7638,16 @@
         },
         {
             "name": "spatie/laravel-backup",
-            "version": "10.5.1",
+            "version": "10.5.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/spatie/laravel-backup.git",
-                "reference": "55643706ab366c91263dd8b57031055c48645a87"
+                "reference": "fdfe993ac21a50caa63b54286003188344e536ab"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/spatie/laravel-backup/zipball/55643706ab366c91263dd8b57031055c48645a87",
-                "reference": "55643706ab366c91263dd8b57031055c48645a87",
+                "url": "https://api.github.com/repos/spatie/laravel-backup/zipball/fdfe993ac21a50caa63b54286003188344e536ab",
+                "reference": "fdfe993ac21a50caa63b54286003188344e536ab",
                 "shasum": ""
             },
             "require": {
@@ -7722,7 +7722,7 @@
             ],
             "support": {
                 "issues": "https://github.com/spatie/laravel-backup/issues",
-                "source": "https://github.com/spatie/laravel-backup/tree/10.5.1"
+                "source": "https://github.com/spatie/laravel-backup/tree/10.5.2"
             },
             "funding": [
                 {
@@ -7734,7 +7734,7 @@
                     "type": "other"
                 }
             ],
-            "time": "2026-11-30T14:47:04+00:00"
+            "time": "2026-12-09T08:47:59+00:00"
         },
         {
             "name": "spatie/laravel-data",
@@ -7822,16 +7822,16 @@
         },
         {
             "name": "spatie/laravel-medialibrary",
-            "version": "11.23.16",
+            "version": "11.23.17",
             "source": {
                 "type": "git",
                 "url": "https://github.com/spatie/laravel-medialibrary.git",
-                "reference": "10f87cec149ac46b76d5d64e0cd4b9603013aa4a"
+                "reference": "ba41ea937a81f1ca4472438e81504d5e64d7b850"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/spatie/laravel-medialibrary/zipball/10f87cec149ac46b76d5d64e0cd4b9603013aa4a",
-                "reference": "10f87cec149ac46b76d5d64e0cd4b9603013aa4a",
+                "url": "https://api.github.com/repos/spatie/laravel-medialibrary/zipball/ba41ea937a81f1ca4472438e81504d5e64d7b850",
+                "reference": "ba41ea937a81f1ca4472438e81504d5e64d7b850",
                 "shasum": ""
             },
             "require": {
@@ -7916,7 +7916,7 @@
             ],
             "support": {
                 "issues": "https://github.com/spatie/laravel-medialibrary/issues",
-                "source": "https://github.com/spatie/laravel-medialibrary/tree/11.23.16"
+                "source": "https://github.com/spatie/laravel-medialibrary/tree/11.23.17"
             },
             "funding": [
                 {
@@ -7928,7 +7928,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-07T16:03:05+00:00"
+            "time": "2026-12-09T08:52:17+00:00"
         },
         {
             "name": "spatie/laravel-package-tools",
@@ -7993,16 +7993,16 @@
         },
         {
             "name": "spatie/laravel-permission",
-            "version": "8.6.0",
+            "version": "8.6.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/spatie/laravel-permission.git",
-                "reference": "f482232774a94801b3c5a963a794fdbb0da0a70b"
+                "reference": "686d4a498813896fea083faf06787517a8f62151"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/spatie/laravel-permission/zipball/f482232774a94801b3c5a963a794fdbb0da0a70b",
-                "reference": "f482232774a94801b3c5a963a794fdbb0da0a70b",
+                "url": "https://api.github.com/repos/spatie/laravel-permission/zipball/686d4a498813896fea083faf06787517a8f62151",
+                "reference": "686d4a498813896fea083faf06787517a8f62151",
                 "shasum": ""
             },
             "require": {
@@ -8069,7 +8069,7 @@
             ],
             "support": {
                 "issues": "https://github.com/spatie/laravel-permission/issues",
-                "source": "https://github.com/spatie/laravel-permission/tree/8.6.0"
+                "source": "https://github.com/spatie/laravel-permission/tree/8.6.1"
             },
             "funding": [
                 {
@@ -8077,7 +8077,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-07T16:06:38+00:00"
+            "time": "2026-12-09T10:29:48+00:00"
         },
         {
             "name": "spatie/laravel-query-builder",
