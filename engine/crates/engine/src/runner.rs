@@ -8,12 +8,11 @@ use chrono::{DateTime, Duration, Utc};
 use heptapod_checks::{
     AllAddonsDiscardFinalizer, CheckRunner, PerformanceCheck, PgPerformanceHistory,
     RedisMonitorOutageGuard, RedisRetryBudget, TokioChunkedSleeper, UptimeCheck,
-    mail_delivery::mail_delivery_available,
 };
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
 use heptapod_db::{
-    CheckDataMaintenance, ClaimedCheck, DbClaimService, DbResultRecorder, EngineEnv,
-    LiveSignalPublisher, RedisConfig, RetentionPolicy,
+    CheckDataMaintenance, CheckTypeAvailability, ClaimedCheck, DbClaimService, DbResultRecorder,
+    EngineEnv, LiveSignalPublisher, RedisConfig, RetentionPolicy,
 };
 use heptapod_http::{
     GuardedHttpClient, GuardedHttpClientConfig, GuardedTlsFetcher, SystemTargetResolver,
@@ -77,7 +76,6 @@ struct EngineRuntime {
     runner: Arc<CheckRunner>,
     clock: Arc<dyn Clock>,
     maintenance: MaintenanceFlag,
-    mail_delivery_enabled: bool,
 }
 
 /// Reads `php artisan down`, as the PHP dispatcher and queue workers do: no new work while the app is down.
@@ -130,12 +128,18 @@ async fn build_runtime(
     let encrypter = env.encrypter().context("invalid APP_KEY configuration")?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
 
-    let claim_service = Arc::new(DbClaimService::new(pool.clone(), live.clone()));
+    let availability = CheckTypeAvailability::new(env.mail_delivery_enabled, &encrypter);
+    let claim_service = Arc::new(DbClaimService::new(
+        pool.clone(),
+        live.clone(),
+        availability.clone(),
+    ));
     let recorder = Arc::new(DbResultRecorder::new(
         pool.clone(),
         encrypter.clone(),
         env.raw_retention_days,
         live.clone(),
+        availability,
     ));
 
     let resolver = Arc::new(SystemTargetResolver);
@@ -205,7 +209,6 @@ async fn build_runtime(
             redis: env.redis.clone(),
             conn: tokio::sync::Mutex::new(None),
         },
-        mail_delivery_enabled: env.mail_delivery_enabled,
     })
 }
 
@@ -385,11 +388,6 @@ async fn dispatch_and_spawn(
     // While the app is down for maintenance (an upgrade), claim nothing but keep advertising ownership, as PHP does.
     let maintenance = !owned_types.is_empty() && runtime.maintenance.is_down().await?;
 
-    // PHP's Check::active() claims no check of an unavailable type; mail delivery is the engine type that can be off.
-    let mail_delivery_off = !maintenance
-        && owned_types.contains(&CheckKey::MailDelivery)
-        && !mail_delivery_available(&runtime.pool, runtime.mail_delivery_enabled).await?;
-
     // Only admit checks whose queue semaphore currently has free capacity so claimed
     // Drain and dispatch per queue strictly bounded by that queue's free permit count so unused
     // fast permits cannot over-claim crawl or browser checks and leave them waiting until lease expiry.
@@ -423,15 +421,10 @@ async fn dispatch_and_spawn(
 
         let remaining_batch = (queue_batch - queued_count).max(0);
         if run_dispatcher && remaining_batch > 0 {
-            let due_types: Vec<CheckKey> = queue_types
-                .iter()
-                .copied()
-                .filter(|k| !(mail_delivery_off && *k == CheckKey::MailDelivery))
-                .collect();
             let dispatched = runtime
                 .claim_service
                 .dispatch_due(
-                    &due_types,
+                    &queue_types,
                     remaining_batch,
                     None,
                     &AllAddonsDiscardFinalizer,
@@ -821,7 +814,11 @@ pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
     let owned_types = resolve_owned_types(&cfg.owned_types, &env);
     let pool = env.db.connect_pool().await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
-    let claim_service = DbClaimService::new(pool, live);
+    let availability = CheckTypeAvailability::new(
+        env.mail_delivery_enabled,
+        &env.encrypter().context("invalid APP_KEY configuration")?,
+    );
+    let claim_service = DbClaimService::new(pool, live, availability);
 
     // A debug claim must not advertise ownership: PHP would give these types up for 60 s with no daemon running them.
     let claimed = claim_service

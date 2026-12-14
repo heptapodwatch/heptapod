@@ -11,12 +11,19 @@ use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\Check;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
 require_once __DIR__.'/../Pest.php';
+
+/** @return array<string, mixed> */
+function mailDeliveryParityFixture(): array
+{
+    return json_decode((string) file_get_contents(__DIR__.'/../Fixtures/parity.json'), true, flags: JSON_THROW_ON_ERROR);
+}
 
 /**
  * The cases engine/crates/checks/tests/mail_delivery_parity.rs runs against the Rust port.
@@ -25,9 +32,8 @@ require_once __DIR__.'/../Pest.php';
  */
 function mailDeliveryParityCases(string $group): array
 {
-    $fixture = json_decode((string) file_get_contents(__DIR__.'/../Fixtures/parity.json'), true, flags: JSON_THROW_ON_ERROR);
     $cases = [];
-    foreach ($fixture[$group] as $case) {
+    foreach (mailDeliveryParityFixture()[$group] as $case) {
         $cases[$case['name']] = [$case];
     }
 
@@ -55,10 +61,12 @@ it('evaluates the shared parity cases', function (array $case): void {
     } catch (ValidationException) {
         $actual = ['config_invalid' => true];
     }
-    $watchingSince = DB::table('mail_delivery_inboxes')->where('check_id', $check->id)->value('watching_since');
+    $clocks = DB::table('mail_delivery_inboxes')->where('check_id', $check->id)->first(['watching_since', 'evaluated_at']);
+    $clock = static fn (string $column): ?string => is_string($clocks?->{$column}) ? CarbonImmutable::parse($clocks->{$column})->format('Y-m-d\TH:i:s.uP') : null;
 
     expect($actual)->toBe($case['expected'])
-        ->and(is_string($watchingSince) ? CarbonImmutable::parse($watchingSince)->format('Y-m-d\TH:i:s.uP') : null)->toBe($case['watching_since']);
+        ->and($clock('watching_since'))->toBe($case['watching_since'])
+        ->and($clock('evaluated_at'))->toBe($case['evaluated_at']);
 })->with(mailDeliveryParityCases('evaluations'));
 
 it('reports the shared availability cases', function (array $case): void {
@@ -70,12 +78,17 @@ it('reports the shared availability cases', function (array $case): void {
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = $case['canary_mail_address'];
     $settings->save();
-    if ($case['relay_secret']) {
-        app(CanaryMailRelaySecret::class)->replace('hpm_parity-relay-secret');
-    } else {
-        app(SettingsRepository::class)->updatePropertiesPayload('canary_mail_relay', ['secret' => null]);
-        app()->forgetInstance(CanaryMailRelaySecret::class);
-    }
+    // The fixture's ciphertexts are encrypted under its APP_KEY, as CanaryMailRelaySecret::replace() stores them.
+    config(['app.key' => mailDeliveryParityFixture()['app_key']]);
+    app()->forgetInstance('encrypter');
+    app(SettingsRepository::class)->updatePropertiesPayload('canary_mail_relay', ['secret' => $case['relay_secret']]);
+    app()->forgetInstance(CanaryMailRelaySecret::class);
 
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason === null)->toBe($case['available']);
+    // PHP refuses a secret it cannot decrypt outright; the engine treats it as not set up.
+    try {
+        $available = app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason === null;
+    } catch (DecryptException) {
+        $available = false;
+    }
+    expect($available)->toBe($case['available']);
 })->with(mailDeliveryParityCases('availability'));

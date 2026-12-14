@@ -168,14 +168,15 @@ async fn read_inbox(pool: &PgPool, check_id: i64) -> Result<MailDeliveryInbox, D
 }
 
 /// Records an evaluation at `at` and returns since when the check has been watching: the first evaluation, or the first
-/// one after a silence longer than `GAP_MINUTES`.
+/// one after a silence longer than `GAP_MINUTES`. An evaluation older than the recorded one (a revoked run finishing
+/// late) moves neither clock back.
 async fn watch(pool: &PgPool, check_id: i64, at: DateTime<Utc>) -> Result<DateTime<Utc>, DbError> {
-    sqlx::query_scalar(
+    let updated: Option<Option<DateTime<Utc>>> = sqlx::query_scalar(
         r#"
         UPDATE mail_delivery_inboxes
         SET watching_since = CASE WHEN evaluated_at IS NULL OR evaluated_at < $1 THEN $2 ELSE watching_since END,
             evaluated_at = $2
-        WHERE check_id = $3
+        WHERE check_id = $3 AND (evaluated_at IS NULL OR evaluated_at < $2)
         RETURNING watching_since
         "#,
     )
@@ -183,30 +184,18 @@ async fn watch(pool: &PgPool, check_id: i64, at: DateTime<Utc>) -> Result<DateTi
     .bind(at)
     .bind(check_id)
     .fetch_optional(pool)
-    .await?
-    .flatten()
-    .ok_or_else(|| DbError::Invariant("Watching needs the inbox.".to_owned()))
-}
-
-/// `MailDeliveryCheck::availability()`: the environment allows the feature, the Owner switched it on, and the instance
-/// has a canary address and a relay secret. PHP's dispatcher claims no check of an unavailable type.
-pub async fn mail_delivery_available<'e>(
-    db: impl sqlx::PgExecutor<'e>,
-    environment_enabled: bool,
-) -> Result<bool, DbError> {
-    if !environment_enabled {
-        return Ok(false);
-    }
-    // shortcut: a stored secret counts without decrypting it; only CanaryMailRelaySecret::replace() writes one.
-    Ok(sqlx::query_scalar(
-        r#"
-        SELECT EXISTS (SELECT 1 FROM settings WHERE "group" = 'features' AND name = 'mail_delivery' AND payload::jsonb = 'true'::jsonb)
-           AND EXISTS (SELECT 1 FROM settings WHERE "group" = 'instance' AND name = 'canary_mail_address' AND payload::jsonb <> 'null'::jsonb)
-           AND EXISTS (SELECT 1 FROM settings WHERE "group" = 'canary_mail_relay' AND name = 'secret' AND jsonb_typeof(payload::jsonb) = 'string')
-        "#,
-    )
-    .fetch_one(db)
-    .await?)
+    .await?;
+    let watching = match updated {
+        Some(watching) => watching,
+        None => sqlx::query_scalar(
+            "SELECT watching_since FROM mail_delivery_inboxes WHERE check_id = $1",
+        )
+        .bind(check_id)
+        .fetch_optional(pool)
+        .await?
+        .flatten(),
+    };
+    watching.ok_or_else(|| DbError::Invariant("Watching needs the inbox.".to_owned()))
 }
 
 fn completed<const N: usize>(

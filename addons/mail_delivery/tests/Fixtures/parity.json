@@ -1,4 +1,5 @@
 {
+    "app_key": "base64:a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
     "evaluations": [
         {
             "name": "the first evaluation creates the inbox and waits for the first mail",
@@ -8,7 +9,8 @@
             "expected": {
                 "no_result": "mail_delivery_awaiting_first_mail"
             },
-            "watching_since": "2026-11-29T10:00:00.250000+00:00"
+            "watching_since": "2026-11-29T10:00:00.250000+00:00",
+            "evaluated_at": "2026-11-29T10:00:00.250000+00:00"
         },
         {
             "name": "waits for the first mail within interval and grace",
@@ -26,7 +28,8 @@
             "expected": {
                 "no_result": "mail_delivery_awaiting_first_mail"
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:10:00.000000+00:00"
         },
         {
             "name": "fails when no mail arrives within interval and grace",
@@ -51,7 +54,8 @@
                     "seconds_since_last_mail": null
                 }
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:15:00.000000+00:00"
         },
         {
             "name": "names the delay of a received mail",
@@ -90,7 +94,8 @@
                     "seconds_since_last_mail": 300
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.500000+00:00"
         },
         {
             "name": "names no delay for a mail without a Date header",
@@ -128,7 +133,8 @@
                     "seconds_since_last_mail": 300
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.000000+00:00"
         },
         {
             "name": "warns and names DKIM and DMARC fails",
@@ -166,7 +172,8 @@
                     "seconds_since_last_mail": 300
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.000000+00:00"
         },
         {
             "name": "warns on an SPF fail reported with domains",
@@ -213,7 +220,8 @@
                     "seconds_since_last_mail": 300
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.000000+00:00"
         },
         {
             "name": "treats unreported and non-fail verdicts as no failure",
@@ -252,7 +260,8 @@
                     "seconds_since_last_mail": 300
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.000000+00:00"
         },
         {
             "name": "fails once the last mail's window has passed",
@@ -290,7 +299,8 @@
                     "seconds_since_last_mail": 4800
                 }
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:20:00.000000+00:00"
         },
         {
             "name": "counts missing mail from the watch start when the last arrival is older",
@@ -328,7 +338,8 @@
                     "seconds_since_last_mail": 8400
                 }
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:20:00.000000+00:00"
         },
         {
             "name": "restarts watching after a gap and ignores a mail older than its window",
@@ -359,7 +370,8 @@
             "expected": {
                 "no_result": "mail_delivery_awaiting_first_mail"
             },
-            "watching_since": "2026-11-29T12:00:00.000000+00:00"
+            "watching_since": "2026-11-29T12:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T12:00:00.000000+00:00"
         },
         {
             "name": "restarts watching after a gap instead of failing",
@@ -377,7 +389,8 @@
             "expected": {
                 "no_result": "mail_delivery_awaiting_first_mail"
             },
-            "watching_since": "2026-11-29T12:00:00.000000+00:00"
+            "watching_since": "2026-11-29T12:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T12:00:00.000000+00:00"
         },
         {
             "name": "keeps watching across a silence of exactly the gap",
@@ -402,7 +415,8 @@
                     "seconds_since_last_mail": null
                 }
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:15:00.000000+00:00"
         },
         {
             "name": "reports zero seconds for an arrival after the evaluation started",
@@ -441,7 +455,8 @@
                     "seconds_since_last_mail": 0
                 }
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.250000+00:00"
         },
         {
             "name": "reads an interval only a newer release offers as daily",
@@ -460,7 +475,8 @@
             "expected": {
                 "no_result": "mail_delivery_awaiting_first_mail"
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:15:00.000000+00:00"
         },
         {
             "name": "fails exactly at the end of a weekly window",
@@ -485,7 +501,8 @@
                     "seconds_since_last_mail": null
                 }
             },
-            "watching_since": "2026-11-22T10:00:00.000000+00:00"
+            "watching_since": "2026-11-22T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T10:05:00.000000+00:00"
         },
         {
             "name": "uses the default grace with six hours",
@@ -509,7 +526,8 @@
                     "seconds_since_last_mail": null
                 }
             },
-            "watching_since": "2026-11-29T10:00:00.000000+00:00"
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T17:00:00.000000+00:00"
         },
         {
             "name": "refuses a grace below five minutes without touching the inbox",
@@ -521,7 +539,8 @@
             "expected": {
                 "config_invalid": true
             },
-            "watching_since": null
+            "watching_since": null,
+            "evaluated_at": null
         },
         {
             "name": "refuses a grace above a day",
@@ -538,7 +557,8 @@
             "expected": {
                 "config_invalid": true
             },
-            "watching_since": "2026-11-29T09:00:00.000000+00:00"
+            "watching_since": "2026-11-29T09:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T09:55:00.000000+00:00"
         },
         {
             "name": "refuses a fractional grace",
@@ -550,7 +570,8 @@
             "expected": {
                 "config_invalid": true
             },
-            "watching_since": null
+            "watching_since": null,
+            "evaluated_at": null
         },
         {
             "name": "refuses an interval that is not a string",
@@ -562,7 +583,34 @@
             "expected": {
                 "config_invalid": true
             },
-            "watching_since": null
+            "watching_since": null,
+            "evaluated_at": null
+        },
+        {
+            "name": "a late evaluation moves neither clock back",
+            "config": {
+                "expected_interval": "hourly",
+                "grace_minutes": 15
+            },
+            "started_at": "2026-11-29T11:15:00.000000+00:00",
+            "inbox": {
+                "last_mail": null,
+                "last_mail_at": null,
+                "watching_since": "2026-11-29T10:00:00.000000+00:00",
+                "evaluated_at": "2026-11-29T11:20:00.000000+00:00"
+            },
+            "expected": {
+                "result": "failed",
+                "summary": "mail_delivery.no_mail_since",
+                "summary_params": {
+                    "date": "2026-11-29T10:00:00+00:00"
+                },
+                "metrics": {
+                    "seconds_since_last_mail": null
+                }
+            },
+            "watching_since": "2026-11-29T10:00:00.000000+00:00",
+            "evaluated_at": "2026-11-29T11:20:00.000000+00:00"
         }
     ],
     "availability": [
@@ -571,7 +619,7 @@
             "environment": true,
             "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
-            "relay_secret": true,
+            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": true
         },
         {
@@ -579,7 +627,7 @@
             "environment": false,
             "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
-            "relay_secret": true,
+            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": false
         },
         {
@@ -587,7 +635,7 @@
             "environment": true,
             "owner_toggle": false,
             "canary_mail_address": "canary@example.com",
-            "relay_secret": true,
+            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": false
         },
         {
@@ -595,7 +643,7 @@
             "environment": true,
             "owner_toggle": null,
             "canary_mail_address": "canary@example.com",
-            "relay_secret": true,
+            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": false
         },
         {
@@ -603,7 +651,7 @@
             "environment": true,
             "owner_toggle": true,
             "canary_mail_address": null,
-            "relay_secret": true,
+            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": false
         },
         {
@@ -611,7 +659,23 @@
             "environment": true,
             "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
-            "relay_secret": false,
+            "relay_secret": null,
+            "available": false
+        },
+        {
+            "name": "with a relay secret encrypted under another key",
+            "environment": true,
+            "owner_toggle": true,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": "eyJpdiI6Im80MFk3emRkRWF1Wk9JZmJjMi9lWGc9PSIsInZhbHVlIjoiYTRYTlZRbXlOWlVIY3dFNVZhY0w5REJBZCtoTTFRY1NTQ05jN0dLcExsVT0iLCJtYWMiOiI4M2RmODVkZTZkMDllMDJiMjI2ODkxMWJhM2Q4ZDNlMDhjZDc0YzZkYThkMGYzN2IzMDhkNDU4MjdlNzRmM2Q0IiwidGFnIjoiIn0=",
+            "available": false
+        },
+        {
+            "name": "with a relay secret that is not a string",
+            "environment": true,
+            "owner_toggle": true,
+            "canary_mail_address": "canary@example.com",
+            "relay_secret": "eyJpdiI6InRQcmNwamVwcVFxSFNiYTFDUy8raUE9PSIsInZhbHVlIjoiYU12WEM4cG5HWlR6TXhXbHlsc3k1QlNJMWZ2MG82RTdwQ2NqYzM3WEFXSmltb0pmdmp3TEgwSXdWU1hLTzZBdiIsIm1hYyI6IjA4MmY1Mzc3NDk4ZWNlNThmZTRiNmVjMzcxOGI3M2UzZjc0NDYwYTM3NDUyYjZiYWJmODEyOWYwOTM3YzlhNDEiLCJ0YWciOiIifQ==",
             "available": false
         }
     ]
