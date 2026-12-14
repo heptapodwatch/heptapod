@@ -8,6 +8,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { lazyChart, LazyChart } from '@/components/lazy-chart';
+import { SectionHeading } from '@/components/section-heading';
 import { useFormat } from '@/hooks/use-format';
 import { cn } from '@/lib/utils';
 
@@ -56,7 +57,11 @@ export function MonthlyUptime({
     return (
         <Card className="@container/card min-w-0" data-monthly-uptime>
             <CardHeader>
-                <CardTitle>{t('history.monthly_uptime')}</CardTitle>
+                <CardTitle>
+                    <SectionHeading>
+                        {t('history.monthly_uptime')}
+                    </SectionHeading>
+                </CardTitle>
                 <CardDescription>
                     {t('history.monthly_uptime_description')}
                 </CardDescription>
@@ -64,16 +69,19 @@ export function MonthlyUptime({
             <CardContent className="space-y-4">
                 <div className="grid grid-cols-3 gap-4">
                     <StatTile
+                        level={3}
                         label={t('90 days')}
                         value={percentage(data.days90)}
                         meta={sinceMeta(90)}
                     />
                     <StatTile
+                        level={3}
                         label={t('1 year')}
                         value={percentage(data.days365)}
                         meta={sinceMeta(365)}
                     />
                     <StatTile
+                        level={3}
                         label={t('history.all')}
                         value={percentage(data.all)}
                         meta={t('history.since', {
