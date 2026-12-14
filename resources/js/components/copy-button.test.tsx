@@ -51,7 +51,7 @@ it('confirms a copy, announces it and resets after 2 s; a refused clipboard says
 
 it('names the icon-only copy and toasts a refusal, since an inline value has no room for a note', async () => {
     vi.stubGlobal('navigator', {});
-    render(<CopyButton value="49.12.88.204" iconLabel="Copy IP address" />);
+    render(<CopyButton value="203.0.113.10" iconLabel="Copy IP address" />);
 
     await act(async () =>
         fireEvent.click(

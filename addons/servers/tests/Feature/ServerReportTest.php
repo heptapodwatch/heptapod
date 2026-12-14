@@ -38,7 +38,7 @@ function serverSample(array $overrides = []): array
         'sample_id' => (string) Str::uuid(),
         'observed_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
         'agent' => ['version' => '0.1.0', 'os' => 'linux', 'arch' => 'amd64', 'distro' => 'Debian 13', 'kernel' => '6.12.0-1-amd64'],
-        'host' => ['hostname' => 'solitary-darkness', 'uptime_seconds' => 3542400, 'reboot_required' => true, 'ips' => ['49.12.88.204', '2a01:4f8::1']],
+        'host' => ['hostname' => 'solitary-darkness', 'uptime_seconds' => 3542400, 'reboot_required' => true, 'ips' => ['198.51.100.10', '2001:db8::1']],
         'cpu' => ['cores' => 4, 'used_percent' => 23.4],
         'load' => ['1' => 1.8, '5' => 1.6, '15' => 1.4],
         'memory' => ['total_bytes' => 8589934592, 'available_bytes' => 1825361100],
@@ -102,7 +102,7 @@ it('stores a valid sample, refreshes liveness and tells the agent its interval',
     $server->refresh();
     expect($server->last_report_at?->equalTo(now()))->toBeTrue()
         ->and([$server->agent_version, $server->agent_distro, $server->hostname, $server->ips])
-        ->toBe(['0.1.0', 'Debian 13', 'solitary-darkness', ['49.12.88.204', '2a01:4f8::1']]);
+        ->toBe(['0.1.0', 'Debian 13', 'solitary-darkness', ['198.51.100.10', '2001:db8::1']]);
 });
 
 it('stores the pressure the agent computed, per resource, without empty resources or unknown keys', function (): void {

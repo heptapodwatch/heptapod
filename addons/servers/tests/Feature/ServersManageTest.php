@@ -203,18 +203,18 @@ it('refuses to link a site that does not exist, and refuses Members', function (
 
 it('suggests unlinked sites whose newest DNS answer points at the server, never linked or CDN sites', function (): void {
     $this->actingAs(manageUser('Owner'));
-    $server = reportingServer('web-1', ['49.12.88.204', '2a01:4f9:3a:1f::2']);
-    $other = reportingServer('other', ['95.217.40.12']);
+    $server = reportingServer('web-1', ['198.51.100.10', '2001:db8:3a:1f::2']);
+    $other = reportingServer('other', ['198.51.100.12']);
     [$ipv4, $ipv6, $cdn, $onOther, $onThis, $moved] = Site::factory()->count(6)->create();
     $at = now()->toImmutable();
-    dnsAnswer($ipv4, [['A', '49.12.88.204']], $at);
+    dnsAnswer($ipv4, [['A', '198.51.100.10']], $at);
     // Written differently from the agent's report, the same address.
-    dnsAnswer($ipv6, [['AAAA', '2a01:04f9:003a:001f:0000:0000:0000:0002']], $at);
+    dnsAnswer($ipv6, [['AAAA', '2001:0db8:003a:001f:0000:0000:0000:0002']], $at);
     dnsAnswer($cdn, [['A', '104.21.32.1'], ['AAAA', '2606:4700::6815:2001']], $at);
-    dnsAnswer($onOther, [['A', '49.12.88.204']], $at);
-    dnsAnswer($onThis, [['A', '49.12.88.204']], $at);
+    dnsAnswer($onOther, [['A', '198.51.100.10']], $at);
+    dnsAnswer($onThis, [['A', '198.51.100.10']], $at);
     // Pointed here once; its newest answer points elsewhere.
-    dnsAnswer($moved, [['A', '49.12.88.204']], $at->subDay());
+    dnsAnswer($moved, [['A', '198.51.100.10']], $at->subDay());
     dnsAnswer($moved, [['A', '203.0.113.9']], $at);
     $this->post("/servers/{$other->id}/sites", ['site_ids' => [$onOther->id]]);
     $this->post("/servers/{$server->id}/sites", ['site_ids' => [$onThis->id]]);
@@ -222,7 +222,7 @@ it('suggests unlinked sites whose newest DNS answer points at the server, never 
     $link = linkChoices($this, $server);
 
     expect(collect($link['suggestions'])->mapWithKeys(fn (array $row): array => [$row['site']['id'] => $row['address']])->all())
-        ->toEqual([$ipv4->id => '49.12.88.204', $ipv6->id => '2a01:4f9:3a:1f::2'])
+        ->toEqual([$ipv4->id => '198.51.100.10', $ipv6->id => '2001:db8:3a:1f::2'])
         // The picker offers the other sites not on this server, and names the one linking would move.
         ->and(collect($link['sites'])->pluck('id')->sort()->values()->all())->toEqual(collect([$cdn, $onOther, $moved])->pluck('id')->sort()->values()->all())
         ->and($link['linked_elsewhere'])->toBe([['site_id' => $onOther->id, 'server_name' => 'other']]);
@@ -230,30 +230,30 @@ it('suggests unlinked sites whose newest DNS answer points at the server, never 
 
 it('suggests a site only for the answer of its own host name, never for the apex or an extra name the check watches', function (): void {
     $this->actingAs(manageUser('Owner'));
-    $server = reportingServer('web-1', ['49.12.88.204']);
+    $server = reportingServer('web-1', ['198.51.100.10']);
     [$own, $apexOnly, $extraOnly] = Site::factory()->count(3)->create();
     $at = now()->toImmutable();
-    dnsAnswer($own, [['A', '49.12.88.204']], $at);
+    dnsAnswer($own, [['A', '198.51.100.10']], $at);
     // Behind a CDN, while the apex and an extra CNAME the same check monitors point at the server.
-    dnsAnswer($apexOnly, [['A', '104.21.32.1'], ['A', '49.12.88.204', 'example.test']], $at);
-    dnsAnswer($extraOnly, [['A', '104.21.32.1'], ['A', '49.12.88.204', 'legacy.example.test']], $at);
+    dnsAnswer($apexOnly, [['A', '104.21.32.1'], ['A', '198.51.100.10', 'example.test']], $at);
+    dnsAnswer($extraOnly, [['A', '104.21.32.1'], ['A', '198.51.100.10', 'legacy.example.test']], $at);
 
     expect(array_column(array_column(linkChoices($this, $server)['suggestions'], 'site'), 'id'))->toBe([$own->id]);
 });
 
 it('suggests at most 20 sites, an answer wholly on the server first, then more matching addresses', function (): void {
     $this->actingAs(manageUser('Owner'));
-    $server = reportingServer('web-1', ['49.12.88.204', '2a01:4f9:3a:1f::2']);
+    $server = reportingServer('web-1', ['198.51.100.10', '2001:db8:3a:1f::2']);
     $at = now()->toImmutable();
     // Created first, so a plain id order would put them first.
     $partial = Site::factory()->create();
-    dnsAnswer($partial, [['A', '49.12.88.204'], ['A', '203.0.113.9']], $at);
+    dnsAnswer($partial, [['A', '198.51.100.10'], ['A', '203.0.113.9']], $at);
     $single = Site::factory()->count(22)->create();
     foreach ($single as $site) {
-        dnsAnswer($site, [['A', '49.12.88.204']], $at);
+        dnsAnswer($site, [['A', '198.51.100.10']], $at);
     }
     $both = Site::factory()->create();
-    dnsAnswer($both, [['A', '49.12.88.204'], ['AAAA', '2a01:4f9:3a:1f::2']], $at);
+    dnsAnswer($both, [['A', '198.51.100.10'], ['AAAA', '2001:db8:3a:1f::2']], $at);
 
     $ids = array_column(array_column(linkChoices($this, $server)['suggestions'], 'site'), 'id');
 
@@ -265,29 +265,29 @@ it('suggests at most 20 sites, an answer wholly on the server first, then more m
 
 it('still suggests when a DNS check stored no record groups at all (an empty snapshot)', function (): void {
     $this->actingAs(manageUser('Owner'));
-    $server = reportingServer('web-1', ['49.12.88.204']);
+    $server = reportingServer('web-1', ['198.51.100.10']);
     [$empty, $pointing] = Site::factory()->count(2)->create();
     // A check that ignores every record type stores normalized_records as an empty JSON array.
     $check = Check::factory()->for($empty)->create(['type' => CheckKey::Dns]);
     DB::table('dns_observations')->insert(['site_id' => $empty->id, 'check_id' => $check->id, 'run_id' => 990001, 'claim_token' => (string) Str::uuid(),
         'run_ended_at' => now(), 'expected' => '[]', 'created_at' => now(), 'snapshot' => json_encode(['dns_records' => [], 'normalized_records' => []])]);
     $check->forceFill(['latest_run_id' => 990001])->save();
-    dnsAnswer($pointing, [['A', '49.12.88.204']], now()->toImmutable());
+    dnsAnswer($pointing, [['A', '198.51.100.10']], now()->toImmutable());
 
     expect(array_column(array_column(linkChoices($this, $server)['suggestions'], 'site'), 'id'))->toBe([$pointing->id]);
 });
 
 it('leaves sites that cannot be linked out before the 20 strongest suggestions are taken', function (): void {
     $this->actingAs(manageUser('Owner'));
-    $server = reportingServer('web-1', ['49.12.88.204', '2a01:4f9:3a:1f::2']);
+    $server = reportingServer('web-1', ['198.51.100.10', '2001:db8:3a:1f::2']);
     $at = now()->toImmutable();
     // 21 stronger matches on an archived client: the user cannot see them, so they must not take the 20 places.
     $archived = Client::factory()->create(['archived_at' => now()]);
     foreach (Site::factory()->count(21)->for($archived)->create() as $site) {
-        dnsAnswer($site, [['A', '49.12.88.204'], ['AAAA', '2a01:4f9:3a:1f::2']], $at);
+        dnsAnswer($site, [['A', '198.51.100.10'], ['AAAA', '2001:db8:3a:1f::2']], $at);
     }
     $visible = Site::factory()->create();
-    dnsAnswer($visible, [['A', '49.12.88.204']], $at);
+    dnsAnswer($visible, [['A', '198.51.100.10']], $at);
 
     expect(array_column(array_column(linkChoices($this, $server)['suggestions'], 'site'), 'id'))->toBe([$visible->id]);
 });
@@ -317,7 +317,7 @@ it('searches the sites to pick on the server, at most 20 a time', function (): v
 it('shows the server parts on site pages to Owners and Admins only, and nothing while servers are off', function (string $role, bool $shown): void {
     $site = Site::factory()->create();
     Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
-    $server = reportingServer('web-1', ['49.12.88.204']);
+    $server = reportingServer('web-1', ['198.51.100.10']);
     DB::table('server_sites')->insert(['site_id' => $site->id, 'server_id' => $server->id, 'created_at' => now()]);
     $user = manageUser($role);
     $user->clients()->attach($site->client);
@@ -328,7 +328,7 @@ it('shows the server parts on site pages to Owners and Admins only, and nothing 
         : $page->where('server', null));
     if ($shown) {
         $this->get("/sites/{$site->id}/settings")->assertInertia(fn (Assert $page): Assert => $page
-            ->where('server.server_id', $server->id)->where('server.servers', [['id' => $server->id, 'name' => 'web-1', 'ips' => ['49.12.88.204']]]));
+            ->where('server.server_id', $server->id)->where('server.servers', [['id' => $server->id, 'name' => 'web-1', 'ips' => ['198.51.100.10']]]));
         manageSwitch(false);
         $this->get("/sites/{$site->id}")->assertInertia(fn (Assert $page): Assert => $page->where('server', null));
         $this->get("/sites/{$site->id}/settings")->assertInertia(fn (Assert $page): Assert => $page->where('server', null));

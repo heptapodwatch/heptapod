@@ -30,6 +30,7 @@ use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\TargetResolver;
 use Heptapod\Contracts\LighthouseReport;
+use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\PublicSuffixList;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\NotificationMode;
@@ -37,6 +38,7 @@ use Heptapod\Enums\RecipientKind;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\MaintenancePeriod;
+use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\NotificationPreference;
 use Heptapod\Models\NotificationSiteMute;
 use Heptapod\Models\Site;
@@ -61,12 +63,12 @@ final class AgencyDemoSeeder extends Seeder
 {
     use RecordsReviewRuns;
 
-    /** Hosts whose health endpoint reports spatie security advisories in the current run, with the advisory packages. */
+    /** Hosts with an Application health check, with the packages its spatie security advisories report in the current run. */
     private const array AdvisoryPackages = [
         'app.kestrelmobility.example' => ['dompdf/dompdf', 'phenx/php-svg-lib', 'phpmailer/phpmailer'],
-        'shop.osterberghaus.example' => ['phpmailer/phpmailer'],
-        'booking.calloway-hotels.example' => ['dompdf/dompdf', 'phenx/php-svg-lib'],
-        'tickets.lumenfilmfestival.example' => ['phpmailer/phpmailer'],
+        'shop.osterberghaus.example' => [],
+        'booking.calloway-hotels.example' => [],
+        'tickets.lumenfilmfestival.example' => [],
         'donate.fenwicktrust.example' => [],
     ];
 
@@ -137,6 +139,13 @@ final class AgencyDemoSeeder extends Seeder
                 foreach ($portfolio as $index => [$name, $shortName, $locale, $timezone, $color, $hosts]) {
                     $client = Client::query()->create(['name' => $name, 'short_name' => $shortName, 'locale' => $locale, 'timezone' => $timezone,
                         'accent_color' => $color, 'slug' => Str::slug($name)]);
+                    if ($name === 'Kestrel Mobility') {
+                        // A client mail channel hears nothing automatically; it only gives "Send incident to client" a recipient.
+                        $contact = NotificationDestination::query()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client->id,
+                            'channel' => 'mail', 'label' => 'Jana Richter', 'enabled' => true,
+                            'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@kestrelmobility.example'])]);
+                        NotificationPreference::writeInitialGrid($contact->id, NotificationPreference::defaults(RecipientKind::Client));
+                    }
                     foreach ($hosts as $friendlyName => $host) {
                         // No observer may enqueue a favicon fetch for these reserved fixture hosts.
                         $site = Site::withoutEvents(fn (): Site => Site::query()->create([
