@@ -594,6 +594,15 @@ jobs:
             -w /repo/engine \
             rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 \
             sh -ec 'apk add --no-cache musl-dev >/dev/null && rustup component add rustfmt clippy && cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace'
+
+  # Separate from rust-engine so the image build and scan run in parallel with the workspace tests.
+  rust-engine-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Lint and build Rust engine container image
         run: |
           docker run --rm -v "$PWD:/repo:ro" -w /repo \
@@ -615,7 +624,7 @@ jobs:
 
   gate:
     if: always()
-    needs: [agent, changes, checks, dev-image, php-gate, php-tests, rust-engine, vitest]
+    needs: [agent, changes, checks, dev-image, php-gate, php-tests, rust-engine, rust-engine-image, vitest]
     runs-on: ubuntu-latest
     steps:
       - name: Require every gate
@@ -623,7 +632,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -e '
-            ([.changes, .checks, .["php-gate"], .["php-tests"], .["rust-engine"], .vitest] | all(.result == "success")) and
+            ([.changes, .checks, .["php-gate"], .["php-tests"], .["rust-engine"], .["rust-engine-image"], .vitest] | all(.result == "success")) and
             (if .changes.outputs["dev-image"] == "true" then .["dev-image"].result == "success"
              elif .changes.outputs["dev-image"] == "false" then .["dev-image"].result == "skipped"
              else false end) and

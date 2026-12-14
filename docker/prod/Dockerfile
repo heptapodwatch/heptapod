@@ -19,7 +19,8 @@ RUN chmod -R u=rwX,go=rX /src/engine \
     && cargo auditable build --release --locked --bin heptapod-engine
 
 # The server agent ships in this image too: the host-agent service runs it against Heptapod's own host (System → Server).
-# Built from agent/ like the release binaries (agent/build.sh): static on musl, for this image's architecture.
+# Built from agent/ like the release binaries (agent/build.sh): static on musl, for this image's architecture. No release
+# input enters this stage (the agent reads the image's HEPTAPOD_VERSION at runtime), so it stays cached across releases.
 FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS agent
 # hadolint ignore=DL3018
 RUN apk add --no-cache musl-dev cargo-auditable
@@ -27,9 +28,8 @@ WORKDIR /src/agent
 COPY --chmod=0644 agent/Cargo.toml agent/Cargo.lock ./
 COPY agent/src ./src
 COPY agent/packaging ./packaging
-ARG HEPTAPOD_VERSION=unknown
 RUN chmod -R u=rwX,go=rX /src/agent \
-    && HEPTAPOD_AGENT_VERSION="${HEPTAPOD_VERSION#v}" cargo auditable build --release --locked
+    && cargo auditable build --release --locked
 
 # The agent alone, for the dev stack's host-agent service (compose.yaml); production runs it from the app image.
 FROM scratch AS host-agent

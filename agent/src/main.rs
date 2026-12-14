@@ -10,16 +10,23 @@ use std::io::{self, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::LazyLock;
 use std::thread;
 use std::time::Duration;
 
 use chrono::Utc;
 use url::Url;
 
-pub const VERSION: &str = match option_env!("HEPTAPOD_AGENT_VERSION") {
-    Some(v) if !v.is_empty() => v,
-    _ => "dev",
-};
+/// Release binaries compile their version in (build.sh). The app image's copy takes it from the image's
+/// HEPTAPOD_VERSION at runtime, so its build stage does not depend on the release and stays cached.
+pub static VERSION: LazyLock<String> =
+    LazyLock::new(|| match option_env!("HEPTAPOD_AGENT_VERSION") {
+        Some(v) if !v.is_empty() => v.to_owned(),
+        _ => match env::var("HEPTAPOD_VERSION") {
+            Ok(v) if !v.is_empty() => v.strip_prefix('v').unwrap_or(&v).to_owned(),
+            _ => "dev".to_owned(),
+        },
+    });
 
 const UNIT_FILE: &str = include_str!("../packaging/heptapod-agent.service");
 const ENDPOINT_PATH: &str = "/etc/heptapod-agent/endpoint";
@@ -117,7 +124,7 @@ fn main() {
     };
 
     if opts.print_version {
-        println!("{VERSION}");
+        println!("{}", *VERSION);
         return;
     }
     if opts.print_unit {
@@ -188,7 +195,10 @@ fn main() {
             return;
         }
     }
-    log_err(&format!("heptapod-agent {VERSION} reporting to {endpoint}"));
+    log_err(&format!(
+        "heptapod-agent {} reporting to {endpoint}",
+        *VERSION
+    ));
     let sender = send::HttpSender::new(endpoint, token);
     if let Err(err) = send::run(&shutdown, &mut sys, &sender) {
         fatal(&err);
