@@ -563,6 +563,7 @@ mount: string,
 used: number,
 }[],
 readonly reboot_pending_since: string | null,
+readonly reboot_required_since: string | null,
 };
 export type ServerThresholdsData = {
 readonly disk_percent: number,

@@ -20,6 +20,7 @@ final class ServerRowData extends Data
      * @param  list<array{mount: string, used: float}>  $disks  the newest sample's shown disks with a size, fullest first, ties by name: the list's Disk column shows and sorts by the first
      * @param  array{memory: float|null, disks: array<string, float>}  $held  the level each alert compares (EvaluateServerIssues::heldLevel), unrounded: null or left out while the streak is broken
      * @param  string|null  $reboot_pending_since  since when a reboot is required, only once that is the Warning (thresholds.reboot_pending_days)
+     * @param  string|null  $reboot_required_since  since when the agent reports a required reboot, Warning or not
      */
     public function __construct(
         public readonly int $id,
@@ -42,5 +43,6 @@ final class ServerRowData extends Data
         public readonly array $held,
         public readonly array $disks,
         public readonly ?string $reboot_pending_since,
+        public readonly ?string $reboot_required_since,
     ) {}
 }

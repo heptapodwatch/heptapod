@@ -40,6 +40,7 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         issues: [],
         snoozed_until: null,
         reboot_pending_since: null,
+        reboot_required_since: null,
         held: { memory: null, disks: {} },
         disks: [],
     };
@@ -118,6 +119,7 @@ it('names the first open issue in the state badge in the Failed colour, counts t
     const pending = {
         ...server(1),
         reboot_pending_since: '2026-10-06T13:00:00Z',
+        reboot_required_since: '2026-10-06T13:00:00Z',
     };
     expect(badge(pending)).toEqual(['warning', 'Reboot pending for 14 days']);
     expect(badge({ ...pending, issues: [issue('load_high')] })).toEqual([

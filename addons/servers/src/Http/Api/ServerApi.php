@@ -22,6 +22,7 @@ final class ServerApi
         return ['id' => $server->id, 'name' => $server->name, 'hostname' => $server->hostname, 'ips' => $server->ips, 'state' => $server->state->value,
             'open_issue_count' => count($server->issues), 'last_report_at' => $server->last_report_at, 'agent_version' => $server->agent_version,
             'snoozed_until' => $server->snoozed_until !== null && CarbonImmutable::parse($server->snoozed_until)->isFuture() ? $server->snoozed_until : null,
+            'reboot_required_since' => $server->reboot_required_since, 'reboot_pending' => $server->reboot_pending_since !== null,
             'values' => $values instanceof ServerValuesData ? ['observed_at' => $values->observed_at, 'cpu_cores' => $values->cores, 'cpu_used_percent' => $values->cpu_used_percent,
                 'load_5' => $values->load_5, 'memory_total_bytes' => $values->memory_total_bytes, 'memory_available_bytes' => $values->memory_available_bytes,
                 'memory_used_percent' => $used($values->memory_total_bytes, $values->memory_available_bytes),

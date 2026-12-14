@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # HTTP smoke for the running local stack: logs in as the standard demo user through the login form,
 # re-confirms the password for this session, then requires 200 from the main GET pages. The only redirects
-# accepted are the landing redirects (302) from / and /dashboard to /status and the exact 301 aliases of moved
+# accepted are the landing redirects (302) from / and /dashboard to /status, the incident permalink's 302 to its
+# check page and the exact 301 aliases of moved
 # pages (/settings/appearance to /settings/profile, the System pages' old addresses, the cut Activity and Upcoming).
 # Fails on any other status, on a login
 # page served in place of a page, or on a new error entry
@@ -40,11 +41,12 @@ jar="$workdir/jar"
 body="$workdir/body"
 
 # Scenario entities come from the database, so coverage follows whatever the scenario seeded.
-entities=$(docker compose exec -T app php artisan tinker --no-interaction --execute '$site = \Heptapod\Models\Site::query()->orderBy("id")->first(); echo json_encode(["client" => \Heptapod\Models\Client::query()->where("is_internal", false)->orderBy("id")->value("id"), "site" => $site?->id, "check" => $site?->checks()->orderBy("id")->value("id"), "incident" => \Heptapod\Models\Incident::query()->orderBy("id")->value("id")]);')
+entities=$(docker compose exec -T app php artisan tinker --no-interaction --execute '$site = \Heptapod\Models\Site::query()->orderBy("id")->first(); echo json_encode(["client" => \Heptapod\Models\Client::query()->where("is_internal", false)->orderBy("id")->value("id"), "site" => $site?->id, "check" => $site?->checks()->orderBy("id")->value("id"), "incident" => \Heptapod\Models\Incident::query()->orderBy("id")->first(["id", "site_id", "check_id"])]);')
 client=$(jq -r '.client // empty' <<<"$entities")
 site=$(jq -r '.site // empty' <<<"$entities")
 check=$(jq -r '.check // empty' <<<"$entities")
-incident=$(jq -r '.incident // empty' <<<"$entities")
+incident=$(jq -r '.incident.id // empty' <<<"$entities")
+incident_page=$(jq -r 'if .incident then "/sites/\(.incident.site_id)/checks/\(.incident.check_id)?incident=\(.incident.id)" else empty end' <<<"$entities")
 
 pages=(/status '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
@@ -66,7 +68,8 @@ else
     not_applicable+=('sites/{site}/checks/{check}: no checks in this scenario')
 fi
 if [ -n "$incident" ]; then
-    pages+=("/incidents/$incident")
+    # The incident permalink redirects to its block on the check page; that page is checked like any other.
+    pages+=("$incident_page")
 else
     not_applicable+=('incidents/{incident}: no incidents in this scenario')
 fi
@@ -147,6 +150,7 @@ check_alias /settings/notifications/team "$base/settings/alerts#team"
 # Cut pages lead to where their content lives now, without their old filters.
 check_alias '/activity?period=7d' /incidents
 check_alias '/upcoming?days=30' /maintenance
+[ -z "$incident" ] || check_alias "/incidents/$incident" "$base$incident_page" 302
 
 if [ "$failures" -gt 0 ]; then
     echo "smoke: $failures of $checked pages failed" >&2

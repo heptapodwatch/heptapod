@@ -2980,6 +2980,18 @@
                         "minimum": 0,
                         "type": "integer"
                     },
+                    "reboot_pending": {
+                        "description": "The Warning \"Reboot pending\": a reboot has been required for the server's \"Warn about a pending reboot after\" days (default 14, 0 never) while it reports without an open issue. Not an issue: no alert, not in open_issue_count, and `filter[state]=reporting` leaves the server out.",
+                        "type": "boolean"
+                    },
+                    "reboot_required_since": {
+                        "description": "Since when the agent has reported that the server needs a reboot; null while it does not.",
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "sites": {
                         "description": "The sites linked to the server (\"runs on\") that the token can see.",
                         "items": {
@@ -3195,6 +3207,8 @@
                     "last_report_at",
                     "agent_version",
                     "snoozed_until",
+                    "reboot_required_since",
+                    "reboot_pending",
                     "values",
                     "thresholds",
                     "ignored_mounts",
@@ -3319,6 +3333,18 @@
                         "minimum": 0,
                         "type": "integer"
                     },
+                    "reboot_pending": {
+                        "description": "The Warning \"Reboot pending\": a reboot has been required for the server's \"Warn about a pending reboot after\" days (default 14, 0 never) while it reports without an open issue. Not an issue: no alert, not in open_issue_count, and `filter[state]=reporting` leaves the server out.",
+                        "type": "boolean"
+                    },
+                    "reboot_required_since": {
+                        "description": "Since when the agent has reported that the server needs a reboot; null while it does not.",
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "snoozed_until": {
                         "description": "Alerts wait until then; null while not snoozed. Issues keep opening and resolving.",
                         "format": "date-time",
@@ -3439,6 +3465,8 @@
                     "last_report_at",
                     "agent_version",
                     "snoozed_until",
+                    "reboot_required_since",
+                    "reboot_pending",
                     "values"
                 ],
                 "title": "ServerItem",
@@ -16657,6 +16685,8 @@
                                             "last_report_at": "2026-10-01T07:49:30+00:00",
                                             "name": "web-1",
                                             "open_issue_count": 1,
+                                            "reboot_pending": false,
+                                            "reboot_required_since": null,
                                             "snoozed_until": null,
                                             "state": "reporting",
                                             "values": {
@@ -16868,6 +16898,8 @@
                                     "last_report_at": "2026-10-01T07:49:30+00:00",
                                     "name": "web-1",
                                     "open_issue_count": 1,
+                                    "reboot_pending": false,
+                                    "reboot_required_since": null,
                                     "sites": [
                                         {
                                             "id": 1,

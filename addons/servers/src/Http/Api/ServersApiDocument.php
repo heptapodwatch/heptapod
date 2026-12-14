@@ -43,6 +43,9 @@ final class ServersApiDocument implements ApiDocumentPart
             'open_issue_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Open issues (disk, RAM, load, No report); `filter[state]=attention` lists the servers with one.'],
             'last_report_at' => $nullableDateTime, 'agent_version' => ['type' => ['string', 'null']],
             'snoozed_until' => [...$nullableDateTime, 'description' => 'Alerts wait until then; null while not snoozed. Issues keep opening and resolving.'],
+            'reboot_required_since' => [...$nullableDateTime, 'description' => 'Since when the agent has reported that the server needs a reboot; null while it does not.'],
+            'reboot_pending' => ['type' => 'boolean', 'description' => 'The Warning "Reboot pending": a reboot has been required for the server\'s "Warn about a pending reboot after" days (default 14, 0 never) '
+                .'while it reports without an open issue. Not an issue: no alert, not in open_issue_count, and `filter[state]=reporting` leaves the server out.'],
             'values' => ['description' => 'The newest sample; null before the first report. Ignored mounts are left out.', 'anyOf' => [['type' => 'object', 'additionalProperties' => false,
                 'required' => ['observed_at', 'cpu_cores', 'cpu_used_percent', 'load_5', 'memory_total_bytes', 'memory_available_bytes', 'memory_used_percent', 'filesystems'], 'properties' => [
                     'observed_at' => $dateTime, 'cpu_cores' => ['type' => 'integer', 'minimum' => 1, 'description' => 'vCPUs.'], 'cpu_used_percent' => ['type' => 'number'],
@@ -156,6 +159,7 @@ final class ServersApiDocument implements ApiDocumentPart
             'opened_values' => ['value' => 91.4, 'threshold' => 90, 'minutes' => 15], 'resolved_values' => null];
         $server = ['id' => 1, 'name' => 'web-1', 'hostname' => 'web-1.example.com', 'ips' => ['203.0.113.10', '2001:db8::10'], 'state' => 'reporting', 'open_issue_count' => 1,
             'last_report_at' => '2026-10-01T07:49:30+00:00', 'agent_version' => '0.3.0', 'snoozed_until' => null,
+            'reboot_required_since' => null, 'reboot_pending' => false,
             'values' => ['observed_at' => '2026-10-01T07:49:30+00:00', 'cpu_cores' => 4, 'cpu_used_percent' => 23.5, 'load_5' => 1.2,
                 'memory_total_bytes' => 8589934592, 'memory_available_bytes' => 3221225472, 'memory_used_percent' => 62.5,
                 'filesystems' => [['mount' => '/', 'total_bytes' => 85899345920, 'free_bytes' => 7387343667, 'used_percent' => 91.4]]]];

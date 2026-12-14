@@ -57,6 +57,7 @@ it('only enables Save for a changed server settings draft and lets the server va
                 issues: [],
                 snoozed_until: null,
                 reboot_pending_since: null,
+                reboot_required_since: null,
                 held: { memory: null, disks: {} },
                 disks: [],
             }}
