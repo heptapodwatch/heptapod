@@ -44,7 +44,7 @@ it('lists site incidents and system issues as one history, open first, then the 
     SystemIssue::query()->create(['kind' => SystemIssueKind::BackupStale, 'scope' => '', 'opened_at' => now()->subDays(40), 'resolved_at' => now()->subDays(39), 'details' => []]);
 
     $this->actingAs($owner)->get('/incidents')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('types', ['site', 'system'])->where('open_count', 2)->where('filters.type.options.1.value', 'system')
+        ->where('types', ['site', 'server', 'system'])->where('open_count', 2)->where('filters.type.options.2.value', 'system')
         ->has('incidents', 4)
         ->where('incidents.0.key', 'system:'.$openSystem->id)->where('incidents.0.system_issue.title_key', 'The last backup failed')
         ->where('incidents.0.resolved_at', null)->where('incidents.0.duration_seconds', 7200)

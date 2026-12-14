@@ -15,7 +15,6 @@ use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationMode;
@@ -49,18 +48,11 @@ require_once __DIR__.'/../../../../tests/Support/SystemIssueRecipients.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    alertsSwitch(true);
     config(['mail.default' => 'smtp']);
     Mail::fake();
     Http::preventStrayRequests();
     Http::fake(['https://receiver.test/*' => Http::response('', 200)]);
 });
-
-function alertsSwitch(bool $on): void
-{
-    config(['heptapod.features.servers' => $on]);
-    InstanceFeature::Servers->turn($on);
-}
 
 /**
  * A server with its agent token, as "Add server" leaves it.
@@ -373,14 +365,8 @@ it('lists server issues in Incidents for Owners and Admins only, and keeps a rem
     expect($serverReads(fn () => $this->actingAs($member)->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page
         ->where('types', ['site'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');
 
-    alertsSwitch(false);
-    expect($serverReads(fn () => $this->actingAs($owner)->get('/incidents')->assertInertia(fn (Assert $page): AssertableInertia => $page
-        ->where('types', ['site', 'system'])->has('incidents', 0))))->not->toBeEmpty()->not->toContain('server_issues');
-    $this->get('/incidents?filter[type]=server')->assertSessionHasErrors('filter.type');
-
     // A removed server's issue stays as history under the name its opening alert recorded; without that alert it says so.
     // Removing a server with an open issue closes it: Closed, with the reason, not Resolved.
-    alertsSwitch(true);
     $server->delete();
     [$other, $otherToken] = alertsServer('db-2');
     alertsMinutes($this, $otherToken, 16, ['disks' => ['/' => 92]]);
@@ -565,36 +551,6 @@ it('takes a clock step for no reboot, ends a reboot\'s start at once after a reb
     $bootedAt = now()->subSeconds(30);
     $report(false);
     $pendingSince(null);
-});
-
-it('does nothing while servers are off: no "No report" for their servers, no Servers row, and waiting alerts wait until servers are on again', function (): void {
-    $owner = systemIssueRecipient('Owner');
-    [$server, $token] = alertsServer();
-    alertsMinutes($this, $token, 16, ['disks' => ['/' => 92]]);
-    expect(alertsDeliveries('opened')->sole()->state)->toBe('pending');
-
-    alertsSwitch(false);
-    $evaluation = collect(app(Schedule::class)->events())->first(fn ($event): bool => $event->description === 'servers:evaluate-no-report');
-    $this->travel(1)->hours();
-    dispatchNotifications();
-
-    // The pass runs for the own host (HostServer) whatever the switch, and leaves the other servers alone.
-    $evaluation?->run($this->app);
-    expect(alertsOpen($server))->toBe(['disk_full:/'])
-        ->and(alertsDeliveries('opened')->sole())->toMatchObject(['suppressed' => false, 'state' => 'pending', 'last_reason' => 'servers_disabled']);
-    Mail::assertNothingSent();
-    $this->actingAs($owner)->getJson(route('settings.notifications.data'))->assertOk()
-        ->assertJsonMissing(['category' => 'servers']);
-    // The ingest answers 404, so no sample and no issue arrives.
-    $this->call('POST', '/agent/v1/report', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token], content: '{}')->assertNotFound();
-    expect(ServerIssue::query()->count())->toBe(1)->and(alertsOpen($server))->toBe(['disk_full:/']);
-
-    // Switched on again with the issue still open, the alert goes out.
-    alertsSwitch(true);
-    $this->travel(1)->hours();
-    dispatchNotifications();
-    expect(alertsDeliveries('opened')->sole()->state)->toBe('sent');
-    Mail::assertSent(TemplateMail::class, 1);
 });
 
 it('offers the Servers row to Owners, Admins and team channels, locked off for a channel limited to one client', function (): void {
@@ -942,25 +898,6 @@ it('ends an opening for good when its issue resolves between claim and send, and
     Mail::assertNothingSent();
 });
 
-it('keeps a recurring digest line when servers are off for one digest pass', function (): void {
-    $zone = app(InstanceSettings::class)->timezone;
-    $digest = alertsDigestOfTwo($this);
-    $digests = static fn (): int => DB::table('events')->where('type', 'notification.digest')->count();
-    dispatchNotifications();
-    expect($digests())->toBe(1);
-
-    alertsSwitch(false);
-    $this->travelTo(CarbonImmutable::parse('2026-11-29T08:00:00', $zone));
-    dispatchNotifications();
-    expect($digests())->toBe(1)
-        ->and(DB::table('deliveries')->where('destination_id', $digest->id)->where('digest', true)->whereNotNull('digest_recurrence_ended_at')->count())->toBe(0);
-
-    alertsSwitch(true);
-    $this->travelTo(CarbonImmutable::parse('2026-11-30T08:00:00', $zone));
-    dispatchNotifications();
-    expect($digests())->toBe(2)->and(alertsWebhookBodies())->toHaveCount(2);
-});
-
 it('ends an opening reclaimed after its worker died once its issue resolved, and its recovery with it', function (): void {
     $owner = systemIssueRecipient('Owner');
     [, $token] = alertsServer();
@@ -980,24 +917,6 @@ it('ends an opening reclaimed after its worker died once its issue resolved, and
         'claim_token' => null, 'lease_until' => null])
         ->and(alertsDeliveries('resolved')->sole())->toMatchObject(['suppressed' => true, 'suppression_reason' => 'opening_not_delivered']);
     Mail::assertNothingSent();
-});
-
-it('keeps a waiting digest line while servers are off and sends it in the first digest after they are on again', function (): void {
-    $zone = app(InstanceSettings::class)->timezone;
-    $digest = alertsDigestOfTwo($this);
-    $lines = static fn () => DB::table('deliveries')->where('destination_id', $digest->id)->where('digest', true)->orderBy('id')->get();
-    expect($lines()->pluck('state')->unique()->all())->toBe(['pending']);
-
-    alertsSwitch(false);
-    dispatchNotifications();
-    expect(DB::table('events')->where('type', 'notification.digest')->count())->toBe(0)
-        ->and($lines()->pluck('suppressed')->unique()->all())->toBe([false]);
-
-    alertsSwitch(true);
-    $this->travelTo(CarbonImmutable::parse('2026-11-29T08:00:00', $zone));
-    dispatchNotifications();
-    expect($lines()->pluck('state')->unique()->all())->toBe(['sent'])
-        ->and(alertsWebhookBodies())->toHaveCount(1);
 });
 
 it('lists sites before servers in a digest summary, also after a rebuild, within its 20 names', function (): void {
@@ -1042,46 +961,6 @@ function alertsSiteDigestLine(NotificationDestination $channel, string $name): D
     return Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'category' => 'warning', 'digest' => true,
         'next_attempt_at' => now()->subMinute(), 'suppression_evaluated_at' => now()]);
 }
-
-it('keeps the hold of server digest lines while servers are off, waiting and recurring, also when they are switched on in the same minute', function (): void {
-    $zone = app(InstanceSettings::class)->timezone;
-    $digest = alertsDigestOfTwo($this);
-    alertsSiteDigestLine($digest, 'Shop');
-    $serverLines = static fn () => DB::table('deliveries')->join('events', 'events.id', '=', 'deliveries.event_id')->where('events.type', 'server.issue_opened')
-        ->where('deliveries.destination_id', $digest->id)->orderBy('deliveries.id')->get(['deliveries.state', 'deliveries.next_attempt_at', 'deliveries.last_reason']);
-    $digests = static fn (): int => DB::table('events')->where('type', 'notification.digest')->count();
-
-    // Waiting lines: servers off for the digest pass, on again within the same minute.
-    alertsSwitch(false);
-    dispatchNotifications();
-    $held = $serverLines();
-    expect($digests())->toBe(1)
-        ->and($held->map(static fn (object $line): array => [$line->state, CarbonImmutable::parse($line->next_attempt_at)->equalTo(now()->addHour()), $line->last_reason])->all())
-        ->toBe([['pending', true, 'servers_disabled'], ['pending', true, 'servers_disabled']]);
-    alertsSwitch(true);
-    dispatchNotifications();
-    $this->travel(1)->minutes();
-    dispatchNotifications();
-    expect($digests())->toBe(1);
-    $this->travel(59)->minutes();
-    dispatchNotifications();
-    expect($digests())->toBe(2)->and($serverLines()->pluck('state')->unique()->all())->toBe(['sent']);
-
-    // Recurring lines the next morning: the same hold, then the next digest after it.
-    $this->travelTo(CarbonImmutable::parse('2026-11-29T08:00:00', $zone));
-    alertsSwitch(false);
-    dispatchNotifications();
-    expect($digests())->toBe(3)
-        ->and($serverLines()->every(static fn (object $line): bool => CarbonImmutable::parse($line->next_attempt_at)->equalTo(now()->addHour())))->toBeTrue();
-    alertsSwitch(true);
-    dispatchNotifications();
-    $this->travel(1)->minutes();
-    dispatchNotifications();
-    expect($digests())->toBe(3);
-    $this->travel(59)->minutes();
-    dispatchNotifications();
-    expect($digests())->toBe(4);
-});
 
 it('lets a channel that already has this minute\'s digest wait for the next pass without stopping the channels after it', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-28T08:00:00', app(InstanceSettings::class)->timezone));

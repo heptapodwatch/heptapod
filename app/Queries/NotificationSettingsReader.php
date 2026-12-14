@@ -7,7 +7,6 @@ namespace Heptapod\Queries;
 use Heptapod\Actions\Notifications\SaveNotificationChannel;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\StoredValue;
@@ -130,8 +129,8 @@ final readonly class NotificationSettingsReader
             if ($category === NotificationCategory::System && ($kind === RecipientKind::Client || ($own && ! Capability::Manage->allows($viewer)))) {
                 continue;
             }
-            // Servers exist only while switched on and reach only Owners, Admins and team channels (ServerIssueMailer).
-            if ($category === NotificationCategory::Servers && ($kind === RecipientKind::Client || ! InstanceFeature::Servers->enabled() || ($own && ! Capability::Manage->allows($viewer)))) {
+            // Servers reach only Owners, Admins and team channels (ServerIssueMailer).
+            if ($category === NotificationCategory::Servers && ($kind === RecipientKind::Client || ($own && ! Capability::Manage->allows($viewer)))) {
                 continue;
             }
             $modes = $category->allowsDigest() ? NotificationMode::cases() : [NotificationMode::Immediate, NotificationMode::Off];

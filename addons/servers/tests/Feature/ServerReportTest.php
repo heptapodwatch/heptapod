@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -17,8 +16,6 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.features.servers' => true]);
-    InstanceFeature::Servers->turn(true);
 });
 
 /** Adds a server through "Add server" and returns it with the token the page shows once. */
@@ -293,31 +290,12 @@ it('limits reports per IP address before any token check', function (): void {
         ->assertHeader('Cache-Control', 'no-store, private')->assertExactJson(['error' => 'too_many_reports']);
 });
 
-it('answers a wrong method or OPTIONS with the agent JSON 404, switched on or off', function (bool $on, string $method): void {
+it('answers a wrong method or OPTIONS with the agent JSON 404', function (string $method): void {
     [, $token] = addReportingServer($this);
-    config(['heptapod.features.servers' => $on]);
 
     reportSample($this, $token, serverSample(), $method)->assertNotFound()->assertExactJson(['error' => 'not_found']);
     $this->call($method, '/servers/1/token')->assertNotFound();
-})->with(['on' => true, 'off' => false])->with(['GET', 'PUT', 'OPTIONS']);
-
-it('answers 404 while servers are switched off, by the environment or by the Owner, and keeps the data', function (): void {
-    [$server, $token] = addReportingServer($this);
-    reportSample($this, $token, serverSample())->assertStatus(202);
-
-    config(['heptapod.features.servers' => false]);
-    $this->travel(21)->seconds();
-    reportSample($this, $token, serverSample())->assertNotFound()->assertExactJson(['error' => 'not_found']);
-
-    config(['heptapod.features.servers' => true]);
-    InstanceFeature::Servers->turn(false);
-    reportSample($this, $token, serverSample())->assertNotFound();
-    expect(DB::table('server_samples')->where('server_id', $server->id)->count())->toBe(1);
-
-    InstanceFeature::Servers->turn(true);
-    reportSample($this, $token, serverSample())->assertStatus(202);
-    expect(DB::table('server_samples')->where('server_id', $server->id)->count())->toBe(2);
-});
+})->with(['GET', 'PUT', 'OPTIONS']);
 
 it('evaluates a disk streak over a stored sample that named its mount twice without failing the report', function (): void {
     [$server, $token] = addReportingServer($this);

@@ -9,7 +9,6 @@ use Heptapod\Addons\Servers\Server;
 use Heptapod\Addons\Servers\ServerIssue;
 use Heptapod\Addons\Servers\ServerToken;
 use Heptapod\Contracts\DiskSpaceReader;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Models\Site;
 use Heptapod\Models\SystemIssue;
@@ -92,12 +91,6 @@ function hostCustomerServer(string $name): array
     return [$server, $server->issueToken()->plainText()];
 }
 
-function hostServersOn(bool $on): void
-{
-    config(['heptapod.features.servers' => $on]);
-    InstanceFeature::Servers->turn($on);
-}
-
 it('gives the bundled agent its token without any step, readable by its group only, converging on the token file on every run', function (): void {
     $this->artisan('heptapod:host-agent')->doesntExpectOutputToContain('hpa_')->assertSuccessful();
     $token = trim((string) file_get_contents($this->agentDirectory.'/token'));
@@ -124,18 +117,7 @@ it('gives the bundled agent its token without any step, readable by its group on
     hostReport($this, $renewed)->assertStatus(202);
 });
 
-it('takes the own host\'s reports while servers are off, and still refuses every other server\'s', function (): void {
-    hostServersOn(false);
-    [, $customer] = hostCustomerServer('web-1');
-    $token = hostAgentToken($this);
-
-    hostReport($this, $token)->assertStatus(202);
-    hostReport($this, $customer)->assertNotFound()->assertExactJson(['error' => 'not_found']);
-    expect(Server::query()->where('own_host', true)->sole()->hostname)->toBe('heptapod-host');
-});
-
 it('keeps the own host out of the servers pages, the API, search, site linking and the server counts', function (): void {
-    hostServersOn(true);
     $owner = systemIssueRecipient('Owner');
     [$customer] = hostCustomerServer('web-1');
     $token = hostAgentToken($this);
@@ -225,7 +207,6 @@ it('keeps System health\'s own free-space check for every path while the own hos
 });
 
 it('opens "No report" for an own host whose agent never reported, after its start-up grace, and never for a new customer server', function (): void {
-    hostServersOn(true);
     $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
     [$customer] = hostCustomerServer('web-1');
     $this->artisan('heptapod:host-agent')->assertSuccessful();

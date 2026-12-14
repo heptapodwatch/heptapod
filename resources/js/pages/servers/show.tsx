@@ -18,7 +18,6 @@ import {
 } from '@/components/server-values';
 import { SnoozeActions } from '@/components/check-snooze-actions';
 import { AbsoluteTime } from '@/components/absolute-time';
-import { ExperimentalBadge } from '@/components/experimental-badge';
 import { ShownOnceSecret } from '@/components/shown-once-secret';
 import { TextLink, TextLinkButton } from '@/components/text-link';
 import {
@@ -287,7 +286,6 @@ export default function ServerShow({
                                     })}
                                 </span>
                             )}
-                            <ExperimentalBadge feature="servers" />
                             <TextLink
                                 className="text-xs"
                                 href={incidentsIndex.url({

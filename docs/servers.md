@@ -3,10 +3,6 @@ title: Servers
 description: Monitor disk, memory, CPU pressure, and availability of your Linux servers with a lightweight agent, and link them to the sites they host.
 ---
 
-:::caution
-Servers is experimental. The feature, its agent, its stored data, and its API may change or be removed without data migration.
-:::
-
 When a site slows down or stops responding, the fastest way to narrow down the cause is knowing whether the server itself ran out of disk space, memory, or CPU. Servers adds a lightweight host monitoring layer next to your site checks. Install a small read-only Linux agent on each host, link its sites, and get alerted before a full disk or runaway process takes them offline.
 
 ## What Servers monitors
@@ -24,21 +20,9 @@ The agent is strictly outbound and read-only:
 
 See the [agent README](https://github.com/heptapodwatch/heptapod/blob/main/agent/README.md) for the exact files read, filesystem exclusions, proxy environment variables, and systemd sandboxing rules.
 
-## Enable Servers
-
-Turning Servers on takes two steps:
-
-1. Add `HEPTAPOD_SERVERS_ENABLED=true` to `.env.prod` and recreate the containers that read it:
-
-    ```bash
-    docker compose --env-file .env.prod up -d --force-recreate app worker scheduler
-    ```
-
-2. As an Owner, open **Settings → General**, check **Servers (experimental)** under **Experimental**, and select **Save**.
-
-Once enabled, **Servers** appears in the sidebar for Owners and Admins. Members do not see servers, server alerts, or the server card on sites.
-
 ## Add a server and install the agent
+
+**Servers** is in the sidebar for Owners and Admins. Members do not see servers, server alerts, or the server card on sites.
 
 Each host needs Linux with systemd on `amd64` or `arm64`, `curl`, `sha256sum`, and outbound HTTPS access to your Heptapod instance.
 
@@ -74,7 +58,7 @@ gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapo
 
 ### Upgrading, rotating tokens, and troubleshooting
 
-- **Upgrade the agent:** Download the new version's `install.sh` and run it with the new `--version vX.Y.Z`. Omit `--endpoint` to keep the existing endpoint, and press Enter at the token prompt to keep the existing token.
+- **Upgrade the agent:** Copy the **Install command** from the server page and run it on the host again. It installs the agent release that matches your Heptapod version; press Enter at the token prompt to keep the existing token.
 - **Rotate a token:** Select **Rotate token…** on the server page, then re-run the installer with the new token. The old token stops working immediately.
 - **Inspect agent logs or test a sample:**
 
@@ -162,21 +146,11 @@ Quiet hours hold server alerts until quiet hours end, and digests group server a
 
 ## API access
 
-Owner and Admin API tokens scoped to all clients can read servers and issues (`servers:read`) and snooze or unsnooze server alerts (`servers:snooze`), such as around a deployment. These abilities are offered only while Servers is enabled, and every server endpoint returns `404` while Servers is off. See the [API guide](./api.md) and the [API endpoint reference](https://heptapod.watch/docs/reference/api/endpoints/) for request and response schemas.
-
-## Turn it off
-
-Clear **Servers (experimental)** in **Settings → General**, or set `HEPTAPOD_SERVERS_ENABLED=false` in `.env.prod` and recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`).
-
-- **Servers**, individual server pages, site server cards, and the **Servers** notification category are hidden from the UI.
-- Server API endpoints and the agent ingest endpoint return `404` (installed agents back off and retry every 15 minutes).
-- Existing servers, site links, and issues stay intact in the database. Samples older than 14 days are still deleted.
-- Unsent alerts wait until Servers is turned back on and fire then if their issue is still open.
-- Heptapod's own server stays monitored; see the next section.
+Owner and Admin API tokens scoped to all clients can read servers and issues (`servers:read`) and snooze or unsnooze server alerts (`servers:snooze`), such as around a deployment. See the [API guide](./api.md) and the [API endpoint reference](https://heptapod.watch/docs/reference/api/endpoints/) for request and response schemas.
 
 ## Heptapod's own server
 
-Heptapod monitors the server it runs on with the same agent and the same alert thresholds, on every install and whether Servers is on or off. Nothing needs to be installed or added: installing or upgrading Heptapod starts the agent as the `host-agent` service.
+Heptapod monitors the server it runs on with the same agent and the same alert thresholds, on every install. Nothing needs to be installed or added: installing or upgrading Heptapod starts the agent as the `host-agent` service.
 
 - **Where:** Owners and Admins open it under **System → Server**. It shows the same values, charts, 14-day summaries and disk-full forecasts as a server page. There is nothing to link, rename, remove or snooze.
 - **Settings:** the settings button on that page (**Server settings**) changes its thresholds and the mounts it shows, as **Settings…** does for a server.

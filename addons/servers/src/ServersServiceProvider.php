@@ -50,8 +50,6 @@ final class ServersServiceProvider extends ServiceProvider
             $this->commands([ProvisionHostAgentCommand::class]);
         }
 
-        // Whatever the Servers switch: the own host (HostServer) is monitored on every install, and noReports() leaves out
-        // the other servers while servers are off.
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->call(new PruneServerSamples)->name('servers:prune-samples')->hourly()->withoutOverlapping(120);
             // Hourly: today and yesterday are recomputed (a late report lands within the hour); after a deploy the older

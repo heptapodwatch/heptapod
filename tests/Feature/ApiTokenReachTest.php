@@ -18,7 +18,7 @@ beforeEach(function (): void {
 
 it('issues the read-everything starting point with a 30-day lifetime counted on the server', function (): void {
     $abilities = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'uptime:read', 'downtime:read', 'tags:read',
-        'maintenance:read', 'activity:read', 'upcoming:read', 'clients:read'];
+        'maintenance:read', 'activity:read', 'upcoming:read', 'clients:read', 'servers:read'];
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $store = route('settings.api-tokens.store');
@@ -43,7 +43,7 @@ it('offers every role its grantable abilities and the deploy starting point only
     $user->assignRole($role);
     $data = $this->actingAs($user)->getJson(route('settings.api-tokens.data'))->assertOk()->json();
 
-    expect($data['starting_points']['read-everything'])->toHaveCount(11)
+    expect($data['starting_points']['read-everything'])->toHaveCount($privileged ? 12 : 11)
         ->and($data['starting_points']['deploy-automation'])->toBe($privileged ? ['monitors:read', 'checks:read', 'maintenance:read', 'maintenance:write', 'checks:run'] : null)
         ->and(in_array('checks:run', $data['abilities'], true))->toBe($privileged)
         ->and($data['abilities'])->not->toContain('*');
@@ -58,7 +58,7 @@ it('issues the full-access starting point as exactly the role\'s current abiliti
     expect($full)->toBe($data['abilities'])->toHaveCount($count)->not->toContain('*');
     $this->postJson(route('settings.api-tokens.store'), ['name' => 'Full', 'abilities' => $full])->assertCreated();
     expect($user->tokens()->sole()->abilities)->toBe($full);
-})->with([['Owner', 19], ['Admin', 19], ['Member', 14]]);
+})->with([['Owner', 21], ['Admin', 21], ['Member', 14]]);
 
 it('rejects session authentication with a forged bearer header', function (): void {
     $owner = User::factory()->create();

@@ -6,7 +6,7 @@ namespace Heptapod\Contracts;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 
-/** What the experimental servers addon needs from core: who may see servers. Whether they exist is InstanceFeature::Servers. */
+/** What the servers addon needs from core: who may see servers. */
 interface ServersAccess
 {
     /** Owners and Admins only, and never through an API token limited to one client, whatever the role. */

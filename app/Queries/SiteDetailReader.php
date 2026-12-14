@@ -26,7 +26,6 @@ use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\DailyMetricHistoryProvider;
 use Heptapod\Contracts\Findings\FindingsView;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\PaginationData;
@@ -151,12 +150,12 @@ final readonly class SiteDetailReader
             SiteRepositoryData::forSite($siteId), $this->siteServers($user)?->choices($siteId));
     }
 
-    /** The site link of the servers addon, when it is installed and the user may see servers on an instance that has them on. */
+    /** The site link of the servers addon, when it is installed and the user may see servers. */
     public function siteServers(User $user): ?SiteServers
     {
         $access = app(ServersAccess::class);
 
-        return app()->bound(SiteServers::class) && $access->allows($user) && InstanceFeature::Servers->enabled() ? app(SiteServers::class) : null;
+        return app()->bound(SiteServers::class) && $access->allows($user) ? app(SiteServers::class) : null;
     }
 
     /**

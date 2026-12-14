@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
-use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\SiteServers;
 use Heptapod\Models\User;
-use Heptapod\Settings\InstanceSettings;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
@@ -19,14 +16,7 @@ require_once __DIR__.'/../Pest.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
-    config(['heptapod.features.servers' => true]);
-    serversSwitch(true);
 });
-
-function serversSwitch(bool $on): void
-{
-    InstanceFeature::Servers->turn($on);
-}
 
 function serversUser(string $role): User
 {
@@ -54,65 +44,6 @@ it('shows servers to Owners and Admins only', function (string $role, bool $allo
     $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', $allowed));
 })->with([['Owner', true], ['Admin', true], ['Member', false]]);
 
-it('hides navigation and answers 404 while switched off, by the environment or by the Owner', function (string $switch): void {
-    $server = Server::named('web-1');
-    $server->issueToken();
-    $this->get('/servers')->assertRedirect('/login');
-    $switch === 'environment' ? config(['heptapod.features.servers' => false]) : serversSwitch(false);
-
-    $this->get('/servers')->assertNotFound();
-    $this->actingAs(serversUser('Owner'));
-    $this->get('/servers')->assertNotFound();
-    $this->get("/servers/{$server->id}")->assertNotFound();
-    $this->post("/servers/{$server->id}/token")->assertNotFound();
-    $this->delete("/servers/{$server->id}")->assertNotFound();
-    $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false));
-    expect(Server::query()->count())->toBe(1);
-})->with(['environment', 'Owner toggle']);
-
-it('turns servers off without the addon, even where the environment and the Owner switched them on', function (): void {
-    app()->offsetUnset(SiteServers::class);
-    $this->actingAs(serversUser('Owner'));
-
-    $this->get('/servers')->assertNotFound();
-    $this->get('/settings/profile')->assertInertia(fn (Assert $page): Assert => $page->where('auth.canViewServers', false)->where('features', []));
-    $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('instancePage.feature_toggles', [])->where('instancePage.servers_enabled', false)->where('instancePage.servers_enabled_by_server', false));
-    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
-        ->assertJsonPath('code', 'servers_disabled_by_server');
-});
-
-it('answers 404 from the next request on after another process switched servers off', function (): void {
-    $this->actingAs(serversUser('Owner'))->get('/servers')->assertOk();
-    DB::table('settings')->where(['group' => 'features', 'name' => 'servers'])->update(['payload' => 'false']);
-    // The next request, as Octane and the queue worker start each one.
-    app()->forgetScopedInstances();
-
-    $this->get('/servers')->assertNotFound();
-});
-
-it('lets the Owner switch servers in Settings → General only where the environment allows it, keeping the data', function (): void {
-    serversSwitch(false);
-    $owner = serversUser('Owner');
-    $this->actingAs($owner)->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('instancePage.servers_enabled', false)->where('instancePage.servers_enabled_by_server', true));
-
-    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => true])->assertRedirect('/settings/instance');
-    $this->post('/servers', ['name' => 'web-1'])->assertRedirect();
-    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertRedirect('/settings/instance');
-    $this->get('/servers')->assertNotFound();
-    $this->patch('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => true]);
-    $this->get('/servers')->assertInertia(fn (Assert $page): Assert => $page->component('servers/index')->where('servers.0.name', 'web-1'));
-
-    config(['heptapod.features.servers' => false]);
-    $this->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page->where('instancePage.servers_enabled_by_server', false));
-    $this->patchJson('/settings/instance', ['name' => 'Heptapod', 'servers_enabled' => false])->assertUnprocessable()
-        ->assertJsonPath('code', 'servers_disabled_by_server');
-    expect(InstanceFeature::Servers->isToggledOn())->toBeTrue();
-    $this->patch('/settings/instance', ['name' => 'Renamed'])->assertRedirect('/settings/instance');
-    expect(app(InstanceSettings::class)->name)->toBe('Renamed');
-});
-
 it('moves the stored servers switch into the instance features and back, keeping its value on every rerun', function (): void {
     $stored = static fn (): array => DB::table('settings')->where(static fn ($query) => $query->where(['group' => 'servers', 'name' => 'enabled'])
         ->orWhere(['group' => 'features', 'name' => 'servers']))->orderBy('group')->get(['group', 'name', 'payload'])
@@ -138,6 +69,23 @@ it('moves the stored servers switch into the instance features and back, keeping
     expect($stored())->toBe(['features.servers=false']);
     $migration->down();
     expect($stored())->toBe(['servers.enabled=false']);
+});
+
+it('drops the stored servers switch, so servers are on whatever it held, and restores it off on the way back', function (): void {
+    $stored = static fn (): array => DB::table('settings')->where(['group' => 'features', 'name' => 'servers'])->pluck('payload')->all();
+    DB::table('settings')->insert(['group' => 'features', 'name' => 'servers', 'payload' => 'false', 'locked' => false]);
+    // Tolerated on read until the migration runs.
+    $this->actingAs(serversUser('Owner'))->get('/servers')->assertOk();
+    $migration = require dirname(__DIR__, 2).'/database/migrations/2026_12_14_100000_drop_servers_switch.php';
+
+    $migration->up();
+    $migration->up();
+    expect($stored())->toBe([]);
+    $this->get('/servers')->assertOk();
+
+    $migration->down();
+    $migration->down();
+    expect($stored())->toBe(['false']);
 });
 
 it('opens a new server awaiting its first report with the install command parts and a token shown once', function (): void {
@@ -211,7 +159,7 @@ it('removes a server with its samples', function (): void {
     expect(Server::query()->count())->toBe(0)->and(DB::table('server_samples')->count())->toBe(0);
 });
 
-it('deletes only samples older than 14 days on its hourly schedule, also while switched off (the own host always reports)', function (): void {
+it('deletes only samples older than 14 days on its hourly schedule', function (): void {
     $this->actingAs(serversUser('Owner'));
     $this->post('/servers', ['name' => 'web-1']);
     $server = Server::query()->sole();
@@ -220,29 +168,19 @@ it('deletes only samples older than 14 days on its hourly schedule, also while s
     $prune = collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => $event->description === 'servers:prune-samples');
     expect($prune->expression)->toBe('0 * * * *');
 
-    serversSwitch(false);
-    expect($prune->filtersPass(app()))->toBeTrue();
     $prune->run(app());
 
     expect(DB::table('server_samples')->pluck('observed_at')->map(fn (string $at): string => CarbonImmutable::parse($at)->toIso8601String())->all())
         ->toBe([now()->subDays(14)->addSecond()->toIso8601String()]);
 });
 
-it('adds no layout query while servers are off and at most one while on', function (string $role): void {
-    $user = serversUser($role);
-    $count = function () use ($user): int {
-        $this->actingAs($user)->get('/settings/profile')->assertOk();
-        DB::enableQueryLog();
-        DB::flushQueryLog();
-        $this->get('/settings/profile')->assertOk();
-        $queries = count(DB::getQueryLog());
-        DB::disableQueryLog();
+it('adds no layout query on a server table for Members and at most one for Owners', function (string $role): void {
+    $this->actingAs(serversUser($role))->get('/settings/profile')->assertOk();
+    DB::enableQueryLog();
+    DB::flushQueryLog();
+    $this->get('/settings/profile')->assertOk();
+    $serverQueries = array_filter(array_column(DB::getQueryLog(), 'query'), static fn (string $query): bool => preg_match('/\bserver(s|_issues|_samples)\b/', $query) === 1);
+    DB::disableQueryLog();
 
-        return $queries;
-    };
-    config(['heptapod.features.servers' => false]);
-    $off = $count();
-    config(['heptapod.features.servers' => true]);
-
-    expect($count() - $off)->toBeLessThanOrEqual($role === 'Member' ? 0 : 1);
+    expect(count($serverQueries))->toBeLessThanOrEqual($role === 'Member' ? 0 : 1);
 })->with(['Owner', 'Member']);

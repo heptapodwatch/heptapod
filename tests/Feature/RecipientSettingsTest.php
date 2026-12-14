@@ -619,13 +619,13 @@ it('exposes the grid each channel started with as its defaults, for every recipi
     $teamChannels = collect($this->getJson(route('settings.notifications.team.data'))->json('channels'))->keyBy('id');
     // Design 1.3; a changed cell leaves the baseline alone, and a channel made outside the actions has none.
     expect($teamChannels[$team]['defaults'])->toBe(['changes' => 'off', 'check_error' => 'digest', 'expiring' => $now, 'failure' => $now,
-        'outage' => $now, 'recovery' => $now, 'system' => 'off', 'warning' => $now])
+        'outage' => $now, 'recovery' => $now, 'servers' => 'off', 'system' => 'off', 'warning' => $now])
         ->and($teamChannels[$team]['preferences']['warning'])->toBe('digest')
         ->and($teamChannels[$factoryMade->id]['defaults'])->toBeNull();
     expect($this->getJson(route('settings.notifications.data'))->json('channels.0.defaults'))->toBe(['changes' => 'off', 'check_error' => 'digest',
-        'expiring' => 'off', 'failure' => $now, 'outage' => $now, 'recovery' => $now, 'system' => $now, 'warning' => 'off']);
+        'expiring' => 'off', 'failure' => $now, 'outage' => $now, 'recovery' => $now, 'servers' => $now, 'system' => $now, 'warning' => 'off']);
     expect($this->actingAs($firstOwner)->getJson(route('settings.notifications.data'))->json('channels.0.defaults'))->toBe(['changes' => 'off',
-        'check_error' => 'digest', 'expiring' => $now, 'failure' => $now, 'outage' => $now, 'recovery' => $now, 'system' => $now, 'warning' => $now]);
+        'check_error' => 'digest', 'expiring' => $now, 'failure' => $now, 'outage' => $now, 'recovery' => $now, 'servers' => $now, 'system' => $now, 'warning' => $now]);
     // A Member never sees System, so their defaults leave it out like their grid does.
     expect($this->actingAs($member)->getJson(route('settings.notifications.data'))->json('channels.0.defaults'))->toBe(['changes' => 'off',
         'check_error' => 'digest', 'expiring' => 'off', 'failure' => $now, 'outage' => $now, 'recovery' => $now, 'warning' => 'off']);

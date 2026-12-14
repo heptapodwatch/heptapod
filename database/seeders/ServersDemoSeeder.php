@@ -17,7 +17,7 @@ use Random\Randomizer;
  * (RAM, disk and I/O spikes), a busy 2-vCPU web host, an idle staging host, a growing file share, a host whose load is
  * high from I/O wait, one without PSI, over its disk threshold and with a reboot pending for 16 days (the Warning), a
  * small mail relay near its RAM line. Re-running
- * replaces these six. Run after scripts/dev-up.sh with servers switched on:
+ * replaces these six. Run after scripts/dev-up.sh:
  *   php artisan db:seed --class=ServersDemoSeeder && php artisan schedule:test --name=servers:roll-up-days
  * They stay "Reporting" without an agent: last_report_at is now and their "No report after" is 7 days.
  */

@@ -25,7 +25,7 @@ vi.mock('@inertiajs/react', () => ({
     ),
     usePage: () => ({
         url: inertia.url,
-        props: { timezone: 'UTC', features: ['servers'] },
+        props: { timezone: 'UTC', features: [] },
     }),
     usePoll: inertia.poll,
     useForm: () => ({}),

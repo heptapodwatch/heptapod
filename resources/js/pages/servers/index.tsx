@@ -11,7 +11,6 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/empty-state';
 import { EntityLink } from '@/components/entity-link';
-import { ExperimentalBadge } from '@/components/experimental-badge';
 import InputError from '@/components/input-error';
 import {
     ListSortSelect,
@@ -292,7 +291,6 @@ export default function ServersIndex({
                     title={t('servers.title')}
                     description={t('servers.list.description')}
                     count={format.number(servers_pagination.total)}
-                    badge={<ExperimentalBadge feature="servers" />}
                     actions={addButton}
                 />
                 {(servers_pagination.total > 0 || hasFilters) && (

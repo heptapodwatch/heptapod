@@ -58,7 +58,7 @@ The command rejects `*` and any ability the user's role cannot hold. CLI-created
 - **Abilities are independent:** Write abilities do not imply read abilities, and new tokens must list every ability explicitly (`*` is rejected).
 - **Role and client boundaries always apply:** A request succeeds only when both the token and the user's current role and client assignments permit it. A token limited to one client reaches only that client's sites.
 - **Role limits:** Members cannot receive `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `servers:read`, or `servers:snooze`. Members can receive `checks:snooze` and `incidents:note`.
-- **Server abilities:** `servers:read` and `servers:snooze` require an Owner or Admin token with access to all clients (never a single-client token) while experimental [server monitoring](./servers.md) is enabled.
+- **Server abilities:** `servers:read` and `servers:snooze` require an Owner or Admin token with access to all clients (never a single-client token); see [Servers](./servers.md).
 - **High-impact writes:** `monitors:write` allows deleting sites and moving them between clients. `checks:write` also allows requesting runs and snoozing checks. `clients:write` includes archiving and restoring clients, which can pause or move sites.
 - **Write-only secrets:** Secrets (such as health check secrets and secret request headers) are never returned to any token, including Owners. Responses show `null` for nullable secrets and `"********"` for required secrets. Omitting a secret or sending its mask on update preserves the stored value.
 

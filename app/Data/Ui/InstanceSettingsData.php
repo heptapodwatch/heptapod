@@ -41,9 +41,6 @@ final class InstanceSettingsData extends Data
         public readonly bool $retention_editable,
         public readonly array $retention,
         public readonly array $feature_toggles,
-        // Kept for API clients: the servers toggle and whether the environment allows it.
-        public readonly bool $servers_enabled,
-        public readonly bool $servers_enabled_by_server,
         /** Where the mail relay posts canaries; null while mail delivery is off, which hides the canary mail settings. */
         public readonly ?string $canary_mail_endpoint,
         public readonly ?string $canary_mail_address,
@@ -71,7 +68,7 @@ final class InstanceSettingsData extends Data
             config()->string('mail.default'), ! SystemIssueMailer::canDeliver(), config()->string('mail.from.name'), config()->string('mail.from.address'),
             filled(config('instance.heartbeat_url')), ReadSystemHealth::lastExternalPing(), url('/up'),
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
-            $toggles, InstanceFeature::Servers->addonInstalled() && InstanceFeature::Servers->isToggledOn(), InstanceFeature::Servers->available(),
+            $toggles,
             InstanceFeature::MailDelivery->enabled() ? route('mail.canary') : null,
             $settings->canary_mail_address, app(CanaryMailRelaySecret::class)->current() !== null);
     }

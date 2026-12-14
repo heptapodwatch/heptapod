@@ -8,7 +8,7 @@ use Heptapod\Contracts\HostServer;
 
 final readonly class DatabaseHostServer implements HostServer
 {
-    /** On for every install (it watches Heptapod itself); to follow the Servers switch, return InstanceFeature::Servers->enabled(). */
+    /** On for every install: it watches Heptapod itself. */
     public function monitored(): bool
     {
         return true;

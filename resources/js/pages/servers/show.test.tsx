@@ -13,7 +13,7 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
     Head: () => null,
     usePage: () => ({
         flash: {},
-        props: { timezone: 'UTC', features: ['servers'] },
+        props: { timezone: 'UTC', features: [] },
     }),
     usePoll: vi.fn(),
 }));

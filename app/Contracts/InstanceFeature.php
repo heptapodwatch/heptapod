@@ -16,7 +16,6 @@ use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
  */
 enum InstanceFeature: string
 {
-    case Servers = 'servers';
     case MailDelivery = 'mail_delivery';
 
     private const string Group = 'features';
@@ -45,7 +44,6 @@ enum InstanceFeature: string
     public function addonContract(): ?string // @phpstan-ignore return.unusedType (no core feature yet)
     {
         return match ($this) {
-            self::Servers => SiteServers::class,
             self::MailDelivery => MailCanaryInbox::class,
         };
     }
@@ -53,7 +51,7 @@ enum InstanceFeature: string
     public function hasOwnerToggle(): bool
     {
         return match ($this) {
-            self::Servers, self::MailDelivery => true,
+            self::MailDelivery => true,
         };
     }
 
@@ -66,7 +64,6 @@ enum InstanceFeature: string
     public function toggleKeys(): array
     {
         return match ($this) {
-            self::Servers => ['label_key' => 'instance.servers.label', 'description_key' => 'instance.servers.description'],
             self::MailDelivery => ['label_key' => 'instance.mail_delivery.label', 'description_key' => 'instance.mail_delivery.description'],
         };
     }
@@ -75,7 +72,6 @@ enum InstanceFeature: string
     public function apiPaths(): array
     {
         return match ($this) {
-            self::Servers => ['api/servers', 'api/servers/*'],
             // Its relay endpoint is not an API path; the route gates it with feature:mail_delivery.
             self::MailDelivery => [],
         };
