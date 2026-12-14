@@ -44,10 +44,12 @@ assert_worker_cli_cache() {
     dc exec -T "$1" sh -eu -c '
         found=0
         for process in /proc/[0-9]*; do
-            [ "$(cat "$process/comm")" = php ] || continue
-            command=$(tr "\000" " " < "$process/cmdline")
-            case "$command" in
-                *"artisan queue:work"*|*"artisan schedule:"*) ;;
+            # The scheduler loop starts short-lived processes (sleep, schedule:run); one may exit between the glob and the read.
+            command=$(tr "\000" " " 2>/dev/null < "$process/cmdline") || continue
+            comm=$(cat 2>/dev/null < "$process/comm") || continue
+            # The scheduler loop holds no PHP between runs; its schedule:run children inherit its environment.
+            case "$comm:$command" in
+                php:*"artisan queue:work"*|"sh:sh /app/docker/prod/scheduler.sh ") ;;
                 *) continue ;;
             esac
             scan_dir=$(tr "\000" "\n" < "$process/environ" | sed -n "s/^PHP_INI_SCAN_DIR=//p")
@@ -391,7 +393,7 @@ SH
 # The entrypoint still renders /tmp/heptapod/workers.conf; this supervisord.conf includes the fixture programs instead.
 sed 's|^files=/tmp/heptapod/workers.conf$|files=/tmp/fixture-workers.conf|' "$upgrade_root/supervisord.conf" > "$upgrade_root/fixture-supervisord.conf"
 grep -qx 'files=/tmp/fixture-workers.conf' "$upgrade_root/fixture-supervisord.conf"
-sed -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=php /app/artisan heptapod:dispatch$|command=sh /tmp/delayed-drain.sh|' -e 's|^command=php /app/artisan schedule:work$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
+sed -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=php /app/artisan heptapod:dispatch$|command=sh /tmp/delayed-drain.sh|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
 [ "$(grep -c '^command=sh /tmp/delayed-drain.sh$' "$upgrade_root/delayed.conf")" = 2 ]
 sed '/^\[group:workers\]/,$d' "$upgrade_root/delayed.conf" > "$upgrade_root/sequential.conf"
 fixture_programs() {

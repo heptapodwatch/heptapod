@@ -3,7 +3,7 @@ set -eu
 case "${HEPTAPOD_ROLE:-web}" in
     web) exec curl -fsS http://localhost:8080/up ;;
     dispatcher) exec pgrep -f '^php artisan heptapod:dispatch$' ;;
-    scheduler) exec pgrep -f '^php artisan schedule:work$' ;;
+    scheduler) exec pgrep -f '^sh /app/docker/prod/scheduler.sh$' ;;
     reverb) exec php -r 'exit((int) !@fsockopen("127.0.0.1", 8080));' ;;
     # The engine touches this file after every successful dispatcher tick, which records the heartbeat of each owned
     # type; PHP takes a type back once its heartbeat is 60 s old.

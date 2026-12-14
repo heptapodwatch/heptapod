@@ -16,7 +16,7 @@ case "${HEPTAPOD_ROLE:-web}" in
         php artisan heptapod:worker-memory --programs=/tmp/heptapod/workers.conf
         set -- sh /app/docker/prod/supervisord.sh ;;
     dispatcher) set -- php artisan heptapod:dispatch ;;
-    scheduler) set -- php artisan schedule:work ;;
+    scheduler) set -- sh /app/docker/prod/scheduler.sh ;;
     reverb) set -- php artisan reverb:start --host=0.0.0.0 --port=8080 ;;
     all-in-one-worker)
         # The dispatcher and scheduler share this container; they count against the budget.

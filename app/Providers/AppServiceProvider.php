@@ -350,9 +350,9 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $background = in_array(config('database.role'), ['worker', 'dispatcher', 'scheduler', 'all-in-one-worker'], true);
             $command = new ArgvInput()->getFirstArgument();
-            $runtime = in_array($command, ['queue:work', 'heptapod:dispatch', 'schedule:run', 'schedule:work'], true);
+            $runtime = in_array($command, ['queue:work', 'heptapod:dispatch', 'schedule:run'], true);
             // Scheduled commands run as their own artisan subprocess; the scheduler hands them this marker through Laravel's context.
-            if (in_array($command, ['schedule:run', 'schedule:work'], true)) {
+            if ($command === 'schedule:run') {
                 Context::addHidden(self::ScheduledCommandContextKey, true);
             }
             $timeout = $background && ($runtime || Context::hasHidden(self::ScheduledCommandContextKey)) ? config('database.statement_timeouts.background') : 0;
