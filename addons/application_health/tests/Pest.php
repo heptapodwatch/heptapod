@@ -15,14 +15,10 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\Site;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in(__DIR__.'/Feature');
 
 /** @param array<string, mixed> $config */
 function applicationHealthCheck(array $config = [], ?Site $site = null): Check

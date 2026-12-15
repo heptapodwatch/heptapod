@@ -19,15 +19,11 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 /** @param array<string, mixed> $config */
 function dnsCheck(array $config = [], string $host = 'example.com'): Check

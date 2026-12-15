@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Event;
 use Tests\ApiTestCase;
 use Tests\TestCase;
 
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Browser', '../addons/uptime/tests', '../addons/performance/tests', '../addons/crawl/tests');
+pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Browser', '../addons/*/tests/Feature');
 
 pest()->extend(ApiTestCase::class)->in('Feature');
 

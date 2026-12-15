@@ -8,13 +8,9 @@ use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Models\Check;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Recording\Staging\DnsStaging;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 function dnsPersistenceContext(Check $check, ?string $token = null, ?int $runId = null): CheckContext
 {

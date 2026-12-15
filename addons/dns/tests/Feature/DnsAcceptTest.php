@@ -43,7 +43,6 @@ use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\OffsetDatabaseClock;
 use Heptapod\Testing\RecordingDeliveryHandOff;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventFacade;
@@ -55,9 +54,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 use Tests\Support\Recording\Staging\DnsStaging;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 // Upper budget for recording one finished DNS run: 34 on d5c9d279, plus the recorder's lock-order read
 // (the check's site and type, before NotificationLocks::checkForUpdate).

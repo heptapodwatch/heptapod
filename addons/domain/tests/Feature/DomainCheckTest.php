@@ -21,16 +21,12 @@ use Heptapod\Models\Client;
 use Heptapod\Models\Site;
 use Heptapod\Queries\SiteDetailReader;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 use Tests\Support\Recording\Staging\DomainStaging;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 function domainCheckFor(string $url = 'https://www.example.com', array $config = []): Check
 {

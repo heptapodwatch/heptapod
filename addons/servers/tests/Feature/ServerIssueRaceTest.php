@@ -9,8 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
-require_once __DIR__.'/../Pest.php';
-
 /*
  * Real contention between separate database connections: two PHP processes store a sample for the same server while
  * this connection holds its row, so both pass every unlocked step before either may evaluate. Not a Gate test: it uses

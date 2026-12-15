@@ -22,16 +22,12 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 use Tests\Support\Recording\Staging\CertificateHealthStaging;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 /** @param array<string, mixed> $config */
 function certificateContext(string $url = 'https://fixtures.test', array $config = [], ?CarbonImmutable $at = null): CheckContext

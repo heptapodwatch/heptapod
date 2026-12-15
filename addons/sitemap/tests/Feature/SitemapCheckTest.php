@@ -25,7 +25,6 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Support\Api\ApiHeadline;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -34,9 +33,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 use Tests\Support\Recording\Staging\SitemapStaging;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class);
 
 require_once __DIR__.'/../../../../tests/Support/EngineRuns.php';
 

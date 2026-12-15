@@ -21,8 +21,6 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Spectator\Validation\ResponseValidator;
 
-require_once __DIR__.'/../Pest.php';
-
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
 });
