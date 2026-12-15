@@ -1,6 +1,7 @@
 <?php
 
 use Carbon\CarbonImmutable;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Jobs\TerminateLiveConnections;
 use Heptapod\Models\User;
 use Heptapod\Notifications\PasswordReset;
@@ -177,7 +178,36 @@ test('forgot password queues mail delivery off the request path so failing trans
     $known->assertOk()->assertExactJson(['message' => trans(Password::RESET_LINK_SENT)]);
     $unknown->assertOk()->assertExactJson(['message' => trans(Password::RESET_LINK_SENT)]);
     expect($transportAttempts)->toBe(0);
-    expect(DB::table('jobs')->where('queue', 'notifications')->count())->toBe(1);
+    expect(DB::table('jobs')->where('queue', 'mail')->count())->toBe(1);
+});
+
+test('a requested reset mail is sent by the worker pool that consumes its queue', function (): void {
+    config(['queue.default' => 'redis']);
+    $user = User::factory()->create();
+    $pools = array_values(array_filter(WorkerPool::all(), static fn (WorkerPool $pool): bool => $pool->connection === 'redis' && in_array('mail', $pool->queues, true)));
+    expect($pools)->toHaveCount(1);
+    [$pool] = $pools;
+    try {
+        $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasNoErrors();
+        expect(Queue::connection('redis')->size('mail'))->toBe(1);
+
+        $transport = Mail::mailer()->getSymfonyTransport();
+        $options = [];
+        foreach (array_slice($pool->workArguments(), 2) as $argument) {
+            [$option, $value] = array_pad(explode('=', $argument, 2), 2, true);
+            $options[$option] = $value;
+        }
+        // Stop once drained; the test process outgrows the pool's per-worker memory limit.
+        $this->artisan('queue:work', ['connection' => $pool->connection, ...$options, '--stop-when-empty' => true, '--memory' => 4096])->assertSuccessful();
+
+        expect(Queue::connection('redis')->size('mail'))->toBe(0)
+            ->and($transport->messages())->toHaveCount(1)
+            ->and($transport->messages()->sole()->getEnvelope()->getRecipients()[0]->getAddress())->toBe($user->email);
+    } finally {
+        foreach ($pool->queues as $queue) {
+            Queue::connection('redis')->clear($queue);
+        }
+    }
 });
 
 test('reset password returns the same invalid token error for existing and unknown emails', function (): void {

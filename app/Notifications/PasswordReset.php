@@ -15,10 +15,14 @@ final class PasswordReset extends ResetPassword implements ShouldQueue
 {
     use Queueable;
 
-    /** @return array<string, string> */
+    /**
+     * Queued so an existing address answers as fast as an unknown one; the icons-reports pool consumes `mail` first.
+     *
+     * @return array<string, string>
+     */
     public function viaQueues(): array
     {
-        return ['mail' => 'notifications'];
+        return ['mail' => 'mail'];
     }
 
     public function toMail(mixed $notifiable): Mailable

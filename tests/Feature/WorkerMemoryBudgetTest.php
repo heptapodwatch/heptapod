@@ -58,7 +58,7 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
     $artisan = base_path('artisan');
 
     expect(array_map(static fn (array $program): string => $program['command'].' x'.$program['numprocs'], array_filter($programs, static fn (string $section): bool => str_starts_with($section, 'program:'), ARRAY_FILTER_USE_KEY)))->toBe([
-        'program:icons-reports' => "nice -n 10 php {$artisan} queue:work redis --name=icons-reports --queue=icons,reports --memory=256 --timeout=1230 --tries=1 --sleep=3 --json x1",
+        'program:icons-reports' => "nice -n 10 php {$artisan} queue:work redis --name=icons-reports --queue=mail,icons,reports --memory=256 --timeout=1230 --tries=1 --sleep=3 --json x1",
         'program:broadcasts' => "php {$artisan} queue:work redis-broadcasts --name=broadcasts --queue=broadcasts --memory=128 --timeout=45 --tries=3 --sleep=0 --backoff=1,5,15 --json x1",
     ])->and(array_unique(array_column($programs, 'stopwaitsecs')))->toBe(['1245'])
         // SIGTERM reaches the queue worker alone, so a running job's subprocess (a backup's pg_dump) survives the drain;
