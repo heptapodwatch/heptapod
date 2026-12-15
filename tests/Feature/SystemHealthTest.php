@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\RecordSchedulerTick;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\SystemHealth\PublishWorkerMemory;
@@ -187,5 +188,16 @@ it('reads real Redis queue depth and per-pool worker liveness with operational t
         Redis::connection('cache')->command('del', [WorkerHeartbeat::Key]);
         array_map(unlink(...), glob($cgroup.'/*') ?: []);
         rmdir($cgroup);
+    }
+});
+
+it('names every configured worker pool and queue on the System health page', function (): void {
+    // The page throws for a queue or pool it has no label for, so a new queue must get one here.
+    $page = file_get_contents(base_path('resources/js/pages/system/health.tsx'));
+    foreach (WorkerPool::all() as $pool) {
+        expect($page)->toMatch('/^\s+\'?'.preg_quote($pool->name, '/').'\'?: \'system\.pool\./m');
+        foreach ($pool->queues as $queue) {
+            expect($page)->toMatch('/^\s+\'?'.preg_quote($queue, '/').'\'?: \'system\.queue\./m');
+        }
     }
 });
