@@ -14,7 +14,6 @@
     "cron.tasks_failed_more": ":failed von :total fehlgeschlagen · :names und :remaining weitere",
     "cron.tasks_late": ":warning von :total verspätet",
     "cron.tasks_pending": ":pending von :total warten auf ersten Ping",
-    "cron.next_run": "Nächster Lauf in :duration",
     "cron.summary": ":failed fehlgeschlagene, :warning verspätete, :succeeded erfolgreiche, :pending ausstehende Cron-Aufgaben.",
     "cron.task_succeeded": "Erfolgreich",
     "cron.task_failed": "Fehlgeschlagen",

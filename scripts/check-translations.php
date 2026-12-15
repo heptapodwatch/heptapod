@@ -185,7 +185,6 @@ $pluralExceptions = [
     '{{changes}} records changed · {{count}} records' => 'design fixture',
     '{{count}} new changes ↑' => 'callers pick "{{count}} new change ↑" for one',
     'Incident export exceeds :count rows. Narrow the filters.' => 'the export limit constant is far above one',
-    'sites.list_attention' => 'no counted noun: ":count with failures or warnings"',
     '{{count}} clients' => 'design fixture',
     'mixed_content.readable_only' => 'legacy summary; MixedContentCheck presents readable_only_one/_other',
     'sitemap.summary.urls_404' => 'SitemapIssueSummary picks sitemap.summary.url_404 for one',

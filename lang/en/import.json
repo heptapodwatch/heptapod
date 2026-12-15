@@ -131,7 +131,6 @@
     "The import stopped because the person who started it no longer has access to imports. Sites already imported were kept. Start again from a new plan.": "The import stopped because the person who started it no longer has access to imports. Sites already imported were kept. Start again from a new plan.",
     "The import stopped because of an error on this server, not at Oh Dear. Sites already imported were kept. The server log has the details (import run :run).": "The import stopped because of an error on this server, not at Oh Dear. Sites already imported were kept. The server log has the details (import run :run).",
     "Follow-up checklist": "Follow-up checklist",
-    "Notification channels are not imported. Set up the team’s notification channels for the imported sites.": "Notification channels are not imported. Set up the team’s notification channels for the imported sites.",
     "Cron tasks: update each task to ping its new Heptapod URL.": "Cron tasks: update each task to ping its new Heptapod URL.",
     "No cron tasks were imported.": "No cron tasks were imported.",
     "Status pages and check history are not imported.": "Status pages and check history are not imported.",

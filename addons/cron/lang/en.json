@@ -14,7 +14,6 @@
     "cron.tasks_failed_more": ":failed of :total failing · :names and :remaining more",
     "cron.tasks_late": ":warning of :total late",
     "cron.tasks_pending": ":pending of :total awaiting first ping",
-    "cron.next_run": "Next run in :duration",
     "cron.summary": ":failed failed, :warning late, :succeeded succeeded, :pending pending cron tasks.",
     "cron.task_succeeded": "Succeeded",
     "cron.task_failed": "Failed",

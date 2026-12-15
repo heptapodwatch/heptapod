@@ -11,7 +11,6 @@
     "dns.resolver_unavailable": "Der rekursive Resolver war nicht verfügbar. Vollständige autoritative Antworten wurden verwendet.",
     "dns.changed": "DNS-Einträge haben sich geändert.",
     "dns.failed": "DNS-Einträge fehlen oder Nameserver sind nicht synchron.",
-    "dns.initial": "Erste DNS-Einträge.",
     "dns.issue.records_missing": ":types-Einträge fehlen.",
     "dns.issue.resolves_to_nothing": "Der Hostname löst zu keinem Ziel auf.",
     "dns.issue.nameservers_missing": "Keine autoritativen Nameserver gefunden.",
