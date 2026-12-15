@@ -21,6 +21,7 @@ const series = (
     key,
     points: [],
     recent_average_ms: null,
+    deploys: [],
 });
 
 beforeEach(() => {

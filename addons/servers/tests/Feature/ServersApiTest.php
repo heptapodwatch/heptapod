@@ -283,8 +283,9 @@ it('serves the OpenAPI document with the server operations', function (): void {
 
 it('serves no server operation while the addon routes none, as without the addon installed', function (): void {
     // Every other experimental check type on, so the document differs from the committed one only by servers.
-    config(['heptapod.features.mail_delivery' => true]);
+    config(['heptapod.features.mail_delivery' => true, 'heptapod.features.deploys' => true]);
     InstanceFeature::MailDelivery->turn(true);
+    InstanceFeature::Deploys->turn(true);
     $routes = new RouteCollection;
     foreach (Route::getRoutes() as $route) {
         if (! str_starts_with($route->uri(), 'api/servers')) {

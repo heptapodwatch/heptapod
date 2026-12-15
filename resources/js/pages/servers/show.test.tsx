@@ -76,6 +76,7 @@ it('only enables Save for a changed server settings draft and lets the server va
                 release_url: null,
             }}
             linked_sites={[]}
+            deploys={[]}
             linked_sites_pagination={{
                 current_page: 1,
                 per_page: 25,

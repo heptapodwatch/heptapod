@@ -193,6 +193,7 @@ export default function ServerShow({
     linked_sites_pagination,
     metrics,
     verdicts,
+    deploys,
 }: Heptapod.Addons.Servers.Data.ServerPageData) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -223,11 +224,13 @@ export default function ServerShow({
         only: ['server', 'linked_sites', 'linked_sites_pagination'],
     });
     usePoll(60_000, { only: ['metrics'] });
-    usePoll(300_000, { only: ['history', 'verdicts'] });
+    usePoll(300_000, { only: ['history', 'verdicts', 'deploys'] });
     const wasAwaiting = useRef(awaiting);
     useEffect(() => {
         if (wasAwaiting.current && !awaiting)
-            router.reload({ only: ['metrics', 'history', 'verdicts'] });
+            router.reload({
+                only: ['metrics', 'history', 'verdicts', 'deploys'],
+            });
         wasAwaiting.current = awaiting;
     }, [awaiting]);
     return (
@@ -388,6 +391,7 @@ export default function ServerShow({
                                 values={server.values}
                                 thresholds={server.thresholds}
                                 metrics={metrics}
+                                deploys={deploys}
                             />
                         )}
                     </>

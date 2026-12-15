@@ -40,6 +40,11 @@ import { eligibleSiteCheck } from '@/lib/site-create-draft';
 import { ConfirmDialog, confirmVisit } from '@/components/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ExperimentalBadge } from '@/components/experimental-badge';
+import {
+    NumberField,
+    type NumberFieldValue,
+} from '@/components/ui/number-field';
 import { useFormat } from '@/hooks/use-format';
 import { ReplicatorField } from '@/components/replicator-field';
 import {
@@ -89,6 +94,7 @@ export default function SiteSettings({
     check_options,
     repositories,
     server,
+    deploy_grace_minutes,
 }: Heptapod.Data.Ui.SiteSettingsPageData) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -188,6 +194,13 @@ export default function SiteSettings({
         repositories: repositoryRows(repositories),
         // The servers addon's link, a draft like every other field; 'none' is "Not linked".
         server_id: serverChoice(server),
+        // Only while deploys are on (InstanceFeature::Deploys): otherwise the field is neither shown nor sent.
+        ...(deploy_grace_minutes === null
+            ? {}
+            : {
+                  deploy_grace_minutes:
+                      deploy_grace_minutes as NumberFieldValue,
+              }),
     });
     // The add-site wizard's reason why a type cannot run for this site, against the address being edited. Scheduled
     // tasks are only created through the API, so the reason applies to a type the site has no check of.
@@ -303,6 +316,12 @@ export default function SiteSettings({
                     server_id: serverChoice(
                         props.server as SiteServerChoices | null,
                     ),
+                    ...(props.deploy_grace_minutes == null
+                        ? {}
+                        : {
+                              deploy_grace_minutes:
+                                  props.deploy_grace_minutes as NumberFieldValue,
+                          }),
                 };
                 form.setDefaults(values);
                 form.setData(values);
@@ -452,6 +471,53 @@ export default function SiteSettings({
                                 disabled={form.processing}
                                 error={form.errors.server_id}
                             />
+                        </FormSection>
+                    )}
+                    {deploy_grace_minutes !== null && !archivedClient && (
+                        <FormSection
+                            title={t('deploys.settings.title')}
+                            description={t('deploys.settings.description')}
+                            detail={t('deploys.settings.detail')}
+                        >
+                            <div className="space-y-2">
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor="deploy-grace">
+                                        {t('deploys.settings.grace')}
+                                    </Label>
+                                    <ExperimentalBadge feature="deploys" />
+                                </div>
+                                <NumberField
+                                    id="deploy-grace"
+                                    className="@sm/content:w-40"
+                                    unit={t('deploys.settings.minutes')}
+                                    min={0}
+                                    max={240}
+                                    value={
+                                        form.data.deploy_grace_minutes ?? null
+                                    }
+                                    onValueChange={(value) =>
+                                        form.setData(
+                                            'deploy_grace_minutes',
+                                            value,
+                                        )
+                                    }
+                                    disabled={form.processing}
+                                    invalid={
+                                        form.errors.deploy_grace_minutes !==
+                                        undefined
+                                    }
+                                    describedBy={
+                                        fieldErrorProps(
+                                            'deploy-grace',
+                                            form.errors.deploy_grace_minutes,
+                                        )['aria-describedby']
+                                    }
+                                />
+                                <InputError
+                                    field="deploy-grace"
+                                    message={form.errors.deploy_grace_minutes}
+                                />
+                            </div>
                         </FormSection>
                     )}
                     <FormSection

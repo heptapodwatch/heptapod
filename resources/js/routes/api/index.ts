@@ -1022,6 +1022,279 @@ deleteMaintenancePeriodForm.delete = (args: { maintenancePeriod: string | number
 deleteMaintenancePeriod.form = deleteMaintenancePeriodForm
 
 /**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+export const listDeploys = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: listDeploys.url(options),
+    method: 'get',
+})
+
+listDeploys.definition = {
+    methods: ["get","head"],
+    url: '/api/deploys',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+listDeploys.url = (options?: RouteQueryOptions) => {
+    return listDeploys.definition.url + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+listDeploys.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: listDeploys.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+listDeploys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: listDeploys.url(options),
+    method: 'head',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+const listDeploysForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: listDeploys.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+listDeploysForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: listDeploys.url(options),
+    method: 'get',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
+* @see app/Http/Controllers/Api/DeployController.php:28
+* @route '/api/deploys'
+*/
+listDeploysForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: listDeploys.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+listDeploys.form = listDeploysForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
+* @see app/Http/Controllers/Api/DeployController.php:40
+* @route '/api/deploys'
+*/
+export const startDeploy = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: startDeploy.url(options),
+    method: 'post',
+})
+
+startDeploy.definition = {
+    methods: ["post"],
+    url: '/api/deploys',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
+* @see app/Http/Controllers/Api/DeployController.php:40
+* @route '/api/deploys'
+*/
+startDeploy.url = (options?: RouteQueryOptions) => {
+    return startDeploy.definition.url + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
+* @see app/Http/Controllers/Api/DeployController.php:40
+* @route '/api/deploys'
+*/
+startDeploy.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: startDeploy.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
+* @see app/Http/Controllers/Api/DeployController.php:40
+* @route '/api/deploys'
+*/
+const startDeployForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: startDeploy.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
+* @see app/Http/Controllers/Api/DeployController.php:40
+* @route '/api/deploys'
+*/
+startDeployForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: startDeploy.url(options),
+    method: 'post',
+})
+
+startDeploy.form = startDeployForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishLatestDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishLatestDeployController.php:26
+* @route '/api/deploys/latest/finish'
+*/
+export const finishLatestDeploy = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: finishLatestDeploy.url(options),
+    method: 'post',
+})
+
+finishLatestDeploy.definition = {
+    methods: ["post"],
+    url: '/api/deploys/latest/finish',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishLatestDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishLatestDeployController.php:26
+* @route '/api/deploys/latest/finish'
+*/
+finishLatestDeploy.url = (options?: RouteQueryOptions) => {
+    return finishLatestDeploy.definition.url + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishLatestDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishLatestDeployController.php:26
+* @route '/api/deploys/latest/finish'
+*/
+finishLatestDeploy.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: finishLatestDeploy.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishLatestDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishLatestDeployController.php:26
+* @route '/api/deploys/latest/finish'
+*/
+const finishLatestDeployForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: finishLatestDeploy.url(options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishLatestDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishLatestDeployController.php:26
+* @route '/api/deploys/latest/finish'
+*/
+finishLatestDeployForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: finishLatestDeploy.url(options),
+    method: 'post',
+})
+
+finishLatestDeploy.form = finishLatestDeployForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @route '/api/deploys/{deploy}/finish'
+*/
+export const finishDeploy = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: finishDeploy.url(args, options),
+    method: 'post',
+})
+
+finishDeploy.definition = {
+    methods: ["post"],
+    url: '/api/deploys/{deploy}/finish',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @route '/api/deploys/{deploy}/finish'
+*/
+finishDeploy.url = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { deploy: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { deploy: args.id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            deploy: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        deploy: typeof args.deploy === 'object'
+        ? args.deploy.id
+        : args.deploy,
+    }
+
+    return finishDeploy.definition.url
+            .replace('{deploy}', parsedArgs.deploy.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @route '/api/deploys/{deploy}/finish'
+*/
+finishDeploy.post = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: finishDeploy.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @route '/api/deploys/{deploy}/finish'
+*/
+const finishDeployForm = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: finishDeploy.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
+* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @route '/api/deploys/{deploy}/finish'
+*/
+finishDeployForm.post = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: finishDeploy.url(args, options),
+    method: 'post',
+})
+
+finishDeploy.form = finishDeployForm
+
+/**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
 * @see app/Http/Controllers/Api/CronTaskController.php:29
 * @route '/api/monitors/{monitor}/cron-checks'
@@ -4357,6 +4630,10 @@ const api = {
     createMaintenancePeriod: Object.assign(createMaintenancePeriod, createMaintenancePeriod),
     updateMaintenancePeriod: Object.assign(updateMaintenancePeriod, updateMaintenancePeriod),
     deleteMaintenancePeriod: Object.assign(deleteMaintenancePeriod, deleteMaintenancePeriod),
+    listDeploys: Object.assign(listDeploys, listDeploys),
+    startDeploy: Object.assign(startDeploy, startDeploy),
+    finishLatestDeploy: Object.assign(finishLatestDeploy, finishLatestDeploy),
+    finishDeploy: Object.assign(finishDeploy, finishDeploy),
     listCronChecks: Object.assign(listCronChecks, listCronChecks),
     createCronCheck: Object.assign(createCronCheck, createCronCheck),
     syncCronChecks: Object.assign(syncCronChecks, syncCronChecks),

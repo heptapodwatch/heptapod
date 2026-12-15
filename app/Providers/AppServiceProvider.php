@@ -22,6 +22,7 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Checks\RouteCronPingUrl;
 use Heptapod\Checks\SnoozeNotificationSuppression;
+use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\ControlProbe;
 use Heptapod\Contracts\CronPingUrl;
@@ -48,6 +49,7 @@ use Heptapod\Contracts\PublicSuffixList;
 use Heptapod\Contracts\ServerIssueAlerts;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Contracts\SiteCheckSettingsReader;
+use Heptapod\Contracts\SiteDeploys;
 use Heptapod\Contracts\SiteDirectory;
 use Heptapod\Contracts\Sleeper;
 use Heptapod\Enums\Capability;
@@ -86,6 +88,7 @@ use Heptapod\Observers\ClientLiveObserver;
 use Heptapod\Observers\IncidentLiveObserver;
 use Heptapod\Observers\SiteLiveObserver;
 use Heptapod\Queries\GenericSiteIcons;
+use Heptapod\Queries\SiteDeployMarkers;
 use Heptapod\Queries\SiteDirectoryReader;
 use Heptapod\Servers\ServerIssueMailer;
 use Heptapod\Settings\CanaryMailRelaySecret;
@@ -94,6 +97,7 @@ use Heptapod\Settings\InstanceServersAccess;
 use Heptapod\Support\AreaTranslationLoader;
 use Heptapod\Support\AtomicRateLimiter;
 use Heptapod\Support\OhDear\SdkOhDearClientFactory;
+use Heptapod\Support\OpenApi\DeploysApiDocument;
 use Heptapod\SystemHealth\CheckFreshnessIssues;
 use Heptapod\SystemHealth\MailTransportRecord;
 use Heptapod\SystemHealth\MonitorOutageDetector;
@@ -185,6 +189,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(CanaryMailRelaySecret::class);
         $this->app->bind(ResultRecorder::class, TransactionalResultRecorder::class);
         $this->app->bind(OhDearClientFactory::class, SdkOhDearClientFactory::class);
+        $this->app->bind(SiteDeploys::class, SiteDeployMarkers::class);
+        // Core's own experimental part of the API document, served only while deploys are on.
+        $this->app->tag([DeploysApiDocument::class], ApiDocumentPart::class);
     }
 
     /**

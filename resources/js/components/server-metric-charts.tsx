@@ -9,6 +9,7 @@ import {
     XAxis,
     YAxis,
 } from 'recharts';
+import { DeployMarks } from '@/components/deploy-marks';
 import { InfoTooltip } from '@/components/info-tooltip';
 import { SectionHeading } from '@/components/section-heading';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -78,7 +79,7 @@ function diskAxis(values: number[], threshold: number) {
  * The server page's history: one half-width card per metric from 720 px of content (Waiting | Load per vCPU, CPU | RAM,
  * then one per disk), one column below, over one shared range (24 hours, 7 or 14 days) with one synced hover line.
  * Without PSI there is no Waiting card. Disk cards zoom to their data and show the daily low points; with a forecast,
- * the trend through them.
+ * the trend through them. The deploys of the server's sites mark the Waiting, Load, CPU and RAM cards.
  */
 export function ServerMetricCharts({
     history,
@@ -86,6 +87,7 @@ export function ServerMetricCharts({
     values,
     thresholds,
     metrics,
+    deploys = [],
 }: {
     history: History;
     /** The disks to chart, fullest first (ServerRowData.disks). */
@@ -93,6 +95,7 @@ export function ServerMetricCharts({
     values: ServerValues;
     thresholds: Thresholds;
     metrics: Metrics;
+    deploys?: Heptapod.Contracts.DeployMarkerData[];
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -131,6 +134,18 @@ export function ServerMetricCharts({
         if (line)
             for (const point of data) point[`trend${index}`] = line(point.at);
     });
+    // A deploy before the first point is left out rather than widening the axis; one in the last step sits on the last point.
+    const deployAt = (time: string) => {
+        const at = Date.parse(time);
+        const first = data[0]?.at;
+        const last = data.at(-1)?.at;
+        return first === undefined ||
+            last === undefined ||
+            at < first ||
+            at > last + history.step_seconds * 1000
+            ? undefined
+            : Math.min(at, last);
+    };
     const tick = (value: number) => {
         const at = new Date(value).toISOString();
         return history.range === '24h'
@@ -152,6 +167,7 @@ export function ServerMetricCharts({
             legend?: boolean;
             hint?: string;
             footer?: ReactNode;
+            deploys?: boolean;
         },
     ) => (
         <Card key={key} className="min-w-0 gap-3">
@@ -256,6 +272,13 @@ export function ServerMetricCharts({
                                 isAnimationActive={false}
                             />
                         ))}
+                        {options.deploys && (
+                            <DeployMarks
+                                deploys={deploys}
+                                at={deployAt}
+                                showSite
+                            />
+                        )}
                         {options.legend && (
                             <ChartLegend content={<ChartLegendContent />} />
                         )}
@@ -282,7 +305,7 @@ export function ServerMetricCharts({
                     onValueChange={(next) => {
                         setRange(next as Range);
                         router.reload({
-                            only: ['history'],
+                            only: ['history', 'deploys'],
                             data: { range: next },
                         });
                     }}
@@ -325,6 +348,7 @@ export function ServerMetricCharts({
                                 unit: percent,
                                 threshold: metrics.waiting_line,
                                 legend: true,
+                                deploys: true,
                             },
                         )}
                     {chart(
@@ -357,6 +381,7 @@ export function ServerMetricCharts({
                                 }),
                             threshold: thresholds.load_per_core,
                             hint: t('servers.gauge.load_detail'),
+                            deploys: true,
                         },
                     )}
                     {chart(
@@ -375,7 +400,7 @@ export function ServerMetricCharts({
                                 color: 'var(--chart-2)',
                             },
                         },
-                        percentAxis,
+                        { ...percentAxis, deploys: true },
                     )}
                     {chart(
                         'memory',
@@ -392,6 +417,7 @@ export function ServerMetricCharts({
                         {
                             ...percentAxis,
                             threshold: thresholds.memory_percent,
+                            deploys: true,
                         },
                     )}
                     {mounts.map((mount, index) => {

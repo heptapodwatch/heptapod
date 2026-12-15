@@ -107,6 +107,7 @@ it('shows a failing check indicator in the settings navigation, not just on chec
             alert_sensitivity_presets={[]}
             timezones={['UTC', 'Europe/Berlin']}
             check_settings={[]}
+            deploy_grace_minutes={null}
             check_options={[]}
             repositories={[]}
             server={null}
@@ -168,6 +169,7 @@ it('makes the whole check row the toggle target, not only the switch', () => {
             alert_sensitivity_presets={[]}
             timezones={['UTC']}
             check_settings={[]}
+            deploy_grace_minutes={null}
             check_options={[]}
             repositories={[]}
             server={null}
@@ -236,6 +238,7 @@ it('saves a check from its settings row without submitting or discarding the sit
             alert_sensitivity_presets={[]}
             timezones={['UTC']}
             check_settings={checkSettings}
+            deploy_grace_minutes={null}
             check_options={[]}
             repositories={[]}
             server={null}
@@ -341,6 +344,7 @@ it('checks only a changed address on blur and includes the current site in the p
             alert_sensitivity_presets={[]}
             timezones={['UTC']}
             check_settings={[]}
+            deploy_grace_minutes={null}
             check_options={[]}
             repositories={[]}
             server={null}
@@ -415,6 +419,7 @@ it('leaves a stored check of a type not offered here out of the saved checks', (
             timezones={['UTC']}
             check_settings={[]}
             // The experimental type is switched off: the server no longer offers it.
+            deploy_grace_minutes={null}
             check_options={addSitePage.checks.filter(
                 (option) => option.key !== 'mail_delivery',
             )}

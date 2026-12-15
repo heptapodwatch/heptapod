@@ -1,0 +1,13 @@
+{
+    "deploys.site_not_found": "No site you can see has this ID or host name.",
+    "deploys.site_ambiguous": "Several sites have this host name. Send the site's ID instead.",
+    "deploys.marker": "Deploy {{ref}}",
+    "deploys.marker_unnamed": "Deploy",
+    "deploys.duration": "Took {{duration}}",
+    "deploys.not_finished": "Not finished",
+    "deploys.settings.title": "Deploys",
+    "deploys.settings.description": "How long this site's alerts wait at most while it deploys.",
+    "deploys.settings.detail": "Used when a deploy call sends no grace period and fewer than 2 deploys of this site have finished; otherwise the 90th percentile of its last 20 deploy durations applies. A finished deploy ends the wait one minute later. A problem that is still there afterwards alerts as usual.",
+    "deploys.settings.grace": "Deploy grace",
+    "deploys.settings.minutes": "min"
+}

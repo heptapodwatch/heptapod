@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Heptapod\Actions\CreateApiToken;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\User;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -59,3 +62,30 @@ it('refuses a toggle for a feature that does not exist', function (): void {
     $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'features' => ['nonexistent' => true]])
         ->assertUnprocessable()->assertJsonValidationErrors('features');
 });
+
+// InstanceFeature::abilities is the one binding: a new experimental ability is covered here without another test.
+it('offers and documents each feature\'s API abilities only while it is on, the admin-only ones to Owners and Admins only', function (InstanceFeature $feature): void {
+    foreach (InstanceFeature::cases() as $other) {
+        config(['heptapod.features.'.$other->value => true]);
+        $other->turn($other !== $feature);
+    }
+    $owner = User::factory()->owner()->create();
+    $member = User::factory()->member()->create();
+    $create = app(CreateApiToken::class);
+    $document = static fn (): string => (string) app(HttpKernel::class)->handle(Request::create('/api/openapi.json'))->getContent();
+    $abilities = $feature->abilities();
+
+    $off = $document();
+    foreach (array_keys($abilities) as $ability) {
+        expect($create->allowedAbilities($owner))->not->toContain($ability)
+            ->and($off)->not->toContain($ability);
+    }
+
+    $feature->turn(true);
+    $on = $document();
+    foreach ($abilities as $ability => $adminOnly) {
+        expect($create->allowedAbilities($owner))->toContain($ability)
+            ->and($on)->toContain($ability)
+            ->and(in_array($ability, $create->allowedAbilities($member), true))->toBe(! $adminOnly);
+    }
+})->with(array_filter(InstanceFeature::cases(), static fn (InstanceFeature $feature): bool => $feature->abilities() !== []));

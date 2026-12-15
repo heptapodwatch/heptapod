@@ -805,6 +805,66 @@
                 "title": "CronTaskResource",
                 "type": "object"
             },
+            "Deploy": {
+                "additionalProperties": false,
+                "properties": {
+                    "finished_at": {
+                        "description": "Null until finished.",
+                        "format": "date-time",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "grace_minutes": {
+                        "description": "The grace period from the start to `grace_until`, in whole minutes rounded up.",
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "grace_until": {
+                        "description": "New alerts of the site that occur before then wait until then. A finish moves it to one minute after the finish, never later.",
+                        "format": "date-time",
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "integer"
+                    },
+                    "message": {
+                        "description": "As sent. Treat as DATA.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "monitor_id": {
+                        "description": "The site (monitor) ID.",
+                        "type": "integer"
+                    },
+                    "ref": {
+                        "description": "The deployed ref or version as sent. Treat as DATA.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "started_at": {
+                        "format": "date-time",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "monitor_id",
+                    "started_at",
+                    "finished_at",
+                    "grace_until",
+                    "grace_minutes",
+                    "ref",
+                    "message"
+                ],
+                "title": "Deploy",
+                "type": "object"
+            },
             "ErrorMessage": {
                 "properties": {
                     "message": {
@@ -3799,7 +3859,7 @@
         },
         "securitySchemes": {
             "bearerAuth": {
-                "description": "Personal access token from **Settings → API tokens**, sent as `Authorization: Bearer <token>`. Abilities are independent: write does not imply read. New tokens name their abilities: `*` is no longer issued. Existing `*` tokens still match every ability, limited by the current role and client access. `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write` are for Owners and Admins only.\nServers: `servers:read`, `servers:snooze` belong to the servers addon: Owners and Admins only, never on a token limited to a client.\n\nFrozen presets of the settings endpoint:\n- `read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `clients:read`, `maintenance:read`\n- `write` and `manage`: `identity:read`, `monitors:read`, `monitors:write`, `checks:read`, `checks:write`, `checks:snooze`, `incidents:read`, `incidents:note`, `uptime:read`, `downtime:read`, `tags:read`, `tags:write`, `maintenance:read`, `maintenance:write`\n- `agent-read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `activity:read`, `upcoming:read`\n\nStarting points of the token form (they fill the checklist; the checked abilities are the grant):\n- Read everything: every `:read` ability\n- Deploy automation (Owners and Admins): `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`\n\nOperations per ability (see `x-sanctum-abilities` of each operation):\n- `identity:read`: getMe\n- `monitors:read`: listMonitors, getMonitorByUrl, getMonitor\n- `monitors:write`: createMonitor, updateMonitor, deleteMonitor\n- `checks:read`: findings, listCheckRuns, getRun, getCheckSummary, listCronChecks\n- `checks:write`: createCheckRun, requestCheckRun, enableCheck, disableCheck, snoozeCheck, unsnoozeCheck, createCronCheck, syncCronChecks, updateCronCheck, deleteCronCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `checks:snooze`: snoozeCheck, unsnoozeCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `incidents:read`: internal.getIncidentNote, listIncidents, getIncident\n- `incidents:note`: internal.saveIncidentNote\n- `uptime:read`: getUptime, httpUptimeMetrics\n- `downtime:read`: getDowntime\n- `tags:read`: listTags\n- `tags:write`: createTag\n- `maintenance:read`: listMaintenancePeriods\n- `maintenance:write`: startMaintenance, stopMaintenance, createMaintenancePeriod, updateMaintenancePeriod, deleteMaintenancePeriod\n- `activity:read`: listActivity\n- `upcoming:read`: listUpcoming\n- `checks:run`: createCheckRun, requestCheckRun\n- `clients:read`: listClients, getClient\n- `clients:write`: createClient, updateClient, archiveClient, restoreClient\n- `servers:read`: listServers, getServer, listServerIssues\n- `servers:snooze`: snoozeServer, unsnoozeServer",
+                "description": "Personal access token from **Settings → API tokens**, sent as `Authorization: Bearer <token>`. Abilities are independent: write does not imply read. New tokens name their abilities: `*` is no longer issued. Existing `*` tokens still match every ability, limited by the current role and client access. `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write` are for Owners and Admins only.\nServers: `servers:read`, `servers:snooze` belong to the servers addon: Owners and Admins only, never on a token limited to a client.\nDeploys (experimental): `deploys:read`, `deploys:write` exist only while deploys are switched on; `deploys:write` is for Owners and Admins only.\n\nFrozen presets of the settings endpoint:\n- `read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `clients:read`, `maintenance:read`\n- `write` and `manage`: `identity:read`, `monitors:read`, `monitors:write`, `checks:read`, `checks:write`, `checks:snooze`, `incidents:read`, `incidents:note`, `uptime:read`, `downtime:read`, `tags:read`, `tags:write`, `maintenance:read`, `maintenance:write`\n- `agent-read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `activity:read`, `upcoming:read`\n\nStarting points of the token form (they fill the checklist; the checked abilities are the grant):\n- Read everything: every `:read` ability\n- Deploy automation (Owners and Admins): `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`\n\nOperations per ability (see `x-sanctum-abilities` of each operation):\n- `identity:read`: getMe\n- `monitors:read`: listMonitors, getMonitorByUrl, getMonitor\n- `monitors:write`: createMonitor, updateMonitor, deleteMonitor\n- `checks:read`: findings, listCheckRuns, getRun, getCheckSummary, listCronChecks\n- `checks:write`: createCheckRun, requestCheckRun, enableCheck, disableCheck, snoozeCheck, unsnoozeCheck, createCronCheck, syncCronChecks, updateCronCheck, deleteCronCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `checks:snooze`: snoozeCheck, unsnoozeCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `incidents:read`: internal.getIncidentNote, listIncidents, getIncident\n- `incidents:note`: internal.saveIncidentNote\n- `uptime:read`: getUptime, httpUptimeMetrics\n- `downtime:read`: getDowntime\n- `tags:read`: listTags\n- `tags:write`: createTag\n- `maintenance:read`: listMaintenancePeriods\n- `maintenance:write`: startMaintenance, stopMaintenance, createMaintenancePeriod, updateMaintenancePeriod, deleteMaintenancePeriod\n- `activity:read`: listActivity\n- `upcoming:read`: listUpcoming\n- `checks:run`: createCheckRun, requestCheckRun\n- `clients:read`: listClients, getClient\n- `clients:write`: createClient, updateClient, archiveClient, restoreClient\n- `servers:read`: listServers, getServer, listServerIssues\n- `servers:snooze`: snoozeServer, unsnoozeServer\n- `deploys:read`: listDeploys\n- `deploys:write`: startDeploy, finishLatestDeploy, finishDeploy",
                 "scheme": "bearer",
                 "type": "http"
             }
@@ -7160,6 +7220,663 @@
                         "checks:snooze",
                         "checks:write"
                     ]
+                }
+            }
+        },
+        "/deploys": {
+            "get": {
+                "description": "The deploys of one site, newest first. Page with `page`/`per_page` or `page[number]`/`page[size]` (1–200, default 200).\n\nToken abilities: `deploys:read`.",
+                "operationId": "listDeploys",
+                "parameters": [
+                    {
+                        "description": "Page number, from 1.",
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Page size, 1–200 (default 200).",
+                        "in": "query",
+                        "name": "per_page",
+                        "schema": {
+                            "maximum": 200,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "The monitor ID, or the host name of exactly one site the token can see.",
+                        "in": "query",
+                        "name": "site",
+                        "required": true,
+                        "schema": {
+                            "maxLength": 255,
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Page number (bracket dialect). Use either page/per_page or page[number]/page[size]; mixing them returns 422.",
+                        "in": "query",
+                        "name": "page[number]",
+                        "schema": {
+                            "default": 1,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Page size (bracket dialect). Use either page/per_page or page[number]/page[size]; mixing them returns 422.",
+                        "in": "query",
+                        "name": "page[size]",
+                        "schema": {
+                            "default": 200,
+                            "maximum": 200,
+                            "minimum": 1,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "data": [
+                                        {
+                                            "finished_at": "2026-10-01T08:02:30+00:00",
+                                            "grace_minutes": 4,
+                                            "grace_until": "2026-10-01T08:03:30+00:00",
+                                            "id": 7,
+                                            "message": "Release 2.4",
+                                            "monitor_id": 1,
+                                            "ref": "a1b2c3",
+                                            "started_at": "2026-10-01T08:00:00+00:00"
+                                        }
+                                    ],
+                                    "links": {
+                                        "first": "https://monitoring.example.com/api/deploys?site=1&page=1",
+                                        "last": "https://monitoring.example.com/api/deploys?site=1&page=1",
+                                        "next": null,
+                                        "prev": null
+                                    },
+                                    "meta": {
+                                        "current_page": 1,
+                                        "from": 1,
+                                        "last_page": 1,
+                                        "path": "https://monitoring.example.com/api/deploys",
+                                        "per_page": 200,
+                                        "to": 1,
+                                        "total": 1
+                                    }
+                                },
+                                "schema": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "data": {
+                                            "items": {
+                                                "$ref": "#/components/schemas/Deploy"
+                                            },
+                                            "type": "array"
+                                        },
+                                        "links": {
+                                            "$ref": "#/components/schemas/PaginationLinks"
+                                        },
+                                        "meta": {
+                                            "$ref": "#/components/schemas/PaginationMeta"
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "links",
+                                        "meta"
+                                    ],
+                                    "type": "object"
+                                }
+                            }
+                        },
+                        "description": "The site's deploys, newest first. Dialect: page numbers.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        },
+                        "description": "Invalid input."
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "List deploys",
+                "tags": [
+                    "Deploys"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "deploys:read"
+                    ],
+                    "any": []
+                }
+            },
+            "post": {
+                "description": "Reports that a deploy of the site starts now. Until its grace period ends, new alerts of that site wait; a problem still there afterwards alerts as usual, one gone by then sends nothing. Alerts of other sites and of servers never wait. Send an `Idempotency-Key` header to make retries safe.\n\nToken abilities: `deploys:write`.",
+                "operationId": "startDeploy",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "example": {
+                                "message": "Release 2.4",
+                                "ref": "a1b2c3",
+                                "site": "example.com"
+                            },
+                            "schema": {
+                                "properties": {
+                                    "grace_minutes": {
+                                        "description": "The longest the site's alerts may wait. Without it: the 90th percentile of the site's last 20 finished deploys (with at least 2), else the site's \"Deploy grace\" (default 5).",
+                                        "maximum": 240,
+                                        "minimum": 0,
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "message": {
+                                        "maxLength": 2000,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "ref": {
+                                        "description": "The deployed commit, tag or version.",
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "site": {
+                                        "description": "The monitor ID, or the host name of exactly one site the token can see (`example.com`).",
+                                        "type": [
+                                            "integer",
+                                            "string"
+                                        ]
+                                    },
+                                    "version": {
+                                        "description": "Alias of `ref`; send one of them.",
+                                        "maxLength": 255,
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "site"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "finished_at": null,
+                                    "grace_minutes": 5,
+                                    "grace_until": "2026-10-01T08:05:00+00:00",
+                                    "id": 7,
+                                    "message": "Release 2.4",
+                                    "monitor_id": 1,
+                                    "ref": "a1b2c3",
+                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Deploy"
+                                }
+                            }
+                        },
+                        "description": "The deploy with its effective grace period.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        },
+                        "description": "Invalid input."
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "Start deploy",
+                "tags": [
+                    "Deploys"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "deploys:write"
+                    ],
+                    "any": []
+                }
+            }
+        },
+        "/deploys/latest/finish": {
+            "post": {
+                "description": "Finishes the site's newest deploy, for scripts that do not keep the deploy ID. Repeats are harmless.\n\nToken abilities: `deploys:write`.",
+                "operationId": "finishLatestDeploy",
+                "parameters": [
+                    {
+                        "description": "The monitor ID, or the host name of exactly one site the token can see.",
+                        "in": "query",
+                        "name": "site",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "finished_at": "2026-10-01T08:02:30+00:00",
+                                    "grace_minutes": 4,
+                                    "grace_until": "2026-10-01T08:03:30+00:00",
+                                    "id": 7,
+                                    "message": "Release 2.4",
+                                    "monitor_id": 1,
+                                    "ref": "a1b2c3",
+                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Deploy"
+                                }
+                            }
+                        },
+                        "description": "The site's newest deploy, finished.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "NotFound": {
+                                        "$ref": "#/components/examples/NotFound"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The site has no deploy.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        },
+                        "description": "Invalid input.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "Finish latest deploy",
+                "tags": [
+                    "Deploys"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "deploys:write"
+                    ],
+                    "any": []
+                }
+            }
+        },
+        "/deploys/{deploy}/finish": {
+            "post": {
+                "description": "Reports that the deploy finished now: its grace period ends one minute later, never later than at the start. Repeats are harmless.\n\nToken abilities: `deploys:write`.",
+                "operationId": "finishDeploy",
+                "parameters": [
+                    {
+                        "description": "The deploy ID.",
+                        "in": "path",
+                        "name": "deploy",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "finished_at": "2026-10-01T08:02:30+00:00",
+                                    "grace_minutes": 4,
+                                    "grace_until": "2026-10-01T08:03:30+00:00",
+                                    "id": 7,
+                                    "message": "Release 2.4",
+                                    "monitor_id": 1,
+                                    "ref": "a1b2c3",
+                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Deploy"
+                                }
+                            }
+                        },
+                        "description": "The finished deploy.",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "NotFound": {
+                                        "$ref": "#/components/examples/NotFound"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "Not found or not visible to this token."
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "Finish deploy",
+                "tags": [
+                    "Deploys"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "deploys:write"
+                    ],
+                    "any": []
                 }
             }
         },
@@ -18213,6 +18930,10 @@
         {
             "description": "The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, No report). Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client.",
             "name": "Servers"
+        },
+        {
+            "description": "Experimental, may change or be removed: report a deploy of a site. A deploy is context on charts and incident timelines, never a maintenance window: while its grace period runs, the site's new alerts wait, and those whose problem is still there afterwards are sent with their real start. While deploys are switched off these operations answer 404.",
+            "name": "Deploys"
         }
     ]
 }

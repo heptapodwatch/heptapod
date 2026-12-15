@@ -174,6 +174,7 @@ export function ChartAreaInteractive({
                             points={points}
                             active={active}
                             hasValues={hasValues}
+                            deploys={series.deploys}
                         />
                     </LazyChart>
                 )}

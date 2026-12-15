@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Addons\Servers\Data;
 
+use Heptapod\Contracts\DeployMarkerData;
 use Heptapod\Contracts\DirectorySiteData;
 use Heptapod\Contracts\PaginationData;
 use Spatie\LaravelData\Data;
@@ -28,6 +29,7 @@ final class ServerPageData extends Data
      * @param  array{endpoint: string, installed_version: string, version: string|null, release_url: string|null}  $install
      * @param  ClosureLazy|list<DirectorySiteData>  $linked_sites  one page of the visible ones, problem sites first
      * @param  ClosureLazy|list<ServerVerdictData>  $verdicts
+     * @param  ClosureLazy|list<DeployMarkerData>  $deploys  of the visible linked sites, over the history's range (SiteDeploys)
      */
     public function __construct(
         public readonly ClosureLazy|ServerRowData $server,
@@ -38,5 +40,6 @@ final class ServerPageData extends Data
         public readonly ClosureLazy|PaginationData $linked_sites_pagination,
         public readonly ClosureLazy|ServerMetricsData|null $metrics,
         public readonly ClosureLazy|array $verdicts,
+        public readonly ClosureLazy|array $deploys,
     ) {}
 }

@@ -114,6 +114,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="HEPTAPOD_MAIL_DELIVERY_ENABLED" value="false" force="true"/>
+        <env name="HEPTAPOD_DEPLOYS_ENABLED" value="false" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

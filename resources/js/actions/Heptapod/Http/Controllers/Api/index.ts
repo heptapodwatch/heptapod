@@ -2,6 +2,9 @@ import OpenApiDocumentController from './OpenApiDocumentController'
 import MaintenancePeriodController from './MaintenancePeriodController'
 import StartMaintenanceController from './StartMaintenanceController'
 import StopMaintenanceController from './StopMaintenanceController'
+import DeployController from './DeployController'
+import FinishLatestDeployController from './FinishLatestDeployController'
+import FinishDeployController from './FinishDeployController'
 import CronTaskController from './CronTaskController'
 import SyncCronTasksController from './SyncCronTasksController'
 import SnoozeCronTaskController from './SnoozeCronTaskController'
@@ -36,6 +39,9 @@ const Api = {
     MaintenancePeriodController: Object.assign(MaintenancePeriodController, MaintenancePeriodController),
     StartMaintenanceController: Object.assign(StartMaintenanceController, StartMaintenanceController),
     StopMaintenanceController: Object.assign(StopMaintenanceController, StopMaintenanceController),
+    DeployController: Object.assign(DeployController, DeployController),
+    FinishLatestDeployController: Object.assign(FinishLatestDeployController, FinishLatestDeployController),
+    FinishDeployController: Object.assign(FinishDeployController, FinishDeployController),
     CronTaskController: Object.assign(CronTaskController, CronTaskController),
     SyncCronTasksController: Object.assign(SyncCronTasksController, SyncCronTasksController),
     SnoozeCronTaskController: Object.assign(SnoozeCronTaskController, SnoozeCronTaskController),

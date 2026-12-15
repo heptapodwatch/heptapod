@@ -1,0 +1,13 @@
+{
+    "deploys.site_not_found": "Keine Website, die Sie sehen können, hat diese ID oder diesen Hostnamen.",
+    "deploys.site_ambiguous": "Mehrere Websites haben diesen Hostnamen. Senden Sie stattdessen die ID der Website.",
+    "deploys.marker": "Deployment {{ref}}",
+    "deploys.marker_unnamed": "Deployment",
+    "deploys.duration": "Dauer {{duration}}",
+    "deploys.not_finished": "Nicht abgeschlossen",
+    "deploys.settings.title": "Deployments",
+    "deploys.settings.description": "Wie lange die Benachrichtigungen dieser Website während eines Deployments höchstens warten.",
+    "deploys.settings.detail": "Gilt, wenn ein Deployment-Aufruf keine Wartezeit sendet und weniger als 2 Deployments dieser Website abgeschlossen sind; sonst gilt das 90. Perzentil der Dauer ihrer letzten 20 Deployments. Ein abgeschlossenes Deployment beendet die Wartezeit eine Minute später. Ein Problem, das danach noch besteht, wird wie gewohnt gemeldet.",
+    "deploys.settings.grace": "Wartezeit bei Deployments",
+    "deploys.settings.minutes": "Min."
+}

@@ -40,7 +40,7 @@ final class SiteSettingsController extends Controller
         /** @var array<string, mixed> $attributes */
         $attributes = $request->except(['_token', '_method', 'server_id']);
         /** @var array<string, mixed> $timing */
-        $timing = $request->safe()->only(['alert_after_minutes', 'alert_recovery_checks', 'alert_confirms_other_checks', 'alert_reminders']);
+        $timing = $request->safe()->only(['alert_after_minutes', 'alert_recovery_checks', 'alert_confirms_other_checks', 'alert_reminders', 'deploy_grace_minutes']);
         try {
             $save($user, $site, $attributes, $timing, $request->exists('client_id') ? $request->integer('client_id') : null, $servers, $serverId);
         } catch (CheckConfigurationValidationException $exception) {

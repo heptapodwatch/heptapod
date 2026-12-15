@@ -85,6 +85,7 @@ const RouteAccess = [
     'GET api/activity' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/clients' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/clients/{client}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'limited' => 404, 'guest' => 401],
+    'GET api/deploys' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
     'GET api/findings' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'limited' => 422, 'guest' => 401],
     'GET api/incidents' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'limited' => 200, 'guest' => 401],
     'GET api/incidents/{incident}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'limited' => 404, 'guest' => 401],
@@ -191,6 +192,9 @@ const RouteAccess = [
     'POST api/clients/{client}/restore' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 403, 'limited' => 404, 'guest' => 401],
     'POST api/cron-checks/{cronTask}/snooze' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/cron-checks/{cronTask}/unsnooze' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
+    'POST api/deploys' => ['owner' => 201, 'admin' => 201, 'member' => 403, 'memberall' => 403, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
+    'POST api/deploys/latest/finish' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
+    'POST api/deploys/{deploy}/finish' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/internal/incidents/{incident}/snooze' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 404, 'unroled' => 403, 'limited' => 404, 'guest' => 401],
     'POST api/maintenance-periods' => ['owner' => 201, 'admin' => 201, 'member' => 403, 'memberall' => 403, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
     'POST api/monitors' => ['owner' => 201, 'admin' => 201, 'member' => 403, 'memberall' => 403, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
@@ -269,6 +273,8 @@ function routeAccessFixture(string $key): array
 {
     config(['heptapod.features.mail_delivery' => true]);
     InstanceFeature::MailDelivery->turn(true);
+    config(['heptapod.features.deploys' => true]);
+    InstanceFeature::Deploys->turn(true);
 
     Storage::fake();
     $client = Client::factory()->create(['name' => 'isolation-main client']);
@@ -320,6 +326,7 @@ function routeAccessFixture(string $key): array
     $event = Event::factory()->create(['check_id' => $uptime->id]);
     $window = MaintenancePeriod::factory()->create(['site_id' => $site->id, 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour()]);
     $series = RecurringMaintenancePeriod::factory()->create(['site_id' => $site->id]);
+    $deploy = DB::table('deploys')->insertGetId(['site_id' => $site->id, 'started_at' => now(), 'grace_until' => now()->addMinutes(5)]);
     $channel = NotificationDestination::factory()->create();
     $invitation = Invitation::factory()->create(['role' => 'Member', 'inviter_id' => $users['owner']->id]);
     $run = ImportRun::query()->create(['user_id' => $users['owner']->id, 'source' => 'ohdear', 'status' => 'planned', 'expected' => 1,
@@ -355,7 +362,7 @@ function routeAccessFixture(string $key): array
         'dns' => (string) $dns->id, 'health' => (string) $health->id, 'cron' => (string) $cron->id, 'mailDelivery' => (string) $mailDelivery->id,
         'channel' => (string) $channel->id, 'kind' => 'team', 'id' => '',
         'invitation' => (string) $invitation->id, 'member' => (string) $colleague->id, 'run' => $run->id,
-        'variant' => 'light', 'file' => $hash.'.png', 'server' => (string) $server->id,
+        'variant' => 'light', 'file' => $hash.'.png', 'server' => (string) $server->id, 'deploy' => (string) $deploy,
     ]];
 }
 
@@ -438,6 +445,7 @@ function routeAccessBody(string $key, array $parameters): array
         'POST api/monitors' => ['team_id' => 1, 'type' => 'http', 'url' => 'https://route-access.example.test', 'client_id' => (int) $parameters['client']],
         'POST api/maintenance-periods' => ['monitor_id' => (int) $parameters['site'], 'starts_at' => '2026-10-15 09:00', 'ends_at' => '2026-10-15 10:00'],
         'POST notification-channels' => ['recipient_kind' => 'team'],
+        'POST api/deploys' => ['site' => (int) $parameters['site']],
         'PUT incidents/{incident}/note', 'PUT api/internal/incidents/{incident}/note' => ['note' => 'Pinned'],
         'POST incidents/{incident}/snooze', 'POST api/internal/incidents/{incident}/snooze', 'POST api/checks/{check}/snooze',
         'POST api/cron-checks/{cronTask}/snooze', 'POST sites/{site}/checks/{check}/snooze' => $snooze,
@@ -465,6 +473,10 @@ function routeAccessAnswer(TestCase $test, string $key, string $principal): arra
     [$method] = explode(' ', $key, 2);
     $body = routeAccessBody($key, $fixture['parameters']);
     $uri = str_replace('{token}', (string) $fixture['tokenIds'][$principal], routeAccessUri($route, ['token' => '{token}', ...$fixture['parameters']]));
+    // These deploy routes name their site in the query.
+    if (in_array($key, ['GET api/deploys', 'POST api/deploys/latest/finish'], true)) {
+        $uri .= '?site='.$fixture['parameters']['site'];
+    }
     if (str_starts_with($route->uri(), 'api/')) {
         $server = ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'];
         if ($principal !== 'guest') {

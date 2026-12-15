@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Data\Ui;
 
+use Heptapod\Contracts\DeployMarkerData;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -17,5 +18,7 @@ final class IncidentTimelineEntryData extends Data
         public readonly ?string $note = null,
         public readonly ?string $note_author = null,
         public readonly ?IncidentNotificationGroupData $notification_group = null,
+        /** A deploy of the site around the incident (InstanceFeature::Deploys): context, not part of the episode. */
+        public readonly ?DeployMarkerData $deploy = null,
     ) {}
 }

@@ -3,7 +3,7 @@ title: Heptapod API
 description: Authenticate with personal access tokens, scope abilities, handle pagination and rate limits, and use Oh Dear compatible endpoints.
 ---
 
-Heptapod exposes a 55-operation REST API at `https://monitor.example.com/api` for triaging incidents, triggering check runs, managing maintenance windows, and syncing sites or scheduled tasks.
+Heptapod exposes a 59-operation REST API at `https://monitor.example.com/api` for triaging incidents, triggering check runs, managing maintenance windows, and syncing sites or scheduled tasks.
 
 For endpoint-by-endpoint request and response schemas, browse the generated [API reference](https://heptapod.watch/docs/reference/api/endpoints/) or try calls interactively in the [API explorer](https://heptapod.watch/docs/reference/api-explorer/). Every running instance also serves its live OpenAPI 3.1 schema at `GET /api/openapi.json` without authentication (each operation lists its required token abilities under `x-sanctum-abilities`).
 
@@ -46,19 +46,20 @@ The command rejects `*` and any ability the user's role cannot hold. CLI-created
 
 ### Starting points
 
-| Starting point        | Abilities filled                                                                                                                                                                                                                                                                                          | Available roles |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| **Read everything**   | `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `maintenance:read`, `activity:read`, `upcoming:read`, `clients:read`, plus `servers:read` (for Owners and Admins when Servers are enabled and client access is not limited to one client) | All             |
-| **Deploy automation** | `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`                                                                                                                                                                                                                     | Owner, Admin    |
-| **Full access**       | Every ability the user's role and client scope may grant (listed explicitly, never `*`)                                                                                                                                                                                                                   | All             |
-| **Start empty**       | None                                                                                                                                                                                                                                                                                                      | All             |
+| Starting point        | Abilities filled                                                                                                                                                                                                                                                                                 | Available roles |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| **Read everything**   | `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `maintenance:read`, `activity:read`, `upcoming:read`, `clients:read`, plus `servers:read` (Owners and Admins, Servers enabled, all clients) and `deploys:read` (Deploys enabled) | All             |
+| **Deploy automation** | `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`, plus `deploys:read` and `deploys:write` when Deploys are enabled                                                                                                                                          | Owner, Admin    |
+| **Full access**       | Every ability the user's role and client scope may grant (listed explicitly, never `*`)                                                                                                                                                                                                          | All             |
+| **Start empty**       | None                                                                                                                                                                                                                                                                                             | All             |
 
 ## Abilities and access rules
 
 - **Abilities are independent:** Write abilities do not imply read abilities, and new tokens must list every ability explicitly (`*` is rejected).
 - **Role and client boundaries always apply:** A request succeeds only when both the token and the user's current role and client assignments permit it. A token limited to one client reaches only that client's sites.
-- **Role limits:** Members cannot receive `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `servers:read`, or `servers:snooze`. Members can receive `checks:snooze` and `incidents:note`.
+- **Role limits:** Members cannot receive `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `deploys:write`, `servers:read`, or `servers:snooze`. Members can receive `checks:snooze` and `incidents:note`.
 - **Server abilities:** `servers:read` and `servers:snooze` require an Owner or Admin token with access to all clients (never a single-client token); see [Servers](./servers.md).
+- **Deploy abilities:** `deploys:read` lists a site's deploys and `deploys:write` reports them. Both exist only while experimental [deploys](./deploys.md) are enabled.
 - **High-impact writes:** `monitors:write` allows deleting sites and moving them between clients. `checks:write` also allows requesting runs and snoozing checks. `clients:write` includes archiving and restoring clients, which can pause or move sites.
 - **Write-only secrets:** Secrets (such as health check secrets and secret request headers) are never returned to any token, including Owners. Responses show `null` for nullable secrets and `"********"` for required secrets. Omitting a secret or sending its mask on update preserves the stored value.
 

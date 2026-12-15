@@ -26,7 +26,7 @@ enum DatabaseDataClass: string
             self::Attempts => ['check_run_attempts'],
             self::HourlyRollups => ['check_run_rollups_hourly'],
             self::DailyRollups => ['check_run_rollups_daily'],
-            self::History => ['events', 'deliveries', 'incidents', 'activity_log'],
+            self::History => ['events', 'deliveries', 'incidents', 'deploys', 'activity_log'],
             self::Other => [],
         };
     }

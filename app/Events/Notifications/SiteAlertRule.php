@@ -63,6 +63,15 @@ final readonly class SiteAlertRule implements AlertRule
         if (UptimeDependencies::isGrouped($event->incident)) {
             return DeliveryDecision::suppress(UptimeDependencies::SuppressionReason);
         }
+        // Before the episode and recovery rules: each minute held moves the opener past a recovery inside the grace, so
+        // the episode retires it instead of folding it into a sent alert.
+        $deployHold = DeployGrace::holdUntil($delivery, $event, $this->types->severity($event), $at);
+        if ($deployHold instanceof CarbonImmutable) {
+            return DeliveryDecision::hold($deployHold, DeployGrace::Reason, setReason: true);
+        }
+        if ($delivery->last_reason === DeployGrace::Reason) {
+            $delivery->last_reason = null;
+        }
         $episode = UptimeAlertEpisode::appliesTo($event->incident) ? $event->incident : null;
         if ($episode !== null && UptimeAlertEpisode::isOpeningEvent($event)) {
             $sent = UptimeAlertEpisode::sentOpening($episode, $delivery->destination_id);

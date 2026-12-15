@@ -17,6 +17,7 @@ use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 enum InstanceFeature: string
 {
     case MailDelivery = 'mail_delivery';
+    case Deploys = 'deploys';
 
     private const string Group = 'features';
 
@@ -41,17 +42,18 @@ enum InstanceFeature: string
     }
 
     /** @return ?class-string the contract its addon binds, so the feature is off without that addon; null for a core feature */
-    public function addonContract(): ?string // @phpstan-ignore return.unusedType (no core feature yet)
+    public function addonContract(): ?string
     {
         return match ($this) {
             self::MailDelivery => MailCanaryInbox::class,
+            self::Deploys => null,
         };
     }
 
     public function hasOwnerToggle(): bool
     {
         return match ($this) {
-            self::MailDelivery => true,
+            self::MailDelivery, self::Deploys => true,
         };
     }
 
@@ -65,6 +67,21 @@ enum InstanceFeature: string
     {
         return match ($this) {
             self::MailDelivery => ['label_key' => 'instance.mail_delivery.label', 'description_key' => 'instance.mail_delivery.description'],
+            self::Deploys => ['label_key' => 'instance.deploys.label', 'description_key' => 'instance.deploys.description'],
+        };
+    }
+
+    /**
+     * The API token abilities that exist only while it is on, each with whether only Owners and Admins may hold it. The
+     * one place that binds them: the token form, the token checks and the served API document all read it.
+     *
+     * @return array<string, bool>
+     */
+    public function abilities(): array
+    {
+        return match ($this) {
+            self::MailDelivery => [],
+            self::Deploys => ['deploys:read' => false, 'deploys:write' => true],
         };
     }
 
@@ -74,6 +91,7 @@ enum InstanceFeature: string
         return match ($this) {
             // Its relay endpoint is not an API path; the route gates it with feature:mail_delivery.
             self::MailDelivery => [],
+            self::Deploys => ['api/deploys', 'api/deploys/*'],
         };
     }
 

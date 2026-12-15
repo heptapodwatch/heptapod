@@ -43,5 +43,7 @@ final class SiteSettingsPageData extends Data
         /** The "Server" field (the servers addon, SiteServers), only for those who may see servers. */
         #[LiteralTypeScriptType('Heptapod.Addons.Servers.Data.SiteServerChoicesData | null')]
         public readonly ?Data $server = null,
+        /** The "Deploy grace" field, in minutes; null while deploys are off (InstanceFeature::Deploys). */
+        public readonly ?int $deploy_grace_minutes = null,
     ) {}
 }

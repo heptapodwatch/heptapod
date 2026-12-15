@@ -535,6 +535,7 @@ readonly linked_sites: Heptapod.Contracts.DirectorySiteData[],
 readonly linked_sites_pagination: Heptapod.Contracts.PaginationData,
 readonly metrics: Heptapod.Addons.Servers.Data.ServerMetricsData | null,
 readonly verdicts: Heptapod.Addons.Servers.Data.ServerVerdictData[],
+readonly deploys: Heptapod.Contracts.DeployMarkerData[],
 };
 export type ServerRowData = {
 readonly id: number,
@@ -854,6 +855,15 @@ readonly untrusted: Record<string, string>,
 readonly trusted: string[],
 readonly lists: Record<string, string[]>,
 };
+export type DeployMarkerData = {
+readonly id: number,
+readonly site_id: number,
+readonly site_name: string,
+readonly started_at: string,
+readonly finished_at: string | null,
+readonly ref: string | null,
+readonly message: string | null,
+};
 export type DirectorySiteData = {
 readonly id: number,
 readonly name: string,
@@ -864,7 +874,7 @@ readonly client_name: string | null,
 export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
-export type InstanceFeature = 'mail_delivery';
+export type InstanceFeature = 'mail_delivery' | 'deploys';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -1767,6 +1777,7 @@ readonly event: Heptapod.Data.Ui.EventData | null,
 readonly note: string | null,
 readonly note_author: string | null,
 readonly notification_group: Heptapod.Data.Ui.IncidentNotificationGroupData | null,
+readonly deploy: Heptapod.Contracts.DeployMarkerData | null,
 };
 export type IncidentsIndexPageData = {
 readonly incidents: Heptapod.Data.Ui.IncidentListRowData[],
@@ -2088,6 +2099,7 @@ export type ResponseTimeSeriesData = {
 readonly key: Heptapod.Enums.ResponseTimeRange,
 readonly points: Heptapod.Data.Ui.ResponseTimeBucketData[],
 readonly recent_average_ms: number | null,
+readonly deploys: Heptapod.Contracts.DeployMarkerData[],
 };
 export type RunAllCheckData = {
 readonly check_id: number,
@@ -2342,6 +2354,7 @@ readonly check_settings: Heptapod.Data.Ui.CheckSettingsData[],
 readonly check_options: Heptapod.Data.Ui.CheckOptionData[],
 readonly repositories: Heptapod.Data.Ui.SiteRepositoryData[],
 readonly server: Heptapod.Addons.Servers.Data.SiteServerChoicesData | null,
+readonly deploy_grace_minutes: number | null,
 };
 export type SitesIndexPageData = {
 readonly sites: Heptapod.Data.Ui.SiteRowData[],
