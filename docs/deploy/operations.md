@@ -635,7 +635,7 @@ nginx (existing TLS server; place the `map` at `http` scope, not inside `server`
 ```nginx
 map $http_upgrade $connection_upgrade {
     default upgrade;
-    '' close;
+    '' '';
 }
 location / {
     proxy_http_version 1.1;
@@ -653,6 +653,12 @@ location / {
 
 The application limits HTTP preload links to four assets so page response headers fit
 nginx's default proxy buffer.
+
+Keep the empty `''` value: plain requests then carry no `Connection` header. With
+`Connection: close` (nginx's default without this map), the app closes the connection
+without reading the rest of a request body it refuses, such as an agent report over
+16 KiB. The resulting TCP reset can reach nginx before it reads the app's 413, and
+nginx then answers 502.
 
 Caddy:
 
