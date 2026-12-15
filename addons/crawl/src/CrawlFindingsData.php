@@ -33,6 +33,8 @@ final class CrawlFindingsData extends CheckHistoryData
         public readonly ?PaginationData $not_verifiable_pagination = null,
         public readonly int $ignored_count = 0,
         public readonly bool $ignored_view = false,
+        /** The findings' order (FindingsSort, `-` reversed); null for the stored order. */
+        public readonly ?string $findings_sort = null,
     ) {
         parent::__construct($check_type);
     }

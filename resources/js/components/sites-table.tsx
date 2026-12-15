@@ -48,7 +48,7 @@ export function useSiteSortColumns() {
         state: { header: t('Status'), sort: { key: 'status' } },
         name: { header: t('Site'), sort: { key: 'name' } },
         client_id: { header: t('Client'), sort: { key: 'client' } },
-        // The inventory only (Sites): a list of sites that need attention keeps its fixed order choices.
+        // Not on Status: its list of sites that need attention keeps its fixed order choices.
         uptime: {
             header: t('Uptime 30d'),
             sort: { key: 'uptime', firstDirection: 'ascending' },
@@ -234,6 +234,7 @@ export function SitesTable({
     showClient = true,
     attention = false,
     whyByDefault = true,
+    sortsUptime = !attention,
     sort,
     onSort,
     empty,
@@ -254,6 +255,8 @@ export function SitesTable({
     attention?: boolean;
     /** The Sites inventory leaves Why to Status unless the viewer switches the column on. */
     whyByDefault?: boolean;
+    /** Uptime 30d sorts: the inventory and a client's sites; Status keeps its fixed order choices. */
+    sortsUptime?: boolean;
     /** The server's current sort (`name`, `-client`, …); the matching header shows its direction. */
     sort?: string;
     onSort?: (sort: string) => void;
@@ -415,7 +418,7 @@ export function SitesTable({
             id: 'uptime',
             header: t('Uptime 30d'),
             title: t('30-day uptime'),
-            ...(attention ? {} : { sort: sortColumns.uptime.sort }),
+            ...(sortsUptime ? { sort: sortColumns.uptime.sort } : {}),
             align: 'end',
             cell: (site) => (
                 <span

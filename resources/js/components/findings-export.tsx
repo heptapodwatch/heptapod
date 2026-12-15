@@ -13,19 +13,23 @@ type Page = Heptapod.Contracts.PaginationData | null;
 
 /**
  * The findings card's Export (heptapod-ui-rules Exports) for one retained snapshot: All, and This page once a group has
- * more than one page. This page sends each group's own page parameters, so the server returns exactly the listed rows.
+ * more than one page. This page sends each group's own page parameters, so the server returns exactly the listed rows;
+ * the export keeps the stored order, so a list the viewer sorted offers no This page.
  */
 export function FindingsExport({
     context,
     run,
     findings,
     notVerifiable,
+    sorted = false,
 }: {
     context: FindingsExportContext;
     run: { id: number; endedAt: string };
     /** The findings group's page; null when the group is not paged. */
     findings: Page;
     notVerifiable: Page;
+    /** The findings are listed in an order of the viewer's choice (`findings_sort`). */
+    sorted?: boolean;
 }) {
     const { t } = useTranslation();
     const query = { run: run.id, observed_at: run.endedAt };
@@ -58,7 +62,7 @@ export function FindingsExport({
             count: total,
             url: (format) => context.url(format, query),
         },
-        ...(groups.some((page) => page.last_page > 1)
+        ...(!sorted && groups.some((page) => page.last_page > 1)
             ? [
                   {
                       key: 'page',

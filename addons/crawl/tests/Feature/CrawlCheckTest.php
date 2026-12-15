@@ -3236,3 +3236,48 @@ it('stops waiting for a Retry-After as soon as the run is cancelled', function (
         ->and(crawlRetryElapsed($started))->toBe(5.0)
         ->and(crawlRetryCount($token, 'ra-50'))->toBe(1);
 });
+
+it('sorts the broken links by since, result or found-on page and mixed content by found-on page, empty values last, and keeps the stored order otherwise', function (): void {
+    $snapshotFor = function (CheckKey $type): array {
+        $check = Check::factory()->create(['type' => $type]);
+        $run = CheckRun::factory()->for($check)->create(['result' => RunResult::Failed, 'summary' => 'broken_links.failed',
+            'started_at' => CarbonImmutable::parse('2026-10-28T11:00:00Z'), 'ended_at' => CarbonImmutable::parse('2026-10-28T11:02:00Z')]);
+        $check->update(['latest_run_id' => $run->id, 'latest_run_ended_at' => $run->ended_at]);
+        $snapshot = DB::table('crawl_snapshots')->insertGetId(['site_id' => $check->site_id, 'check_id' => $check->id, 'run_id' => $run->id,
+            'claim_token' => (string) Str::uuid(), 'run_ended_at' => $run->ended_at, 'collected_at' => $run->ended_at, 'settings' => '{}', 'truncated' => false,
+            'observed_urls' => '[]', 'observed_pages' => '[]', 'discovered_urls' => '[]', 'discovery_complete' => true, 'evaluated_finding_ids' => '[]',
+            'site_url' => 'https://sort.example.test', 'target_fingerprint' => str_repeat('a', 64), 'classification_policy_version' => 1]);
+
+        return [$check, $snapshot];
+    };
+    [$links, $linksSnapshot] = $snapshotFor(CheckKey::BrokenLinks);
+    foreach ([['/a', 404, null, '2026-10-20T00:00:00Z', '/z'], ['/b', 500, null, '2026-10-25T00:00:00Z', '/m'], ['/c', 410, null, null, null],
+        ['/d', null, 'unchecked (timeout)', null, '/a']] as [$path, $status, $error, $since, $foundOn]) {
+        DB::table('crawl_findings')->insert(['snapshot_id' => $linksSnapshot, 'crawled_url' => 'https://sort.example.test'.$path, 'relative_crawled_url' => $path,
+            'status_code' => $status, 'error_message' => $error, 'type' => 'link', 'internal' => true, 'failing_since' => $since,
+            'found_on_url' => $foundOn === null ? null : 'https://sort.example.test'.$foundOn]);
+    }
+    [$mixed, $mixedSnapshot] = $snapshotFor(CheckKey::MixedContent);
+    foreach (['/z', '/a'] as $foundOn) {
+        DB::table('mixed_content_findings')->insert(['snapshot_id' => $mixedSnapshot, 'element_name' => 'img', 'mixed_content_url' => 'http://cdn.example.test'.$foundOn.'.png',
+            'source_url' => 'https://sort.example.test'.$foundOn, 'found_on_url' => 'https://sort.example.test'.$foundOn]);
+    }
+    $this->actingAs(User::factory()->owner()->create());
+    $read = function (Check $check, string $query): array {
+        $history = $this->get(route('sites.checks.show', ['site' => $check->site_id, 'check' => $check->id]).$query)->assertOk()->inertiaProps('history');
+
+        return [$history['findings_sort'], array_map(static fn (array $finding): string => (string) parse_url($finding['url'], PHP_URL_PATH), $history['findings'])];
+    };
+
+    expect($read($links, ''))->toBe([null, ['/a', '/b', '/c', '/d']])
+        ->and($read($links, '?findings_sort=since'))->toBe(['since', ['/b', '/a', '/c', '/d']])
+        ->and($read($links, '?findings_sort=-since'))->toBe(['-since', ['/a', '/b', '/c', '/d']])
+        ->and($read($links, '?findings_sort=result'))->toBe(['result', ['/a', '/c', '/b', '/d']])
+        ->and($read($links, '?findings_sort=-result'))->toBe(['-result', ['/b', '/c', '/a', '/d']])
+        ->and($read($links, '?findings_sort=found_on'))->toBe(['found_on', ['/d', '/b', '/a', '/c']])
+        ->and($read($links, '?findings_sort=-found_on'))->toBe(['-found_on', ['/a', '/b', '/d', '/c']])
+        ->and($read($mixed, '?findings_sort=found_on'))->toBe(['found_on', ['/a.png', '/z.png']])
+        // Mixed content has no Since column: the stored order.
+        ->and($read($mixed, '?findings_sort=since'))->toBe([null, ['/z.png', '/a.png']]);
+    $this->get(route('sites.checks.show', ['site' => $links->site_id, 'check' => $links->id]).'?findings_sort=link_text')->assertSessionHasErrors('findings_sort');
+});

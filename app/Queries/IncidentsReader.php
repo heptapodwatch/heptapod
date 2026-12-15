@@ -63,6 +63,12 @@ final readonly class IncidentsReader
     /** The Incidents list and its export show open and resolved incidents unless the URL asks for one of them. */
     public const string DefaultStatus = 'all';
 
+    /**
+     * The list's sort keys; `-key` reverses one. `state` lists open first, `started` the newest start first, `duration`
+     * the longest first (an open incident up to now). Ties go by the newest start, then type and id.
+     */
+    public const array Sorts = ['state', 'started', 'duration'];
+
     public function __construct(private ServersAccess $servers, private SitePolicy $policy, private NotificationEventTypes $notificationTypes, private CheckRunPresentations $presentations, private EventPresenter $eventPresenter, private ListPaging $paging) {}
 
     /** @return Builder<Incident> */
@@ -232,7 +238,18 @@ final readonly class IncidentsReader
             $history->where(static fn (QueryBuilderBase $period) => $period->where('started_at', '>=', CarbonImmutable::now('UTC')->subDays(30)->format('Y-m-d H:i:s.uP'))->orWhereNull('resolved_at'));
         }
 
-        return $history->orderByRaw('resolved_at IS NOT NULL')->orderByDesc('started_at')->orderBy('type')->orderByDesc('id');
+        $sort = self::sort($filters);
+        $reversed = str_starts_with($sort, '-');
+        match (ltrim($sort, '-')) {
+            'state' => $history->orderByRaw('resolved_at IS NOT NULL'.($reversed ? ' DESC' : '')),
+            'started' => $history->orderBy('started_at', $reversed ? 'asc' : 'desc'),
+            // One clock value for every open incident, so the open ones order by their start.
+            'duration' => $history->orderByRaw('coalesce(resolved_at, ?::timestamptz) - started_at '.($reversed ? 'ASC' : 'DESC'),
+                [CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.uP')]),
+            default => throw new \LogicException('Incident sort must be validated.'),
+        };
+
+        return $history->orderByDesc('started_at')->orderBy('type')->orderByDesc('id');
     }
 
     /** The site branch of history(): the visible sites' incidents, narrowed by the filters only site incidents have. */
@@ -253,6 +270,14 @@ final readonly class IncidentsReader
         }
 
         return $query;
+    }
+
+    /** The list's order: the request's `sort` (Sorts, a leading minus reverses one), else open first. */
+    public static function sort(ListFilters $filters): string
+    {
+        $sort = $filters->parameter('sort');
+
+        return is_string($sort) ? $sort : 'state';
     }
 
     /** @return array{list<IncidentListRowData>, PaginationData} */

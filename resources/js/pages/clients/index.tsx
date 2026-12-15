@@ -5,7 +5,11 @@ import {
     ListFilterBar,
     withFilterValues,
 } from '@/components/list-filter-bar';
-import { ListTable } from '@/components/list-table';
+import {
+    ListSortSelect,
+    ListTable,
+    type ListSort,
+} from '@/components/list-table';
 import {
     useLiveSearch,
     type LiveSearchVisitOptions,
@@ -39,6 +43,7 @@ export default function ClientsIndex({
     clients,
     clients_pagination: latestPagination,
     filters,
+    sort,
     can_manage,
 }: Heptapod.Data.Ui.ClientsIndexPageData) {
     const { t } = useTranslation();
@@ -46,11 +51,25 @@ export default function ClientsIndex({
     const state = filters.state?.value;
     const { search, changeSearch, cancelPendingSearch } = useLiveSearch(
         filters.search?.value ?? '',
-        (search, options) => visit({ search }, options),
+        (search, options) => visit({ search }, sort, options),
     );
     const draftFilters = withFilterValues(filters, { search: search || null });
+    // The list's server sorts (ClientsReader::Sorts), shared by its headers and the FilterBar's Sort.
+    const sortColumns = {
+        client: { header: t('Client'), sort: { key: 'name' } },
+        sites: {
+            header: t('Sites monitored'),
+            sort: { key: 'sites', firstDirection: 'descending' },
+        },
+        status: { header: t('Status'), sort: { key: 'status' } },
+        open_incidents: {
+            header: t('Open incidents'),
+            sort: { key: 'open_incidents', firstDirection: 'descending' },
+        },
+    } satisfies Record<string, { header: string; sort: ListSort }>;
     const visit = (
         changes: Record<string, string | null>,
+        nextSort = sort,
         searchOptions: LiveSearchVisitOptions = {},
     ) => {
         cancelPendingSearch();
@@ -66,10 +85,11 @@ export default function ClientsIndex({
                             value && value !== filters[key]?.default,
                     ),
                 ),
+                sort: nextSort,
             },
             {
                 ...searchOptions,
-                only: ['clients', 'clients_pagination', 'filters'],
+                only: ['clients', 'clients_pagination', 'filters', 'sort'],
                 preserveState: true,
                 preserveScroll: true,
             },
@@ -174,6 +194,13 @@ export default function ClientsIndex({
                             : visit(changes)
                     }
                     onClearFilters={() => visit(filterDefaults(filters))}
+                    sort={
+                        <ListSortSelect
+                            columns={Object.values(sortColumns)}
+                            sort={sort}
+                            onSort={(nextSort) => visit({}, nextSort)}
+                        />
+                    }
                 />
                 <PendingChanges
                     count={buffered.pendingCount}
@@ -186,7 +213,7 @@ export default function ClientsIndex({
                     columns={[
                         {
                             id: 'client',
-                            header: t('Client'),
+                            ...sortColumns.client,
                             content: 'name',
                             cell: ({ client }) => (
                                 <EntityLink
@@ -198,7 +225,7 @@ export default function ClientsIndex({
                         },
                         {
                             id: 'sites',
-                            header: t('Sites monitored'),
+                            ...sortColumns.sites,
                             align: 'end',
                             cell: ({ summary }) => (
                                 <span className="font-mono tabular-nums">
@@ -208,13 +235,13 @@ export default function ClientsIndex({
                         },
                         {
                             id: 'status',
-                            header: t('Status'),
+                            ...sortColumns.status,
                             align: 'end',
                             cell: ({ summary }) => statusSummary(summary),
                         },
                         {
                             id: 'open_incidents',
-                            header: t('Open incidents'),
+                            ...sortColumns.open_incidents,
                             align: 'end',
                             cell: ({ summary }) => (
                                 <span className="font-mono tabular-nums">
@@ -291,6 +318,8 @@ export default function ClientsIndex({
                         formattedCount: format.number(clients_pagination.total),
                     })}
                     pagination={clients_pagination}
+                    sort={sort}
+                    onSort={(nextSort) => visit({}, nextSort)}
                 />
             </PageContainer>
         </>

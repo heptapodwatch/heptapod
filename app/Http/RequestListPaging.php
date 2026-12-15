@@ -44,6 +44,13 @@ final readonly class RequestListPaging implements ListPaging
         return $paginator->withQueryString();
     }
 
+    public function sort(string $list, array $keys): ?string
+    {
+        $sort = request()->query($list.'_sort');
+
+        return is_string($sort) && in_array(ltrim($sort, '-'), $keys, true) ? $sort : null;
+    }
+
     /** `page` sizes with `per_page`; a list's own `<list>_page` with `<list>_per_page`. */
     private function sizeParameter(string $list, string $pageName): string
     {

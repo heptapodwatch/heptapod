@@ -17,6 +17,7 @@ use Heptapod\Http\ListPageSize;
 use Heptapod\Models\User;
 use Heptapod\Queries\IncidentsReader;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 /** @phpstan-import-type Filter from ListFilters */
@@ -35,6 +36,7 @@ final class IncidentsFilterRequest extends FormRequest
         return ListFilters::rules($this->definition(), 'filter') + [
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', Rule::in(ListPageSize::Sizes)],
+            'sort' => ['sometimes', 'string', Rule::in([...IncidentsReader::Sorts, ...array_map(static fn (string $key): string => '-'.$key, IncidentsReader::Sorts)])],
         ];
     }
 
@@ -45,7 +47,8 @@ final class IncidentsFilterRequest extends FormRequest
             throw new \LogicException('Expected a validated incident filter array.');
         }
 
-        return ListFilters::fromValidated($this->definition(), $values);
+        // The sort travels with the filters (ListFilters::parameter), so the list and its export read one order.
+        return ListFilters::fromValidated($this->definition(), $values + Arr::only($this->validated(), ['sort']));
     }
 
     /**

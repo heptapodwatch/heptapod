@@ -148,6 +148,7 @@ function incidents(values: {
     render(
         <IncidentsIndex
             incidents={[]}
+            sort="state"
             filters={filters}
             incidents_pagination={pagination}
             open_count={0}

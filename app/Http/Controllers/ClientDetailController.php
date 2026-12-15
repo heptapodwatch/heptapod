@@ -11,10 +11,12 @@ use Heptapod\Data\Ui\DashboardTilesData;
 use Heptapod\Enums\Capability;
 use Heptapod\Models\User;
 use Heptapod\Queries\ClientsReader;
+use Heptapod\Queries\SitesReader;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\LaravelData\Lazy;
@@ -23,7 +25,12 @@ final class ClientDetailController extends Controller
 {
     public function __invoke(#[CurrentUser] User $user, Request $request, int $client, ClientsReader $reader): Response|RedirectResponse
     {
-        Validator::make($request->all(), ['page' => ['sometimes', 'integer', 'min:1']])->validate();
+        // Every Sites list order is known here; sitePage() lists by status where this table has no such column.
+        $sorts = [...SitesReader::Sorts, 'uptime', 'deploys'];
+        /** @var array{sort?: string} $validated */
+        $validated = Validator::make($request->all(), ['page' => ['sometimes', 'integer', 'min:1'],
+            'sort' => ['sometimes', 'string', Rule::in([...$sorts, ...array_map(static fn (string $key): string => '-'.$key, $sorts)])]])->validate();
+        $sort = $validated['sort'] ?? 'status';
 
         // Eager, so a missing or hidden client 404s first; the closure keeps nested partials (client.name) resolving the whole client.
         $clientData = $reader->client($user, $client);
@@ -36,8 +43,8 @@ final class ClientDetailController extends Controller
                 .($tab === 'messages' && $clientData->is_internal ? '' : '#'.$tab), 301);
         }
         $sitePage = null;
-        $getSites = static function () use ($reader, $user, $client, &$sitePage): array {
-            return $sitePage ??= $reader->sitePage($user, $client);
+        $getSites = static function () use ($reader, $user, $client, $sort, &$sitePage): array {
+            return $sitePage ??= $reader->sitePage($user, $client, $sort);
         };
 
         return Inertia::render('clients/show', new ClientDetailPageData(
@@ -45,6 +52,8 @@ final class ClientDetailController extends Controller
             summary: Lazy::closure(static fn (): DashboardTilesData => $reader->summary($user, $client)),
             sites: Lazy::closure(static fn (): array => $getSites()['sites']),
             sites_pagination: Lazy::closure(static fn (): PaginationData => $getSites()['pagination']),
+            // The order the sites were read with: one without a column here falls back to status.
+            sort: Lazy::closure(static fn (): string => $getSites()['sort']),
             incidents: Lazy::closure(static fn (): array => $reader->incidents($user, $client)),
             can_manage: Lazy::closure(static fn (): bool => Capability::Manage->allows($user)),
         ));

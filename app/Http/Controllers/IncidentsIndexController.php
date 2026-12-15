@@ -31,6 +31,7 @@ final class IncidentsIndexController extends Controller
             open_count: Lazy::closure(static fn (): int => $reader->openCount($user, $filters)),
             types: $reader->types($user, $filters),
             filters: Lazy::closure(static fn (): array => $filters->data()),
+            sort: IncidentsReader::sort($filters),
             summary: Lazy::closure(static fn (): IncidentSummaryData => $reader->summary($user)),
         ));
     }

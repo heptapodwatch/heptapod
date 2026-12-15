@@ -101,6 +101,7 @@ function renderIncidents(
                 <IncidentsIndex
                     incidents={[...incidents.map(siteRow), ...others]}
                     open_count={0}
+                    sort="state"
                     types={
                         others.length > 0
                             ? ['site', 'server', 'system']
@@ -369,6 +370,7 @@ it('keeps the Open count with the shown rows until the buffered changes are appl
                 <IncidentsIndex
                     incidents={incidents}
                     open_count={openCount}
+                    sort="state"
                     types={['site']}
                     filters={{
                         status: listFilter('segmented', 'Status', {

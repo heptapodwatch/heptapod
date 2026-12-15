@@ -16,6 +16,7 @@ use Heptapod\Queries\SiteSearch;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\LaravelData\Lazy;
@@ -42,11 +43,13 @@ final class ClientsIndexController extends Controller
                         throw new \LogicException('Client state filter must be validated.');
                     }
                 })],
-        ], ['page' => ['sometimes', 'integer', 'min:1']], nested: 'filter');
+        ], ['page' => ['sometimes', 'integer', 'min:1'], 'sort' => ['sometimes', 'string', Rule::in([...ClientsReader::Sorts, ...array_map(static fn (string $key): string => '-'.$key, ClientsReader::Sorts)])]], nested: 'filter');
+        $requestedSort = $filters->parameter('sort');
+        $sort = is_string($requestedSort) ? $requestedSort : 'status';
 
         $page = null;
-        $read = static function () use ($reader, $user, $filters, &$page): array {
-            return $page ??= $reader->index($user, $filters);
+        $read = static function () use ($reader, $user, $filters, $sort, &$page): array {
+            return $page ??= $reader->index($user, $filters, $sort);
         };
 
         return Inertia::render('clients/index', new ClientsIndexPageData(
@@ -54,6 +57,7 @@ final class ClientsIndexController extends Controller
             clients_pagination: Lazy::closure(static fn (): PaginationData => $read()['pagination']),
             // The filters the list was read with: a search that matched nothing lists its similar matches.
             filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
+            sort: $sort,
             can_manage: Capability::Manage->allows($user),
         ));
     }

@@ -11,6 +11,7 @@ use Heptapod\Contracts\Findings\AvailableFindingsSnapshot;
 use Heptapod\Contracts\Findings\FindingsFilter;
 use Heptapod\Contracts\Findings\FindingsPage;
 use Heptapod\Contracts\Findings\FindingsPosition;
+use Heptapod\Contracts\Findings\FindingsSort;
 use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
@@ -280,6 +281,17 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             // Not-verifiable rows that are not ignored have their own group.
             $findingQuery->whereRaw(LinkClassificationPolicy::verifiableSql($legacy));
         }
+        $sort = $this->paging->sort('findings', $mixed ? [FindingsSort::FoundOn->value] : array_column(FindingsSort::cases(), 'value'));
+        if ($sort !== null) {
+            $reversed = str_starts_with($sort, '-');
+            // Newest first is Since's first order; a finding without the value comes last either way.
+            [$column, $first] = match (FindingsSort::from(ltrim($sort, '-'))) {
+                FindingsSort::Since => ['failing_since', 'DESC'],
+                FindingsSort::Result => ['status_code', 'ASC'],
+                FindingsSort::FoundOn => ['found_on_url', 'ASC'],
+            };
+            $findingQuery->orderByRaw($column.' '.($reversed ? ($first === 'ASC' ? 'DESC' : 'ASC') : $first).' NULLS LAST');
+        }
         $findingsPage = $this->paging->paginate($findingQuery->orderBy('id'), 'findings');
         $rows = collect($findingsPage->items());
         $notVerifiableQuery = DB::table('crawl_findings')->where('snapshot_id', $latest->id)
@@ -367,7 +379,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
         $settings = json_decode($latest->settings, true, flags: JSON_THROW_ON_ERROR);
 
         return new CrawlFindingsData($mixed ? CheckKey::MixedContent : CheckKey::BrokenLinks,
-            CarbonImmutable::parse($latest->run_ended_at)->utc()->toIso8601String(), $latest->time_limit_reached, $latest->page_cap_reached, $latest->resource_cap_reached, $settings['max_pages'] ?? 0, $findings, $weekly, new RunReference($latest->run_id, CarbonImmutable::parse($latest->run_ended_at)), PaginationData::fromPaginator($findingsPage), $notVerifiable, PaginationData::fromPaginator($notVerifiablePage), count($ignored), $ignoredView);
+            CarbonImmutable::parse($latest->run_ended_at)->utc()->toIso8601String(), $latest->time_limit_reached, $latest->page_cap_reached, $latest->resource_cap_reached, $settings['max_pages'] ?? 0, $findings, $weekly, new RunReference($latest->run_id, CarbonImmutable::parse($latest->run_ended_at)), PaginationData::fromPaginator($findingsPage), $notVerifiable, PaginationData::fromPaginator($notVerifiablePage), count($ignored), $ignoredView, $sort);
     }
 
     private function whitelist(int $siteId): ?CrawlWhitelist
