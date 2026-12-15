@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { LiveProvider } from './live-provider';
+import { stubServer } from '@/test/fake-server';
 
 const { subscribed, setStreamStatus, requestCatchUp, joined, left } =
     vi.hoisted(() => ({
@@ -31,7 +32,8 @@ vi.mock('@laravel/echo-react', () => {
         useConnectionStatus: () => 'connected',
     };
 });
-vi.mock('@inertiajs/react', () => ({
+vi.mock('@inertiajs/react', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { on: () => () => {}, flushAll: vi.fn() },
     usePage: () => ({ props: { liveChannels: ['instance', 'client.2'] } }),
 }));
@@ -88,11 +90,12 @@ it.each([
         meta.name = 'heptapod-rendered-at';
         meta.content = '1790000000000';
         document.head.append(meta);
-        const fetch = vi.fn(async () => Response.json({ changed }));
-        vi.stubGlobal('fetch', fetch);
+        const server = stubServer(
+            vi.fn(async (_url: string) => Response.json({ changed })),
+        );
         const { unmount } = render(<LiveProvider>ready</LiveProvider>);
         await act(async () => subscribed.forEach((callback) => callback()));
-        expect(fetch).toHaveBeenCalledWith(
+        expect(server).toHaveBeenCalledWith(
             '/live/changes?since=1790000000000',
             expect.anything(),
         );

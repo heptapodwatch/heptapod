@@ -62,7 +62,6 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'csrfToken' => Inertia::always(static fn (): string => $request->session()->token()),
             'locale' => app()->getLocale(),
             'supportedLocales' => Inertia::once(static function (): array {
                 /** @var list<string> $supported */

@@ -16,7 +16,7 @@ import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { useHttpRequest } from '@/hooks/use-http-request';
+import { fetchFile, useHttpRequest } from '@/hooks/use-http-request';
 import { preview as previewRoute } from '@/routes/settings/email';
 
 /** A logo with the size Branded mail renders it at: 24 px high, or less when a wide logo hits the 200 px width cap. */
@@ -131,13 +131,8 @@ export function useSavedLogo(url: string | null): File | null {
             setFile(null);
             return;
         }
-        void fetch(url, { headers: { Accept: 'image/*' } })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error(`Saved mail logo ${response.status}`);
-                }
-                return response.blob();
-            })
+        void fetchFile(url, 'image/*', t, 'errors.logo_load_failed')
+            .then((response) => response.blob())
             .then((blob) => {
                 if (active) {
                     setFile(

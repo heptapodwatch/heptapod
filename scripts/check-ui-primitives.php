@@ -297,6 +297,13 @@ foreach ($files as $path) {
             $failures[] = sprintf('%s:%d: useHttp from @inertiajs/react resolves a 422 as success; use useHttpRequest from @/hooks/use-http-request', $path, substr_count($source, "\n", 0, $offset) + 1);
         }
     }
+    // JSON requests go through useHttpRequest (CSRF, 422 errors, prefetch invalidation); a file download through fetchFile.
+    if (! str_starts_with($path, 'resources/js/test/') && $path !== 'resources/js/hooks/use-http-request.ts'
+        && preg_match_all('~(?<![\w.])fetch\s*\(~', $source, $matches, PREG_OFFSET_CAPTURE) > 0) {
+        foreach ($matches[0] as [, $offset]) {
+            $failures[] = sprintf('%s:%d: raw fetch(); use useHttpRequest, or fetchFile for a file, from @/hooks/use-http-request', $path, substr_count($source, "\n", 0, $offset) + 1);
+        }
+    }
     // SheetForm owns initial focus and records the opener when it opens; an autoFocus child moves focus first, so the
     // sheet can no longer return focus to its opener on close.
     if (str_contains($source, '<SheetForm') && preg_match_all('~\bautoFocus\b~', $source, $matches, PREG_OFFSET_CAPTURE) > 0) {

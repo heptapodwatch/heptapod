@@ -9,10 +9,13 @@ import {
     setStreamStatus,
     type LiveSignal,
 } from '@/lib/live-store';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import { changes } from '@/routes/live';
 
 /** Catches up only when the server saw a change between this page's render and the first subscription. */
-async function catchUpSinceRender() {
+async function catchUpSinceRender(
+    read: (url: string) => Promise<{ changed: boolean }>,
+) {
     const since = document.querySelector<HTMLMetaElement>(
         'meta[name="heptapod-rendered-at"]',
     )?.content;
@@ -20,14 +23,7 @@ async function catchUpSinceRender() {
     // A failed check still reports its error, but the views reload as if a change was seen.
     let changed = true;
     try {
-        const response = await fetch(changes.url({ query: { since } }), {
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
-        });
-        if (!response.ok) {
-            throw new Error(`Live change check failed: ${response.status}`);
-        }
-        ({ changed } = (await response.json()) as { changed: boolean });
+        ({ changed } = await read(changes.url({ query: { since } })));
     } catch {
         setStreamStatus('lost');
     } finally {
@@ -42,6 +38,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     const { liveChannels } = usePage().props;
     const connected = useConnectionStatus() === 'connected';
     const channels = liveChannels.join(',');
+    const { get: readChanges } = useHttpRequest<
+        Record<string, never>,
+        { changed: boolean }
+    >();
 
     useEffect(() => router.on('success', markLiveDataFresh), []);
 
@@ -80,7 +80,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
                     if (pending.size === 0) {
                         window.clearTimeout(lost);
                         if (setStreamStatus('connected'))
-                            void catchUpSinceRender();
+                            void catchUpSinceRender(readChanges);
                         // A reconnect may have missed changes; the views reload, the prefetched pages go.
                         else router.flushAll();
                     }
@@ -94,7 +94,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
             window.clearTimeout(lost);
             names.forEach((name) => echo().leaveChannel(`presence-${name}`));
         };
-    }, [channels, connected]);
+    }, [channels, connected, readChanges]);
 
     return children;
 }

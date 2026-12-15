@@ -19,7 +19,7 @@ import {
 } from '@/fixtures/design';
 import { router } from '@inertiajs/react';
 import i18n from '@/lib/i18n';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
@@ -45,7 +45,7 @@ vi.mock('@/components/alert-sensitivity-form', () => ({
 }));
 HTMLElement.prototype.scrollIntoView = vi.fn();
 beforeEach(() => {
-    stubPickerFetch({ clients });
+    stubPickerServer({ clients });
     vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -306,7 +306,6 @@ it('saves a check from its settings row without submitting or discarding the sit
 });
 
 it('checks only a changed address on blur and includes the current site in the probe', async () => {
-    document.cookie = 'XSRF-TOKEN=test';
     const fetchProbe = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({
@@ -317,7 +316,7 @@ it('checks only a changed address on blur and includes the current site in the p
             recommended_checks: [],
         }),
     });
-    stubPickerFetch({ clients }, fetchProbe);
+    stubPickerServer({ clients }, fetchProbe);
     const site = sites[0]!;
     const sensitivity = {
         alert_after_minutes: 5,

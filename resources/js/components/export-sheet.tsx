@@ -19,7 +19,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Sheet } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { useFormat } from '@/hooks/use-format';
-import { httpResponseMessage } from '@/hooks/use-http-request';
+import { fetchFile, HttpFileError } from '@/hooks/use-http-request';
 
 type ExportFormat = Heptapod.Enums.ExportFormat;
 
@@ -63,12 +63,6 @@ function filenameFromDisposition(
     }
     const plain = /filename="?([^";]+)"?/i.exec(header);
     return plain?.[1]?.trim() || fallback;
-}
-
-class ExportFetchError extends Error {
-    constructor(message: string) {
-        super(message);
-    }
 }
 
 /**
@@ -123,30 +117,8 @@ export function ExportButton({
             JSON.stringify({ format, scope: scope.key } satisfies Remembered),
         );
 
-    const requestExport = async (): Promise<Response> => {
-        let response: Response;
-        try {
-            response = await fetch(scope.url(format), {
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' },
-            });
-        } catch {
-            throw new ExportFetchError(t('errors.network'));
-        }
-        if (!response.ok) {
-            const payload: { message?: string; code?: string } | null =
-                await response.json().catch(() => null);
-            throw new ExportFetchError(
-                httpResponseMessage(
-                    response.status,
-                    payload,
-                    t,
-                    'export.failed',
-                ),
-            );
-        }
-        return response;
-    };
+    const requestExport = () =>
+        fetchFile(scope.url(format), 'application/json', t, 'export.failed');
 
     const download = async () => {
         remember();
@@ -170,7 +142,7 @@ export function ExportButton({
             setOpen(false);
         } catch (error: unknown) {
             setExportError(
-                error instanceof ExportFetchError
+                error instanceof HttpFileError
                     ? error.message
                     : t('export.failed'),
             );
@@ -193,7 +165,7 @@ export function ExportButton({
             setManualText(value);
         } catch (error: unknown) {
             setExportError(
-                error instanceof ExportFetchError
+                error instanceof HttpFileError
                     ? error.message
                     : t('export.failed'),
             );

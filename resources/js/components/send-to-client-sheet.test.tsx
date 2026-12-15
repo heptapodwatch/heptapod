@@ -17,6 +17,8 @@ const requests: {
 }[] = [];
 /** The send's answer: the server's 201, or its 422 refusal. */
 let sendResponse: HttpResponse;
+/** The client's channels the sheet reads on opening. */
+let clientChannels: unknown[];
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { on: () => () => {}, visit: vi.fn(), flushAll: vi.fn() },
@@ -28,6 +30,9 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
 }));
 /** The real Inertia useHttp over a fake transport: what the server answers is all that is faked. */
 function fakeTransport(config: HttpRequestConfig): Promise<HttpResponse> {
+    if (config.method === 'get') {
+        return Promise.resolve(json(200, { channels: clientChannels }));
+    }
     requests.push({
         url: config.url,
         body: JSON.parse(String(config.data)),
@@ -89,19 +94,11 @@ beforeEach(() => {
             disconnect() {}
         },
     );
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => ({
-            ok: true,
-            json: async () => ({
-                channels: [
-                    channel(1, 'office@client.test', 'active'),
-                    channel(2, 'thomas@client.test', 'paused'),
-                    channel(3, '', 'active', 'slack'),
-                ],
-            }),
-        })),
-    );
+    clientChannels = [
+        channel(1, 'office@client.test', 'active'),
+        channel(2, 'thomas@client.test', 'paused'),
+        channel(3, '', 'active', 'slack'),
+    ];
 });
 afterEach(() => {
     cleanup();
@@ -261,13 +258,7 @@ it('sends again only to a failed one-off address, with the note and design kept'
 });
 
 it('refuses to send without a recipient', async () => {
-    vi.stubGlobal(
-        'fetch',
-        vi.fn(async () => ({
-            ok: true,
-            json: async () => ({ channels: [] }),
-        })),
-    );
+    clientChannels = [];
     render(
         <SendToClientSheet
             open

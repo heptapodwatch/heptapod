@@ -7,11 +7,11 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ClientMessagesList } from '@/components/client-messages-list';
+import { stubServer } from '@/test/fake-server';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     router: { on: () => () => {}, visit: vi.fn() },
-    useHttp: () => ({}),
     usePage: () => ({
         props: { timezone: 'UTC', locale: 'en', exportRowLimit: 10000 },
     }),
@@ -47,8 +47,7 @@ beforeEach(() => {
             disconnect() {}
         },
     );
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async (url: string) => ({
             ok: true,
             json: async () =>
@@ -69,23 +68,24 @@ afterEach(() => {
 it('opens the message as sent and exports its stored attachment from the row', async () => {
     const createObjectURL = vi.fn(() => 'blob:attachment');
     const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', {
-        ...URL,
-        createObjectURL,
-        revokeObjectURL,
-    });
-    const baseFetch = globalThis.fetch;
-    const downloadFetch = vi.fn(async (url: string, init?: RequestInit) =>
-        url.includes('/attachment.csv')
-            ? ({
-                  ok: true,
-                  headers: new Headers({
-                      'content-disposition':
-                          'attachment; filename="findings.csv"',
-                  }),
-                  blob: async () => new Blob(['URL\n'], { type: 'text/csv' }),
-              } as Response)
-            : baseFetch(url, init),
+    // Still a constructor: Inertia's HTTP client builds request URLs with it.
+    vi.stubGlobal(
+        'URL',
+        class extends URL {
+            static override createObjectURL = createObjectURL;
+            static override revokeObjectURL = revokeObjectURL;
+        },
+    );
+    const downloadFetch = vi.fn<typeof fetch>(
+        async () =>
+            ({
+                ok: true,
+                headers: new Headers({
+                    'content-disposition':
+                        'attachment; filename="findings.csv"',
+                }),
+                blob: async () => new Blob(['URL\n'], { type: 'text/csv' }),
+            }) as Response,
     );
     vi.stubGlobal('fetch', downloadFetch);
     render(<ClientMessagesList client={{ id: 3, name: 'Müller GmbH' }} />);
@@ -103,17 +103,16 @@ it('opens the message as sent and exports its stored attachment from the row', a
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:attachment');
 
     // A refused download keeps the Export sheet open and surfaces the server's localized message inline.
-    const refusedFetch = vi.fn(async (url: string, init?: RequestInit) =>
-        url.includes('/attachment.csv')
-            ? ({
-                  ok: false,
-                  status: 410,
-                  json: async () => ({
-                      message: 'Snapshot expired before download.',
-                      code: 'findings_snapshot_expired',
-                  }),
-              } as Response)
-            : baseFetch(url, init),
+    const refusedFetch = vi.fn<typeof fetch>(
+        async () =>
+            ({
+                ok: false,
+                status: 410,
+                json: async () => ({
+                    message: 'Snapshot expired before download.',
+                    code: 'findings_snapshot_expired',
+                }),
+            }) as Response,
     );
     vi.stubGlobal('fetch', refusedFetch);
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -138,10 +137,8 @@ it('opens the message as sent and exports its stored attachment from the row', a
             }
         },
     );
-    const fetchExport = vi.fn(async (url: string, init?: RequestInit) =>
-        url.includes('/attachment.')
-            ? ({ ok: true, text: async () => '| URL |' } as Response)
-            : baseFetch(url, init),
+    const fetchExport = vi.fn<typeof fetch>(
+        async () => ({ ok: true, text: async () => '| URL |' }) as Response,
     );
     vi.stubGlobal('fetch', fetchExport);
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
@@ -185,8 +182,7 @@ it('shows each delivery outcome with the shared status tone', async () => {
         kind: 'alert' as const,
         state: state as Heptapod.Enums.DeliveryOutcome,
     }));
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async () => ({
             ok: true,
             json: async () => ({ rows, next_before: null, can_send: true }),
@@ -202,8 +198,7 @@ it('shows each delivery outcome with the shared status tone', async () => {
 });
 
 it('says why an automatic alert was not sent', async () => {
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async () => ({
             ok: true,
             json: async () => ({
@@ -244,7 +239,7 @@ it('prevents concurrent older-page loads from duplicating rows', async () => {
             }),
         });
     });
-    vi.stubGlobal('fetch', fetchMock);
+    stubServer(fetchMock);
     render(<ClientMessagesList client={{ id: 3, name: 'Müller GmbH' }} />);
     const olderButton = (await screen.findByRole('button', {
         name: 'client_messages.list.older',

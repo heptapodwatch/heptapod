@@ -153,6 +153,10 @@ The confirm button names the action with its record ("Delete window", "Revoke to
 
 One `ExportButton` per surface, never inside a menu. Every format comes from the server; the browser never builds export text. CSV never drops rows: past the limit the export is refused with a hint to narrow the filters.
 
+## Email previews
+
+A mail the server rendered shows as `EmailPreview`: its subject, then its HTML in a sandboxed frame. Mail appearance alone draws its own frame: a mail client's From and Subject rows and a forced colour scheme.
+
 ## Runs
 
 - A run is queued, running or just-finished work (check run, import, backup). Only `resources/js/components/run-family.tsx` draws one.

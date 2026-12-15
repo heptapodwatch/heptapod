@@ -2,6 +2,7 @@ import type { Page } from '@inertiajs/core';
 import i18n from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import { onLiveSignal, useStreamState, type RunState } from '@/lib/live-store';
 import { show as attemptShow } from '@/routes/sites/checks/attempts';
 
@@ -92,28 +93,23 @@ export function useRequestedRun(siteId: number, checkId: number | null) {
     // A run.finished sent while this tab was disconnected is never replayed. After every reconnect and every
     // live data reload, a still-running attempt is read back from its durable state by its id.
     const reconnected = useStreamState('reconnected');
+    const { get: readAttempt, cancel: cancelAttempt } = useHttpRequest<
+        Record<string, never>,
+        AttemptState
+    >();
     const dataFrom = useStreamState('dataFrom');
     const runningAttemptId = state.phase === 'running' ? state.attemptId : null;
     useEffect(() => {
         if (runningAttemptId === null || checkId === null) return;
-        const controller = new AbortController();
+        let active = true;
         void (async () => {
-            const response = await fetch(
+            const attempt = await readAttempt(
                 attemptShow.url({
                     site: siteId,
                     check: checkId,
                     attempt: runningAttemptId,
                 }),
-                {
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
-                    signal: controller.signal,
-                },
             );
-            if (!response.ok) {
-                throw new Error(`Run attempt state failed: ${response.status}`);
-            }
-            const attempt = (await response.json()) as AttemptState;
             const state = current.current;
             if (
                 !attempt.terminal ||
@@ -130,12 +126,13 @@ export function useRequestedRun(siteId: number, checkId: number | null) {
                 result: attempt.result,
             });
         })().catch(() => {
-            if (!controller.signal.aborted) {
-                toast.warning(i18n.t('errors.run_poll_failed'));
-            }
+            if (active) toast.warning(i18n.t('errors.run_poll_failed'));
         });
-        return () => controller.abort();
-    }, [runningAttemptId, reconnected, dataFrom]);
+        return () => {
+            active = false;
+            cancelAttempt();
+        };
+    }, [runningAttemptId, reconnected, dataFrom, readAttempt, cancelAttempt]);
 
     return {
         state,

@@ -47,6 +47,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ListRow } from '@/components/ui/table';
 import { useFormat } from '@/hooks/use-format';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import { statusLabels } from '@/lib/status';
 import { show as serverShow, update } from '@/routes/servers';
 import {
@@ -687,15 +688,10 @@ export function LinkSitesSheet({
     const [opening, setOpening] = useState<Link | null>(null);
     const [searched, setSearched] = useState<Link | null>(null);
     const [failed, setFailed] = useState(false);
-    const read = async (search: string, signal: AbortSignal): Promise<Link> => {
-        const response = await fetch(
-            sitesIndex.url(server.id, { query: search ? { q: search } : {} }),
-            { signal, headers: { Accept: 'application/json' } },
-        );
-        if (!response.ok)
-            throw new Error('Link choices request failed: ' + response.status);
-        return response.json();
-    };
+    const openingRequest = useHttpRequest<Record<string, never>, Link>();
+    const searchRequest = useHttpRequest<Record<string, never>, Link>();
+    const linkChoicesUrl = (search: string) =>
+        sitesIndex.url(server.id, { query: search ? { q: search } : {} });
     const fail = (failure: unknown, signal: AbortSignal) => {
         if (!signal.aborted) {
             console.error(failure);
@@ -712,10 +708,16 @@ export function LinkSitesSheet({
         setSearched(null);
         setFailed(false);
         const controller = new AbortController();
-        read('', controller.signal).then(setOpening, (failure: unknown) =>
-            fail(failure, controller.signal),
+        openingRequest.get(linkChoicesUrl('')).then(
+            (link) => {
+                if (!controller.signal.aborted) setOpening(link);
+            },
+            (failure: unknown) => fail(failure, controller.signal),
         );
-        return () => controller.abort();
+        return () => {
+            controller.abort();
+            openingRequest.cancel();
+        };
         // One read per opening.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
@@ -726,8 +728,10 @@ export function LinkSitesSheet({
         const controller = new AbortController();
         const timer = setTimeout(
             () =>
-                read(search, controller.signal).then(
-                    setSearched,
+                searchRequest.get(linkChoicesUrl(search)).then(
+                    (link) => {
+                        if (!controller.signal.aborted) setSearched(link);
+                    },
                     (failure: unknown) => fail(failure, controller.signal),
                 ),
             150,
@@ -735,6 +739,7 @@ export function LinkSitesSheet({
         return () => {
             clearTimeout(timer);
             controller.abort();
+            searchRequest.cancel();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, query]);

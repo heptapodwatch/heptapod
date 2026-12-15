@@ -43,6 +43,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useAppearance, type Appearance } from '@/hooks/use-appearance';
 import { useFormat } from '@/hooks/use-format';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import type { NavigationEntry } from '@/lib/navigation';
 import { logout, search as searchRoute } from '@/routes';
 import { show as siteShow, create as sitesCreate } from '@/routes/sites';
@@ -212,6 +213,10 @@ export function CommandPalette({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
+    const { get: getResults, cancel: cancelResults } = useHttpRequest<
+        Record<string, never>,
+        Heptapod.Data.Ui.SearchResultsData
+    >();
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
             if (
@@ -228,40 +233,31 @@ export function CommandPalette({
     }, [setOpen, onOpen]);
     useEffect(() => {
         if (!open) return;
-        const controller = new AbortController();
+        let active = true;
         const searched = query.trim();
         const timer = setTimeout(async () => {
             setLoading(true);
             setError(false);
             try {
-                const response = await fetch(
+                const data = await getResults(
                     searchRoute.url({ query: { q: searched } }),
-                    {
-                        signal: controller.signal,
-                        headers: { Accept: 'application/json' },
-                    },
                 );
-                if (!response.ok)
-                    throw new Error(
-                        'Search request failed: ' + response.status,
-                    );
-                const data: Heptapod.Data.Ui.SearchResultsData =
-                    await response.json();
-                setAnswer({ query: searched, results: data });
+                if (active) setAnswer({ query: searched, results: data });
             } catch (failure) {
-                if (!controller.signal.aborted) {
+                if (active) {
                     console.error(failure);
                     setError(true);
                 }
             } finally {
-                if (!controller.signal.aborted) setLoading(false);
+                if (active) setLoading(false);
             }
         }, 150);
         return () => {
+            active = false;
             clearTimeout(timer);
-            controller.abort();
+            cancelResults();
         };
-    }, [open, query, retryCount]);
+    }, [open, query, retryCount, getResults, cancelResults]);
     const navigate = (url: string) => {
         setOpen(false);
         setQuery('');

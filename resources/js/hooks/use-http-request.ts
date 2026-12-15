@@ -81,8 +81,8 @@ export function httpErrorRetryAfter(error: unknown): number | null {
     return Number.isFinite(parsed) && parsed > 0 ? Math.ceil(parsed) : null;
 }
 
-/** Shared status-to-message mapping for both `useHttpRequest` and raw `fetch()` callers. */
-export function httpResponseMessage(
+/** Status-to-message mapping for `useHttpRequest` errors and `fetchFile`. */
+function httpResponseMessage(
     status: number,
     payload: ServerErrorPayload | null,
     t: TFunction,
@@ -139,6 +139,39 @@ export function httpErrorMessage(
         );
     }
     return fallbackKey ? t(fallbackKey) : t('errors.500.action');
+}
+
+/** A `fetchFile` failure; its message is already translated for the user. */
+export class HttpFileError extends Error {}
+
+/**
+ * A same-origin GET of a file (a download, an image), which `useHttpRequest` cannot read: Inertia's client returns only
+ * text. A failed request rejects with `HttpFileError`, worded like `httpErrorMessage`.
+ */
+export async function fetchFile(
+    url: string,
+    accept: string,
+    t: TFunction,
+    fallbackKey: string,
+): Promise<Response> {
+    let response: Response;
+    try {
+        response = await fetch(url, {
+            credentials: 'same-origin',
+            headers: { Accept: accept },
+        });
+    } catch {
+        throw new HttpFileError(t('errors.network'));
+    }
+    if (!response.ok) {
+        const payload: ServerErrorPayload | null = await response
+            .json()
+            .catch(() => null);
+        throw new HttpFileError(
+            httpResponseMessage(response.status, payload, t, fallbackKey),
+        );
+    }
+    return response;
 }
 
 type Options<TForm, TResponse> = UseHttpSubmitOptions<TResponse, TForm>;

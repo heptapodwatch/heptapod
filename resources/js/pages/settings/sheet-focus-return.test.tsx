@@ -7,7 +7,7 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     Head: () => null,
     usePage: () => ({
-        props: { csrfToken: 'token', locale: 'en', timezone: 'UTC' },
+        props: { locale: 'en', timezone: 'UTC' },
     }),
     router: { on: () => () => {} },
 }));

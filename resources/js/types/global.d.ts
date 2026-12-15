@@ -9,7 +9,6 @@ declare module 'react' {
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
-            csrfToken?: string;
             mailLogOnly: boolean;
             mailConfigurationAction: { action_key: string; href: string };
             mailMayOnlyBeLogged: boolean;

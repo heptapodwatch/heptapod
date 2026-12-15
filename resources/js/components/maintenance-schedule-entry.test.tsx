@@ -12,7 +12,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { router } from '@inertiajs/react';
 import MaintenanceIndex from '@/pages/maintenance/index';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 
 const pageContext = vi.hoisted(() => ({ timezone: 'Europe/Berlin' }));
 vi.mock('@inertiajs/react', async (importOriginal) => ({
@@ -127,7 +127,7 @@ const stubTargets = (
         site(8, 'API', 'America/New_York', 'Acme'),
     ],
 ) =>
-    stubPickerFetch({
+    stubPickerServer({
         sites,
         clients: [
             client(1, 'NY Client', 'America/New_York'),
