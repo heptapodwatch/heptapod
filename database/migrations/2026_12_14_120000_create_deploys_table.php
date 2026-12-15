@@ -25,6 +25,8 @@ return new class extends Migration
             $table->text('message')->nullable();
             $table->foreignId('created_by_token_id')->nullable()->constrained('personal_access_tokens')->nullOnDelete();
             $table->index(['site_id', 'started_at']);
+            // The send-time hold reads only the deploys whose grace has not ended (DeployGrace::activeUntil).
+            $table->index(['site_id', 'grace_until']);
         });
         Schema::table('sites', static function (Blueprint $table): void {
             $table->unsignedSmallInteger('deploy_grace_minutes')->default(5);

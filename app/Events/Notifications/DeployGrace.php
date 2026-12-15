@@ -7,26 +7,44 @@ namespace Heptapod\Events\Notifications;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\AlertSeverity;
+use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The alert hold of a deploy (InstanceFeature::Deploys): an alert of the deploying site that occurs inside one of its
- * deploys' grace waits until that grace ends, as an alert delay does. It is held, never muted: an opener whose problem
- * is gone by then is retired like any delayed opener (Delivery::openerRetiredBy), one whose problem remains is sent
- * with the incident's real start. Recoveries and reminders are not held.
+ * The send-time hold of a deploy (InstanceFeature::Deploys), one rule beside maintenance, snooze and confirmation: an
+ * alert of the deploying site that comes due while one of its deploys' grace runs waits, and is looked at again each
+ * minute until the grace ends. A deploy never rewrites deliveries; a finish only shortens its grace. Held, never muted:
+ * an opener whose problem is gone by then is retired like any delayed opener (Delivery::openerRetiredBy), one whose
+ * problem remains is sent with the incident's real start. Recoveries, reminders, digest items and manual sends never wait.
  */
 final class DeployGrace
 {
-    public static function notBefore(Event $event, AlertSeverity $severity): ?CarbonImmutable
+    public const string Reason = 'deferred_by_deploy';
+
+    /** Until when to hold this delivery now: the next minute, or the end of the site's active graces if sooner; null to go on. */
+    public static function holdUntil(Delivery $delivery, Event $event, AlertSeverity $severity, CarbonImmutable $at): ?CarbonImmutable
     {
-        // An explanation exemplar is not stored and has no deploy.
-        if (! $event->exists || $event->site_id === null || $severity === AlertSeverity::Recovered
-            || $event->type === 'incident.still_down' || ! InstanceFeature::Deploys->enabled()) {
+        if ($event->site_id === null || $delivery->digest || $delivery->origin === 'manual' || $severity === AlertSeverity::Recovered
+            || in_array($event->type, ['incident.resolved', 'incident.still_down'], true) || str_starts_with($event->type, 'client_message.')) {
             return null;
         }
-        $at = $event->occurred_at->format('Y-m-d H:i:s.uP');
-        $until = DB::table('deploys')->where('site_id', $event->site_id)->where('started_at', '<=', $at)->where('grace_until', '>', $at)->max('grace_until');
+        $until = self::activeUntil($event->site_id, $at);
+
+        return $until?->min($at->addMinute());
+    }
+
+    /**
+     * The latest grace end of the site's deploys running at $at, null without one or while deploys are off. Reads the
+     * (site_id, grace_until) index: only the deploys whose grace has not ended yet.
+     */
+    public static function activeUntil(int $siteId, CarbonImmutable $at): ?CarbonImmutable
+    {
+        if (! InstanceFeature::Deploys->enabled()) {
+            return null;
+        }
+        $timestamp = $at->format('Y-m-d H:i:s.uP');
+        $until = DB::table('deploys')->where('site_id', $siteId)->where('grace_until', '>', $timestamp)->where('started_at', '<=', $timestamp)->max('grace_until');
 
         return is_string($until) ? CarbonImmutable::parse($until) : null;
     }

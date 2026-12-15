@@ -18,6 +18,7 @@ use Heptapod\Addons\Servers\ServerMetrics;
 use Heptapod\Addons\Servers\ServerReader;
 use Heptapod\Addons\Servers\ServerState;
 use Heptapod\Contracts\FilterKind;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\ServersAccess;
@@ -89,9 +90,13 @@ final class ServersController
             return $read ??= $reader->serverWithMetrics($now, $server->id);
         };
         $getRow = static fn (): ServerRowData => $withMetrics()[0];
+        $linkedIds = null;
+        $getLinkedIds = static function () use ($reader, $server, &$linkedIds): array {
+            return $linkedIds ??= $reader->linkedSiteIds($server->id);
+        };
         $linked = null;
-        $getLinked = static function () use ($reader, $server, $user, $directory, &$linked): array {
-            return $linked ??= $directory->page($user, $reader->linkedSiteIds($server->id), 'linked_sites');
+        $getLinked = static function () use ($user, $directory, $getLinkedIds, &$linked): array {
+            return $linked ??= $directory->page($user, $getLinkedIds(), 'linked_sites');
         };
 
         return Inertia::render('servers/show', new ServerPageData(
@@ -104,9 +109,10 @@ final class ServersController
             Lazy::closure(static fn (): PaginationData => $getLinked()['pagination']),
             Lazy::closure(static fn (): ?ServerMetricsData => $withMetrics()[1]),
             Lazy::closure(static fn (): array => $metrics->verdicts([$server->id => ['thresholds' => $getRow()->thresholds, 'ignored' => $getRow()->ignored_mounts]], $now)[$server->id]),
-            // The deploys of the sites that run here, as markers over the history's range.
-            Lazy::closure(static fn (): array => $deploys->markers(array_column($directory->visible($user, $reader->linkedSiteIds($server->id)), 'id'),
-                $now->subDays(['24h' => 1, '7d' => 7, '14d' => 14][$range]), $now)),
+            // The deploys of the sites that run here, as markers over the history's range; no query while deploys are off.
+            Lazy::closure(static fn (): array => InstanceFeature::Deploys->enabled()
+                ? $deploys->markers(array_column($directory->visible($user, $getLinkedIds()), 'id'), $now->subDays(['24h' => 1, '7d' => 7, '14d' => 14][$range]), $now)
+                : []),
         ));
     }
 

@@ -5,16 +5,19 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use cebe\openapi\Reader;
 use Heptapod\Actions\CreateApiToken;
+use Heptapod\Actions\StartDeploy;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Models\Check;
+use Heptapod\Models\Delivery;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -117,6 +120,17 @@ it('takes the grace from the call, else the p90 of the site\'s measured deploys,
         ->and($start(['grace_minutes' => 9])['grace_minutes'])->toBe(9);
 });
 
+it('caps the measured grace at the longest one a call may set', function (): void {
+    $site = deploysUptime()->site;
+    // Two deploys finished half a day late, as an abandoned deploy script leaves them.
+    foreach ([2, 1] as $daysAgo) {
+        DB::table('deploys')->insert(['site_id' => $site->id, 'started_at' => now()->subDays($daysAgo), 'finished_at' => now()->subDays($daysAgo)->addHours(12),
+            'grace_until' => now()->subDays($daysAgo)->addHours(4)]);
+    }
+
+    expect(deploysApi('POST', '/api/deploys', deploysToken(), ['site' => $site->id])->assertCreated()->json('grace_minutes'))->toBe(StartDeploy::MaxGraceMinutes);
+});
+
 it('ends the grace a minute after the finish, never later than its maximum, and takes a repeated finish as a no-op', function (): void {
     deploysUptime();
     $token = deploysToken();
@@ -134,6 +148,12 @@ it('ends the grace a minute after the finish, never later than its maximum, and 
     expect(deploysApi('POST', '/api/deploys/latest/finish?site=shop.example.test', $token)->assertOk()->json())
         ->toMatchArray(['id' => $short['id'], 'finished_at' => '2026-12-14T10:08:00+00:00', 'grace_until' => '2026-12-14T10:04:00+00:00'])
         ->and(deploysApi('GET', '/api/deploys?site=shop.example.test', $token)->assertOk()->json('data.*.id'))->toBe([$short['id'], $deploy['id']]);
+
+    // A clock that stepped back after the start: the finish and the grace never end before the start.
+    $skewed = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 10])->assertCreated()->json();
+    $this->travel(-3)->minutes();
+    expect(deploysApi('POST', "/api/deploys/{$skewed['id']}/finish", $token)->assertOk()->json())
+        ->toMatchArray(['finished_at' => $skewed['started_at'], 'grace_until' => '2026-12-14T10:09:00+00:00', 'grace_minutes' => 1]);
 });
 
 it('holds a deploying site\'s alert until the grace ends, then sends it with the real start of the problem', function (): void {
@@ -144,6 +164,9 @@ it('holds a deploying site\'s alert until the grace ends, then sends it with the
         deploysRun($check, RunResult::Failed);
     }
     Http::assertNothingSent();
+    // Held at the send, looked at again each minute; the delivery keeps its own facts.
+    expect(Delivery::query()->sole()->only(['state', 'last_reason']))->toEqual(['state' => DeliveryState::Pending, 'last_reason' => 'deferred_by_deploy'])
+        ->and(Delivery::query()->sole()->next_attempt_at->toIso8601String())->toBe('2026-12-14T10:05:00+00:00');
     $firstFailure = Incident::query()->sole()->first_failure_at;
     expect($firstFailure->lessThanOrEqualTo(CarbonImmutable::parse('2026-12-14T10:01:00Z')))->toBeTrue();
 
@@ -187,6 +210,69 @@ it('sends a held alert once the finish has ended the grace early', function (): 
     deploysRun($check, RunResult::Failed);
 
     Http::assertSentCount(1);
+});
+
+it('sends nothing when an early finish ends the grace before the alert delay and the problem is gone before that delay', function (): void {
+    // Alerts after 5 failed minutes: the opener is due 4 minutes after the first failure.
+    $check = deploysUptime(site: ['alert_after_minutes' => 5]);
+    $token = deploysToken();
+    $deploy = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 15])->assertCreated()->json();
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Failed);
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Failed);
+    deploysApi('POST', "/api/deploys/{$deploy['id']}/finish", $token)->assertOk();
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Succeeded);
+
+    foreach (range(4, 8) as $minute) {
+        $this->travelTo(CarbonImmutable::parse('2026-12-14T10:00:00Z')->addMinutes($minute));
+        deploysRun($check, RunResult::Succeeded);
+    }
+
+    Http::assertNothingSent();
+    expect(Incident::query()->sole()->resolved_at)->not->toBeNull();
+});
+
+it('releases an alert held by overlapping deploys within a minute once both have finished', function (): void {
+    $check = deploysUptime();
+    $token = deploysToken();
+    $first = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 15])->assertCreated()->json();
+    $at = static fn (int $minute): CarbonImmutable => CarbonImmutable::parse('2026-12-14T10:00:00Z')->addMinutes($minute);
+    foreach (range(2, 7) as $minute) {
+        $this->travelTo($at($minute));
+        if ($minute === 5) {
+            $second = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 20])->assertCreated()->json();
+        }
+        if ($minute === 6) {
+            deploysApi('POST', "/api/deploys/{$first['id']}/finish", $token)->assertOk();
+        }
+        if ($minute === 7) {
+            deploysApi('POST', "/api/deploys/{$second['id']}/finish", $token)->assertOk();
+        }
+        deploysRun($check, RunResult::Failed);
+    }
+    Http::assertNothingSent();
+
+    // The second finish at 10:07 ends the last grace at 10:08: the next look sends it.
+    $this->travelTo($at(8));
+    deploysRun($check, RunResult::Failed);
+
+    Http::assertSentCount(1);
+    expect(Delivery::query()->sole()->last_reason)->not->toBe('deferred_by_deploy');
+});
+
+it('never holds a recovery', function (): void {
+    $check = deploysUptime();
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Failed);
+    Http::assertSentCount(1);
+    deploysApi('POST', '/api/deploys', deploysToken(), ['site' => 'shop.example.test', 'grace_minutes' => 30])->assertCreated();
+
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Succeeded);
+
+    expect(collect(deploysAlerts())->pluck('severity')->all())->toBe(['down', 'recovered']);
 });
 
 it('never holds the alerts of another site', function (): void {
@@ -258,8 +344,11 @@ it('answers 404 and holds, shows and offers nothing while deploys are off', func
     deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test'], validate: false)->assertNotFound();
     deploysApi('GET', '/api/deploys?site=shop.example.test', $token, validate: false)->assertNotFound();
     deploysApi('POST', '/api/deploys/latest/finish?site=shop.example.test', $token, validate: false)->assertNotFound();
-    $served = json_decode((string) app(HttpKernel::class)->handle(Request::create('/api/openapi.json'))->getContent(), true, flags: JSON_THROW_ON_ERROR);
-    expect($served['paths'])->not->toHaveKey('/deploys')->and(array_column($served['tags'], 'name'))->not->toContain('Deploys');
+    $document = (string) app(HttpKernel::class)->handle(Request::create('/api/openapi.json'))->getContent();
+    $served = json_decode($document, true, flags: JSON_THROW_ON_ERROR);
+    // Not even in the token notes or the Owners-and-Admins sentence.
+    expect($served['paths'])->not->toHaveKey('/deploys')->and(array_column($served['tags'], 'name'))->not->toContain('Deploys')
+        ->and($document)->not->toContain('deploys:');
 
     // A deploy recorded while on holds nothing now.
     $this->travel(1)->minutes();

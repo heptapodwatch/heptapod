@@ -77,7 +77,7 @@ final class DocumentApi implements DocumentTransformer
             }
         }
         $lines = [];
-        foreach (CreateApiToken::Abilities as $ability) {
+        foreach (CreateApiToken::everyAbility() as $ability) {
             $lines[] = '- `'.$ability.'`: '.implode(', ', $operations[$ability] ?? throw new \LogicException("OpenAPI: ability {$ability} guards no operation."));
         }
 

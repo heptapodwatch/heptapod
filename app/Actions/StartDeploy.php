@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Models\Deploy;
 use Heptapod\Models\Site;
 use Illuminate\Support\Facades\DB;
@@ -27,9 +26,6 @@ final readonly class StartDeploy
     /** Called inside the caller's site write (AuthorizeSiteWrite). */
     public function __invoke(Site $site, ?string $ref, ?string $message, ?int $graceMinutes, ?int $tokenId): Deploy
     {
-        // NotificationLocks level 6: the planner holds the site while it routes the site's alerts, so it sees this deploy
-        // entirely or not at all.
-        NotificationLocks::sites([$site->id]);
         $at = CarbonImmutable::now('UTC');
 
         return Deploy::query()->create(['site_id' => $site->id, 'started_at' => $at, 'ref' => $ref, 'message' => $message,
@@ -37,7 +33,10 @@ final readonly class StartDeploy
             'created_by_token_id' => $tokenId]);
     }
 
-    /** The 90th percentile (nearest rank) of the latest measured durations, whole minutes rounded up; null with too few. */
+    /**
+     * The 90th percentile (nearest rank) of the latest measured durations, whole minutes rounded up and at most
+     * MaxGraceMinutes, so one deploy finished hours late cannot hold the site's alerts for hours; null with too few.
+     */
     public function measuredMinutes(int $siteId): ?int
     {
         $latest = DB::table('deploys')->where('site_id', $siteId)->whereNotNull('finished_at')
@@ -50,6 +49,6 @@ final readonly class StartDeploy
             return null;
         }
 
-        return max(1, (int) ceil((float) $row->p90 / 60));
+        return min(self::MaxGraceMinutes, max(1, (int) ceil((float) $row->p90 / 60)));
     }
 }

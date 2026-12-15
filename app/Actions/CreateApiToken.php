@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use DateTimeInterface;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Enums\Capability;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Models\User;
@@ -18,20 +19,18 @@ final readonly class CreateApiToken
     /** The abilities of the write and manage presets. */
     public const array HistoricalAbilities = ['identity:read', 'monitors:read', 'monitors:write', 'checks:read', 'checks:write', 'checks:snooze', 'incidents:read', 'incidents:note', 'uptime:read', 'downtime:read', 'tags:read', 'tags:write', 'maintenance:read', 'maintenance:write'];
 
-    public const array Abilities = [...self::HistoricalAbilities, 'activity:read', 'upcoming:read', 'checks:run', 'clients:read', 'clients:write', ...self::ServerAbilities, ...self::DeployAbilities];
+    /** The abilities that always exist; an experimental feature adds its own while it is on (InstanceFeature::abilities). */
+    public const array Abilities = [...self::HistoricalAbilities, 'activity:read', 'upcoming:read', 'checks:run', 'clients:read', 'clients:write', ...self::ServerAbilities];
 
     /** The servers addon's: Owners and Admins only, never with a client limit. */
     public const array ServerAbilities = ['servers:read', 'servers:snooze'];
-
-    /** The experimental deploys' (InstanceFeature::Deploys): only while deploys are on. */
-    public const array DeployAbilities = ['deploys:read', 'deploys:write'];
 
     public const array ReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'uptime:read', 'downtime:read', 'tags:read', 'clients:read', 'maintenance:read'];
 
     public const array AgentReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'activity:read', 'upcoming:read'];
 
     /** Abilities only Owners and Admins can issue. */
-    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'deploys:write'];
+    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write'];
 
     /**
      * The UI starting point for CI deploys: open a window, request a run, and the reads to look up IDs and poll the receipt;
@@ -63,7 +62,7 @@ final readonly class CreateApiToken
         $allowed = $this->allowedAbilities($user);
 
         return ['read-everything' => array_values(array_filter($allowed, static fn (string $ability): bool => str_ends_with($ability, ':read'))),
-            'deploy-automation' => array_diff(self::DeployAutomation, $allowed) === [] ? array_values(array_intersect($allowed, [...self::DeployAutomation, ...self::DeployAbilities])) : null,
+            'deploy-automation' => array_diff(self::DeployAutomation, $allowed) === [] ? array_values(array_intersect($allowed, [...self::DeployAutomation, ...array_keys(InstanceFeature::Deploys->abilities())])) : null,
             // Every ability the role may issue today, listed: never `*`, so a later ability is not granted silently.
             'full-access' => $allowed];
     }
@@ -109,10 +108,16 @@ final readonly class CreateApiToken
      */
     public function allowedAbilities(User $user, bool $limitedToClient = false): array
     {
-        $abilities = array_values(array_diff(self::Abilities, $limitedToClient ? self::ServerAbilities : [],
-            InstanceFeature::Deploys->enabled() ? [] : self::DeployAbilities));
+        $experimental = array_merge(...array_map(static fn (InstanceFeature $feature): array => $feature->abilities(), InstanceFeature::enabledCases()));
+        $abilities = [...array_values(array_diff(self::Abilities, $limitedToClient ? self::ServerAbilities : [])), ...array_keys($experimental)];
 
         return Capability::Manage->allows($user) ? $abilities
-            : array_values(array_diff($abilities, [...self::AdminAbilities, ...self::ServerAbilities]));
+            : array_values(array_diff($abilities, [...self::AdminAbilities, ...self::ServerAbilities, ...array_keys(array_filter($experimental))]));
+    }
+
+    /** @return list<string> every ability the API knows, those of the experimental features whether on or off (the API document's list) */
+    public static function everyAbility(): array
+    {
+        return [...self::Abilities, ...array_merge(...array_map(static fn (InstanceFeature $feature): array => array_keys($feature->abilities()), InstanceFeature::cases()))];
     }
 }

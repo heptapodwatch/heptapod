@@ -71,10 +71,16 @@ export function ResponseTimePlot({
             </InfoTooltip>
         </span>
     );
-    // A deploy sits on the bucket that holds its instant: the last one starting at or before it.
-    const bucketOf = (time: string) =>
-        points.findLast((point) => Date.parse(point.time) <= Date.parse(time))
-            ?.time;
+    // A deploy sits on the bucket that holds its instant; in a gap without a bucket (no runs) it is left out rather
+    // than pinned to the bucket before. Deploys come with the 24-hour (5-minute buckets) and 7-day (hourly) ranges only.
+    const bucketMs = active === '24h' ? 300_000 : 3_600_000;
+    const bucketOf = (time: string) => {
+        const at = Date.parse(time);
+        const bucket = points.findLast((point) => Date.parse(point.time) <= at);
+        return bucket && at < Date.parse(bucket.time) + bucketMs
+            ? bucket.time
+            : undefined;
+    };
     const label = (value: unknown) => {
         if (typeof value !== 'string')
             throw new Error('Response chart requires a date label');

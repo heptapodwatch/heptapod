@@ -23,10 +23,14 @@ export function useDeployFacts() {
         [
             deploy.finished_at
                 ? t('deploys.duration', {
+                      // A clock that stepped back never shows a negative duration.
                       duration: format.duration(
-                          (Date.parse(deploy.finished_at) -
-                              Date.parse(deploy.started_at)) /
-                              1000,
+                          Math.max(
+                              0,
+                              (Date.parse(deploy.finished_at) -
+                                  Date.parse(deploy.started_at)) /
+                                  1000,
+                          ),
                       ),
                   })
                 : t('deploys.not_finished'),

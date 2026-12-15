@@ -71,6 +71,20 @@ enum InstanceFeature: string
         };
     }
 
+    /**
+     * The API token abilities that exist only while it is on, each with whether only Owners and Admins may hold it. The
+     * one place that binds them: the token form, the token checks and the served API document all read it.
+     *
+     * @return array<string, bool>
+     */
+    public function abilities(): array
+    {
+        return match ($this) {
+            self::MailDelivery => [],
+            self::Deploys => ['deploys:read' => false, 'deploys:write' => true],
+        };
+    }
+
     /** @return list<string> paths gated before routing, so every method on them answers like an unknown path while off */
     public function apiPaths(): array
     {

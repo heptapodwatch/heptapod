@@ -44,6 +44,6 @@ final readonly class DeployApi
     {
         return ['id' => $deploy->id, 'monitor_id' => $deploy->site_id, 'started_at' => $deploy->started_at->utc()->toIso8601String(),
             'finished_at' => $deploy->finished_at?->utc()->toIso8601String(), 'grace_until' => $deploy->grace_until->utc()->toIso8601String(),
-            'grace_minutes' => (int) ceil($deploy->started_at->diffInSeconds($deploy->grace_until) / 60), 'ref' => $deploy->ref, 'message' => $deploy->message];
+            'grace_minutes' => max(0, (int) ceil($deploy->started_at->diffInSeconds($deploy->grace_until) / 60)), 'ref' => $deploy->ref, 'message' => $deploy->message];
     }
 }
