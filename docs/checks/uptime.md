@@ -66,7 +66,7 @@ Before planned work, schedule a [maintenance window](../maintenance.md) so alert
 
 When an uptime request fails, Heptapod waits 5 seconds and tries once more inside the same check run. That retry uses a 10-second timeout (capped by your configured **Timeout** and the time remaining before the next scheduled run). If the retry passes, the run stays **Up** and logs the failed first attempt in history.
 
-Retries are capped instance-wide at 1 per minute per uptime slot: 16 in the Rust check engine (the default), or 1 per `checks-fast` worker process when PHP runs uptime. During a wide outage, checks beyond that budget record their failure immediately so retries don't stall the other checks.
+Retries are capped instance-wide at 16 per minute, one per uptime slot of the check engine. During a wide outage, checks beyond that budget record their failure immediately so retries don't stall the other checks.
 
 **Check error** outcomes are never retried. Bot-protection challenges, response size limits, outbound policy refusals, and monitor outages report **Check error** right away.
 

@@ -244,7 +244,6 @@ pub struct EngineEnv {
     pub app_key: String,
     pub app_previous_keys: Option<String>,
     pub heptapod_version: String,
-    pub rust_engine_check_types: Vec<CheckKey>,
     pub raw_retention_days: i64,
     pub attempt_retention_days: i64,
     pub hourly_rollup_retention_days: i64,
@@ -270,7 +269,6 @@ impl std::fmt::Debug for EngineEnv {
             .field("redis_host", &self.redis.host)
             .field("redis_port", &self.redis.port)
             .field("heptapod_version", &self.heptapod_version)
-            .field("rust_engine_check_types", &self.rust_engine_check_types)
             .field("raw_retention_days", &self.raw_retention_days)
             .field("uptime_max_response_bytes", &self.uptime_max_response_bytes)
             .field("browser_enabled", &self.browser_enabled)
@@ -303,9 +301,6 @@ impl EngineEnv {
         });
         let heptapod_version =
             non_empty(lookup("HEPTAPOD_VERSION")).unwrap_or_else(|| "unknown".to_owned());
-
-        let rust_engine_check_types =
-            parse_check_types(lookup("HEPTAPOD_RUST_ENGINE_CHECK_TYPES"))?;
 
         let raw_retention_days = parse_i64(
             "MONITORING_RAW_RETENTION_DAYS",
@@ -413,7 +408,6 @@ impl EngineEnv {
             app_key,
             app_previous_keys,
             heptapod_version,
-            rust_engine_check_types,
             raw_retention_days,
             attempt_retention_days,
             hourly_rollup_retention_days,
@@ -491,11 +485,9 @@ pub fn parse_check_types(raw: Option<String>) -> Result<Vec<CheckKey>, DbError> 
     };
     let mut out = Vec::new();
     for part in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        let key: CheckKey = part.parse().map_err(|_| {
-            DbError::Config(format!(
-                "unknown check type in HEPTAPOD_RUST_ENGINE_CHECK_TYPES: {part}"
-            ))
-        })?;
+        let key: CheckKey = part
+            .parse()
+            .map_err(|_| DbError::Config(format!("unknown check type: {part}")))?;
         if !out.contains(&key) {
             out.push(key);
         }
@@ -538,10 +530,6 @@ mod tests {
         vars.insert("DB_PORT", "5432");
         vars.insert("REDIS_HOST", "redis");
         vars.insert("REDIS_PASSWORD", "null");
-        vars.insert(
-            "HEPTAPOD_RUST_ENGINE_CHECK_TYPES",
-            "uptime, performance, uptime",
-        );
         vars.insert("REVERB_HOST", "reverb");
         vars.insert("REVERB_PORT", "8080");
         vars.insert("REVERB_SCHEME", "http");
@@ -556,10 +544,6 @@ mod tests {
         assert_eq!(
             env.redis.cache_key("live:changed-at:instance"),
             "heptapod-database-heptapod-cache-live:changed-at:instance"
-        );
-        assert_eq!(
-            env.rust_engine_check_types,
-            vec![CheckKey::Uptime, CheckKey::Performance]
         );
         assert!(env.reverb.is_enabled());
         assert!(env.encrypter().is_ok());
@@ -622,7 +606,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_check_type() {
+    fn parses_check_types_and_rejects_an_unknown_one() {
+        assert_eq!(
+            parse_check_types(Some("uptime, performance, uptime".to_owned())).unwrap(),
+            vec![CheckKey::Uptime, CheckKey::Performance]
+        );
         let res = parse_check_types(Some("uptime,nonexistent".to_owned()));
         assert!(matches!(res, Err(DbError::Config(_))));
     }

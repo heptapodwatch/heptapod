@@ -10,7 +10,7 @@ Day-to-day settings live in the web interface rather than `.env.prod`:
 - **Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
 - **Settings → Email**: email branding (logo, colors, and footer).
 - **Settings → Alerts** and **Client settings → Notifications**: notification channels, routing, quiet hours, and alert sensitivity.
-- **System → Health**: worker, queue, scheduler, dispatcher, database, and backup status.
+- **System → Health**: worker, queue, scheduler, check engine, database, and backup status.
 - **System → Database**: database size, growth projection, and free space on its disk.
 - **System → Updates & backups**: available releases, release notes, and manual backups.
 
@@ -77,45 +77,25 @@ For reverse-proxy installation flags (`--behind-proxy`, `--port`, `--app-url`), 
 
 ## Workers, browser, and Rust check engine
 
-| Variable                                       | Default           | Purpose                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HEPTAPOD_FAST_CONCURRENCY`                    | `1`               | PHP workers for fast checks. With the default engine list they run only the monitor outage control probe. Each worker above `1` adds 80 MiB to the worker memory budget.                                                                                                                                   |
-| `HEPTAPOD_CRAWL_CONCURRENCY`                   | `0`               | PHP crawl workers. `0` requires all three crawl types (`broken_links`, `mixed_content`, `sitemap`) in `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`. Set `1` when PHP runs crawls, or `2` on 8 GiB or larger hosts (with `WORKER_MEMORY_LIMIT=2640m`).                                                                |
-| `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB`               | `256`             | PHP memory limit per crawl worker (`256`–`4096` MiB), unused without crawl workers. Larger crawls stop cleanly with a check error instead of an OOM kill. Use `768` when PHP runs every crawl.                                                                                                             |
-| `HEPTAPOD_CRAWL_TIMEOUT_SECONDS`               | `1200`            | Execution deadline in seconds (`1`–`1200`) for one broken-links or mixed-content crawl.                                                                                                                                                                                                                    |
-| `WORKER_MEMORY_LIMIT`                          | `560m`            | Memory cap for the `worker` container. Common settings: `560m` default, `920m` with one crawl worker at `256` MiB, `1640m` when PHP runs every check, `2640m` with `HEPTAPOD_CRAWL_CONCURRENCY=2`.                                                                                                         |
-| `HEPTAPOD_WEB_MODE`, `HEPTAPOD_WEB_WORKERS`    | `worker`, `4`     | `worker` keeps the app booted in Laravel Octane / FrankenPHP workers; `classic` boots per request. Keep `HEPTAPOD_WEB_WORKERS` at `4` or below with the default 384 MiB app cap.                                                                                                                           |
-| `COMPOSE_PROFILES`, `HEPTAPOD_BROWSER_ENABLED` | `browser`, `true` | Enables the Lighthouse browser services. Change both together (`disabled` and `false` to turn off). See [Lighthouse](../checks/lighthouse.md).                                                                                                                                                             |
-| `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`             | Every type        | Comma-separated check types the Rust `engine` container runs instead of PHP workers. Valid values: `uptime`, `performance`, `certificate_health`, `broken_links`, `mixed_content`, `dns`, `domain`, `cron`, `application_health`, `sitemap`, `mail_delivery`, `lighthouse`. Empty runs every check in PHP. |
-| `HEPTAPOD_ENGINE_DB_POOL_MAX`                  | `6`               | Maximum PostgreSQL connections opened by the Rust engine (minimum `4`), independent of check concurrency.                                                                                                                                                                                                  |
+| Variable                                       | Default           | Purpose                                                                                                                                                                          |
+| ---------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HEPTAPOD_CRAWL_TIMEOUT_SECONDS`               | `1200`            | Execution deadline in seconds (`1`–`1200`) for one broken-links or mixed-content crawl.                                                                                          |
+| `WORKER_MEMORY_LIMIT`                          | `400m`            | Memory cap for the `worker` container (notifications, reports, and live updates).                                                                                                |
+| `HEPTAPOD_WEB_MODE`, `HEPTAPOD_WEB_WORKERS`    | `worker`, `4`     | `worker` keeps the app booted in Laravel Octane / FrankenPHP workers; `classic` boots per request. Keep `HEPTAPOD_WEB_WORKERS` at `4` or below with the default 384 MiB app cap. |
+| `COMPOSE_PROFILES`, `HEPTAPOD_BROWSER_ENABLED` | `browser`, `true` | Enables the Lighthouse browser services. Change both together (`disabled` and `false` to turn off). See [Lighthouse](../checks/lighthouse.md).                                   |
+| `HEPTAPOD_ENGINE_DB_POOL_MAX`                  | `6`               | Maximum PostgreSQL connections opened by the Rust engine (minimum `4`), independent of check concurrency.                                                                        |
 
 ### Rust check engine
 
-The installer writes this list into `.env.prod`:
+The Rust check engine (`engine` container) runs every check. If it stops, due checks wait until it runs again. After ten minutes without the engine, **System → Health** shows "The check engine is not running" and emails Owners and Admins who opted into system alerts.
 
-```ini
-HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery,lighthouse
-```
-
-An upgrade adds the same list when `.env.prod` has no `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` line, and prints one line about it. It leaves a set value alone, including an empty one. See [Updating](./updating.md) for the worker pools an upgrade changes.
-
-To run every check in PHP instead, set the list empty and give PHP its worker pools back, then [apply the change](#apply-a-change):
-
-```ini
-HEPTAPOD_RUST_ENGINE_CHECK_TYPES=
-HEPTAPOD_FAST_CONCURRENCY=2
-HEPTAPOD_CRAWL_CONCURRENCY=1
-HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768
-WORKER_MEMORY_LIMIT=1640m
-```
-
-If the engine stops, PHP runs the check types it has workers for. Without a crawl worker, broken link, mixed content, and sitemap checks wait for the engine. After ten minutes without the engine, **System → Health** shows "The check engine is not running" and emails Owners and Admins who opted into system alerts.
+Releases before the engine ran every check read `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`. An upgrade removes that line from `.env.prod` and prints one line about it. `HEPTAPOD_FAST_CONCURRENCY`, `HEPTAPOD_CRAWL_CONCURRENCY`, and `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` size nothing; you can delete them.
 
 ### Worker memory preflight
 
-The `worker` container runs `php artisan heptapod:worker-memory` on startup, and `install.sh` and `upgrade.sh` run the same preflight before changing services. Startup is refused if `WORKER_MEMORY_LIMIT` is below the budget for your worker pools and `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB`. It is also refused if `HEPTAPOD_CRAWL_CONCURRENCY=0` leaves a crawl type outside `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`, or if total container memory caps exceed host RAM minus a 512 MiB reserve.
+The `worker` container runs `php artisan heptapod:worker-memory` on startup, and `install.sh` and `upgrade.sh` run the same preflight before changing services. Startup is refused if `WORKER_MEMORY_LIMIT` is below the budget for your worker pools, or if total container memory caps exceed host RAM minus a 512 MiB reserve.
 
-Always raise `WORKER_MEMORY_LIMIT` before increasing `HEPTAPOD_CRAWL_CONCURRENCY` or `HEPTAPOD_FAST_CONCURRENCY`. Validate your `.env.prod` memory settings before recreating containers:
+Validate your `.env.prod` memory settings before recreating containers:
 
 ```sh
 cd /opt/heptapod

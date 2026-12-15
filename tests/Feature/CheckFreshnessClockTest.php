@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CreateClient;
 use Heptapod\Actions\ImportOhDearAccount;
-use Heptapod\Actions\RecordDispatcherHeartbeat;
-use Heptapod\Checks\DatabaseClock;
 use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
@@ -17,7 +15,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\RunPhase;
 use Heptapod\Enums\ImportRunStatus;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Jobs\RunOhDearImport;
@@ -96,54 +93,6 @@ it('recognizes no-result work and result recovery when the database clock is ahe
     Cache::store('redis')->forget(config('heptapod.health.scheduler_cache_key'));
 });
 
-it('claims due checks but leaves the next database-clock second unclaimed', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $due = Check::factory()->create(['next_run_at' => $db->subSecond()]);
-    $notDue = Check::factory()->create(['next_run_at' => $db->addSecond()]);
-    app(RecordDispatcherHeartbeat::class)('00000000-0000-0000-0000-000000000071');
-
-    app(ClaimService::class)->dispatchDue();
-
-    expect($due->refresh()->claim_token)->not->toBeNull();
-    expect($notDue->refresh()->claim_token)->toBeNull();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
-})->with([-700, 0, 700]);
-
-it('writes dispatch leases and heartbeats at the database-clock instant', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $due = Check::factory()->create(['next_run_at' => $db->subSecond()]);
-    $heartbeatId = '00000000-0000-0000-0000-000000000071';
-    app(RecordDispatcherHeartbeat::class)($heartbeatId);
-
-    app(ClaimService::class)->dispatchDue();
-
-    expect($due->refresh()->dispatched_at?->equalTo($db))->toBeTrue();
-    expect($due->lease_expires_at?->equalTo($db->addSeconds(ExecutionBudget::queuedLease(60, 'checks-fast'))))->toBeTrue();
-    expect(DispatcherHeartbeat::query()->findOrFail($heartbeatId)->last_seen_at->equalTo($db))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
-})->with([-700, 0, 700]);
-
-it('replaces a running claim whose database-clock lease expired', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $check = Check::factory()->create(['next_run_at' => $db->subSecond()]);
-    app(RecordDispatcherHeartbeat::class)('00000000-0000-0000-0000-000000000071');
-    app(ClaimService::class)->dispatchDue();
-    $attempt = CheckRunAttempt::query()->where('check_id', $check->id)->sole();
-    $started = CarbonImmutable::now('UTC')->subMinute();
-    $attempt->update(['phase' => RunPhase::Running, 'started_at' => $started]);
-    $check->update(['run_started_at' => $started, 'lease_expires_at' => $db->subSecond()]);
-
-    app(ClaimService::class)->dispatchDue();
-
-    expect($check->refresh()->lost_attempts)->toBe(1);
-    expect($check->claim_token)->not->toBe($attempt->claim_token);
-    expect($attempt->refresh()->phase)->toBe(RunPhase::Skipped);
-    Bus::assertDispatchedTimes(RunCheck::class, 2);
-})->with([-700, 0, 700]);
-
 it('queues a manual request with a database-clock lease', function (int $offset): void {
     Bus::fake([RunCheck::class]);
     $db = OffsetDatabaseClock::use($offset);
@@ -153,7 +102,6 @@ it('queues a manual request with a database-clock lease', function (int $offset)
     app(ClaimService::class)->runNow($check->id, RunOrigin::Manual);
 
     expect($check->refresh()->lease_expires_at?->equalTo($db->addSeconds(ExecutionBudget::queuedLease(60, 'checks-fast'))))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
 })->with([-700, 0, 700]);
 
 it('persists the running lease at the database-clock instant before recording the result', function (int $offset): void {
@@ -174,21 +122,6 @@ it('persists the running lease at the database-clock instant before recording th
 
     expect($leases)->toHaveCount(1);
     expect($leases[0]?->equalTo($db->addSeconds(ExecutionBudget::runningLease(60))))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
-})->with([-700, 0, 700]);
-
-it('dispatches at the live database-clock instant after sixty-one seconds in the transaction', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db0 = OffsetDatabaseClock::use($offset);
-    $this->travelTo(now()->addSeconds(61));
-    $check = Check::factory()->create(['next_run_at' => app(DatabaseClock::class)->now()->subSecond()]);
-    app(RecordDispatcherHeartbeat::class)('00000000-0000-0000-0000-000000000071');
-
-    app(ClaimService::class)->dispatchDue();
-
-    expect($check->refresh()->claim_token)->not->toBeNull();
-    expect($check->dispatched_at?->equalTo($db0->addSeconds(61)))->toBeTrue();
-    Bus::assertDispatchedTimes(RunCheck::class, 1);
 })->with([-700, 0, 700]);
 
 it('sets the initial database-clock schedule through web sites.store', function (): void {

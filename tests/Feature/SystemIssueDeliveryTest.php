@@ -805,14 +805,14 @@ it('opens scheduler_stale when the scheduled evaluation stops succeeding while b
     evaluateSystemIssues();
     $this->travel(15)->minutes();
     freshHeartbeats();
-    // The dispatcher's fallback evaluation (DispatchChecksCommand) calls the evaluator directly.
+    // An evaluation outside the scheduled command calls the evaluator directly.
     app(EvaluateSystemIssues::class)(now());
     expect(SystemIssue::open()->where('kind', 'scheduler_stale')->exists())->toBeFalse();
 
     $this->travel(1)->minutes();
     freshHeartbeats();
     app(EvaluateSystemIssues::class)(now());
-    // A dispatcher success does not hide the scheduler's: the issue names the scheduler's last successful evaluation.
+    // A direct evaluation's success does not hide the scheduler's: the issue names the scheduler's last successful evaluation.
     expect(SystemIssue::open()->where('kind', 'scheduler_stale')->sole()->details['scheduler_evaluated_at'])->toBe('2026-10-30T12:00:00+00:00');
 
     // The command's success counts from the next evaluation on.

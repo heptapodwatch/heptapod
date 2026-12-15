@@ -16,6 +16,7 @@ use Illuminate\Queue\Attributes\Tries;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
+/** Parity reference for tests; not reachable in production: the Rust engine runs every check. */
 #[FailOnTimeout]
 #[Tries(1)]
 final class RunCheck implements ShouldBeUnique, ShouldQueue

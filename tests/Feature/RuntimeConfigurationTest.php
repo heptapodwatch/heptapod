@@ -47,26 +47,15 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
     foreach (app(CheckRegistry::class)->keys() as $key) {
         $definition = app(CheckRegistry::class)->get($key)->definition();
         expect($definition->timeout)->toBeLessThanOrEqual(1200);
-        expect($queues)->toContain($definition->queue);
         $check = Check::factory()->create(['type' => $key]);
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
         $check->refresh();
         expect($check->lease_expires_at->diffInSeconds($check->dispatched_at, true))->toBe((float) ExecutionBudget::queuedLease($definition->timeout, $definition->queue));
-        Queue::assertPushed(RunCheck::class, function (RunCheck $job) use ($check, $definition): bool {
-            if ($job->checkId !== $check->id) {
-                return false;
-            }
-            expect($job->timeout)->toBe($definition->timeout + 15)->toBeLessThan(ExecutionBudget::WorkerTimeout)
-                ->and($job->executionTimeout)->toBe($definition->timeout);
-
-            return $job->checkId === $check->id && $job->queue === $definition->queue;
-        });
     }
     $maximumJob = new RunCheck(1, 'maximum-budget-claim', 1200, 'checks-crawl');
     expect($maximumJob->timeout)->toBe(1215)->toBeLessThan(ExecutionBudget::WorkerTimeout)
         ->and(ExecutionBudget::lease(1200))->toBe(1290)
         ->and(config('heptapod.crawl.timeout_seconds'))->toBe(1200)
-        ->and($pools['checks-heavy']->processes)->toBe(1)->and($pools['checks-heavy']->queues)->toBe(['checks-crawl'])
         ->and(ExecutionBudget::queuedStaleTimeout('checks-fast'))->toBe(600)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-crawl'))->toBe(1500);
 });

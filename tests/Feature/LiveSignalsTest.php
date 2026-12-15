@@ -179,7 +179,7 @@ it('dispatches claimed runs when broadcast enqueue is unavailable', function ():
         $logger->pushHandler($records);
         try {
             $this->actingAs($owner)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
-            Queue::assertPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $check->id);
+            expect($check->fresh()->claim_token)->not->toBeNull();
             expect($records->getRecords())->toHaveCount(1);
             expect($records->hasErrorThatContains('redis-broadcasts'))->toBeTrue();
         } finally {
@@ -218,7 +218,7 @@ it('finishes a claimed run and reports a missing Reverb configuration once', fun
     DB::connection()->setTransactionManager(new DatabaseTransactionsManager);
     try {
         $this->actingAs($owner)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
-        Queue::assertPushed(RunCheck::class, fn (RunCheck $job): bool => $job->checkId === $check->id);
+        expect($check->fresh()->claim_token)->not->toBeNull();
         Queue::assertPushed(BroadcastLiveSignal::class, fn (BroadcastLiveSignal $job): bool => $job->signal->topic === 'run.queued');
         $job = Queue::pushed(BroadcastLiveSignal::class)[0];
         $job->handle(app(BroadcastManager::class));

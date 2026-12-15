@@ -15,11 +15,10 @@ case "${HEPTAPOD_ROLE:-web}" in
         # Fail before supervisord starts when the container cap is below the worker pools' memory budget.
         php artisan heptapod:worker-memory --programs=/tmp/heptapod/workers.conf
         set -- sh /app/docker/prod/supervisord.sh ;;
-    dispatcher) set -- php artisan heptapod:dispatch ;;
     scheduler) set -- sh /app/docker/prod/scheduler.sh ;;
     reverb) set -- php artisan reverb:start --host=0.0.0.0 --port=8080 ;;
     all-in-one-worker)
-        # The dispatcher and scheduler share this container; they count against the budget.
+        # The scheduler shares this container; it counts against the budget.
         php artisan heptapod:worker-memory --all-in-one --programs=/tmp/heptapod/workers.conf
         set -- sh /app/docker/prod/supervisord.sh ;;
     *) echo "Unknown HEPTAPOD_ROLE: $HEPTAPOD_ROLE" >&2; exit 1 ;;

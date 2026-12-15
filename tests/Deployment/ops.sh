@@ -38,7 +38,7 @@ cp tests/Deployment/live-socket.mjs "$upgrade_root/live-socket.mjs"
 dc() { docker compose --env-file "$envfile" "$@"; }
 # ops.yaml spells out the image HEALTHCHECK (Podman rejects timings without a test); fail when the copy drifts.
 image_health=$(sed -n 's/^HEALTHCHECK .* CMD \(\[.*\]\)$/\1/p' docker/prod/Dockerfile | jq -ce '["CMD"] + .')
-dc config --format json | jq -e --argjson test "$image_health" '[.services.worker, .services.dispatcher, .services.scheduler] | all(.healthcheck.test == $test)' >/dev/null ||
+dc config --format json | jq -e --argjson test "$image_health" '[.services.worker, .services.scheduler] | all(.healthcheck.test == $test)' >/dev/null ||
     { echo 'ops.yaml worker healthcheck differs from the docker/prod/Dockerfile HEALTHCHECK' >&2; exit 1; }
 assert_worker_cli_cache() {
     dc exec -T "$1" sh -eu -c '
@@ -72,7 +72,7 @@ cleanup() {
         fi
         dc logs --tail=100 s3 >&2 || true
         dc exec -T app sh -c 'cat /etc/resolv.conf; getent hosts s3' >&2 || true
-        dc logs --tail=50 app reverb worker dispatcher engine all-in-one-worker >&2 || true
+        dc logs --tail=50 app reverb worker scheduler engine all-in-one-worker >&2 || true
     fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone"; fi
     if docker inspect "$COMPOSE_PROJECT_NAME-standalone-undersized" >/dev/null 2>&1; then docker rm -f "$COMPOSE_PROJECT_NAME-standalone-undersized"; fi
@@ -108,10 +108,10 @@ for cold in 1; do
         dc exec -T app php /tmp/ops.php "$1"
         exit
     fi
-    for service in app reverb worker dispatcher scheduler engine; do
+    for service in app reverb worker scheduler engine; do
         dc exec -T "$service" sh /app/docker/prod/healthcheck.sh
     done
-    echo 'PASS: web, Reverb, worker, dispatcher, scheduler and engine image role healthchecks'
+    echo 'PASS: web, Reverb, worker, scheduler and engine image role healthchecks'
     # Heptapod's own host (System → Server): the lifecycle scripts' step provisions its token and starts it apart; then it
     # reports the host over the internal listener, so nobody did anything.
     (release_dir=$root; . "$root/scripts/lifecycle-lock.sh"; start_host_agent docker compose --env-file "$envfile") 2>&1 | tee "$upgrade_root/host-agent-start.log"
@@ -144,12 +144,11 @@ for cold in 1; do
         echo 'A host mount the host agent can reach is writable in it' >&2; exit 1
     fi
     echo "PASS: the host agent reports host $host over the unpublished internal listener on its egress-free network, without an operator step or instance secrets, its token 0640 and the host's / read-only throughout"
-    # With HEPTAPOD_RUST_ENGINE_CHECK_TYPES empty the engine runs no PHP and advertises no type: PHP keeps every check.
+    # The engine role runs no PHP; it claims and runs every check.
     engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
     printf '%s\n' "$engine_processes" | grep -qx heptapod-engine
     if printf '%s\n' "$engine_processes" | grep -q '^php'; then echo 'The engine role started PHP' >&2; exit 1; fi
-    [ "$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT count(*) FROM dispatcher_heartbeats WHERE id LIKE '\''rust-engine:%'\''"')" = 0 ]
-    echo 'PASS: the idle engine runs no PHP process and advertises no check type'
+    echo 'PASS: the engine runs no PHP process'
     assert_worker_cli_cache worker
     assert_worker_cli_cache scheduler
     dc exec -T app php -r '
@@ -191,18 +190,20 @@ dc exec -T app php artisan backup:run --no-interaction --disable-notifications -
 mkdir "$upgrade_root/scripts"
 cp scripts/upgrade.sh scripts/rollback.sh scripts/check-disk.sh scripts/lifecycle-lock.sh scripts/release-image.sh scripts/image-reference.sh scripts/retain-diagnostics.sh scripts/diagnostics-filter.jq scripts/upgrade-backup-retention.sh scripts/upgrade-backup-retention.php scripts/worker-memory-preflight.sh "$upgrade_root/scripts/"
 cp "$envfile" "$upgrade_root/.env.prod"
-# scripts/image-reference.sh reads the published-image defaults from the checkout's compose.prod.yaml; upgrade.sh the
-# engine default list and its PHP pools from .env.prod.example.
+# A release before the engine ran every check listed its types; the upgrade removes exactly that line.
+printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' >> "$upgrade_root/.env.prod"
+# scripts/image-reference.sh reads the published-image defaults from the checkout's compose.prod.yaml; the preflight the
+# release defaults from .env.prod.example.
 cp compose.prod.yaml .env.prod.example "$upgrade_root/"
 # An explicit undersized WORKER_MEMORY_LIMIT refuses through the real candidate image before maintenance and migrations.
 cp "$upgrade_root/.env.prod" "$upgrade_root/sized.env"
-printf 'WORKER_MEMORY_LIMIT=832m\n' >> "$upgrade_root/.env.prod"
+printf 'WORKER_MEMORY_LIMIT=320m\n' >> "$upgrade_root/.env.prod"
 cp "$upgrade_root/.env.prod" "$upgrade_root/undersized.env"
 if COMPOSE_FILE="$root/compose.prod.yaml:$root/tests/Deployment/ops.yaml" sh "$upgrade_root/scripts/upgrade.sh" > "$upgrade_root/undersized-upgrade.log" 2>&1; then
     cat "$upgrade_root/undersized-upgrade.log" >&2; echo 'Undersized worker cap was accepted' >&2; exit 1
 fi
 cat "$upgrade_root/undersized-upgrade.log"
-grep -q 'WORKER_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1640m' "$upgrade_root/undersized-upgrade.log"
+grep -q 'WORKER_MEMORY_LIMIT is 320m; the worker pools need at least 400m' "$upgrade_root/undersized-upgrade.log"
 grep -q 'Upgrade aborted before maintenance; old stack untouched.' "$upgrade_root/undersized-upgrade.log"
 cmp "$upgrade_root/undersized.env" "$upgrade_root/.env.prod"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: monitor.example.com' "http://localhost:${OPS_PORT:-10680}/login")" = 200 ]
@@ -236,37 +237,36 @@ dc run --rm --no-deps -e HEPTAPOD_ROLE=web worker php -r 'require "vendor/autolo
 wait "$lock_pid"
 if ! wait "$upgrade_pid"; then cat "$upgrade_root/upgrade.log" >&2; exit 1; fi
 cat "$upgrade_root/upgrade.log"
-# Besides the pin, the upgrade adds only the engine default: the envfile has neither the list nor PHP pool keys.
-engine_keys='^(HEPTAPOD_RUST_ENGINE_CHECK_TYPES|HEPTAPOD_FAST_CONCURRENCY|HEPTAPOD_CRAWL_CONCURRENCY|HEPTAPOD_CRAWL_MEMORY_LIMIT_MB|WORKER_MEMORY_LIMIT)='
+# Besides the pin, the upgrade only removes the former engine list, with one line.
 grep -v '^APP_IMAGE=' "$envfile" > "$upgrade_root/before-unmanaged.env"
-grep -Ev "^APP_IMAGE=|^$|$engine_keys" "$upgrade_root/.env.prod" > "$upgrade_root/after-unmanaged.env"
+grep -Ev "^APP_IMAGE=|^$" "$upgrade_root/.env.prod" > "$upgrade_root/after-unmanaged.env"
 cmp "$upgrade_root/before-unmanaged.env" "$upgrade_root/after-unmanaged.env"
-grep -E "$engine_keys" .env.prod.example | sort > "$upgrade_root/engine-expected.env"
-grep -E "$engine_keys" "$upgrade_root/.env.prod" | sort | cmp "$upgrade_root/engine-expected.env" -
-[ "$(grep -c '^Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=' "$upgrade_root/upgrade.log")" = 1 ]
+[ "$(grep -cx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' "$upgrade_root/upgrade.log")" = 1 ]
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' "$upgrade_root/.env.prod"
 grep -q 'media objects are NOT in the backup' "$upgrade_root/upgrade.log"
 dc exec -T app sh -ec 'find /backups -type f -name "pre-upgrade-*.zip" | grep -q .'
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: monitor.example.com' "http://localhost:${OPS_PORT:-10680}/login")" = 200 ]
 echo 'PASS: upgrade entry point sets shared maintenance, HTTP 503, independent S3 backup and local lifecycle archive, digest pin, HTTP restored'
-# The upgraded stack runs the default: no PHP crawl worker, and the engine advertises every listed type.
+# The upgraded stack runs no PHP check pool, and the engine heartbeats every check type.
 dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/engine-default.status" || true
 cat "$upgrade_root/engine-default.status"
-grep -q '^workers:checks-fast-0  *RUNNING' "$upgrade_root/engine-default.status"
-if grep -q 'checks-fast-1\|checks-heavy' "$upgrade_root/engine-default.status"; then echo 'The engine default kept a PHP pool above its release value' >&2; exit 1; fi
-engine_types=$(sed -n 's/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=//p' .env.prod.example | tr ',' '\n' | sort | paste -sd, -)
+grep -q '^workers:delivery-0  *RUNNING' "$upgrade_root/engine-default.status"
+if grep -q 'checks-' "$upgrade_root/engine-default.status"; then echo 'The worker runs a PHP check pool' >&2; exit 1; fi
+engine_types=uptime,performance,certificate_health,broken_links,mixed_content,dns,domain,lighthouse,cron,application_health,sitemap,mail_delivery
+engine_types=$(printf '%s\n' "$engine_types" | tr ',' '\n' | sort | paste -sd, -)
 for attempt in $(seq 1 30); do
     advertised=$(dc exec -T postgres sh -ec 'psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT string_agg(DISTINCT split_part(id, '\'':'\'', 2), '\'','\'' ORDER BY split_part(id, '\'':'\'', 2)) FROM dispatcher_heartbeats WHERE id LIKE '\''rust-engine:%'\'' AND last_seen_at > now() - interval '\''60 seconds'\''"')
     [ "$advertised" != "$engine_types" ] || break
     sleep 1
 done
 [ "$advertised" = "$engine_types" ] || { echo "Engine advertises '$advertised', expected '$engine_types'" >&2; exit 1; }
-echo 'PASS: an upgrade with the engine key unset writes the default list and pools; the worker runs no crawl pool and the engine heartbeats every listed type'
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=dispatcher)" ]
+echo 'PASS: an upgrade removes the former engine list; the worker runs no check pool, no dispatcher container exists, and the engine heartbeats every check type'
 # Read authoritative charges with one small helper, without RSS sampling overhead.
 # Report-only: memory.peak already holds each cgroup's maximum since boot, so one read
 # after the upgrade covers the boot, probe and upgrade load without a timed sampling loop.
 total=0
-for service in app reverb worker dispatcher scheduler engine host-agent postgres redis nginx; do
+for service in app reverb worker scheduler engine host-agent postgres redis nginx; do
     counters=$(dc exec -T "$service" cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.max)
     # Three whitespace-separated numeric counters, not one argument.
     # shellcheck disable=SC2086
@@ -275,8 +275,8 @@ for service in app reverb worker dispatcher scheduler engine host-agent postgres
     printf 'MEMORY_BYTES %s current=%s peak=%s limit=%s\n' "$service" "$1" "$2" "$3"
 done
 printf 'TOTAL_CGROUP_CURRENT_BYTES %s\n' "$total"
-# Consolidated platform role must launch the worker pools, the dispatcher and the scheduler.
-dc stop worker dispatcher scheduler
+# Consolidated platform role must launch the worker pools and the scheduler.
+dc stop worker scheduler
 dc up -d --no-deps all-in-one-worker
 worker=$(dc ps -aq all-in-one-worker)
 [ "$(docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' "$worker")" = unless-stopped ]
@@ -296,7 +296,7 @@ for attempt in $(seq 1 90); do
     sleep 1
 done
 cat "$upgrade_root/all-in-one.status"
-for program in checks-fast-0 checks-fast-1 checks-heavy-0 checks-browser-0 delivery-0 icons-reports-0 broadcasts-0 dispatcher scheduler; do
+for program in delivery-0 icons-reports-0 broadcasts-0 scheduler; do
     grep -q "^workers:$program  *RUNNING" "$upgrade_root/all-in-one.status"
 done
 old_pid=$(docker exec "$worker" pgrep -f 'artisan queue:work redis --name=delivery ')
@@ -339,14 +339,14 @@ run_standalone() {
     # json-file is the Docker default; Podman's journald default can drop the burst of lines the FATAL proofs read back.
     docker run -d --name "$standalone" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1800m --memory-swap=1800m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$@"
 }
-# The consolidated role budgets its dispatcher and scheduler too; the worker service's 1640m does not fit this role.
+# The consolidated role budgets its scheduler too; the worker service's 400m does not fit this role.
 # Detached plus docker wait: an attached run waits for Podman's exit event, which a rate-limited journal can drop.
-docker run -d --name "$standalone-undersized" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1640m --memory-swap=1640m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > /dev/null
+docker run -d --name "$standalone-undersized" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=400m --memory-swap=400m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > /dev/null
 docker wait "$standalone-undersized" > /dev/null
 docker logs "$standalone-undersized" > "$upgrade_root/undersized-worker.log" 2>&1
 cat "$upgrade_root/undersized-worker.log"
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$standalone-undersized")" = 1 ]
-grep -q 'WORKER_MEMORY_LIMIT is 1640m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1800m' "$upgrade_root/undersized-worker.log"
+grep -q 'WORKER_MEMORY_LIMIT is 400m; the worker pools need at least 480m' "$upgrade_root/undersized-worker.log"
 if grep -qi 'supervisord started' "$upgrade_root/undersized-worker.log"; then echo 'Undersized consolidated worker started supervisord' >&2; exit 1; fi
 docker rm "$standalone-undersized"
 echo 'PASS: undersized consolidated worker refuses before supervisord starts'
@@ -359,31 +359,10 @@ docker exec "$worker" test ! -f /tmp/heptapod/fatal
 docker stop -t 375 "$worker"
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
 docker logs "$worker" > "$upgrade_root/standalone-stop.log" 2>&1
-grep -q 'stopped: checks-heavy-0' "$upgrade_root/standalone-stop.log"
-grep -q 'stopped: dispatcher' "$upgrade_root/standalone-stop.log"
+grep -q 'stopped: delivery-0' "$upgrade_root/standalone-stop.log"
+grep -q 'stopped: scheduler' "$upgrade_root/standalone-stop.log"
 docker rm "$worker"
 echo 'PASS: standalone image without --init stops gracefully with exit0 and no fatal marker'
-# A crawl pool of 0 starts only while the engine list names every crawl type; the worker then renders no crawl program,
-# so its healthcheck passes on the programs it started.
-docker run -d --name "$standalone-zero-refused" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1800m --memory-swap=1800m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" -e HEPTAPOD_CRAWL_CONCURRENCY=0 -e HEPTAPOD_RUST_ENGINE_CHECK_TYPES=broken_links,mixed_content "$APP_IMAGE" > /dev/null
-docker wait "$standalone-zero-refused" > /dev/null
-docker logs "$standalone-zero-refused" > "$upgrade_root/zero-refused.log" 2>&1
-cat "$upgrade_root/zero-refused.log"
-[ "$(docker inspect --format '{{.State.ExitCode}}' "$standalone-zero-refused")" = 1 ]
-grep -q 'No PHP worker runs sitemap, and HEPTAPOD_RUST_ENGINE_CHECK_TYPES does not list them' "$upgrade_root/zero-refused.log"
-if grep -qi 'supervisord started' "$upgrade_root/zero-refused.log"; then echo 'Zero crawl pool without the crawl types started supervisord' >&2; exit 1; fi
-docker rm "$standalone-zero-refused"
-run_standalone -e HEPTAPOD_CRAWL_CONCURRENCY=0 -e HEPTAPOD_RUST_ENGINE_CHECK_TYPES=broken_links,mixed_content,sitemap "$APP_IMAGE"
-worker=$standalone
-wait_worker_health
-docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/zero-pool.status" || true
-cat "$upgrade_root/zero-pool.status"
-grep -q '^workers:checks-fast-0 ' "$upgrade_root/zero-pool.status"
-if grep -q 'checks-heavy' "$upgrade_root/zero-pool.status"; then echo 'Zero crawl pool started a crawl program' >&2; exit 1; fi
-docker stop -t 375 "$worker"
-[ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
-docker rm "$worker"
-echo 'PASS: a crawl pool of 0 refuses without the crawl types on the engine, and with them starts no crawl program and is healthy'
 # External process stand-ins exercise supervisor's parallel drain, not domain jobs.
 cat > "$upgrade_root/delayed-drain.sh" <<'SH'
 #!/bin/sh
@@ -393,7 +372,7 @@ SH
 # The entrypoint still renders /tmp/heptapod/workers.conf; this supervisord.conf includes the fixture programs instead.
 sed 's|^files=/tmp/heptapod/workers.conf$|files=/tmp/fixture-workers.conf|' "$upgrade_root/supervisord.conf" > "$upgrade_root/fixture-supervisord.conf"
 grep -qx 'files=/tmp/fixture-workers.conf' "$upgrade_root/fixture-supervisord.conf"
-sed -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=php /app/artisan heptapod:dispatch$|command=sh /tmp/delayed-drain.sh|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
+sed -e 's|^command=php /app/artisan queue:work redis --name=delivery .*|command=sh /tmp/delayed-drain.sh|' -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
 [ "$(grep -c '^command=sh /tmp/delayed-drain.sh$' "$upgrade_root/delayed.conf")" = 2 ]
 sed '/^\[group:workers\]/,$d' "$upgrade_root/delayed.conf" > "$upgrade_root/sequential.conf"
 fixture_programs() {
@@ -403,10 +382,10 @@ fixture_programs() {
 run_standalone $(fixture_programs "$upgrade_root/sequential.conf") -v "$upgrade_root/delayed-drain.sh:/tmp/delayed-drain.sh:ro,z" "$APP_IMAGE"
 worker=$standalone
 for attempt in $(seq 1 90); do
-    if docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/sequential.status" 2>&1 && grep -q dispatcher "$upgrade_root/sequential.status" && awk '$2 != "RUNNING" {failed=1} END {exit(failed)}' "$upgrade_root/sequential.status"; then break; fi
+    if docker exec "$worker" supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/sequential.status" 2>&1 && grep -q scheduler "$upgrade_root/sequential.status" && awk '$2 != "RUNNING" {failed=1} END {exit(failed)}' "$upgrade_root/sequential.status"; then break; fi
     sleep 1
 done
-grep -q dispatcher "$upgrade_root/sequential.status" && awk '$2 != "RUNNING" {failed=1} END {exit(failed)}' "$upgrade_root/sequential.status"
+grep -q scheduler "$upgrade_root/sequential.status" && awk '$2 != "RUNNING" {failed=1} END {exit(failed)}' "$upgrade_root/sequential.status"
 started=$(date +%s)
 docker stop -t 375 "$worker"
 elapsed=$(($(date +%s) - started))

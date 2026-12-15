@@ -42,6 +42,8 @@ pub struct DaemonConfig {
     pub browser_concurrency: usize,
     pub batch_size: i64,
     pub enable_maintenance: bool,
+    /// False only on a dev stack (HEPTAPOD_ENGINE_DISPATCH=false): heartbeat without claiming or running checks.
+    pub claim_checks: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -78,7 +80,7 @@ struct EngineRuntime {
     maintenance: MaintenanceFlag,
 }
 
-/// Reads `php artisan down`, as the PHP dispatcher and queue workers do: no new work while the app is down.
+/// Reads `php artisan down`, as the PHP queue workers do: no new work while the app is down.
 struct MaintenanceFlag {
     redis: RedisConfig,
     conn: tokio::sync::Mutex<Option<redis::aio::MultiplexedConnection>>,
@@ -214,7 +216,7 @@ async fn build_runtime(
 }
 
 pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
-    let owned_types = resolve_owned_types(&cfg.owned_types, &env);
+    let owned_types = resolve_owned_types(&cfg.owned_types);
     let unsupported: Vec<CheckKey> = owned_types
         .iter()
         .copied()
@@ -250,12 +252,6 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         db_pool_max_connections = env.db.pool_max_connections,
         "heptapod-engine daemon starting"
     );
-
-    if owned_types.is_empty() {
-        tracing::warn!(
-            "no check types configured via --types or HEPTAPOD_RUST_ENGINE_CHECK_TYPES; idle, PHP runs every check type"
-        );
-    }
 
     let fast_sem = Arc::new(Semaphore::new(fast_concurrency));
     let crawl_sem = Arc::new(Semaphore::new(crawl_concurrency));
@@ -313,7 +309,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &owned_types,
                     cfg.batch_size,
                     &heartbeat_id,
-                    true,
+                    cfg.claim_checks,
                     &fast_sem,
                     &crawl_sem,
                     &browser_sem,
@@ -335,7 +331,7 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
                     &owned_types,
                     cfg.batch_size,
                     &heartbeat_id,
-                    true,
+                    cfg.claim_checks,
                     &fast_sem,
                     &crawl_sem,
                     &browser_sem,
@@ -377,7 +373,7 @@ async fn dispatch_and_spawn(
     owned_types: &[CheckKey],
     batch_size: i64,
     heartbeat_id: &str,
-    run_dispatcher: bool,
+    claim_checks: bool,
     fast_sem: &Arc<Semaphore>,
     crawl_sem: &Arc<Semaphore>,
     browser_sem: &Arc<Semaphore>,
@@ -408,7 +404,7 @@ async fn dispatch_and_spawn(
             })
             .collect();
         let queue_batch = batch_size.min(sem.available_permits() as i64);
-        if maintenance || queue_types.is_empty() || queue_batch <= 0 {
+        if !claim_checks || maintenance || queue_types.is_empty() || queue_batch <= 0 {
             continue;
         }
 
@@ -421,7 +417,7 @@ async fn dispatch_and_spawn(
         to_spawn.extend(queued);
 
         let remaining_batch = (queue_batch - queued_count).max(0);
-        if run_dispatcher && remaining_batch > 0 {
+        if remaining_batch > 0 {
             let dispatched = runtime
                 .claim_service
                 .dispatch_due(
@@ -441,9 +437,8 @@ async fn dispatch_and_spawn(
             to_spawn.extend(dispatched);
         }
     }
-    if run_dispatcher && !owned_types.is_empty() {
-        // Advertise each effectively owned check type individually (`rust-engine:{type}:{instance}`)
-        // so PHP only relinquishes types with a fresh matching Rust owner.
+    if !owned_types.is_empty() {
+        // One heartbeat per owned check type (`rust-engine:{type}:{instance}`); System health reads the newest.
         let instance_suffix = heartbeat_id
             .strip_prefix("rust-engine:")
             .unwrap_or(heartbeat_id);
@@ -812,7 +807,7 @@ async fn resolve_or_claim_check(
 }
 
 pub async fn dispatch_once(env: EngineEnv, cfg: DispatchConfig) -> Result<()> {
-    let owned_types = resolve_owned_types(&cfg.owned_types, &env);
+    let owned_types = resolve_owned_types(&cfg.owned_types);
     let pool = env.db.connect_pool().await?;
     let live = LiveSignalPublisher::new(Some(env.redis.clone()), Some(env.reverb.clone()));
     let availability = CheckTypeAvailability::new(
@@ -908,11 +903,12 @@ async fn run_hourly_maintenance_loop(
     }
 }
 
-fn resolve_owned_types(cli_types: &[CheckKey], env: &EngineEnv) -> Vec<CheckKey> {
-    if !cli_types.is_empty() {
-        cli_types.to_vec()
+/// The engine runs every check type; `--types` narrows it for a manual run.
+fn resolve_owned_types(cli_types: &[CheckKey]) -> Vec<CheckKey> {
+    if cli_types.is_empty() {
+        CheckKey::ALL_ENGINE.to_vec()
     } else {
-        env.rust_engine_check_types.clone()
+        cli_types.to_vec()
     }
 }
 

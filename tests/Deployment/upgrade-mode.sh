@@ -39,6 +39,7 @@ case "$*" in
             true) echo legacy-horizon ;;
             two) printf 'legacy-a\nlegacy-b\n' ;;
         esac ;;
+    'ps -aq --filter '*'com.docker.compose.service=dispatcher') [ "${STUB_LEGACY_DISPATCHER:-false}" = false ] || echo legacy-dispatcher ;;
     'inspect --format {{.State.Running}} legacy-'*) [ "${STUB_LEGACY_INSPECT_FAIL:-false}" = false ] || { echo 'Error: inspection failed' >&2; exit 1; }; echo true ;;
 esac
 if [ "$1" = compose ]; then
@@ -55,7 +56,7 @@ if [ "$1" = compose ]; then
         *'--profile host-agent run --rm --no-deps -T host-agent-token'*)
             [ "${STUB_HOST_AGENT_FAIL:-false}" = false ] || { echo 'Error response from daemon: OPS host agent provisioning failed' >&2; exit 1; } ;;
         *'run --rm --no-deps -T --entrypoint sh worker'*'heptapod:worker-memory'*)
-            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'WORKER_MEMORY_LIMIT is 832m; HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1 with HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768 needs at least 1640m.' >&2; exit 1; } ;;
+            [ "${STUB_WORKER_MEMORY_FAIL:-false}" = false ] || { echo 'WORKER_MEMORY_LIMIT is 832m; the worker pools need at least 1000m.' >&2; exit 1; } ;;
         *'printf "HEPTAPOD_STORAGE_DISK='*)
             if [ "${STUB_MISSING_BACKUP:-false}" = true ]; then echo 'OPS missing recorded archive' >&2; exit 42; fi
             printf 'HEPTAPOD_STORAGE_DISK=local\nBACKUP_DISK=backups\nBACKUP_PATH=/backups\nRECORDED_BACKUP_SHA256=%064d\n' 3 ;;
@@ -290,7 +291,7 @@ awk '
     /php artisan backup:run/ { if (!down || $0 !~ /pin=old-app:retained$/ || $0 !~ / -e BACKUP_COMPRESSION_LEVEL=1 /) exit 1; backup=1 }
     /run --rm --no-deps -T -e RUN_MIGRATIONS=1 -e PGAPPNAME=[^ ]+ --name [^ ]+ app true/ { if (!backup || up) exit 1; prepared=1 }
     /up -d --remove-orphans/ { if (!prepared) exit 1; up=1 }
-    /up -d --wait --wait-timeout 300 worker scheduler dispatcher engine/ { if (!up) exit 1; writers=1 }
+    /up -d --wait --wait-timeout 300 worker scheduler engine/ { if (!up) exit 1; writers=1 }
     / exec -T app php artisan up \| / { if (!writers) exit 1; released=1 }
     / --profile host-agent run --rm --no-deps -T host-agent-token \| / { if (!released) exit 1; token=1 }
     / --profile host-agent up -d --no-deps --force-recreate host-agent \| / { if (!token) exit 1; agent=1 }
@@ -348,68 +349,48 @@ done
 mv with-cap.env .env.prod
 printf 'PASS: duplicate, exported or doubled worker memory cap assignments refuse before any change to .env.prod\n'
 # end case
-# case engine-default: an install from before the engine default (key unset) gets the release's list, and its PHP pools
-# shrink only from a profile default. The installer wrote the release's shape into .env.prod, which is the expectation.
+# case legacy-dispatcher: the PHP dispatcher of an older release stops with the other writers before the backup.
+: > all-operations.log
+STUB_LEGACY_DISPATCHER=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-dispatcher.log 2>&1 || { cat legacy-dispatcher.log >&2; exit 1; }
+awk '
+    /php artisan down/ { down=1 }
+    / \| stop --time 15 legacy-dispatcher / { if (!down || backup) exit 1; stopped=1 }
+    /php artisan backup:run/ { backup=1 }
+    /up -d --remove-orphans/ { if (!stopped) exit 1; up=1 }
+    END { if (!up) exit 1 }
+' all-operations.log
+printf 'PASS: an upgrade stops the legacy PHP dispatcher with the writers before its backup, then removes it as an orphan\n'
+# end case
+# case engine-key: the engine runs every check type; an upgrade removes a former engine list in any form, with one line,
+# after the snapshot, so the snapshot and an abort keep the pre-upgrade .env.prod for the previous release.
 cp .env.prod with-engine.env
-engine_line=$(grep '^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=' "$root/.env.prod.example")
-[ "$(grep -cx "$engine_line" with-engine.env)" = 1 ] || { echo 'The installer did not write the default engine list' >&2; exit 1; }
-settings() { grep -v '^$' "$1" | LC_ALL=C sort; }
-# A .env.prod of the engine-less shape: no key, the given PHP pools (one sed expression per pool line, or a deletion).
-php_shape() {
-    sed -e '/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=/d' -e 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=2/' \
-        -e 's/^HEPTAPOD_CRAWL_CONCURRENCY=.*/HEPTAPOD_CRAWL_CONCURRENCY=1/' -e "$1" -e "$2" with-engine.env > .env.prod
-    cp .env.prod engine-before.env
-}
-for profile in 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/|s/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/' \
-    's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=512/|s/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT="1320m"/' \
-    '/^HEPTAPOD_[A-Z]*_CONCURRENCY=/d|/^\(WORKER_MEMORY_LIMIT\|HEPTAPOD_CRAWL_MEMORY_LIMIT_MB\)=/d'; do
-    php_shape "${profile%%|*}" "${profile#*|}"
-    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-default.log 2>&1 || { cat engine-default.log >&2; exit 1; }
-    settings with-engine.env > engine-expected.txt
-    settings .env.prod | cmp engine-expected.txt - || { diff engine-expected.txt .env.prod >&2; exit 1; }
-    [ "$(grep -c '^Rust check engine: wrote HEPTAPOD_RUST_ENGINE_CHECK_TYPES=.* To keep every check on PHP, empty it' engine-default.log)" = 1 ]
-    grep -qx 'Rust check engine: set the PHP worker pools in .env.prod to HEPTAPOD_FAST_CONCURRENCY=1 HEPTAPOD_CRAWL_CONCURRENCY=0 HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256 WORKER_MEMORY_LIMIT=560m.' engine-default.log
-    # The rollback snapshot is the pre-upgrade file: rollback.sh brings the PHP pools back.
-    cmp engine-before.env "$lifecycle_state/previous/.env.prod"
-done
-# Customised pools stay; the key is written and the release's pools are only suggested.
-php_shape 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=3/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1800m/'
-env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-custom.log 2>&1 || { cat engine-custom.log >&2; exit 1; }
-printf '%s\n' "$engine_line" | cat engine-before.env - | settings /dev/stdin > engine-expected.txt
-settings .env.prod | cmp engine-expected.txt -
-grep -qx 'Rust check engine: your PHP worker pool values in .env.prod stay. With the engine running every listed type, these are enough: HEPTAPOD_FAST_CONCURRENCY=1 HEPTAPOD_CRAWL_CONCURRENCY=0 HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=256 WORKER_MEMORY_LIMIT=560m.' engine-custom.log
-# A set key, also an empty one (opt-out), is the operator's decision: the file stays byte-identical.
-for decided in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES='; do
-    php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
-    printf '%s\n' "$decided" >> .env.prod
-    cp .env.prod engine-before.env
-    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-decided.log 2>&1 || { cat engine-decided.log >&2; exit 1; }
-    cmp engine-before.env .env.prod
-    if grep -q '^Rust check engine' engine-decided.log; then echo "Upgrade changed the decided $decided" >&2; exit 1; fi
-done
-# Duplicate or exported definitions refuse before any change and before maintenance.
-for ambiguous in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\nHEPTAPOD_RUST_ENGINE_CHECK_TYPES=\n' 'export HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\n'; do
-    php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
+if grep -q 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES' with-engine.env; then echo 'The installer wrote an engine list' >&2; exit 1; fi
+for listed in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=\n' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\nexport HEPTAPOD_RUST_ENGINE_CHECK_TYPES=dns\n'; do
+    cp with-engine.env .env.prod
     # The format is the test's own fixed string.
     # shellcheck disable=SC2059
-    printf "$ambiguous" >> .env.prod
+    printf "$listed" >> .env.prod
     cp .env.prod engine-before.env
-    : > docker-operations.log
-    if env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-ambiguous.log 2>&1; then cat engine-ambiguous.log >&2; exit 1; fi
-    grep -q '^Ambiguous HEPTAPOD_RUST_ENGINE_CHECK_TYPES in .env.prod' engine-ambiguous.log
-    cmp engine-before.env .env.prod
-    [ "$(cat "$lifecycle_state/phase")" = committed ]
-    if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
+    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-key.log 2>&1 || { cat engine-key.log >&2; exit 1; }
+    cmp with-engine.env .env.prod
+    [ "$(grep -cx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' engine-key.log)" = 1 ]
+    cmp engine-before.env "$lifecycle_state/previous/.env.prod"
 done
-# A refusal of the candidate preflight puts the pre-upgrade .env.prod back: the old stack keeps its pools.
-php_shape 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/'
+# Without the key the file stays as it is and nothing is printed.
+cp with-engine.env .env.prod
+env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-key.log 2>&1 || { cat engine-key.log >&2; exit 1; }
+cmp with-engine.env .env.prod
+if grep -q 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES' engine-key.log; then exit 1; fi
+# A refusal of the candidate preflight puts the pre-upgrade .env.prod back: the old stack keeps its list.
+printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\n' | cat with-engine.env - > .env.prod
+cp .env.prod engine-before.env
 : > docker-operations.log
 if STUB_WORKER_MEMORY_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-refused.log 2>&1; then cat engine-refused.log >&2; exit 1; fi
-grep -q '^Rust check engine: wrote' engine-refused.log && grep -q 'Upgrade aborted before maintenance; old stack untouched.' engine-refused.log
+grep -q '^Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES' engine-refused.log && grep -q 'Upgrade aborted before maintenance; old stack untouched.' engine-refused.log
 cmp engine-before.env .env.prod
 if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
 mv with-engine.env .env.prod
-printf 'PASS: an unset engine key gets the default list with one opt-out line, profile pools shrink and customised ones stay with a suggestion, a set or empty key stays byte-identical, duplicates and exports refuse, and the snapshot and an abort keep the pre-upgrade .env.prod\n'
+printf 'PASS: an upgrade removes a former engine list in any form with one line, leaves a file without it unchanged, and the snapshot and an abort keep the pre-upgrade .env.prod\n'
 # end case
 # case legacy-inspect-failure: a failed inspection of the legacy horizon container stops the upgrade before any orphan removal.
 : > docker-operations.log

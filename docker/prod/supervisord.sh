@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# Runs the worker pools (and, in the all-in-one-worker role, the dispatcher and scheduler) under supervisord.
+# Runs the worker pools (and, in the all-in-one-worker role, the scheduler) under supervisord.
 marker=/tmp/heptapod/fatal
 programs=/tmp/heptapod/workers.conf
 # supervisord only warns about a missing include and would then run nothing while reporting healthy.

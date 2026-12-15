@@ -23,6 +23,8 @@ return (new Configuration)
     ->ignoreErrorsOnPackage('laravel/tinker', [ErrorType::UNUSED_DEPENDENCY])
     ->ignoreErrorsOnPackage('laravel/reverb', [ErrorType::UNUSED_DEPENDENCY])
     ->ignoreErrorsOnPackage('laravel/wayfinder', [ErrorType::UNUSED_DEPENDENCY])
+    // queue:work enforces job timeouts and graceful SIGTERM through pcntl; no application class calls it.
+    ->ignoreErrorsOnExtension('ext-pcntl', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // The production web role runs Octane's FrankenPHP worker script through public/frankenphp-worker.php.
     ->ignoreErrorsOnPackage('laravel/octane', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
     // Production discovers the uptime provider from its Composer manifest, not a core import.

@@ -135,7 +135,6 @@ services:
             INSTALL_DEPENDENCIES: '1'
             FRANKENPHP_NUM_THREADS: ${FRANKENPHP_NUM_THREADS:-4}
             HEPTAPOD_HEAVY_SLOTS: ${HEPTAPOD_HEAVY_SLOTS:-3}
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         networks:
             default:
                 aliases: [heptapod-app]
@@ -240,7 +239,6 @@ services:
             <<: *live
             HEPTAPOD_ROLE: worker
             HEPTAPOD_WORKER_PHP_INI_SCAN_DIR: /usr/local/etc/php/conf.d:/workspace/docker/prod/worker-ini
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         networks: [default, lighthouse-browser, lighthouse-control]
         # The production worker topology: the pools of config/workers.php under supervisord.
         command:
@@ -287,8 +285,9 @@ services:
             REDIS_PREFIX: ${REDIS_PREFIX:-}
             CACHE_PREFIX: ${CACHE_PREFIX:-}
             HEPTAPOD_VERSION: ${HEPTAPOD_VERSION:-unknown}
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
             HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE: ${HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE:-false}
+            # scripts/dev-up.sh sets false: heartbeats without claiming the seeded checks.
+            HEPTAPOD_ENGINE_DISPATCH: ${HEPTAPOD_ENGINE_DISPATCH:-true}
             HEPTAPOD_FAST_CONCURRENCY: ${HEPTAPOD_FAST_CONCURRENCY:-16}
             HEPTAPOD_CRAWL_CONCURRENCY: ${HEPTAPOD_CRAWL_CONCURRENCY:-2}
             HEPTAPOD_BROWSER_CONCURRENCY: ${HEPTAPOD_BROWSER_CONCURRENCY:-1}
@@ -352,24 +351,8 @@ services:
                   propagation: rslave
             - host_agent:/etc/heptapod-agent:ro
 
-    dispatcher:
-        <<: *dev
-        environment:
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
-        command: ['php', 'artisan', 'heptapod:dispatch']
-        depends_on:
-            app:
-                condition: service_healthy
-        healthcheck:
-            test: ['CMD-SHELL', 'kill -0 1']
-            interval: 30s
-            timeout: 3s
-            retries: 3
-
     scheduler:
         <<: *dev
-        environment:
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
         command: ['sh', 'docker/prod/scheduler.sh']
         depends_on:
             app:

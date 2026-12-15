@@ -11,7 +11,7 @@ cat > "$fresh/bin/docker" <<'SH'
 #!/bin/sh
 set -eu
 case "$*" in
-    *'up -d --wait --wait-timeout 300 worker scheduler dispatcher engine')
+    *'up -d --wait --wait-timeout 300 worker scheduler engine')
         if [ "${OPS_PAUSE_WRITERS:-0}" = 1 ]; then
             touch "$OPS_FIXTURE_ROOT/writers-starting"
             while [ ! -f "$OPS_FIXTURE_ROOT/release-writers" ]; do sleep 0.1; done
@@ -45,7 +45,7 @@ wait_for_marker() {
         sleep 0.2
     done
 }
-# Step 10 failure: observe the real worker and dispatcher while the failed scheduler holds the health wait.
+# Step 10 failure: observe the real worker and engine while the failed scheduler holds the health wait.
 cat > writer-failure.yaml <<'YAML'
 services:
     scheduler:
@@ -68,9 +68,9 @@ $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::cl
 $id=Illuminate\Support\Facades\DB::table("sites")->insertGetId(["client_id"=>Illuminate\Support\Facades\DB::table("clients")->where("is_internal",true)->value("id"),"url"=>"http://app:8080","badge_id"=>Illuminate\Support\Str::uuid()->toString()]);
 Illuminate\Support\Facades\DB::table("checks")->insert(["site_id"=>$id,"type"=>"uptime","failure_threshold"=>2,"enabled"=>true,"interval_seconds"=>60,"next_run_at"=>now()->subMinute()]);
 $payload=json_encode(["uuid"=>Illuminate\Support\Str::uuid()->toString(),"displayName"=>"OpsMaintenanceSentinel","job"=>"Illuminate\\Queue\\CallQueuedHandler@call","maxTries"=>1,"timeout"=>5,"data"=>["commandName"=>"stdClass","command"=>serialize(new stdClass)]],JSON_THROW_ON_ERROR);
-Illuminate\Support\Facades\Queue::connection("redis")->pushRaw($payload,"checks-fast");
+Illuminate\Support\Facades\Queue::connection("redis")->pushRaw($payload,"notifications");
 $uuid=json_decode($payload,true,512,JSON_THROW_ON_ERROR)["uuid"];
-$queued=Illuminate\Support\Facades\Redis::connection()->lrange("queues:checks-fast",0,-1);
+$queued=Illuminate\Support\Facades\Redis::connection()->lrange("queues:notifications",0,-1);
 $matches=array_values(array_filter($queued,fn($entry)=>json_decode($entry,true,512,JSON_THROW_ON_ERROR)["uuid"]===$uuid));
 if (count($matches)!==1) { throw new RuntimeException("Sentinel was not queued before writers started"); }
 file_put_contents("/app/storage/app/ops-sentinel-payload",$matches[0]);
@@ -88,14 +88,14 @@ dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$
 dc exec -T app php -r '
 require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $payload=file_get_contents("/app/storage/app/ops-sentinel-payload");
-$pending=Illuminate\Support\Facades\Redis::connection()->lrange("queues:checks-fast",0,-1);
+$pending=Illuminate\Support\Facades\Redis::connection()->lrange("queues:notifications",0,-1);
 if (!in_array($payload,$pending,true)) { throw new RuntimeException("Maintenance sentinel was processed"); }
 echo "pending=".count($pending)."; failed_jobs=".Illuminate\Support\Facades\DB::table("failed_jobs")->count()."; maintenance=".($a->isDownForMaintenance()?"on":"off").PHP_EOL;
 ' > "$evidence/writer-fence-counters.log"
 {
     printf 'attempts before=%s after=%s\n' "$attempts_before" "$(sql -Atc 'select count(*) from check_run_attempts')"
     printf 'claims before=%s after=%s\n' "$claims_before" "$(sql -Atc 'select count(*) from checks where claim_token is not null')"
-    printf 'dispatcher heartbeat before=%s after=%s\n' "$heartbeat_before" "$heartbeat_after"
+    printf 'engine heartbeat before=%s after=%s\n' "$heartbeat_before" "$heartbeat_after"
 } >> "$evidence/writer-fence-counters.log"
 if wait "$upgrade_pid"; then echo 'Scheduler health failure did not stop upgrade' >&2; exit 1; fi
 upgrade_pid=
@@ -105,13 +105,13 @@ cat "$evidence/writer-fence-counters.log"
 dc exec -T app php -r '
 require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $payload=file_get_contents("/app/storage/app/ops-sentinel-payload");
-if (Illuminate\Support\Facades\Redis::connection()->lrem("queues:checks-fast",1,$payload)!==1) { throw new RuntimeException("Sentinel missing"); }
+if (Illuminate\Support\Facades\Redis::connection()->lrem("queues:notifications",1,$payload)!==1) { throw new RuntimeException("Sentinel missing"); }
 Illuminate\Support\Facades\DB::table("checks")->update(["enabled"=>false]);
 '
 sed 's/:writer-failure.yaml//' .env.prod > fixed.env
 mv fixed.env .env.prod
 run_ok writer-fix-forward ./scripts/upgrade.sh --resume
-echo 'PASS case 4: failing writer health wait leaves maintenance on, zero new claims/attempts, fresh dispatcher heartbeat, worker running but synthetic job pending'
+echo 'PASS case 4: failing writer health wait leaves maintenance on, zero new claims/attempts, fresh engine heartbeat, worker running but synthetic job pending'
 # A 200-second migration outlives the old web health start budget; it is supervised separately.
 image_b=$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")
 cat > release-layer/migrations/2099_01_01_000003_long.php <<'PHP'

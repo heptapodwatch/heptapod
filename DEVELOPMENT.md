@@ -46,7 +46,7 @@ DEV_IMAGE_INPUT_HASH=$(./scripts/dev-image-hash.sh) docker compose build
 - Compose derives the project name from the checkout directory, so the main checkout and a `design` worktree get separate networks and volumes. Do not share one `COMPOSE_PROJECT_NAME` between checkouts.
 - All published ports bind to loopback. Postgres and Redis have no host port.
 - `APP_CPUS`, `WORKER_CPUS` and `FRANKENPHP_NUM_THREADS` tune the development CPU and PHP worker limits; see [development test hooks](docs/deploy/operations.md#development-test-hooks).
-- The `worker` service runs the queue worker pools of `config/workers.php` under supervisord, `dispatcher` runs `heptapod:dispatch` and `scheduler` starts `schedule:run` every minute (`docker/prod/scheduler.sh`).
+- The `worker` service runs the queue worker pools of `config/workers.php` under supervisord and `scheduler` starts `schedule:run` every minute (`docker/prod/scheduler.sh`). The Rust check engine (`engine`, profile `rust-engine`) runs the checks; `scripts/dev-up.sh` starts it with `HEPTAPOD_ENGINE_DISPATCH=false`, so it keeps its heartbeat fresh without running the seeded checks.
 - Inertia DevTools: set `INERTIA_DEVTOOLS_ENABLED=true` in `.env`.
 
 ## Dependencies

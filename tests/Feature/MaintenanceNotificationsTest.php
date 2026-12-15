@@ -8,6 +8,7 @@ use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Addons\Dns\DnsMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Execution\ClaimService;
+use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
@@ -414,8 +415,10 @@ it('does not let a run that started during the window confirm the catch-up, and 
     OffsetDatabaseClock::use(0);
     Bus::fake([RunCheck::class]);
     $check->update(['next_run_at' => now()]);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
-    $token = $check->refresh()->claim_token ?? throw new LogicException('The dispatcher must claim the due check.');
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+    // The engine's scheduled claim of the due check.
+    $check->refresh()->update(['manual_run' => false]);
+    $token = $check->refresh()->claim_token ?? throw new LogicException('The claim must have a token.');
     $check->forceFill(['run_started_at' => now(), 'active_run_id' => DB::scalar("SELECT nextval('check_runs_id_seq')")])->save();
     CheckRunAttempt::query()->where('claim_token', $token)->update(['phase' => RunPhase::Running, 'started_at' => now()]);
     $this->travelTo(CarbonImmutable::parse('2026-10-04T00:21:00Z'));

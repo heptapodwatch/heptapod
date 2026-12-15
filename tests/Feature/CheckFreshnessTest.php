@@ -111,7 +111,7 @@ function freshnessHeartbeats(): void
 function freshnessClaim(Check $check): CheckRunAttempt
 {
     $check->update(['next_run_at' => app(DatabaseClock::class)->now()->subMinute()]);
-    app(ClaimService::class)->dispatchDue();
+    app(ClaimService::class)->runNow($check->id, RunOrigin::System);
     $check->refresh();
 
     return CheckRunAttempt::query()->where('claim_token', $check->claim_token)->sole();
@@ -142,7 +142,7 @@ it('reproduces the RC silent loss while uptime finishes and opens once then reco
         $this->travelTo($since->addHours($i + 1));
         $crawl->update(['run_started_at' => now()->subHour(), 'lease_expires_at' => app(DatabaseClock::class)->now()->subSecond()]);
         CheckRunAttempt::query()->where('claim_token', $crawl->claim_token)->update(['started_at' => now()->subHour(), 'phase' => 'running']);
-        app(ClaimService::class)->dispatchDue();
+        app(ClaimService::class)->runNow($crawl->id, RunOrigin::System);
         $crawl->refresh();
         freshnessClaim($uptime);
         freshnessAccept($uptime);
@@ -508,12 +508,12 @@ it('reports did not start on every surface for the latest loss even after an ear
     $started = now()->subMinute();
     $first->update(['phase' => 'running', 'started_at' => $started]);
     $check->update(['run_started_at' => $started, 'lease_expires_at' => app(DatabaseClock::class)->now()->subSecond()]);
-    app(ClaimService::class)->dispatchDue();
+    app(ClaimService::class)->runNow($check->id, RunOrigin::System);
     expect($check->refresh()->last_loss_started_at?->equalTo($started))->toBeTrue();
     $this->artisan('queue:clear', ['connection' => 'redis', '--queue' => 'checks-crawl'])->assertSuccessful();
     $check->update(['lease_expires_at' => app(DatabaseClock::class)->now()->subSecond()]);
 
-    app(ClaimService::class)->dispatchDue();
+    app(ClaimService::class)->runNow($check->id, RunOrigin::System);
     $check->refresh();
     $this->travelTo($check->awaiting_result_since->addHours(7));
     $healthy = Check::factory()->create(['next_run_at' => now()->addDay()]);

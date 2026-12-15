@@ -156,6 +156,21 @@ stop_legacy_worker() {
     done
 }
 
+# Releases before the engine ran every check ran the PHP dispatcher as the Compose service dispatcher, which the current
+# Compose model no longer names. Prints the IDs of that service's containers in the Compose project given as first argument.
+legacy_service_containers() {
+    docker ps -aq --filter "label=com.docker.compose.project=$1" --filter label=com.docker.compose.oneoff=False --filter "label=com.docker.compose.service=$2"
+}
+
+# Stops a running legacy PHP dispatcher; it only claims checks, so its 15 s stop grace is enough. The swap's
+# up --remove-orphans then removes the container.
+stop_legacy_dispatcher() {
+    legacy_containers=$(legacy_service_containers "$1" dispatcher) || return 1
+    for legacy_container in $legacy_containers; do
+        docker stop --time 15 "$legacy_container" || return 1
+    done
+}
+
 # A killed host CLI can leave its one-shot container writing. Never race it with recovery.
 guard_preparation_container() {
     guard_state=$1

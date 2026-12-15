@@ -384,7 +384,7 @@ it('validates control probe target caps and job-budget headroom at boot', functi
     expect(fn () => $detector->validateConfiguration())->toThrow(InvalidArgumentException::class, 'at most 3');
 });
 
-it('reports guard enqueue errors without replacing the uptime result or aborting system evaluation', function (): void {
+it('reports guard enqueue errors without replacing the uptime result', function (): void {
     $reported = [];
     app(ExceptionHandler::class)->reportable(static function (Throwable $exception) use (&$reported): false {
         $reported[] = $exception;
@@ -420,24 +420,6 @@ it('reports guard enqueue errors without replacing the uptime result or aborting
     $thirdRun = CheckRun::query()->where('check_id', $checks[2]->id)->sole();
     expect($thirdRun->result)->toBe(RunResult::Failed)
         ->and($thirdRun->summary)->toBe('causes.connection');
-
-    // System evaluation with an aging open monitor_outage also reports an enqueue error without aborting.
-    $probe = FakeControlProbe::dnsFailing();
-    app()->instance(ControlProbe::class, $probe);
-    runControlProbeJob($t0);
-    SystemIssue::query()->create([
-        'kind' => SystemIssueKind::MonitorOutage,
-        'scope' => '',
-        'details' => ['mode' => 'dns', 'affected_sites' => 3, 'dns_probes' => '0 / 2', 'ip_probes' => '2 / 2'],
-        'opened_at' => $t0,
-    ]);
-    $before = count($reported);
-    $this->travelTo($t0->addSeconds(65));
-    Cache::store('redis')->forever(config('heptapod.health.scheduler_cache_key'), now()->toIso8601String());
-    DispatcherHeartbeat::query()->update(['last_seen_at' => now()]);
-    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
-
-    expect(count($reported))->toBeGreaterThan($before);
 });
 
 it('guards RunControlProbe against overlapping execution with WithoutOverlapping middleware', function (): void {

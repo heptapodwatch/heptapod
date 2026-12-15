@@ -26,10 +26,10 @@ When running without a host Rust toolchain, execute those commands inside the pi
 ## 2. Architecture & Schema Contracts
 
 - **Zero schema changes**: Laravel migrations are the sole owner of the Postgres schema. Rust never runs DDL migrations outside daily `check_runs_YYYY_MM_DD` partition maintenance (disabled by default via `HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE=false`).
-- **Coexistence & liveness**:
-  - `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` is empty in code (config, compose), so an `.env.prod` without it runs PHP; `.env.prod.example` holds the release default (every type) that install writes and upgrade adds when the key is missing. PHP only relinquishes a pooled check type while a fresh `rust-engine:*` heartbeat exists in `dispatcher_heartbeats`; a type with no PHP worker (crawl pool 0) waits for the engine.
-  - Rust heartbeats use the `rust-engine:` prefix and are excluded from PHP dispatcher-health and gap-recovery queries.
-  - When `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` is empty, the Rust engine writes no heartbeat and runs no maintenance.
+- **Ownership & liveness**:
+  - The engine claims and runs every check type; `--types` narrows a manual run. PHP never executes checks in production: `ClaimService::runNow()` only claims (queued lease) and wakes the engine via `pg_notify('heptapod_engine_wake')`. `RunCheck`, `CheckExecutor` and the addon `execute()` methods remain only as the PHP parity reference for tests (Arch-guarded).
+  - Heartbeats (`rust-engine:<type>:<host>:<pid>` in `dispatcher_heartbeats`) are the dispatcher health System health reads (`DispatcherHeartbeat::newestSeenAt()`).
+  - `HEPTAPOD_ENGINE_DISPATCH=false` (dev stacks via `scripts/dev-up.sh` only) heartbeats without claiming; the engine ignores it when `APP_ENV=production`.
 - **Exact DB invariants**:
   - `check_runs` insert MUST happen before updating `check_run_attempts` to `done`/`failed` (PG trigger `check_run_attempts_history_result`).
   - `events` insert MUST populate `site_name`, `site_url` (redacted), `client_name`, `client_id`, `check_type`, `suppressed`, `suppression_reason`, `suppression_evaluated_at`, and update `event_flap_groups` when eligible.

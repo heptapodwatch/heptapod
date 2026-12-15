@@ -14,6 +14,7 @@ use Heptapod\Addons\Crawl\CrawlFailureHandler;
 use Heptapod\Addons\Crawl\CrawlObserver;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
+use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\CheckKey;
@@ -22,6 +23,7 @@ use Heptapod\Events\EventPresenter;
 use Heptapod\Events\Notifications\NotificationMessage;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Outbound\NativeTargetResolver;
+use Heptapod\Jobs\RunCheck;
 use Heptapod\Providers\LocalFixtureServiceProvider;
 use Heptapod\Queries\SiteDetailReader;
 use Heptapod\Queries\SitesReader;
@@ -406,5 +408,26 @@ arch('addons never bundle a Public Suffix List', function (): void {
     $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 2).'/addons'));
     foreach ($files as $file) {
         expect($file->getFilename())->not->toContain('public_suffix_list');
+    }
+});
+
+// The Rust engine runs every check. RunCheck and CheckExecutor stay only as the PHP parity reference that tests run.
+arch('nothing outside the tests dispatches RunCheck')
+    ->expect(RunCheck::class)->toOnlyBeUsedIn(['Tests']);
+
+arch('only RunCheck resolves the CheckExecutor parity reference')
+    ->expect(CheckExecutor::class)->toOnlyBeUsedIn(['Tests', RunCheck::class]);
+
+arch('only the executor reference and the dev review fixture run an addon check', function (): void {
+    $root = dirname(__DIR__, 2);
+    $allowed = [$root.'/app/Checks/Execution/CheckExecutor.php', $root.'/database/seeders/Support/RecordsReviewRuns.php'];
+    foreach ([$root.'/app', $root.'/database', $root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() !== 'php' || in_array($file->getPathname(), $allowed, true)) {
+                continue;
+            }
+            $source = (string) file_get_contents($file->getPathname());
+            expect(preg_match('/(?:\$type|CheckRegistry::class\)->get\([^)]*\))->execute\(/', $source))->toBe(0, $file->getPathname().' runs a check in PHP; the Rust engine runs every check.');
+        }
     }
 });

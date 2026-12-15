@@ -82,7 +82,6 @@ it('limits only known background runtime commands and leaves administrative CLI 
     'queue administration' => ['worker', ['queue:restart'], '0'],
     'queue worker' => ['worker', ['queue:work', 'redis'], '2min'],
     'queue worker with leading option' => ['worker', ['--no-interaction', 'queue:work'], '2min'],
-    'dispatcher' => ['dispatcher', ['heptapod:dispatch'], '2min'],
     'schedule runner' => ['scheduler', ['schedule:run'], '2min'],
     'all in one worker' => ['all-in-one-worker', ['queue:work'], '2min'],
     'scheduler container administrative CLI' => ['scheduler', ['heptapod:maintain-check-data'], '0'],

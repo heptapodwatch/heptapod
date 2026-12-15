@@ -376,7 +376,8 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
         $endMs = min($context->deadline->getTimestampMs(), $context->nextRunAt?->getTimestampMs() ?? PHP_INT_MAX);
         $secondsLeft = static fn (): int => intdiv($endMs - CarbonImmutable::now()->getTimestampMs(), 1000);
         if ($secondsLeft() - self::RetryDelaySeconds < 1
-            || RateLimiter::hit(self::RetryBudgetKey, 60) > Config::integer('workers.pools.checks-fast.processes')) {
+            // The former PHP fast pool size; the engine sizes its own budget (RedisRetryBudget).
+            || RateLimiter::hit(self::RetryBudgetKey, 60) > Config::integer('workers.pools.checks-fast.processes', 2)) {
             return $this->guardedOutcome($context, $observation);
         }
         $this->sleeper->sleep(self::RetryDelaySeconds);

@@ -8,8 +8,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\SendNotificationDelivery;
-use Heptapod\Checks\Execution\WorkerPool;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -72,7 +70,7 @@ final readonly class EvaluateSystemIssues
 
     private const string EngineSilentSinceKey = 'heptapod:system-issues:engine-silent-since';
 
-    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private CheckRegistry $registry) {}
+    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage) {}
 
     public function __invoke(CarbonImmutable $now): void
     {
@@ -301,24 +299,17 @@ final readonly class EvaluateSystemIssues
     }
 
     /**
-     * Listed check types without an engine heartbeat for ten minutes. PHP quietly runs those it has workers for, and the
-     * dispatcher leaves the others due, so no claim and no freshness episode would show either.
+     * The check engine has not ticked for ten minutes: no check is claimed, so due checks wait and no freshness episode
+     * would show it.
      *
      * @return array<string, string|null>|null
      */
     private function checksWaitingForEngine(CarbonImmutable $now, bool $open): ?array
     {
         $cache = Cache::store('redis');
-        /** @var list<string> $listed Validated in config/heptapod.php. */
-        $listed = config()->array('heptapod.rust_engine_check_types');
-        // Heartbeat ids are rust-engine:<type>:<host>:<pid>; the newest engine row survives pruning.
-        /** @var array<string, string> $seen */
-        $seen = $listed === [] ? [] : DB::table('dispatcher_heartbeats')->where('id', 'like', 'rust-engine:%')
-            ->selectRaw("split_part(id, ':', 2) AS type, max(last_seen_at) AS seen_at")->groupByRaw("split_part(id, ':', 2)")
-            ->pluck('seen_at', 'type')->all();
-        $cutoff = $now->subSeconds(self::HeartbeatStaleAfterSeconds);
-        $silent = array_values(array_filter($listed, static fn (string $type): bool => ! isset($seen[$type]) || CarbonImmutable::parse($seen[$type])->lessThan($cutoff)));
-        if ($silent === []) {
+        // The newest engine row survives pruning.
+        $seenAt = DispatcherHeartbeat::newestSeenAt();
+        if ($seenAt instanceof CarbonImmutable && $seenAt->greaterThanOrEqualTo($now->subSeconds(self::HeartbeatStaleAfterSeconds))) {
             $cache->forget(self::EngineSilentSinceKey);
 
             return null;
@@ -334,11 +325,8 @@ final readonly class EvaluateSystemIssues
                 return null;
             }
         }
-        sort($silent);
-        $waiting = array_values(array_intersect($silent, WorkerPool::checkTypesWithoutWorkers($this->registry)));
 
-        return ['check_types' => implode(', ', $silent), 'waiting_check_types' => $waiting === [] ? null : implode(', ', $waiting),
-            'engine_seen_at' => $seen === [] ? null : max(array_map(CarbonImmutable::parse(...), $seen))->toIso8601String()];
+        return ['engine_seen_at' => $seenAt?->toIso8601String()];
     }
 
     /** @return array<string, int|string|null>|null */
@@ -445,9 +433,7 @@ final readonly class EvaluateSystemIssues
         if ($scheduler !== null && ! is_string($scheduler)) {
             throw new \UnexpectedValueException('Scheduler heartbeat must be an ISO-8601 string.');
         }
-        $query = DispatcherHeartbeat::query();
-        $query->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
-        $dispatcher = $query->first()?->last_seen_at;
+        $dispatcher = DispatcherHeartbeat::newestSeenAt();
         $stale = static fn (?CarbonImmutable $at): bool => ! $at instanceof CarbonImmutable || $at->diffInSeconds($now) > self::HeartbeatStaleAfterSeconds;
         $schedulerAt = $scheduler === null ? null : CarbonImmutable::parse($scheduler);
         $commandEvaluation = Cache::store('redis')->get(self::CommandEvaluationKey);

@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
+/** Parity reference for tests; not reachable in production: the Rust engine runs every check. */
 final readonly class CheckExecutor
 {
     public function __construct(private CheckRegistry $registry, private HistoryReader $history, private ResultRecorder $recorder, private DatabaseClock $clock, private MonotonicClock $elapsed) {}

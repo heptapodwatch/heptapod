@@ -38,7 +38,7 @@ enum Command {
 
 #[derive(Debug, Args)]
 struct RunArgs {
-    /// Comma-separated check types owned by this engine instance (defaults to HEPTAPOD_RUST_ENGINE_CHECK_TYPES).
+    /// Comma-separated check types owned by this engine instance (defaults to every check type).
     #[arg(long)]
     types: Option<String>,
 
@@ -96,7 +96,7 @@ struct DispatchArgs {
     #[arg(long)]
     once: bool,
 
-    /// Comma-separated check types to dispatch (defaults to HEPTAPOD_RUST_ENGINE_CHECK_TYPES).
+    /// Comma-separated check types to dispatch (defaults to every check type).
     #[arg(long)]
     types: Option<String>,
 
@@ -141,6 +141,10 @@ async fn main() -> Result<()> {
                 .unwrap_or(1);
             let enable_maintenance =
                 args.enable_maintenance || env_bool("HEPTAPOD_RUST_ENGINE_ENABLE_MAINTENANCE");
+            let claim_checks = claims_checks(
+                std::env::var("APP_ENV").ok().as_deref(),
+                std::env::var("HEPTAPOD_ENGINE_DISPATCH").ok().as_deref(),
+            );
             run_daemon(
                 env,
                 DaemonConfig {
@@ -150,6 +154,7 @@ async fn main() -> Result<()> {
                     browser_concurrency,
                     batch_size: args.batch,
                     enable_maintenance,
+                    claim_checks,
                 },
             )
             .await
@@ -230,6 +235,19 @@ fn env_usize(name: &str) -> Option<usize> {
         .filter(|&n| n > 0)
 }
 
+/// `HEPTAPOD_ENGINE_DISPATCH=false` keeps a dev stack's heartbeat fresh without running its seeded checks. Production
+/// ignores it, so no setting there can stop the checks.
+fn claims_checks(app_env: Option<&str>, dispatch: Option<&str>) -> bool {
+    let off = dispatch.is_some_and(|v| v.trim().eq_ignore_ascii_case("false"));
+    if off && app_env.is_some_and(|env| env.trim() == "production") {
+        tracing::warn!(
+            "HEPTAPOD_ENGINE_DISPATCH=false is ignored in production; the engine runs every check"
+        );
+        return true;
+    }
+    !off
+}
+
 fn env_bool(name: &str) -> bool {
     std::env::var(name)
         .ok()
@@ -239,6 +257,16 @@ fn env_bool(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn honours_dispatch_off_only_outside_production() {
+        assert!(!claims_checks(Some("local"), Some("false")));
+        assert!(!claims_checks(None, Some("false")));
+        assert!(claims_checks(Some("production"), Some("false")));
+        assert!(claims_checks(Some("local"), None));
+        assert!(claims_checks(Some("local"), Some("true")));
+        assert!(claims_checks(Some("production"), None));
+    }
 
     #[test]
     fn parses_run_once_attempt_and_check_cli_flags() {
