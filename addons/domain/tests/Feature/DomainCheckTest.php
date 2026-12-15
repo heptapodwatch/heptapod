@@ -3,16 +3,26 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\CreateSite;
+use Heptapod\Addons\Domain\DomainMetrics;
+use Heptapod\Addons\Domain\DomainPersistence;
 use Heptapod\Addons\Domain\DomainSnapshot;
+use Heptapod\Addons\Domain\DomainUpcomingSource;
 use Heptapod\Checks\History\AddonHistoryRetention;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunReference;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Site;
+use Heptapod\Queries\SiteDetailReader;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -109,4 +119,38 @@ it('fences staging, finalization, rollback and repeated discard by attempt token
     expect(fn () => $store->finalize(new RunReference(123, $context->startedAt), $other->claimToken))->toThrow(LogicException::class);
     expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
     expect(fn () => $store->stage($context, 'snapshot', []))->toThrow(InvalidArgumentException::class);
+});
+
+it('stores an empty registry status map as a JSON object, not a list', function (): void {
+    $attempt = domainAttempt(domainCheckFor());
+
+    app(CheckRegistry::class)->get(CheckKey::Domain)->persistence()->stage($attempt, 'snapshot', [[...domainSnapshotRow(), 'domain_statuses' => []]]);
+
+    expect(DB::scalar("SELECT jsonb_typeof(snapshot->'domain_statuses') FROM domain_snapshots"))->toBe('object')
+        ->and(DB::scalar("SELECT (snapshot->'domain_statuses')::text FROM domain_snapshots"))->toBe('{}');
+});
+
+it('replaces the operator registration baseline with a private-suffix snapshot that neither the detail nor upcoming expiries show', function (): void {
+    // co.com is a domain at Verisign and, in the PSL private section, the suffix of re.co.com.
+    $check = domainCheckFor('https://co.com');
+    $record = function (Closure $outcome) use ($check): void {
+        $this->travel(1)->seconds();
+        $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now('UTC'));
+        expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome($context)))->accepted)->toBeTrue();
+    };
+    $record(static fn (CheckContext $context): CheckOutcome => ReviewOutcomes::domain($context, 'co.com', CarbonImmutable::now()->addDays(60)));
+    $upcoming = fn (): array => app(DomainUpcomingSource::class)->read([$check->id], CarbonImmutable::now(), CarbonImmutable::now()->addDays(90));
+    expect($upcoming())->toHaveCount(1);
+
+    $check->site->update(['url' => 'https://www.re.co.com']);
+    $record(static function (CheckContext $context): CheckOutcome {
+        app(DomainPersistence::class)->stage($context, 'snapshot', [[...domainSnapshotRow(), 'domain' => 're.co.com', 'registrar' => null, 'expires_at' => null,
+            'nameservers' => [], 'domain_statuses' => [], 'rdap_domain_response' => null, 'source' => null, 'server' => '', 'not_supported_reason' => 'private_suffix']]);
+
+        return new CheckOutcome(RunResult::Succeeded, 'domain.private_suffix', ['domain' => 're.co.com', 'suffix' => 'co.com'], new DomainMetrics(null, null));
+    });
+
+    expect(app(SiteDetailReader::class)->detail($check->refresh()))->toBeNull()
+        ->and($upcoming())->toBe([])
+        ->and(app(DomainPersistence::class)->latest($check->id)['snapshot'])->toMatchArray(['domain' => 're.co.com', 'expires_at' => null, 'source' => null, 'not_supported_reason' => 'private_suffix']);
 });

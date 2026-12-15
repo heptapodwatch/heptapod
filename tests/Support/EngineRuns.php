@@ -39,14 +39,16 @@ function finishUptimeClaim(Check $check, int $status = 200): RecordedRun
 }
 
 /**
- * One complete crawl as the engine reports it: the start page links to each of $links (url => [status, label]; a null
- * status did not answer) and, for Mixed content, embeds each of $mixed over HTTP. Ignored links leave every count, and a
- * broken link the accepted baseline does not hold yet is a new finding.
+ * One complete crawl as the engine reports it: the start page links to each of $links (url => [status, label, extra
+ * finding fields]; a null status did not answer) and, for Mixed content, embeds each of $mixed over HTTP. Ignored links
+ * leave every count, and a broken link the accepted baseline does not hold yet is a new finding. $evidence overrides
+ * CrawlEvidence fields the engine sets for limits and notes.
  *
- * @param  array<string, array{0: int|null, 1?: string}>  $links
+ * @param  array<string, array{0: int|null, 1?: string|null, 2?: array<string, mixed>}>  $links
  * @param  list<string>  $mixed
+ * @param  array<string, mixed>  $evidence
  */
-function crawlOutcome(CheckContext $context, array $links = [], array $mixed = [], CheckKey $type = CheckKey::BrokenLinks): CheckOutcome
+function crawlOutcome(CheckContext $context, array $links = [], array $mixed = [], CheckKey $type = CheckKey::BrokenLinks, array $evidence = []): CheckOutcome
 {
     $isMixed = $type === CheckKey::MixedContent;
     $root = $context->url;
@@ -61,7 +63,7 @@ function crawlOutcome(CheckContext $context, array $links = [], array $mixed = [
         $internal = parse_url($url, PHP_URL_HOST) === $host;
         $urls[] = ['crawled_url' => $url, 'relative_crawled_url' => $internal ? (string) parse_url($url, PHP_URL_PATH) : $url, 'status_code' => $answer[0],
             'found_on_url' => $root, 'relative_found_on_url' => '/', 'link_text' => basename($url), 'type' => 'link', 'error_message' => $answer[1] ?? null,
-            'internal' => $internal, 'current_error_message' => null];
+            'internal' => $internal, 'current_error_message' => null, ...$answer[2] ?? []];
     }
     $reported = array_values(array_filter($urls, static fn (array $url): bool => ! $whitelist->matches(BrowserUrl::comparableRedacted($url['crawled_url']))));
     $broken = array_values(array_filter($reported, static fn (array $url): bool => LinkClassificationPolicy::broken($url['status_code'], $url['error_message'], $url['internal'])
@@ -98,35 +100,50 @@ function crawlOutcome(CheckContext $context, array $links = [], array $mixed = [
 
     return new CheckOutcome($result, ($isMixed ? 'mixed_content.' : 'broken_links.').$result->value, [],
         new CrawlMetrics(count($urls), $internal, count($urls) - $internal, $brokenInternal, count($broken) - $brokenInternal, count($mixed)),
-        new CrawlEvidence(array_slice($ids, 0, 10), count($ids) > 10, $unchecked, true, false, $maxPages, 1, count($observed), count($observed),
-            not_verifiable_count: $notVerifiable), $events);
+        new CrawlEvidence(...[
+            'finding_ids' => array_slice($ids, 0, 10), 'truncated' => count($ids) > 10, 'unchecked_count' => $unchecked, 'discovery_complete' => true,
+            'crawl_truncated' => false, 'page_cap' => $maxPages, 'observed_pages' => 1, 'observed_urls' => count($observed), 'discovered_urls' => count($observed),
+            'not_verifiable_count' => $notVerifiable, ...$evidence,
+        ]), $events);
 }
 
 /**
  * One sitemap run as the engine records it: sitemap.xml lists $listed URLs; each of $issues (url => status) answered with
- * that HTTP error, each of $notVerifiable (url => [reason, status]) refused the automated check, and $unchecked were not
- * reached this run. An XML problem of sitemap.xml itself is an issue of type sitemap.issue.invalid.
+ * that HTTP error, $rawIssues are further issue rows as the engine words them (XML problems, timeouts, long locations),
+ * each of $notVerifiable (url => [reason, status]) refused the automated check, $unchecked were not reached this run and
+ * $carried (url => status) are open findings of earlier runs it did not recheck. $snapshot overrides SitemapSnapshot
+ * fields (notes, time_limit, reading_limit, sitemaps); a comparison_limit note withholds the comparison.
  *
  * @param  array<string, int>  $issues
  * @param  array<string, array{0: string, 1: int|null}>  $notVerifiable
  * @param  list<string>  $unchecked
- * @param  list<array<string, int|string>>  $xmlIssues
+ * @param  list<array<string, int|string>>  $rawIssues
+ * @param  array<string, int>  $carried
+ * @param  array<string, mixed>  $snapshot
+ * @param  array{0: string, 1: array<string, int|string>}|null  $summary
  */
-function sitemapOutcome(CheckContext $context, array $issues = [], array $notVerifiable = [], array $unchecked = [], int $listed = 1, array $xmlIssues = []): CheckOutcome
+function sitemapOutcome(CheckContext $context, array $issues = [], array $notVerifiable = [], array $unchecked = [], int $listed = 1, array $rawIssues = [],
+    array $carried = [], array $snapshot = [], ?array $summary = null): CheckOutcome
 {
     $url = rtrim($context->url, '/').'/sitemap.xml';
-    $issueRows = [...$xmlIssues, ...array_map(static fn (string $page, int $status): array => ['url' => $page, 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => $status],
-        array_keys($issues), $issues)];
+    $unreachable = static fn (array $statuses): array => array_map(static fn (string $page, int $status): array => ['url' => $page, 'type' => 'sitemap.issue.unreachable',
+        'kind' => 'http_status', 'status' => $status], array_keys($statuses), $statuses);
+    $issueRows = [...$rawIssues, ...$unreachable($issues)];
     $refused = array_map(static fn (string $page, array $answer): array => ['url' => $page, 'reason' => $answer[0], 'status' => $answer[1]], array_keys($notVerifiable), $notVerifiable);
     $total = count($issueRows);
-    $snapshot = new SitemapSnapshot($url, $total, $listed, $total > 0, $issueRows, [], [['url' => $url, 'urlCount' => $listed, 'checkedReachabilityOfAllUrls' => $unchecked === [],
-        'issuesCount' => $total, 'issues' => $issueRows]], issue_counts: SitemapIssueCounts::fromIssues($issueRows), not_verifiable: $refused);
-    $coverage = new FindingsCoverage(true, $unchecked !== [], false, false, false, false, true, true, true, false,
+    $sitemap = new SitemapSnapshot(...[
+        'checkUrl' => $url, 'totalIssuesCount' => $total, 'totalUrlCount' => $listed, 'hasIssues' => $total > 0, 'issues' => $issueRows, 'sitemapIndexes' => [],
+        'sitemaps' => [['url' => $url, 'urlCount' => $listed, 'checkedReachabilityOfAllUrls' => $unchecked === [], 'issuesCount' => $total, 'issues' => $issueRows]],
+        'issue_counts' => SitemapIssueCounts::fromIssues($issueRows), 'not_verifiable' => $refused, 'carried_count' => count($carried), ...$snapshot,
+    ]);
+    $comparisonIssues = in_array('sitemap.note.comparison_limit', $sitemap->notes, true) ? null : [...$issueRows, ...$unreachable($carried)];
+    $coverage = new FindingsCoverage(true, $unchecked !== [], false, false, false, $comparisonIssues === null, true, true, true, false,
         ['documents' => 1, 'discovered_urls' => $listed, 'reachability_checked' => $listed - count($unchecked), 'not_verifiable' => count($refused), 'unchecked' => count($unchecked)]);
-    app(SitemapPersistence::class)->stage($context, 'snapshot', [[...$snapshot->toArray(), 'comparisonIssues' => $issueRows, 'rotation_next' => 0, 'unchecked' => $unchecked,
-        'findings_coverage' => $coverage->toArray(), 'comparison_key' => hash('sha256', $url)]]);
-    [$summary, $params] = SitemapIssueSummary::forSnapshot($snapshot);
+    app(SitemapPersistence::class)->stage($context, 'snapshot', [[...$sitemap->toArray(), 'comparisonIssues' => $comparisonIssues, 'rotation_next' => 0,
+        'unchecked' => $unchecked, 'findings_coverage' => $coverage->toArray(), 'comparison_key' => hash('sha256', $url)]]);
+    $failed = ($comparisonIssues ?? $issueRows) !== [];
+    [$key, $params] = $summary ?? ($failed && $issueRows === [] ? ['sitemap.summary.retained_issues', []] : SitemapIssueSummary::forSnapshot($sitemap));
 
-    return new CheckOutcome($total > 0 ? RunResult::Failed : RunResult::Succeeded, $summary, $params, new SitemapMetrics($total, $total - count($xmlIssues), $total > 0),
-        evidence: $snapshot->bounded());
+    return new CheckOutcome($failed ? RunResult::Failed : RunResult::Succeeded, $key, $params, new SitemapMetrics($total, $total - count($rawIssues), $total > 0),
+        evidence: $sitemap->bounded());
 }

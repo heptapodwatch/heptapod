@@ -432,6 +432,8 @@ it('starts watching anew when the relay comes back, so its downtime never counts
     $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
 
     expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
+    // The check page awaits the next mail one interval plus grace after the relay came back, not after the last mail.
+    expect(app(CheckRegistry::class)->get(CheckKey::MailDelivery)->history($check->id)->expected_by)->toBe('2026-11-29T12:35:00+00:00');
     // Switching the feature off and on again restarts watching too.
     $this->travel(30)->minutes();
     $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();

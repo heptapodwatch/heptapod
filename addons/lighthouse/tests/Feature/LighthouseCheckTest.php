@@ -61,3 +61,15 @@ it('fences publication by token and rolls back reports and baselines with the re
     expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
     expect(fn () => $store->stage($context, 'report', []))->toThrow(InvalidArgumentException::class);
 });
+
+it('round trips open settings and ordered headers while storing the header values encrypted', function (): void {
+    $config = ['continent' => 'Europe', 'device_emulation' => 'desktop', 'cpu_slowdown_modifier' => 2.5,
+        'notification_settings' => ['performance' => null, 'future' => ['enabled' => true]],
+        'http_client_headers' => [['name' => 'X-Key', 'value' => 'first-secret'], ['name' => 'x-key', 'value' => 'final-secret']]];
+
+    $check = lighthouseCheck($config);
+
+    expect($check->fresh()->executionConfig())->toEqual($config)
+        ->and($check->fresh()->executionConfig()['http_client_headers'])->toBe($config['http_client_headers'])
+        ->and(DB::table('checks')->where('id', $check->id)->value('config'))->not->toContain('first-secret', 'final-secret');
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Sitemap\SitemapPersistence;
 use Heptapod\Checks\CheckRunPresentations;
+use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
@@ -13,14 +14,20 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationInput;
+use Heptapod\Contracts\CheckRunPresentationPartData;
+use Heptapod\Contracts\Mail\MailEventFacts;
+use Heptapod\Contracts\Mail\TableBlock;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
+use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Heptapod\Support\Api\ApiHeadline;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -50,13 +57,17 @@ function sitemapCheck(array $config = []): Check
  * @param  array<string, int>  $issues
  * @param  array<string, array{0: string, 1: int|null}>  $notVerifiable
  * @param  list<string>  $unchecked
- * @param  list<array<string, int|string>>  $xmlIssues
+ * @param  list<array<string, int|string>>  $rawIssues
+ * @param  array<string, int>  $carried
+ * @param  array<string, mixed>  $snapshot
+ * @param  array{0: string, 1: array<string, int|string>}|null  $summary
  */
-function runSitemap(Check $check, array $issues = [], array $notVerifiable = [], array $unchecked = [], int $listed = 1, array $xmlIssues = []): CheckRun
+function runSitemap(Check $check, array $issues = [], array $notVerifiable = [], array $unchecked = [], int $listed = 1, array $rawIssues = [],
+    array $carried = [], array $snapshot = [], ?array $summary = null): CheckRun
 {
     $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now('UTC'));
     expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(),
-        sitemapOutcome($context, $issues, $notVerifiable, $unchecked, $listed, $xmlIssues)))->accepted)->toBeTrue();
+        sitemapOutcome($context, $issues, $notVerifiable, $unchecked, $listed, $rawIssues, $carried, $snapshot, $summary)))->accepted)->toBeTrue();
     test()->travel(1)->minutes();
 
     return $check->runs()->latest('id')->firstOrFail();
@@ -105,7 +116,7 @@ it('reads a stored run, snapshot and findings a newer release wrote on the site,
 
 it('presents a stored XML problem whose reason only a newer release knows as invalid XML', function (): void {
     $check = sitemapCheck();
-    $run = runSitemap($check, xmlIssues: [['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.invalid', 'xml_reason' => 'syntax', 'xml_line' => 2]]);
+    $run = runSitemap($check, rawIssues: [['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.invalid', 'xml_reason' => 'syntax', 'xml_line' => 2]]);
     $evidence = $run->evidence;
     $evidence['issues'][0]['xml_reason'] = 'newer_reason';
     DB::table('check_runs')->where('id', $run->id)->update(['evidence' => json_encode($evidence, JSON_THROW_ON_ERROR)]);
@@ -436,3 +447,224 @@ it('refuses sitemap limits it cannot use when loading the configuration', functi
     'URL MiB past the bound' => ['HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB', '1025'],
     'not a number' => ['HEPTAPOD_SITEMAP_MAX_URLS', 'many'],
 ]);
+
+it('explains each XML rejection through accepted runs in English and German', function (string $reason, int $line, ?string $element, string $en, string $de): void {
+    $check = sitemapCheck();
+    $issue = ['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.invalid', 'xml_reason' => $reason, 'xml_line' => $line,
+        ...($element === null ? [] : ['xml_element' => $element])];
+
+    $run = runSitemap($check, rawIssues: [$issue]);
+
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and($run->summary)->toBe('sitemap.summary.invalid_xml')
+        ->and($run->summary_params['xml_reason'])->toBe($reason)
+        ->and($run->summary_params['xml_line'])->toBe($line);
+    $type = app(CheckRegistry::class)->get(CheckKey::Sitemap);
+    $input = new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params);
+    $presentation = app(CheckRunPresentations::class)->forRun($check, $run);
+    foreach (['en' => $en, 'de' => $de] as $locale => $expected) {
+        app()->setLocale($locale);
+        expect(CheckHeadline::format($presentation, $locale))->toBe($expected);
+        expect(__($presentation->history_label->key, $presentation->history_label->params, $locale))->toBe($expected);
+        $mail = $type->mailEvidence($input, $run->ended_at, $locale, 'UTC', new MailEventFacts('check.result_changed', [], $run->check_id, null, null, $run->reference()));
+        expect($mail[0]->rows[0][1]->text)->toBe($expected);
+        $export = DB::transaction(fn (): array => [...app(SitemapPersistence::class)->exportFindings(CheckKey::Sitemap, $run->check_id, $run->reference())]);
+        expect($export[0]['result'])->toBe($expected);
+        $api = ApiHeadline::project($presentation, 'generic', CheckKey::Sitemap, false);
+        expect($api['headline_parts']['reasons'][0]['key'])->toBe('sitemap.xml.'.$reason)
+            ->and((array) $api['headline_parts']['reasons'][0]['params'])->toHaveKey('xml_line', $line);
+    }
+})->with([
+    'empty' => ['empty_body', 1, null, 'The sitemap response is empty.', 'Die Sitemap-Antwort ist leer.'],
+    'HTML' => ['html', 1, null, 'The server returned an HTML page instead of the sitemap (bot protection or an error page?).', 'Der Server hat statt der Sitemap eine HTML-Seite geliefert (Bot-Schutz oder eine Fehlerseite?).'],
+    'not XML' => ['syntax', 1, null, 'The sitemap is not valid XML: syntax error on line 1.', 'Die Sitemap ist kein gültiges XML: Syntaxfehler in Zeile 1.'],
+    'unclosed tag' => ['unclosed_tag', 2, null, 'The sitemap is not valid XML: unclosed tag on line 2.', 'Die Sitemap ist kein gültiges XML: nicht geschlossenes Tag in Zeile 2.'],
+    'mismatched tags' => ['mismatched_tag', 2, null, 'The sitemap is not valid XML: mismatched tags on line 2.', 'Die Sitemap ist kein gültiges XML: nicht übereinstimmende Tags in Zeile 2.'],
+    'encoding' => ['invalid_encoding', 2, null, 'The sitemap is not valid XML: invalid encoding on line 2.', 'Die Sitemap ist kein gültiges XML: ungültige Zeichenkodierung in Zeile 2.'],
+    'DOCTYPE' => ['doctype', 1, null, 'The sitemap contains a forbidden DOCTYPE declaration.', 'Die Sitemap enthält eine unzulässige DOCTYPE-Deklaration.'],
+    'wrong root' => ['root', 1, 'feed', 'The sitemap has the wrong root element: feed (line 1).', 'Die Sitemap hat ein falsches Wurzelelement: feed (Zeile 1).'],
+    'namespace' => ['namespace', 1, null, 'The sitemap root has the wrong XML namespace (line 1).', 'Das Wurzelelement der Sitemap hat einen falschen XML-Namensraum (Zeile 1).'],
+    'child' => ['child', 2, 'image', 'The sitemap contains an unexpected element: image (line 2).', 'Die Sitemap enthält ein unerwartetes Element: image (Zeile 2).'],
+    'missing loc' => ['missing_loc', 2, null, 'A sitemap entry is missing a direct <loc> element (line 2).', 'Einem Sitemap-Eintrag fehlt ein direktes <loc>-Element (Zeile 2).'],
+    'duplicate loc' => ['duplicate_loc', 1, null, 'A sitemap entry contains more than one <loc> element (line 1).', 'Ein Sitemap-Eintrag enthält mehr als ein <loc>-Element (Zeile 1).'],
+    'invalid loc' => ['invalid_loc', 2, null, 'A sitemap <loc> is not a valid HTTP(S) URL (line 2).', 'Ein <loc>-Element der Sitemap enthält keine gültige HTTP(S)-URL (Zeile 2).'],
+    'no entries' => ['no_entries', 1, null, 'The sitemap contains no URL entries.', 'Die Sitemap enthält keine URL-Einträge.'],
+    'gzip' => ['gzip', 1, null, 'The sitemap gzip file could not be decompressed or is truncated.', 'Die Gzip-Datei der Sitemap konnte nicht entpackt werden oder ist abgeschnitten.'],
+    'more entries than the protocol allows' => ['too_many_entries', 1, null, 'The sitemap lists more than 50,000 entries, the maximum of the sitemap protocol (line 1).', 'Die Sitemap enthält mehr als 50.000 Einträge, das Maximum des Sitemap-Protokolls (Zeile 1).'],
+]);
+
+it('reports HTTP statuses as sitemap issues with localized counts', function (int $status, string $locale, string $headline, string $historyLabel, string $problem): void {
+    app()->setLocale($locale);
+    $check = sitemapCheck();
+
+    $run = runSitemap($check, ['http://fixtures.test/page' => $status]);
+
+    expect($run->error)->toBeNull()
+        ->and($run->summary)->toBe($status === 404 ? 'sitemap.summary.url_404' : 'sitemap.summary.issue')
+        ->and($run->summary_params)->toBe(['count' => 1]);
+    $input = new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params);
+    $presentation = app(CheckRunPresentations::class)->forRun($check, $run);
+    expect(CheckHeadline::format($presentation, $locale))->toBe($headline);
+    expect(__($presentation->history_label->key, $presentation->history_label->params, $locale))->toBe($historyLabel);
+    $mail = app(CheckRegistry::class)->get(CheckKey::Sitemap)->mailEvidence($input, $run->ended_at, $locale, 'UTC',
+        new MailEventFacts('check.result_changed', [], $run->check_id, null, null, $run->reference()));
+    expect($mail[0]->rows[0][1]->text)->toBe((string) $status);
+    $export = DB::transaction(fn (): array => [...app(SitemapPersistence::class)->exportFindings(CheckKey::Sitemap, $run->check_id, $run->reference())]);
+    expect($export[0]['result'])->toBe($status.' · '.$problem);
+})->with([
+    [404, 'en', '1 sitemap URL returns 404.', 'HTTP 404', 'URL did not return HTTP 200.'],
+    [404, 'de', '1 Sitemap-URL antwortet mit 404.', 'HTTP 404', 'URL hat nicht mit HTTP 200 geantwortet.'],
+    [600, 'en', '1 sitemap URL returns HTTP 600.', 'HTTP 600', 'URL did not return HTTP 200.'],
+    [600, 'de', '1 Sitemap-URL antwortet mit HTTP 600.', 'HTTP 600', 'URL hat nicht mit HTTP 200 geantwortet.'],
+    [999, 'en', '1 sitemap URL returns HTTP 999.', 'HTTP 999', 'URL did not return HTTP 200.'],
+    [999, 'de', '1 Sitemap-URL antwortet mit HTTP 999.', 'HTTP 999', 'URL hat nicht mit HTTP 200 geantwortet.'],
+]);
+
+it('labels a sitemap that timed out as Timeout in the history', function (): void {
+    $check = sitemapCheck();
+
+    $run = runSitemap($check, rawIssues: [['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.unreachable', 'kind' => 'timeout']]);
+
+    $history = app(CheckRunPresentations::class)->forRun($check, $run)->history_label;
+    expect(__($history->key, $history->params, 'en'))->toBe('Timeout');
+});
+
+it('lists, marks and counts carried page findings beside the current issues wherever the run surfaces', function (): void {
+    $check = sitemapCheck();
+    $broken = ['kind' => 'http_status', 'status' => 404, 'type' => 'sitemap.issue.unreachable', 'url' => 'http://fixtures.test/broken'];
+    $missing = ['kind' => 'http_status', 'status' => 404, 'type' => 'sitemap.issue.unreachable', 'url' => 'http://fixtures.test/missing.xml'];
+
+    $run = runSitemap($check, [$missing['url'] => 404], carried: [$broken['url'] => 404]);
+
+    $row = DB::table('sitemap_snapshots')->where('run_id', $run->id)->sole();
+    expect(DB::table('sitemap_findings')->where('snapshot_id', $row->id)->where('status', 'broken')->orderBy('url')->get(['url', 'carried_forward'])->map(fn (object $finding): array => (array) $finding)->all())
+        ->toBe([['url' => $broken['url'], 'carried_forward' => true], ['url' => $missing['url'], 'carried_forward' => false]]);
+    $owner = User::factory()->owner()->create();
+    $this->actingAs($owner)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('detail.issues', [[...$missing, 'carried_forward' => false], [...$broken, 'carried_forward' => true]])
+        ->where('detail.issues_pagination.total', 2));
+    $presentation = app(CheckRunPresentations::class)->forRun($check, $run);
+    expect(CheckHeadline::format($presentation, 'en'))->toBe('1 sitemap URL returns 404, 1 earlier sitemap issue not rechecked in this run.');
+    $mail = app(CheckRegistry::class)->get(CheckKey::Sitemap)->mailEvidence(new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params),
+        $run->ended_at, 'en', 'UTC', new MailEventFacts('check.result_changed', [], $run->check_id, null, null, $run->reference()));
+    expect($mail[1]->text)->toBe('1 earlier issue was not rechecked in this run; the check page lists it.');
+    $api = $this->withToken($owner->createToken('findings', ['*'])->plainTextToken)->getJson('/api/findings?'.http_build_query([
+        'check_id' => $check->id, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
+    ]))->assertOk();
+    expect(collect($api->json('rows'))->where('status', 'broken')->map(static fn (array $finding): array => [$finding['url'], $finding['carried_forward']])->values()->all())
+        ->toBe([[$missing['url'], false], [$broken['url'], true]]);
+    $export = DB::transaction(fn (): array => iterator_to_array(app(SitemapPersistence::class)->exportFindings(CheckKey::Sitemap, $check->id, $run->reference()), false));
+    expect(array_column(array_slice($export, 0, 2), 'result', 'url'))->toBe([$missing['url'] => '404 · URL did not return HTTP 200.', $broken['url'] => '404 · URL did not return HTTP 200. · Not rechecked in this run']);
+});
+
+it('words a carried finding beside a URL that now answers with a rate limit', function (): void {
+    $check = sitemapCheck();
+
+    $run = runSitemap($check, notVerifiable: ['http://fixtures.test/broken' => ['rate_limited', 429]], listed: 2, carried: ['http://fixtures.test/broken' => 404]);
+
+    expect($run->result)->toBe(RunResult::Failed)->and($run->evidence['issues'])->toBe([])->and($run->evidence['carried_count'])->toBe(1);
+    expect(CheckHeadline::format(app(CheckRunPresentations::class)->forRun($check, $run), 'en'))->toBe('1 earlier sitemap issue not rechecked in this run, 1 URL not verifiable.');
+    $mail = app(CheckRegistry::class)->get(CheckKey::Sitemap)->mailEvidence(new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params),
+        $run->ended_at, 'en', 'UTC', new MailEventFacts('check.result_changed', [], $run->check_id, null, null, $run->reference()));
+    expect(array_map(static fn (object $block): string => $block::class, $mail))->not->toContain(TableBlock::class);
+});
+
+it('lists the carried rows of a run recorded before carried_count', function (): void {
+    $check = sitemapCheck(['urls_per_run' => '0']);
+    $broken = array_map(static fn (int $index): string => 'http://fixtures.test/page-'.$index, range(1, 8));
+    $run = runSitemap($check, listed: 9, carried: array_fill_keys($broken, 404));
+    // Shaped like a run recorded before the count existed: no current issues, eight carried rows.
+    $evidence = $run->evidence;
+    unset($evidence['carried_count']);
+    $run->forceFill(['evidence' => $evidence])->save();
+    expect($run->refresh()->evidence)->not->toHaveKey('carried_count')->and($run->evidence['issues'])->toBe([]);
+
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('detail.carried_count', 8)->where('detail.issues_pagination.total', 8)
+        ->where('detail.issues', array_map(static fn (string $url): array => ['kind' => 'http_status', 'status' => 404, 'type' => 'sitemap.issue.unreachable', 'url' => $url, 'carried_forward' => true], $broken)));
+});
+
+it('keeps a carried finding and its incident open through a run the time budget cut while reading', function (): void {
+    config(['heptapod.features.ui_wiring' => true]);
+    $check = sitemapCheck();
+    runSitemap($check, ['http://fixtures.test/broken' => 404]);
+    $incident = Incident::where('check_id', $check->id)->sole();
+
+    $partial = runSitemap($check, carried: ['http://fixtures.test/broken' => 404], snapshot: ['sitemaps' => [], 'time_limit' => ['phase' => 'reading', 'done' => 0, 'total' => 1]],
+        summary: ['sitemap.not_checked.time_limit', []]);
+
+    expect($partial->result)->toBe(RunResult::Failed)
+        ->and($partial->evidence['time_limit'])->toEqual(['phase' => 'reading', 'done' => 0, 'total' => 1]);
+    expect(app(CheckRunPresentations::class)->forRun($check, $partial)?->details)
+        ->toEqual([new CheckRunPresentationPartData('sitemap.coverage.time_limit_reading', ['done' => 0, 'count' => 1])]);
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('check.result', 'failed')->where('site.state', 'failed')
+        ->where('detail.check_type', 'sitemap')->where('detail.issues.0.url', 'http://fixtures.test/broken')->where('detail.issues.0.carried_forward', true)->has('detail.sitemaps', 0));
+    expect($incident->refresh()->resolved_at)->toBeNull();
+    $this->get('/sites')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('sites.0.state', 'failed')->where('sites.0.checks.0.open_incident_id', $incident->id)
+        ->where('tiles.check_errors', 0)->where('tiles.failed', 1)->where('tiles.open_incidents', 1));
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('attention_total', 1)->where('sites.0.state', 'failed')->where('sites.0.checks.0.open_incident_id', $incident->id));
+    $this->getIncidentPage($incident)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('incident_block.incident.resolved_at', null)->where('incident_block.incident.cause', 'failed')->where('site.checks.0.open_incident_id', $incident->id));
+
+    runSitemap($check);
+
+    expect($incident->refresh()->resolved_at)->not->toBeNull();
+    $this->get('/sites/'.$check->site_id)->assertInertia(fn (Assert $page): Assert => $page->where('site.state', 'ok')->where('site.checks.0.open_incident_id', null));
+    $this->get('/status')->assertInertia(fn (Assert $page): Assert => $page->where('attention_total', 0)->has('sites', 0));
+});
+
+it('withholds the comparison at its ceiling and shows the current evidence with a note', function (): void {
+    config(['heptapod.features.ui_wiring' => true]);
+    $check = sitemapCheck();
+
+    $run = runSitemap($check, ['http://fixtures.test/b' => 404, 'http://fixtures.test/b2' => 404], listed: 3, snapshot: ['notes' => ['sitemap.note.comparison_limit']]);
+
+    expect(DB::table('sitemap_snapshots')->where('run_id', $run->id)->value('comparison_issues'))->toBeNull()
+        ->and(json_encode($run->evidence, JSON_THROW_ON_ERROR))->not->toContain('comparisonIssues', 'comparison_issues');
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('detail.notes.0', 'sitemap.note.comparison_limit')->where('detail.check_type', 'sitemap')
+        ->where('detail.issues', fn (Collection $issues): bool => $issues->pluck('url')->all() === ['http://fixtures.test/b', 'http://fixtures.test/b2']));
+});
+
+it('presents the reading limits of a run as coverage notes, not as issues', function (array $readingLimit, array $details): void {
+    $check = sitemapCheck(['urls_per_run' => '0']);
+
+    $run = runSitemap($check, listed: $readingLimit['urls_read'], snapshot: ['reading_limit' => $readingLimit], summary: ['sitemap.succeeded_structure_only', []]);
+
+    expect($run->result)->toBe(RunResult::Succeeded)
+        ->and(app(CheckRunPresentations::class)->forRun($check, $run)?->details)->toEqual($details);
+})->with([
+    'URL limit inside an index' => [['urls_read' => 100, 'documents_read' => 11, 'documents_total' => 15, 'documents_total_is_minimum' => false, 'limits' => [['reason' => 'url_limit', 'limit' => 100]]],
+        [new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 100, 'read' => 11, 'count' => 15]), new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['limit' => 100])]],
+    'file size and URL limits' => [['urls_read' => 50, 'documents_read' => 6, 'documents_total' => 15, 'documents_total_is_minimum' => false,
+        'limits' => [['reason' => 'file_bytes_limit', 'limit' => 50 * 1024 * 1024], ['reason' => 'url_limit', 'limit' => 50]]],
+        [new CheckRunPresentationPartData('sitemap.coverage.read', ['urls' => 50, 'read' => 6, 'count' => 15]),
+            new CheckRunPresentationPartData('sitemap.coverage.file_bytes_limit', ['limit' => 50]), new CheckRunPresentationPartData('sitemap.coverage.url_limit', ['limit' => 50])]],
+    'more files in robots.txt than the cap' => [['urls_read' => 2, 'documents_read' => 2, 'documents_total' => 3, 'documents_total_is_minimum' => true, 'limits' => [['reason' => 'sitemap_limit', 'limit' => 2]]],
+        [new CheckRunPresentationPartData('sitemap.coverage.read_at_least', ['urls' => 2, 'read' => 2, 'count' => 3]), new CheckRunPresentationPartData('sitemap.coverage.sitemap_limit', ['limit' => 2])]],
+]);
+
+it('names a location longer than the reader keeps in English and German', function (): void {
+    $check = sitemapCheck();
+
+    $run = runSitemap($check, rawIssues: [['url' => 'http://fixtures.test/sitemap.xml', 'type' => 'sitemap.issue.long_location']]);
+
+    $presentation = app(CheckRunPresentations::class)->forRun($check, $run);
+    expect($run->result)->toBe(RunResult::Failed)
+        ->and(CheckHeadline::format($presentation, 'en'))->toBe('1 sitemap contains a URL longer than 8 KB.')
+        ->and(CheckHeadline::format($presentation, 'de'))->toBe('1 Sitemap enthält eine URL, die länger als 8 KB ist.');
+});
+
+it('keeps the newest accepted sitemap snapshot and its comparison baseline through raw retention', function (): void {
+    $check = sitemapCheck();
+    runSitemap($check, ['http://fixtures.test/a' => 404]);
+    $latest = runSitemap($check, ['http://fixtures.test/b' => 500]);
+
+    app(AddonHistoryRetention::class)->prune(CarbonImmutable::now()->addDays(61));
+
+    expect(DB::table('sitemap_snapshots')->pluck('run_id')->all())->toBe([$latest->id])
+        ->and(app(SitemapPersistence::class)->baseline($check->id)['issues'])->toEqual([['url' => 'http://fixtures.test/b', 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => 500]]);
+});

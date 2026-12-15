@@ -15,7 +15,7 @@ Pushes to `main` (and manual `workflow_dispatch` runs on `main`) build, validate
 
 ## Development fixture benchmark
 
-Sitemap pacing is proven by dispatch spacing on a frozen test clock in `tests/Feature/SitemapPacingTest.php`, part of the application suite; the wall-clock 500-URL fixture benchmark was removed. Its last recorded measurement follows.
+The engine paces sitemap requests and its own tests prove the dispatch spacing (`paced_client_validation_spacing_concurrency_budget_cutoff_and_redirect_priority` in `engine/crates/http/tests/ssrf_and_http.rs`); the wall-clock 500-URL fixture benchmark was removed. Its last recorded measurement, taken with the former PHP implementation, follows.
 
 A local HTTP/1.1 fixture with 650 ms responses completed 500/500 URLs in 82.2 seconds at default and 105.9 seconds at slowest, with peak concurrency four. This used PHP 8.5.11, Guzzle 7.15.5 and CLI coverage enabled; parent-process CPU was about 52% of one core, excluding fixture and resolver child processes. Receiver arrival times and sender gate times use different sampled clocks. Those results are not a production capacity promise or a universal spacing guarantee under TLS/network jitter.
 

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\Cron\Actions\UpdateCronTask;
 use Heptapod\Addons\Cron\CronCheck;
 use Heptapod\Addons\Cron\CronDefinitions;
@@ -10,6 +11,7 @@ use Heptapod\Addons\Cron\CronTaskResult;
 use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckType;
@@ -246,4 +248,21 @@ it('prunes accepted history while retaining the last task baseline and stable id
         ->and($task->refresh()->uuid)->toBe($credential)
         ->and($task->latest_result)->toBe(CronTaskResult::Failed)
         ->and($task->ping_meta['failure_message'])->toBe('Backup failed');
+});
+
+it('advances the accepted failure cursor when starting arrives between evaluation and finalization', function (): void {
+    $check = Check::factory()->create(['type' => CheckKey::Cron]);
+    $task = cronPilotTask($check);
+    $ping = route('cron.ping', ['uuid' => $task->uuid]);
+    $this->postJson($ping.'/failed', ['failure_message' => 'Backup failed'])->assertNoContent();
+    $context = cronPilotContext($check);
+    $outcome = ReviewOutcomes::cron($context);
+    expect($outcome)->toBeInstanceOf(CheckOutcome::class)->and($outcome instanceof CheckOutcome ? $outcome->events : null)->toHaveCount(1);
+    $this->postJson($ping.'/starting')->assertNoContent();
+
+    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+
+    expect($task->refresh()->evaluated_failure_revision)->toBe(1);
+    $next = ReviewOutcomes::cron(cronPilotContext($check, 102));
+    expect($next instanceof CheckOutcome ? $next->events : null)->toBe([]);
 });

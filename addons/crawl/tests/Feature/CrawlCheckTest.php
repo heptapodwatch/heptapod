@@ -8,12 +8,14 @@ use Heptapod\Addons\Crawl\CrawlPersistence;
 use Heptapod\Addons\Crawl\LinkClassificationPolicy;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
@@ -58,14 +60,15 @@ function crawlCheck(CheckKey $key = CheckKey::BrokenLinks, string $url = 'https:
 /**
  * Records one crawl of $check (see crawlOutcome()) for a new claim, or for the claim it already holds.
  *
- * @param  array<string, array{0: int|null, 1?: string}>  $links
+ * @param  array<string, array{0: int|null, 1?: string|null, 2?: array<string, mixed>}>  $links
  * @param  list<string>  $mixed
+ * @param  array<string, mixed>  $evidence
  */
-function recordCrawl(Check $check, array $links = [], array $mixed = [], bool $claimed = false): CheckRun
+function recordCrawl(Check $check, array $links = [], array $mixed = [], bool $claimed = false, array $evidence = []): CheckRun
 {
     $context = $claimed ? ClaimedRun::begin($check, CarbonImmutable::now('UTC')) : ClaimedRun::start($check->refresh(), CarbonImmutable::now('UTC'));
     expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(),
-        crawlOutcome($context, $links, $mixed, $check->type)))->accepted)->toBeTrue();
+        crawlOutcome($context, $links, $mixed, $check->type, $evidence)))->accepted)->toBeTrue();
 
     return $check->runs()->latest('id')->firstOrFail();
 }
@@ -650,3 +653,72 @@ it('sorts the broken links by since, result or found-on page and mixed content b
         ->and($read($mixed, '?findings_sort=since'))->toBe([null, ['/z.png', '/a.png']]);
     $this->get(route('sites.checks.show', ['site' => $links->site_id, 'check' => $links->id]).'?findings_sort=link_text')->assertSessionHasErrors('findings_sort');
 });
+
+it('presents a lasting DNS or TLS failure of an external host as broken in the history, export and findings API', function (string $label, string $text, string $cause): void {
+    $root = 'https://fixtures.test/dead-host';
+    $gone = 'https://gone.example/';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link'], 'check_include_external_links' => true]);
+
+    $run = recordCrawl($check, [$gone => [null, $label, ['failing_since' => '2026-10-25T12:00:00+00:00', 'failing_days' => 3]]]);
+
+    expect($run->result)->toBe(RunResult::Warning)->and($run->metrics['broken_external'])->toBe(1)->and($run->evidence['not_verifiable_count'])->toBe(0);
+    $history = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id);
+    expect($history->not_verifiable)->toBe([])
+        ->and($history->findings[0]['url'])->toBe($gone)
+        ->and(__($history->findings[0]['reason_key'] ?? '', $history->findings[0]['reason_params']))->toBe($text);
+    $export = DB::transaction(fn (): array => iterator_to_array(app(CrawlPersistence::class)->exportFindings(CheckKey::BrokenLinks, $check->id, $run->reference()), false));
+    expect($export[0]['status'])->toBe(FindingStatus::Broken)->and($export[0]['result'])->toBe($text);
+    $owner = User::factory()->owner()->create();
+    $api = $this->withToken($owner->createToken('findings', ['*'])->plainTextToken)->getJson('/api/findings?'.http_build_query([
+        'check_id' => $check->id, 'run_ref' => ['id' => $run->id, 'endedAt' => $run->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')],
+    ]))->assertOk();
+    expect($api->json('rows.0.status'))->toBe('broken')->and($api->json('rows.0.cause'))->toBe($cause);
+})->with([
+    'unresolved domain' => ['dns_unresolved_persistent', 'The domain has not resolved for 3 days', 'dns_unresolved'],
+    'failed TLS handshake' => ['tls_handshake_failed_persistent', 'The TLS handshake has failed for 3 days', 'tls_handshake_failed'],
+]);
+
+it('shows a carried persistent failure at its confirmed days and first broken crawl', function (): void {
+    $root = 'https://fixtures.test/carried-dead-host';
+    $gone = 'https://gone.example/';
+    $check = crawlCheck(url: $root, config: ['respect_robots' => false, 'types' => ['link'], 'check_include_external_links' => true]);
+    $this->travelTo(CarbonImmutable::parse('2026-10-31T12:00:00Z'));
+    recordCrawl($check, [$gone => [null, 'dns_unresolved_persistent', ['failing_since' => '2026-10-28T12:00:00+00:00', 'failing_days' => 3]]]);
+    // A later crawl timed out on the host: the Broken finding is carried with the current observation beside it.
+    $this->travelTo(CarbonImmutable::parse('2026-11-02T12:00:00Z'));
+    recordCrawl($check, [$gone => [null, 'dns_unresolved_persistent', ['failing_since' => '2026-10-28T12:00:00+00:00', 'failing_days' => 3, 'carried_forward' => true,
+        'current_error_message' => 'dns_unresolved', 'current_failing_since' => '2026-11-02T12:00:00+00:00']]]);
+
+    $finding = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->history($check->id)->findings[0];
+    expect(__($finding['reason_key'] ?? '', $finding['reason_params']))->toBe('The domain has not resolved for 3 days')
+        ->and($finding['failing_since'])->toBe('2026-10-28T12:00:00+00:00')
+        // First Broken, which the New marker compares with an open incident.
+        ->and($finding['first_seen_in_retained_history_at'])->toBe('2026-10-31T12:00:01+00:00');
+});
+
+it('presents the coverage of a crawl that reached its page cap in the check detail', function (CheckKey $key): void {
+    config(['heptapod.features.ui_wiring' => true]);
+    $settings = crawlCheck(url: 'https://fixtures.test/cap-state', config: ['respect_robots' => false, 'types' => ['link'], 'max_pages' => 2]);
+    $check = $key === CheckKey::BrokenLinks ? $settings : Check::factory()->create(['site_id' => $settings->site_id, 'type' => $key]);
+
+    $run = recordCrawl($check, ['https://fixtures.test/cap-state/first' => [200], 'https://fixtures.test/cap-state/pending' => [200]], evidence: [
+        'page_cap' => 2, 'page_cap_reached' => true, 'crawl_truncated' => true, 'discovery_complete' => false, 'observed_pages' => 2, 'discovered_urls' => 3,
+    ]);
+
+    expect($run->evidence['page_cap_reached'])->toBeTrue();
+    $this->actingAs(User::factory()->owner()->create())->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
+        ->where('detail.observed_pages', 2)->where('detail.discovered_urls', 3)->where('detail.page_cap', 2)
+        ->where('detail.page_cap_reached', true)->where('detail.crawl_truncated', true)->where('detail.discovery_complete', false));
+})->with([CheckKey::BrokenLinks, CheckKey::MixedContent]);
+
+it('keeps the newest accepted crawl snapshot of each check through raw retention', function (CheckKey $key): void {
+    $check = crawlCheck($key, 'https://fixtures.test/mixed-content.html');
+    recordCrawl($check, ['https://fixtures.test/missing' => [404]], ['http://cdn.example.test/a.png']);
+    $this->travel(1)->minutes();
+    $latest = recordCrawl($check, ['https://fixtures.test/missing' => [404]], ['http://cdn.example.test/a.png']);
+
+    app(AddonHistoryRetention::class)->prune(CarbonImmutable::now()->addDays(61));
+
+    expect(DB::table('crawl_snapshots')->where('check_id', $check->id)->pluck('run_id')->all())->toBe([$latest->id])
+        ->and(app(CrawlPersistence::class)->baseline($check->id)['run_id'])->toBe($latest->id);
+})->with([CheckKey::BrokenLinks, CheckKey::MixedContent]);

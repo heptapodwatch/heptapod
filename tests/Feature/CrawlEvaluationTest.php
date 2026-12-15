@@ -5,19 +5,31 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Crawl\CrawlArtifact;
 use Heptapod\Addons\Crawl\CrawlEvidence;
+use Heptapod\Addons\Crawl\CrawlMetrics;
 use Heptapod\Addons\Crawl\CrawlPersistence;
 use Heptapod\Addons\Crawl\LinkClassificationPolicy;
+use Heptapod\Checks\CheckFreshness;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
+use Heptapod\Models\CheckRunAttempt;
+use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\Site;
+use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeOutboundHttp;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
@@ -113,3 +125,147 @@ it('rejects malformed crawl note lists before staging an artifact', function (mi
     'list has named entries' => [['types' => ['first' => 'A']], 'notes.0.lists.types'],
     'list has non-string entry' => [['types' => [42]], 'notes.0.lists.types.0'],
 ]);
+
+/** Records $outcome for a new claim of $check, as the engine records a crawl run it evaluated. */
+function recordCrawlRun(Check $check, CheckOutcome $outcome): CheckRun
+{
+    $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now('UTC'));
+    expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome))->accepted)->toBeTrue();
+
+    return CheckRun::query()->where('check_id', $check->id)->orderByDesc('ended_at')->orderByDesc('id')->firstOrFail();
+}
+
+/**
+ * The engine's outcome of a crawl whose rate-limited links blocked $rateLimited URLs, with the limit flags and notes it set.
+ *
+ * @param  array<string, mixed>  $evidence
+ * @param  array<string, int>  $params
+ * @param  list<AddonEvent>  $events
+ */
+function rateLimitedCrawlOutcome(CheckKey $type, RunResult $result, string $suffix, array $params, CrawlMetrics $metrics, int $rateLimited, array $evidence = [], array $events = []): CheckOutcome
+{
+    return new CheckOutcome($result, $type->value.'.'.$suffix, $params, $metrics, new CrawlEvidence(...[
+        'finding_ids' => [], 'truncated' => false, 'unchecked_count' => 0, 'discovery_complete' => true, 'crawl_truncated' => true, 'page_cap' => 2000,
+        'observed_pages' => 1, 'observed_urls' => 1 + $rateLimited, 'discovered_urls' => 1 + $rateLimited,
+        'not_verifiable_count' => $rateLimited, 'not_verifiable_reasons' => ['rate_limited' => $rateLimited], ...$evidence,
+    ]), $events, incomplete: true);
+}
+
+it('exposes rate-limited counts and collection reuse without hiding higher priority limits', function (CheckKey $type, ?string $limit, string $suffix, int $count = 2): void {
+    $owner = User::factory()->owner()->create(['locale' => 'en']);
+    $site = Site::factory()->create(['url' => 'https://crawl.example.test/']);
+    $check = Check::factory()->for($site)->create(['type' => $type]);
+    $metrics = new CrawlMetrics(1 + $count, 1 + $count, 0, 0, 0, 0);
+    $result = $type === CheckKey::BrokenLinks ? RunResult::Warning : RunResult::Succeeded;
+    $fresh = recordCrawlRun($check, rateLimitedCrawlOutcome($type, $result, 'incomplete_rate_limited_urls', ['count' => $count], $metrics, $count));
+    $this->travelTo(CarbonImmutable::parse('2026-10-21T13:00:00Z'));
+    $params = match ($limit) {
+        null => ['count' => $count],
+        'page_cap_reached' => ['cap' => 2000],
+        default => [],
+    };
+
+    $reused = recordCrawlRun($check, rateLimitedCrawlOutcome($type, $result, $suffix, $params, $metrics, $count, [
+        'notes' => [new CheckRunPresentationPartData('crawl.collection_reused', ['date' => '2026-10-21T12:00:00+00:00'])],
+        ...($limit === null ? [] : [$limit => true]),
+    ]));
+
+    expect(array_column($fresh->evidence['notes'], 'key'))->not->toContain('crawl.collection_reused');
+    $presentationKey = $type === CheckKey::BrokenLinks && $limit !== null
+        ? 'broken_links.presentation.'.($limit === 'time_limit_reached' ? 'time_limit' : 'page_limit')
+        : $type->value.'.'.$suffix;
+    $reuseNote = static fn (array|Collection $details): bool => collect($details)->contains(static fn (array $detail): bool => $detail['key'] === 'crawl.collection_reused' && $detail['params']['date'] === '2026-10-21T12:00:00+00:00');
+    $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('check.presentation.parts.0.key', $presentationKey)
+        ->where('check.presentation.details', $reuseNote)
+        ->where('runs.0.presentation.details', $reuseNote)
+        ->where('runs.1.presentation.details', static fn (Collection $details): bool => ! $details->contains('key', 'crawl.collection_reused')));
+    $attempt = CheckRunAttempt::query()->where('check_run_id', $reused->id)->sole();
+    $response = $this->withToken($owner->createToken('crawl-read', ['checks:read'])->plainTextToken)
+        ->getJson('/api/runs/attempt:'.$attempt->id)
+        ->assertJsonPath('result.headline_parts.reasons.0.key', $presentationKey)
+        ->assertJsonPath('result.headline_parts.details', $reuseNote);
+    if ($limit === null) {
+        $response->assertJsonPath('result.headline_parts.reasons.0.params.count', $count)
+            ->assertJsonPath('result.headline', ($type === CheckKey::BrokenLinks ? 'Broken links' : 'Mixed content').': Crawl incomplete: rate limiting blocked '.$count.($count === 1 ? ' URL.' : ' URLs.'));
+    }
+})->with([
+    'single rate-limited URL' => [CheckKey::BrokenLinks, null, 'incomplete_rate_limited_urls', 1],
+    'broken links rate limit' => [CheckKey::BrokenLinks, null, 'incomplete_rate_limited_urls'],
+    'mixed content rate limit' => [CheckKey::MixedContent, null, 'incomplete_rate_limited_urls'],
+    'broken links time limit first' => [CheckKey::BrokenLinks, 'time_limit_reached', 'incomplete_time_limit'],
+    'mixed content time limit first' => [CheckKey::MixedContent, 'time_limit_reached', 'incomplete_time_limit'],
+    'broken links page cap first' => [CheckKey::BrokenLinks, 'page_cap_reached', 'incomplete'],
+    'mixed content resource cap first' => [CheckKey::MixedContent, 'resource_cap_reached', 'incomplete_resources'],
+]);
+
+it('keeps confirmed failures and change facts beside rate limiting', function (CheckKey $type, bool $timeLimit = false): void {
+    $owner = User::factory()->owner()->create(['locale' => 'en']);
+    $site = Site::factory()->create(['url' => 'https://crawl.example.test/']);
+    $check = Check::factory()->for($site)->create(['type' => $type]);
+    $missing = hash('sha256', 'https://crawl.example.test/missing');
+    $broken = $type === CheckKey::BrokenLinks;
+    // A 404 link and a 429 link (Broken links), or an insecure image and a 429 link (Mixed content), against an empty baseline.
+    $run = recordCrawlRun($check, rateLimitedCrawlOutcome($type, RunResult::Failed, $timeLimit ? 'incomplete_time_limit' : 'incomplete_rate_limited_urls',
+        $timeLimit ? [] : ['count' => 1], new CrawlMetrics(3, 3, 0, $broken ? 1 : 0, 0, $broken ? 0 : 1), 1, [
+            'finding_ids' => [$missing], 'time_limit_reached' => $timeLimit,
+        ], $broken ? [new AddonEvent('broken_links.new_broken_found', 'broken_links.new_broken_found:'.$check->id.':1:'.$missing, 1,
+            ['count' => 1, 'finding_ids' => [$missing], 'truncated' => false], presentationParams: ['count' => 1])] : []));
+
+    expect($run->result)->toBe(RunResult::Failed);
+    $failureKey = $broken ? 'broken_links.presentation.internal' : 'mixed_content.presentation.resources';
+    $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertInertia(fn (Assert $page): Assert => $page
+        ->where('check.presentation.parts.0.key', $failureKey)
+        ->where('check.presentation.parts.0.params.count', 1)
+        ->where('check.presentation.parts', static fn (Collection $parts): bool => $timeLimit
+            ? $parts->contains('key', 'mixed_content.presentation.not_verifiable')
+            : $parts->contains('key', $type->value.'.presentation.rate_limited')));
+    $attempt = CheckRunAttempt::query()->where('check_run_id', $run->id)->sole();
+    $response = $this->withToken($owner->createToken('combined-crawl-read', ['checks:read'])->plainTextToken)
+        ->getJson('/api/runs/attempt:'.$attempt->id)
+        ->assertJsonPath('result.headline_parts.reasons.0.key', $failureKey)
+        ->assertJsonPath('result.headline_parts.reasons.0.params.count', 1);
+    if ($broken) {
+        $response->assertJsonPath('result.headline', '1 broken internal link, rate limiting blocked 1 URL.')
+            ->assertJsonPath('result.headline_parts.changes.0.key', 'broken_links.presentation.new')
+            ->assertJsonPath('result.headline_parts.changes.0.params.count', 1)
+            ->assertJsonPath('result.headline_parts.changes.0.params.total', 1)
+            ->assertJsonPath('result.headline_parts.details.0.key', 'broken_links.presentation.not_verifiable');
+    } else {
+        $response->assertJsonPath('result.headline_parts.reasons.1.key', 'mixed_content.presentation.not_verifiable');
+    }
+})->with([
+    'broken links with a new 404 and a 429' => [CheckKey::BrokenLinks],
+    'mixed content with an insecure resource and a 429' => [CheckKey::MixedContent],
+    'mixed content keeps findings when time limit takes precedence' => [CheckKey::MixedContent, true],
+]);
+
+it('marks a start redirect target as untrusted and resolves the waiting freshness issue', function (string $summary): void {
+    $owner = User::factory()->owner()->create(['locale' => 'en']);
+    $site = Site::factory()->create(['url' => 'https://example.com/']);
+    $check = Check::factory()->for($site)->create(['type' => CheckKey::BrokenLinks]);
+    Cache::store('redis')->forever(config('heptapod.health.scheduler_cache_key'), now()->toIso8601String());
+    DispatcherHeartbeat::query()->create(['id' => '00000000-0000-0000-0000-000000000094', 'last_seen_at' => now()]);
+    CheckRun::factory()->create(['ended_at' => now()]);
+    $check->update(['awaiting_result_since' => now()->subDays(3)]);
+    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
+    $issue = SystemIssue::open()->where('kind', 'check_not_fresh')->where('scope', (string) $check->id)->sole();
+    $target = 'https://other.test/';
+
+    $run = recordCrawlRun($check, new CheckOutcome(RunResult::Errored, $summary, ['start_redirect_target_url' => $target], null,
+        error: new CheckError(RuntimeException::class, 'The start URL redirects elsewhere.')));
+
+    expect(app(CheckFreshness::class)->state($check->refresh(), now())->state)->toBe('fresh');
+    $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
+    expect($issue->refresh()->resolved_at)->not->toBeNull()->and($issue->details['resolution'])->toBe('result_accepted');
+    $attempt = CheckRunAttempt::query()->where('check_run_id', $run->id)->sole();
+    $this->withToken($owner->createToken('redirect-read', ['checks:read'])->plainTextToken)
+        ->getJson('/api/runs/attempt:'.$attempt->id)
+        ->assertJsonPath('result.headline_data.start_redirect_target_url.0', $target)
+        ->assertJsonPath('result.headline_parts.reasons.0.untrusted_fields.start_redirect_target_url', 'start_redirect_target_url')
+        ->assertJsonPath('result.display_headline_untrusted', true);
+    $this->actingAs($owner)->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page
+        ->where('start_redirect_target_url', $target));
+    $check->update(['enabled' => false]);
+    $this->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page->where('start_redirect_target_url', null));
+})->with(['crawl.start_redirect_off_site', 'crawl.start_redirect_credentials_origin']);
