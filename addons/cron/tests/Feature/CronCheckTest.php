@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use OhDear\PhpSdk\Dto\CronCheckDefinition;
+use Tests\Support\Recording\Staging\CronStaging;
 
 require_once __DIR__.'/../Pest.php';
 
@@ -100,8 +101,8 @@ it('records a failed exit code, marks a missed task and moves its next due time 
     $missed = cronPilotTask($check, ['name' => 'Missed backup']);
     $this->travelTo(CarbonImmutable::parse('2026-10-01T10:14:00Z'));
     $context = cronPilotContext($check);
-    cronPilotType()->persistence()->stage($context, 'task_results', [cronTaskResult($missed, 'failed')]);
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+    app(CronStaging::class)->stage($context, 'task_results', [cronTaskResult($missed, 'failed')]);
+    app(CronStaging::class)->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
     expect($missed->refresh()->latest_result)->toBe(CronTaskResult::Missed);
     $rescheduled = app(UpdateCronTask::class)($missed, ['frequency_in_minutes' => 60]);
     expect($rescheduled->next_due_at->isFuture())->toBeTrue();
@@ -136,22 +137,22 @@ it('fences task publication, preserves concurrent pings and rolls back publicati
     $context = cronPilotContext($check);
     $other = cronPilotContext($check, 101);
     $type = cronPilotType();
-    $type->persistence()->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
-    $type->persistence()->stage($other, 'task_results', [cronTaskResult($task, 'failed')]);
+    app(CronStaging::class)->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
+    app(CronStaging::class)->stage($other, 'task_results', [cronTaskResult($task, 'failed')]);
     $type->persistence()->discard($context->runId, $other->claimToken);
     expect(DB::table('cron_run_tasks')->count())->toBe(1);
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), (string) Str::uuid());
+    app(CronStaging::class)->finalize(new RunReference($context->runId, CarbonImmutable::now()), (string) Str::uuid());
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Pending);
 
     DB::beginTransaction();
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+    app(CronStaging::class)->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Failed);
     DB::rollBack();
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Pending);
     expect(DB::table('cron_run_tasks')->whereNotNull('run_ended_at')->count())->toBe(0);
 
     $this->postJson(route('cron.ping', ['uuid' => $task->uuid]))->assertNoContent();
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+    app(CronStaging::class)->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Succeeded);
     $type->persistence()->discard($context->runId, $context->claimToken);
     expect(DB::table('cron_run_tasks')->whereNotNull('run_ended_at')->count())->toBe(1);
@@ -185,17 +186,6 @@ it('rejects unknown tokens and phases and invalid payloads without changing a ta
     expect(DB::table('cron_pings')->count())->toBe(0);
     expect($task->refresh()->ping_revision)->toBe(0);
     expect($task->aggregate_result)->toBe(CheckResult::Pending);
-});
-
-it('rejects foreign task datasets, unknown datasets and oversized batches', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $foreign = cronPilotTask(Check::factory()->create(['type' => CheckKey::Cron]));
-    $context = cronPilotContext($check);
-    $row = ['cron_check_id' => $foreign->id, 'result' => 'failed', 'ping_revision' => 0, 'failure_revision' => 0, 'failure_message' => null, 'late_by_seconds' => 0];
-    expect(fn () => cronPilotType()->persistence()->stage($context, 'unknown', [$row]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => cronPilotType()->persistence()->stage($context, 'task_results', [$row]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => cronPilotType()->persistence()->stage($context, 'task_results', array_fill(0, 1001, $row)))->toThrow(InvalidArgumentException::class);
-    expect(DB::table('cron_run_tasks')->count())->toBe(0);
 });
 
 it('limits each task credential independently when multiple tasks share one IP', function (): void {
@@ -234,8 +224,8 @@ it('prunes accepted history while retaining the last task baseline and stable id
     $credential = $task->uuid;
     foreach ([101, 102] as $runId) {
         $context = cronPilotContext($check, $runId);
-        $type->persistence()->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
-        $type->persistence()->finalize(new RunReference($runId, CarbonImmutable::now()), $context->claimToken);
+        app(CronStaging::class)->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
+        app(CronStaging::class)->finalize(new RunReference($runId, CarbonImmutable::now()), $context->claimToken);
         $this->travel(1)->seconds();
     }
     // Several prune batches of pings.
@@ -260,7 +250,7 @@ it('advances the accepted failure cursor when starting arrives between evaluatio
     expect($outcome)->toBeInstanceOf(CheckOutcome::class)->and($outcome instanceof CheckOutcome ? $outcome->events : null)->toHaveCount(1);
     $this->postJson($ping.'/starting')->assertNoContent();
 
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+    app(CronStaging::class)->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
 
     expect($task->refresh()->evaluated_failure_revision)->toBe(1);
     $next = ReviewOutcomes::cron(cronPilotContext($check, 102));

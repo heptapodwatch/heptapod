@@ -39,6 +39,8 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\DomainStaging;
+use Tests\Support\Recording\Staging\RunStaging;
 
 require_once __DIR__.'/../../Support/NotificationChannels.php';
 
@@ -267,7 +269,7 @@ it('uses installed detail providers for accepted addon snapshots', function (Che
     $check = Check::factory()->create(['type' => $key]);
     $at = CarbonImmutable::now();
     $context = new CheckContext($check->site_id, $check->id, 987, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], []);
-    $store = app(CheckRegistry::class)->get($key)->persistence();
+    $store = app(RunStaging::Types[$key->value]);
     $store->stage($context, 'snapshot', [$snapshot]);
     $store->finalize(new RunReference(987, $at), $context->claimToken);
     $accepted = CheckRun::factory()->for($check)->create(['id' => 987, 'ended_at' => $at, 'evidence' => $snapshot,
@@ -405,7 +407,7 @@ it('redacts secrets reflected in accepted addon detail snapshots without changin
     $at = CarbonImmutable::now();
     $context = new CheckContext($site->id, $check->id, 987, (string) Str::uuid(), $site->url, $at, $at->addMinute(), [], []);
     $type = app(CheckRegistry::class)->get($key);
-    $store = $type->persistence();
+    $store = app(RunStaging::Types[$key->value]);
     $store->stage($context, 'snapshot', [$snapshot]);
     $store->finalize(new RunReference(987, $at), $context->claimToken);
     $accepted = CheckRun::factory()->for($check)->create(['id' => 987, 'ended_at' => $at, 'evidence' => $snapshot,
@@ -641,7 +643,7 @@ it('projects the latest domain run evidence instead of a stale retained baseline
 
     expect(overviewRecord($check, function (CheckContext $context) use ($snapshot): CheckOutcome {
         $observed = $snapshot('Example Registrar', '2028-08-13T04:00:00+00:00', null);
-        app(CheckRegistry::class)->get(CheckKey::Domain)->persistence()->stage($context, 'snapshot', [$observed->toArray()]);
+        app(DomainStaging::class)->stage($context, 'snapshot', [$observed->toArray()]);
 
         return new CheckOutcome(RunResult::Succeeded, 'domain.valid', [], new DomainMetrics('2028-08-13T04:00:00+00:00', null), $observed);
     })->result)->toBe(RunResult::Succeeded);

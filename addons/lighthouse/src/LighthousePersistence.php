@@ -6,14 +6,12 @@ namespace Heptapod\Addons\Lighthouse;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\DailyRollupReader;
 use Heptapod\Contracts\HistoryPrune;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\StagedSnapshots;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Spatie\LaravelData\Lazy;
 
 final readonly class LighthousePersistence implements RunPersistence
@@ -22,38 +20,6 @@ final readonly class LighthousePersistence implements RunPersistence
     private const int ScoreHistoryWeeks = 156;
 
     public function __construct(private DailyRollupReader $dailyRollupReader) {}
-
-    public function stage(CheckContext $context, string $dataset, array $rows): void
-    {
-        if ($dataset !== 'report' || count($rows) !== 1) {
-            throw new \InvalidArgumentException('Lighthouse persistence requires one report row.');
-        }
-        /** @var array{metrics: array<string, mixed>, evidence: array<string, mixed>} $row */
-        $row = Validator::make($rows[0], ['metrics' => ['required', 'array'], 'evidence' => ['required', 'array']])->validate();
-        StagedSnapshots::stage('lighthouse_reports', $context, [
-            'site_id' => $context->siteId, 'check_id' => $context->checkId,
-            'metrics' => json_encode($row['metrics'], JSON_THROW_ON_ERROR),
-            'evidence' => json_encode($row['evidence'], JSON_THROW_ON_ERROR),
-            'created_at' => now()->format('Y-m-d H:i:s.uP'),
-        ]);
-    }
-
-    public function finalize(RunReference $run, string $claimToken): void
-    {
-        // Browser failures produce accepted errored runs without a staged report.
-        StagedSnapshots::finalize('lighthouse_reports', $run, $claimToken, static function (\stdClass $row, string $endedAt) use ($run): void {
-            /** @var \stdClass&object{check_id: int, metrics: string} $row */
-            /** @var array<string, int|float|null> $metrics */
-            $metrics = json_decode($row->metrics, true, flags: JSON_THROW_ON_ERROR);
-            $scores = [];
-            foreach (['performance', 'accessibility', 'best_practices', 'seo'] as $category) {
-                $scores[$category] = $metrics[$category.'_score'];
-            }
-            DB::table('lighthouse_baselines')->updateOrInsert(['check_id' => $row->check_id], [
-                'run_id' => $run->id, 'run_ended_at' => $endedAt, 'scores' => json_encode($scores, JSON_THROW_ON_ERROR),
-            ]);
-        });
-    }
 
     /** @return array{run_id: int, scores: array<string, int>}|null */
     public function baseline(int $checkId): ?array

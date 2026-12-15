@@ -43,6 +43,7 @@ use Illuminate\Validation\ValidationException;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\RecordedRun;
 use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\RunStaging;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
@@ -456,15 +457,15 @@ it('finalizes only accepted attempt artifacts in the recorder transaction', func
     $recorded = $recorder->record(new RecordableRun($check->id, $accepted->claimToken, $accepted->startedAt, $accepted->startedAt->addSecond(), $outcome));
     expect($recorded->accepted)->toBeTrue();
     $reference = new RunReference($accepted->runId, $accepted->startedAt->addSecond());
-    $type->persistence()->finalize($reference, $accepted->claimToken);
-    $type->persistence()->finalize($reference, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($reference, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($reference, $accepted->claimToken);
     $type->persistence()->discard($stale->runId, $stale->claimToken);
     $type->persistence()->discard($stale->runId, $stale->claimToken);
     $type->persistence()->discard($accepted->runId, $accepted->claimToken);
     $type->persistence()->discard($accepted->runId, $accepted->claimToken);
     $absent = new RunReference($accepted->runId + 100000, $reference->endedAt);
-    $type->persistence()->finalize($absent, $accepted->claimToken);
-    $type->persistence()->finalize($absent, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($absent, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($absent, $accepted->claimToken);
     $type->persistence()->discard($absent->id, $accepted->claimToken);
     $type->persistence()->discard($absent->id, $accepted->claimToken);
     expect(DB::table($table)->count())->toBe(1)

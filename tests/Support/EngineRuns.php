@@ -14,7 +14,6 @@ use Heptapod\Addons\Crawl\MixedContentFinding;
 use Heptapod\Addons\Sitemap\SitemapIssueCounts;
 use Heptapod\Addons\Sitemap\SitemapIssueSummary;
 use Heptapod\Addons\Sitemap\SitemapMetrics;
-use Heptapod\Addons\Sitemap\SitemapPersistence;
 use Heptapod\Addons\Sitemap\SitemapSnapshot;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
@@ -28,6 +27,8 @@ use Heptapod\Testing\ClaimedRun;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\RecordedRun;
 use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\CrawlStaging;
+use Tests\Support\Recording\Staging\SitemapStaging;
 
 /** Finishes the run of the claim an uptime check holds as the engine does: one response with $status, accepted by the recorder. */
 function finishUptimeClaim(Check $check, int $status = 200): RecordedRun
@@ -84,7 +85,7 @@ function crawlOutcome(CheckContext $context, array $links = [], array $mixed = [
         ['count' => count($new), 'finding_ids' => array_slice($new, 0, 10), 'truncated' => count($new) > 10], presentationParams: $isMixed ? null : ['count' => count($new)])];
     $observed = [$root, ...array_keys($links)];
     $maxPages = is_int($settings['max_pages'] ?? null) ? $settings['max_pages'] : 2000;
-    app(CrawlPersistence::class)->stage($context, 'artifact', [[
+    app(CrawlStaging::class)->stage($context, 'artifact', [[
         'site_url' => $root, 'target_fingerprint' => hash('sha256', $root), 'config_fingerprint' => hash('sha256', json_encode($settings, JSON_THROW_ON_ERROR)),
         'classification_policy_version' => LinkClassificationPolicy::VERSION, 'collected_at' => $context->startedAt->toIso8601String(),
         'settings' => $settings, 'truncated' => false, 'observed_urls' => $observed, 'observed_pages' => [$root], 'discovered_urls' => $observed,
@@ -139,7 +140,7 @@ function sitemapOutcome(CheckContext $context, array $issues = [], array $notVer
     $comparisonIssues = in_array('sitemap.note.comparison_limit', $sitemap->notes, true) ? null : [...$issueRows, ...$unreachable($carried)];
     $coverage = new FindingsCoverage(true, $unchecked !== [], false, false, false, $comparisonIssues === null, true, true, true, false,
         ['documents' => 1, 'discovered_urls' => $listed, 'reachability_checked' => $listed - count($unchecked), 'not_verifiable' => count($refused), 'unchecked' => count($unchecked)]);
-    app(SitemapPersistence::class)->stage($context, 'snapshot', [[...$sitemap->toArray(), 'comparisonIssues' => $comparisonIssues, 'rotation_next' => 0,
+    app(SitemapStaging::class)->stage($context, 'snapshot', [[...$sitemap->toArray(), 'comparisonIssues' => $comparisonIssues, 'rotation_next' => 0,
         'unchecked' => $unchecked, 'findings_coverage' => $coverage->toArray(), 'comparison_key' => hash('sha256', $url)]]);
     $failed = ($comparisonIssues ?? $issueRows) !== [];
     [$key, $params] = $summary ?? ($failed && $issueRows === [] ? ['sitemap.summary.retained_issues', []] : SitemapIssueSummary::forSnapshot($sitemap));

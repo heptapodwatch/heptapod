@@ -40,6 +40,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
+use Tests\Support\Recording\Staging\RunStaging;
 
 /**
  * Tests and the dev review seeders record synthetic engine outcomes here, inside their own transaction. Production records
@@ -176,7 +177,10 @@ final readonly class ResultRecorder
             if ($outcome->result === RunResult::Errored) {
                 $persistence?->discard($stored->id, $run->claimToken);
             } else {
-                $persistence?->finalize($stored->reference(), $run->claimToken);
+                $staging = RunStaging::Types[$check->type->value] ?? null;
+                if ($staging !== null) {
+                    app($staging)->finalize($stored->reference(), $run->claimToken);
+                }
             }
             $from = $check->latest_run_result;
             $to = CheckResult::from($outcome->result->value);

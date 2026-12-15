@@ -11,6 +11,7 @@ use Heptapod\Contracts\RunReference;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\Staging\LighthouseStaging;
 
 require_once __DIR__.'/../Pest.php';
 
@@ -37,20 +38,20 @@ it('fences publication by token and rolls back reports and baselines with the re
     stageLighthouseReport(new CheckContext($context->siteId, $context->checkId, $runId, $other, $context->url, $at, $context->deadline, [], []));
     $store = app(CheckRegistry::class)->get(CheckKey::Lighthouse)->persistence();
     $reference = new RunReference($runId, $at);
-    expect(fn () => DB::transaction(function () use ($store, $reference, $token): void {
-        $store->finalize($reference, $token);
+    expect(fn () => DB::transaction(function () use ($reference, $token): void {
+        app(LighthouseStaging::class)->finalize($reference, $token);
         throw new RuntimeException('rollback');
     }))->toThrow(RuntimeException::class, 'rollback');
     expect(DB::table('lighthouse_baselines')->count())->toBe(0)->and(DB::table('lighthouse_reports')->whereNotNull('run_ended_at')->count())->toBe(0);
-    $store->finalize($reference, (string) Str::uuid());
+    app(LighthouseStaging::class)->finalize($reference, (string) Str::uuid());
     $store->discard($runId, $token);
     $store->discard($runId, $token);
-    $store->finalize($reference, $other);
-    $store->finalize($reference, $other);
+    app(LighthouseStaging::class)->finalize($reference, $other);
+    app(LighthouseStaging::class)->finalize($reference, $other);
     $store->discard($runId, $other);
     $acceptedContext = new CheckContext($context->siteId, $context->checkId, $runId, $other, $context->url, $at, $context->deadline, [], []);
     expect(fn () => stageLighthouseReport($acceptedContext))->toThrow(LogicException::class, 'Cannot stage an accepted');
-    expect(fn () => $store->finalize(new RunReference($runId, $at->addSecond()), $other))->toThrow(LogicException::class, 'different run timestamp');
+    expect(fn () => app(LighthouseStaging::class)->finalize(new RunReference($runId, $at->addSecond()), $other))->toThrow(LogicException::class, 'different run timestamp');
     expect(DB::table('lighthouse_reports')->count())->toBe(1)
         ->and(DB::table('lighthouse_reports')->value('claim_token'))->toBe($other)
         ->and(DB::table('lighthouse_reports')->value('run_ended_at'))->toContain('.123456');
@@ -58,8 +59,8 @@ it('fences publication by token and rolls back reports and baselines with the re
     expect(DB::table('lighthouse_reports')->count())->toBe(1);
     app(AddonHistoryRetention::class)->prune($at->addMicrosecond());
     expect(DB::table('lighthouse_reports')->count())->toBe(0)->and($store->baseline($check->id)['run_id'])->toBe($runId);
-    expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => $store->stage($context, 'report', []))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(LighthouseStaging::class)->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(LighthouseStaging::class)->stage($context, 'report', []))->toThrow(InvalidArgumentException::class);
 });
 
 it('round trips open settings and ordered headers while storing the header values encrypted', function (): void {

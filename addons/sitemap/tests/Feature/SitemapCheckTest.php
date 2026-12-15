@@ -33,6 +33,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\SitemapStaging;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);
@@ -127,75 +128,30 @@ it('presents a stored XML problem whose reason only a newer release knows as inv
     expect($strip['presentation']['parts'][0]['key'])->toBe('sitemap.presentation.invalid_xml');
 });
 
-it('refuses an issue type this release does not know when a run stages its snapshot', function (): void {
-    $context = ClaimedRun::start(sitemapCheck());
-    $type = app(CheckRegistry::class)->get(CheckKey::Sitemap);
-    sitemapOutcome($context);
-    $snapshot = json_decode(DB::table('sitemap_snapshots')->sole()->snapshot, true, flags: JSON_THROW_ON_ERROR);
-    $snapshot = [...$snapshot, 'comparisonIssues' => null, 'not_verifiable' => [], 'totalIssuesCount' => 1, 'hasIssues' => true, 'issue_counts' => ['http_404' => 1],
-        'issues' => [['url' => 'http://fixtures.test/page', 'type' => 'sitemap.issue.newer', 'kind' => 'http_status', 'status' => 404]]];
-
-    try {
-        $type->persistence()->stage($context, 'snapshot', [$snapshot]);
-        $this->fail('An unknown issue type was staged.');
-    } catch (ValidationException $exception) {
-        expect(array_keys($exception->errors()))->toBe(['issues.0.type']);
-    }
-});
-
-it('bounds retained sitemap statuses at the persistence boundary', function (mixed $status, bool $valid, string $field): void {
-    $context = ClaimedRun::start(sitemapCheck());
-    $type = app(CheckRegistry::class)->get(CheckKey::Sitemap);
-    sitemapOutcome($context);
-    $snapshot = json_decode(DB::table('sitemap_snapshots')->sole()->snapshot, true, flags: JSON_THROW_ON_ERROR);
-    $snapshot['comparisonIssues'] = null;
-    $snapshot['not_verifiable'] = [['url' => 'http://fixtures.test/page', 'reason' => 'bot_protection', 'status' => $status]];
-    if ($field === 'issues') {
-        $snapshot['not_verifiable'] = [];
-        $snapshot['issues'] = [['url' => 'http://fixtures.test/page', 'type' => 'sitemap.issue.unreachable', 'kind' => 'http_status', 'status' => $status]];
-        $snapshot['totalIssuesCount'] = 1;
-        $snapshot['hasIssues'] = true;
-        $snapshot['issue_counts'] = ['http_'.$status => 1];
-    }
-
-    if (! $valid) {
-        try {
-            $type->persistence()->stage($context, 'snapshot', [$snapshot]);
-            $this->fail('Invalid sitemap status accepted.');
-        } catch (ValidationException $exception) {
-            expect(array_keys($exception->errors()))->toBe([$field.'.0.status']);
-        }
-
-        return;
-    }
-    $type->persistence()->stage($context, 'snapshot', [$snapshot]);
-    expect(json_decode(DB::table('sitemap_snapshots')->sole()->snapshot, true, flags: JSON_THROW_ON_ERROR)[$field][0]['status'])->toBe($status);
-})->with([[600, true], [999, true], [99, false], [1000, false], ['999', false], [999.5, false]])->with(['issues', 'not_verifiable']);
-
 it('preserves fenced staging, rollback, absent staging and idempotent publication', function (): void {
     $type = app(CheckRegistry::class)->get(CheckKey::Sitemap);
     $context = ClaimedRun::start(sitemapCheck());
     $other = new CheckContext($context->siteId, $context->checkId, $context->runId, (string) Str::uuid(), $context->url, $context->startedAt, $context->deadline, [], []);
     $run = new RunReference($context->runId, CarbonImmutable::parse('2026-10-01T12:00:00.123456Z'));
     $store = $type->persistence();
-    $store->finalize($run, $context->claimToken);
+    app(SitemapStaging::class)->finalize($run, $context->claimToken);
     $store->discard($run->id, $context->claimToken);
     sitemapOutcome($context);
     sitemapOutcome($other);
-    expect(fn () => DB::transaction(function () use ($store, $run, $context): void {
-        $store->finalize($run, $context->claimToken);
+    expect(fn () => DB::transaction(function () use ($run, $context): void {
+        app(SitemapStaging::class)->finalize($run, $context->claimToken);
         throw new RuntimeException('recorder rollback');
     }))->toThrow(RuntimeException::class, 'recorder rollback');
     expect(DB::table('sitemap_snapshots')->whereNotNull('run_ended_at')->count())->toBe(0);
-    $store->finalize($run, $other->claimToken);
-    $store->finalize($run, $other->claimToken);
+    app(SitemapStaging::class)->finalize($run, $other->claimToken);
+    app(SitemapStaging::class)->finalize($run, $other->claimToken);
     $store->discard($run->id, $context->claimToken);
     $store->discard($run->id, $context->claimToken);
     $store->discard($run->id, $other->claimToken);
     expect(DB::table('sitemap_snapshots')->sole()->claim_token)->toBe($other->claimToken);
     expect(DB::table('sitemap_snapshots')->value('run_ended_at'))->toContain('.123456');
     expect(fn (): CheckOutcome => sitemapOutcome($other))->toThrow(LogicException::class, 'Cannot stage an accepted');
-    expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(SitemapStaging::class)->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
 });
 
 it('rejects invalid path, speed and URLs per run at the configuration boundary', function (array $config): void {

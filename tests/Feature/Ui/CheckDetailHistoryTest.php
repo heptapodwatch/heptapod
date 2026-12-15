@@ -22,6 +22,7 @@ use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\QueryPlanWork;
+use Tests\Support\Recording\Staging\CertificateHealthStaging;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-04T00:30:00Z'));
@@ -528,12 +529,12 @@ it('shows certificate validity and issuer changes from accepted observations onl
         $ended = $at->addHours($index);
         $run = CheckRun::factory()->for($check)->create(['started_at' => $ended->subMinute(), 'ended_at' => $ended]);
         $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $ended, $ended->addMinute(), [], []);
-        $store->stage($context, 'snapshot', [['certificate_details' => [
+        app(CertificateHealthStaging::class)->stage($context, 'snapshot', [['certificate_details' => [
             'fingerprint' => str_repeat((string) ($index + 1), 64), 'issuer' => $issuer, 'domain' => 'example.test',
             'additional_domains' => [], 'valid_from' => '2026-10-01T00:00:00Z', 'valid_until' => '2027-10-01T00:00:00Z',
             'signature_algorithm' => 'sha256', 'is_valid' => true,
         ], 'certificate_checks' => [['type' => 'trust', 'passed' => true, 'label' => 'certificate_health.check.trust']], 'certificate_chain_issuers' => []]]);
-        $store->finalize(new RunReference($run->id, $ended), $context->claimToken);
+        app(CertificateHealthStaging::class)->finalize(new RunReference($run->id, $ended), $context->claimToken);
     }
 
     $response = $this->actingAs($user)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertOk();

@@ -7,17 +7,10 @@ namespace Heptapod\Contracts;
 interface RunPersistence
 {
     /**
-     * Stage bounded batches (1..1000 rows) in addon-owned tables keyed by runId AND claimToken.
-     * Dataset names are owned/validated by the addon, never arbitrary SQL table names.
-     *
-     * @param  list<array<string, mixed>>  $rows
+     * Remove this attempt's unpublished artifacts (the engine stages them keyed by run id and claim token) without
+     * touching an accepted attempt: a claim replaced or revoked before it recorded. Absent staging and repeated calls with
+     * the same run ID and token are valid no-ops.
      */
-    public function stage(CheckContext $context, string $dataset, array $rows): void;
-
-    /** Recorder calls inside its transaction, ONLY after locking/checking ownership. Absent staging is a valid no-op; repeat calls with the same physical run and token are idempotent. */
-    public function finalize(RunReference $run, string $claimToken): void;
-
-    /** Remove this attempt's unpublished artifacts without touching an accepted attempt. Absent staging and repeated calls with the same run ID and token are valid no-ops. */
     public function discard(int $runId, string $claimToken): void;
 
     /**

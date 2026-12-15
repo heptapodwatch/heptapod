@@ -55,6 +55,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\DnsStaging;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);
@@ -379,7 +380,7 @@ it('fences a pre-accept observation at the addon generation seam', function (): 
     $accepted = app(DnsPersistence::class)->baseline($check->id);
     expect($accepted['run_id'])->toBe($latest->id);
     expect($accepted['expected'])->toBe(['www.example.com|A']);
-    app(DnsPersistence::class)->finalize(new RunReference($context->runId, $at), $context->claimToken);
+    app(DnsStaging::class)->finalize(new RunReference($context->runId, $at), $context->claimToken);
 
     expect(app(DnsPersistence::class)->baseline($check->id))->toBe($accepted);
     acceptDnsAnswers([acceptDnsAddress()]);
