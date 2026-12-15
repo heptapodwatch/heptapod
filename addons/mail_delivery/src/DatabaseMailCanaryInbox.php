@@ -6,13 +6,14 @@ namespace Heptapod\Addons\MailDelivery;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\MailCanaryInbox;
+use Heptapod\Contracts\MailCanaryReport;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
 {
-    public function record(string $token, array $mail): void
+    public function record(string $token, MailCanaryReport $mail): void
     {
         DB::transaction(function () use ($token, $mail): void {
             // The parent check first, then its site, as cron pings do: from a site's deletion mark on, a canary answers
@@ -26,7 +27,7 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
                 ->whereNotNull('sites.marked_for_deletion_at')->exists()) {
                 throw new ModelNotFoundException;
             }
-            $arrival = CarbonImmutable::parse($mail['received_at'])->format('Y-m-d H:i:s.uP');
+            $arrival = CarbonImmutable::parse($mail->received_at)->format('Y-m-d H:i:s.uP');
             // One conditional write: only a newer arrival replaces the last mail, so a late or repeated report can
             // neither recover the check nor move its deadline back.
             $updated = DB::table('mail_delivery_inboxes')->where('check_id', $checkId)->where('token', $token)
@@ -58,8 +59,7 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
         DB::table('mail_delivery_inboxes')->insertOrIgnore(['check_id' => $checkId]);
         $row = DB::table('mail_delivery_inboxes')->where('check_id', $checkId)->first() ?? throw new \LogicException('The inbox was not created.');
         /** @var \stdClass&object{token: string, last_mail: string|null, last_mail_at: string|null, watching_since: string|null} $row */
-        /** @var array{received_at: string, sent_at: string|null, from: string|null, message_id: string|null, delay_seconds: int|null, spf: string|null, dkim: string|null, dmarc: string|null, spf_domain?: string|null, dkim_domains?: list<array{domain: string|null, verdict: string}>|null, from_domain?: string|null, dmarc_policy?: string|null}|null $lastMail */
-        $lastMail = $row->last_mail === null ? null : json_decode($row->last_mail, true, 4, JSON_THROW_ON_ERROR);
+        $lastMail = $row->last_mail === null ? null : MailCanaryReport::from(json_decode($row->last_mail, true, 4, JSON_THROW_ON_ERROR));
 
         return new MailDeliveryInbox($row->token, $lastMail, $row->last_mail_at === null ? null : CarbonImmutable::parse($row->last_mail_at),
             $row->watching_since === null ? null : CarbonImmutable::parse($row->watching_since));

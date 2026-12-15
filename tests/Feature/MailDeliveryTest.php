@@ -111,7 +111,7 @@ it('records a reported canary and keeps only its facts', function (): void {
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
     // jsonb keeps no key order.
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
-        ->and($inbox->lastMail)->toEqual(['received_at' => '2026-11-29T10:00:00.000000+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
+        ->and($inbox->lastMail?->toArray())->toEqual(['received_at' => '2026-11-29T10:00:00.000000+00:00', 'sent_at' => '2026-11-29T09:59:18+00:00',
             'from' => 'bounce@client.example', 'message_id' => '<canary-20261129@client.example>', 'delay_seconds' => 42,
             'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass',
             // A relay of the first version reports no domains.
@@ -128,7 +128,7 @@ it('ignores a report whose arrival is not newer than the stored one', function (
 
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
-        ->and($inbox->lastMail['dkim'] ?? null)->toBe('pass');
+        ->and($inbox->lastMail?->dkim)->toBe('pass');
 });
 
 it('is unavailable while the relay is not set up', function (): void {
@@ -161,7 +161,7 @@ it('records the domains a newer relay reports', function (): void {
 
     postReport(canaryReport($check, $domains))->assertNoContent();
 
-    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray($domains);
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail?->toArray())->toMatchArray($domains);
 });
 
 it('keeps unreported and non-fail verdicts as reported', function (array $verdicts): void {
@@ -170,7 +170,7 @@ it('keeps unreported and non-fail verdicts as reported', function (array $verdic
     postReport(canaryReport($check, [...$verdicts, 'date' => null, 'from' => null, 'message_id' => null]))->assertNoContent();
 
     // Without a Date header there is no delay to name.
-    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray([...$verdicts, 'delay_seconds' => null, 'sent_at' => null]);
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail?->toArray())->toMatchArray([...$verdicts, 'delay_seconds' => null, 'sent_at' => null]);
 })->with([
     'not reported' => [['spf' => null, 'dkim' => null, 'dmarc' => null]],
     'softfail, none and temperror' => [['spf' => 'softfail', 'dkim' => 'none', 'dmarc' => 'temperror']],
@@ -415,7 +415,7 @@ it('orders two canaries of the same second by their full arrival time', function
     postReport(canaryReport($check, ['received_at' => '2026-11-29T10:00:00.150Z', 'dkim' => 'fail']))->assertNoContent();
 
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
-    expect($inbox->lastMail['dkim'] ?? null)->toBe('pass')
+    expect($inbox->lastMail?->dkim)->toBe('pass')
         ->and($inbox->lastMailAt?->format('H:i:s.u'))->toBe('10:00:00.200000');
 });
 

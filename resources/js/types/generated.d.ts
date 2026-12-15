@@ -397,23 +397,7 @@ export type MailDeliveryDetailData = {
 readonly address: string | null,
 readonly expected_interval: string,
 readonly grace_minutes: number,
-readonly last_mail: {
-received_at: string,
-sent_at: string | null,
-from: string | null,
-message_id: string | null,
-delay_seconds: number | null,
-spf: string | null,
-dkim: string | null,
-dmarc: string | null,
-spf_domain?: string | null,
-dkim_domains?: {
-domain: string | null,
-verdict: string,
-}[] | null,
-from_domain?: string | null,
-dmarc_policy?: string | null,
-} | null,
+readonly last_mail: Heptapod.Contracts.MailCanaryReport | null,
 readonly last_mail_at: string | null,
 readonly expected_by: string | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
@@ -906,6 +890,23 @@ readonly similar: boolean,
 export type ListScore = {
 readonly label_key: string,
 readonly score: number,
+};
+export type MailCanaryReport = {
+readonly received_at: string,
+readonly sent_at: string | null,
+readonly from: string | null,
+readonly message_id: string | null,
+readonly delay_seconds: number | null,
+readonly spf: string | null,
+readonly dkim: string | null,
+readonly dmarc: string | null,
+readonly spf_domain: string | null,
+readonly dkim_domains: {
+domain: string | null,
+verdict: string,
+}[] | null,
+readonly from_domain: string | null,
+readonly dmarc_policy: string | null,
 };
 export type NoResultReason = 'performance_no_samples' | 'performance_uptime_interval_too_long' | 'mixed_content_start_page_not_scanned' | 'cron_tasks_pending' | 'mail_delivery_awaiting_first_mail';
 export type PaginationData = {

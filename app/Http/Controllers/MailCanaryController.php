@@ -6,6 +6,7 @@ namespace Heptapod\Http\Controllers;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\MailCanaryInbox;
+use Heptapod\Contracts\MailCanaryReport;
 use Heptapod\Exceptions\ExpectedRefusal;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
@@ -115,16 +116,16 @@ final class MailCanaryController
         }
         $sentAt = $canary['date'] === null ? null : CarbonImmutable::parse($canary['date'])->utc();
         try {
-            app(MailCanaryInbox::class)->record(strtolower($token[1]), [
-                'received_at' => $receivedAt->format('Y-m-d\TH:i:s.uP'), 'sent_at' => $sentAt?->toIso8601String(),
-                'from' => $canary['from'], 'message_id' => $canary['message_id'],
+            app(MailCanaryInbox::class)->record(strtolower($token[1]), new MailCanaryReport(
+                received_at: $receivedAt->format('Y-m-d\TH:i:s.uP'), sent_at: $sentAt?->toIso8601String(),
+                from: $canary['from'], message_id: $canary['message_id'],
                 // A sender clock ahead of the relay's would otherwise read as a negative delay.
-                'delay_seconds' => $sentAt instanceof CarbonImmutable ? max(0, (int) $sentAt->diffInSeconds($receivedAt, false)) : null,
-                'spf' => $canary['spf'], 'dkim' => $canary['dkim'], 'dmarc' => $canary['dmarc'],
-                // A relay without the domain keys (the first relay version) leaves dkim_domains null.
-                'spf_domain' => $canary['spf_domain'] ?? null, 'dkim_domains' => $canary['dkim_domains'] ?? null,
-                'from_domain' => $canary['from_domain'] ?? null, 'dmarc_policy' => $canary['dmarc_policy'] ?? null,
-            ]);
+                delay_seconds: $sentAt instanceof CarbonImmutable ? max(0, (int) $sentAt->diffInSeconds($receivedAt, false)) : null,
+                spf: $canary['spf'], dkim: $canary['dkim'], dmarc: $canary['dmarc'],
+                // A relay without the domain keys (the first relay version) leaves them null.
+                spf_domain: $canary['spf_domain'] ?? null, dkim_domains: $canary['dkim_domains'] ?? null,
+                from_domain: $canary['from_domain'] ?? null, dmarc_policy: $canary['dmarc_policy'] ?? null,
+            ));
         } catch (ModelNotFoundException) {
             throw $this->notFound($request);
         }
