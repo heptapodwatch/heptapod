@@ -9,11 +9,11 @@ Deploys are experimental and off by default. To turn them on, set `HEPTAPOD_DEPL
 
 A deploy is an event, not a maintenance window. Your deploy script reports its start and finish, and Heptapod uses it as context and for a short alert hold.
 
-- The site page shows its newest deploy under the state, for example "Last deploy 2 h ago · `a1b2c3` · Deploy failed".
+- The site page shows its newest deploy under the state, for example Last deploy 2 h ago · a1b2c3 · Deploy failed.
 - **Sites** shows a **Deploys 30d** column with each site's deploys of the last 30 days. A site that never reported a deploy shows nothing there, and the column appears only while a listed site has deploys.
 - The site's **Response time** chart shows each deploy as a thin band from start to end, or as a dashed line while its end is unknown. Its tooltip names the outcome.
-- An incident's **Timeline** lists the site's deploys from one hour before the first failure, for example "Deploy `a1b2c3`".
-- An incident that started during a deploy or up to 15 minutes after its end says so, in the incident and its alerts. For example: "Started 3 min after deploy `a1b2c3` began." This states when it started, not a cause.
+- An incident's **Timeline** lists the site's deploys from one hour before the first failure, for example Deploy a1b2c3.
+- An incident that started during a deploy or up to 15 minutes after its end says so, in the incident and its alerts. For example: Started 3 min after deploy a1b2c3 began. This states when it started, not a cause.
 - A server's **Waiting**, **Load per vCPU**, **CPU** and **RAM** charts mark the deploys of the sites that run on it, with the site name.
 - Clients never see deploys, and a deploy never shows as maintenance. A site that never reported a deploy looks as before.
 
