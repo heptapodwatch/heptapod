@@ -120,7 +120,7 @@ services:
             HEPTAPOD_FAST_CONCURRENCY: '16'
             HEPTAPOD_CRAWL_CONCURRENCY: '1'
             HEPTAPOD_BROWSER_CONCURRENCY: '1'
-        volumes: []
+        # The storage and backup volumes like the scheduler's: its fallback evaluation reads their free space.
         # In-flight checks drain on stop: the longest (a crawl) ends within its 1200 s deadline plus 15 s.
         stop_grace_period: 1275s
 

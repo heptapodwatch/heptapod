@@ -47,9 +47,9 @@ assert_worker_cli_cache() {
             # The scheduler loop starts short-lived processes (sleep, schedule:run); one may exit between the glob and the read.
             command=$(tr "\000" " " 2>/dev/null < "$process/cmdline") || continue
             comm=$(cat 2>/dev/null < "$process/comm") || continue
-            # The scheduler loop holds no PHP between runs; its schedule:run children inherit its environment.
+            # The scheduler loop and the engine hold no PHP between runs; their PHP children inherit their environment.
             case "$comm:$command" in
-                php:*"artisan queue:work"*|"sh:sh /app/docker/prod/scheduler.sh ") ;;
+                php:*"artisan queue:work"*|"sh:sh /app/docker/prod/scheduler.sh "|"heptapod-engine:heptapod-engine run ") ;;
                 *) continue ;;
             esac
             scan_dir=$(tr "\000" "\n" < "$process/environ" | sed -n "s/^PHP_INI_SCAN_DIR=//p")
@@ -58,7 +58,7 @@ assert_worker_cli_cache() {
             found=$((found + 1))
         done
         [ "$found" -gt 0 ]
-        echo "PASS: $found queue worker/scheduler processes inherit disabled CLI OPcache; web cache settings retained"
+        echo "PASS: $found queue worker/scheduler/engine processes inherit disabled CLI OPcache; web cache settings retained"
     '
 }
 cleanup() {
@@ -151,6 +151,8 @@ for cold in 1; do
     echo 'PASS: the engine runs no PHP process while the scheduler ticks'
     assert_worker_cli_cache worker
     assert_worker_cli_cache scheduler
+    # The engine's fallback evaluation inherits the engine's environment.
+    assert_worker_cli_cache engine
     dc exec -T app php -r '
 $socket = stream_socket_client("tcp://nginx:80", $errno, $error, 5);
 if (! $socket) { throw new RuntimeException($error); }

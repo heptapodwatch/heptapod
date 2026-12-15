@@ -73,7 +73,11 @@ final readonly class EvaluateSystemIssues
 
     public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage) {}
 
-    public function __invoke(CarbonImmutable $now): void
+    /**
+     * @param  bool  $skipWhileRunning  the engine's fallback: return at once instead of waiting for a running evaluation
+     * @return bool false when skipped; nothing ran and nothing was recorded
+     */
+    public function __invoke(CarbonImmutable $now, bool $skipWhileRunning = false): bool
     {
         try {
             $locks = Cache::store('redis')->getStore();
@@ -81,7 +85,8 @@ final readonly class EvaluateSystemIssues
                 throw new \LogicException('The Redis cache store must provide locks.');
             }
             // The scheduler and the engine's fallback can evaluate at the same time; one evaluation at a time keeps mails single.
-            $locks->lock(self::EvaluationKey.':lock', 300)->block(60, function () use ($now): void {
+            $lock = $locks->lock(self::EvaluationKey.':lock', 300);
+            $evaluate = function () use ($now): bool {
                 $this->transport->seedFromDeliveries();
                 // A dead transport recovers only through one accepted real submission, never a handshake.
                 $dead = SystemIssue::open()->where('kind', SystemIssueKind::MailTransportDead->value)->first();
@@ -109,7 +114,16 @@ final readonly class EvaluateSystemIssues
                 $host = app()->bound(HostServer::class) && app(HostServer::class)->monitored() ? app(HostServer::class) : null;
                 $this->applyHostIssues($now, $host?->openIssues() ?? []);
                 $this->sendDue();
-            });
+
+                return true;
+            };
+            if ($skipWhileRunning) {
+                if ($lock->get($evaluate) !== true) {
+                    return false;
+                }
+            } else {
+                $lock->block(60, $evaluate);
+            }
         } catch (Throwable $exception) {
             // Fail loud: System health shows the last evaluation error until an evaluation succeeds.
             Cache::store('redis')->forever(self::EvaluationKey, ['evaluated_at' => $this->lastEvaluatedAt(), 'failed_at' => $now->toIso8601String(), 'error' => mb_strimwidth($exception->getMessage(), 0, 300, '…')]);
@@ -118,6 +132,8 @@ final readonly class EvaluateSystemIssues
             throw $exception;
         }
         Cache::store('redis')->forever(self::EvaluationKey, ['evaluated_at' => $now->toIso8601String(), 'failed_at' => null, 'error' => null]);
+
+        return true;
     }
 
     /**

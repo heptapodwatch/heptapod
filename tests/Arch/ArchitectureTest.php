@@ -418,16 +418,36 @@ arch('nothing outside the tests dispatches RunCheck')
 arch('only RunCheck resolves the CheckExecutor parity reference')
     ->expect(CheckExecutor::class)->toOnlyBeUsedIn(['Tests', RunCheck::class]);
 
-arch('only the executor reference and the dev review fixture run an addon check', function (): void {
+// Pest's toOnlyBeUsedIn sees only the PSR-4 roots of composer.json; addons and routes are scanned as files.
+arch('addons and routes never reach the PHP check execution reference', function (): void {
     $root = dirname(__DIR__, 2);
-    $allowed = [$root.'/app/Checks/Execution/CheckExecutor.php', $root.'/database/seeders/Support/RecordsReviewRuns.php'];
+    foreach ([$root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php') {
+                expect(preg_match('/\b(?:RunCheck|CheckExecutor)\b/', (string) file_get_contents($file->getPathname())))
+                    ->toBe(0, $file->getPathname().' reaches the PHP check execution reference; the Rust engine runs every check.');
+            }
+        }
+    }
+});
+
+arch('only the listed files call an execute() method, so no new path runs an addon check in PHP', function (): void {
+    $root = dirname(__DIR__, 2);
+    $allowed = array_map(static fn (string $file): string => $root.'/'.$file, [
+        'app/Checks/Execution/CheckExecutor.php', // the parity reference
+        'app/Jobs/RunCheck.php', // the parity reference
+        'database/seeders/Support/RecordsReviewRuns.php', // the dev review fixture
+        'addons/crawl/src/BrokenLinksCheck.php', // CrawlEvaluation::execute(), inside the check
+        'addons/crawl/src/MixedContentCheck.php', // CrawlEvaluation::execute(), inside the check
+        'app/Http/Controllers/Notifications/NotificationChannelTestController.php', // SendTestNotification::execute()
+    ]);
     foreach ([$root.'/app', $root.'/database', $root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
             if ($file->getExtension() !== 'php' || in_array($file->getPathname(), $allowed, true)) {
                 continue;
             }
-            $source = (string) file_get_contents($file->getPathname());
-            expect(preg_match('/(?:\$type|CheckRegistry::class\)->get\([^)]*\))->execute\(/', $source))->toBe(0, $file->getPathname().' runs a check in PHP; the Rust engine runs every check.');
+            expect(str_contains((string) file_get_contents($file->getPathname()), '->execute('))
+                ->toBeFalse($file->getPathname().' calls execute(); add it to this list only if it does not run a check.');
         }
     }
 });

@@ -71,15 +71,19 @@ async fn needs_fallback(redis: &RedisConfig) -> Result<bool> {
     )
     .await
     .context("redis connect timeout")??;
-    let (down, tick, evaluation): (bool, Option<String>, Option<String>) = redis::pipe()
-        .cmd("EXISTS")
-        .arg(redis.cache_key(MAINTENANCE_CACHE_KEY))
-        .cmd("GET")
-        .arg(redis.cache_key(SCHEDULER_TICK_KEY))
-        .cmd("GET")
-        .arg(redis.cache_key(EVALUATION_KEY))
-        .query_async(&mut conn)
-        .await?;
+    let (down, tick, evaluation): (bool, Option<String>, Option<String>) = tokio::time::timeout(
+        StdDuration::from_secs(2),
+        redis::pipe()
+            .cmd("EXISTS")
+            .arg(redis.cache_key(MAINTENANCE_CACHE_KEY))
+            .cmd("GET")
+            .arg(redis.cache_key(SCHEDULER_TICK_KEY))
+            .cmd("GET")
+            .arg(redis.cache_key(EVALUATION_KEY))
+            .query_async(&mut conn),
+    )
+    .await
+    .context("redis read timeout")??;
     // Like the former dispatcher: no evaluation while the app is down for maintenance (an upgrade).
     if down {
         return Ok(false);
@@ -132,6 +136,32 @@ fn php_array_string<'a>(serialized: &'a str, key: &str) -> Option<&'a str> {
     php_string(serialized.get(start..)?)
 }
 
+/// Kills the evaluation's whole process group when dropped while armed: on the timeout, and when the daemon stops and
+/// aborts this task. Killing only `php` would leave anything it started running and holding the log pipes.
+struct ProcessGroupKill(Option<u32>);
+
+impl Drop for ProcessGroupKill {
+    fn drop(&mut self) {
+        let Some(pgid) = self.0 else {
+            return;
+        };
+        // procps `kill` from the app image: signalling a group needs no unsafe libc call.
+        match std::process::Command::new("kill")
+            .args(["-KILL", "--", &format!("-{pgid}")])
+            .stderr(Stdio::null())
+            .status()
+        {
+            Ok(status) if status.success() => {
+                tracing::warn!(pgid, "stopped the fallback evaluation's process group");
+            }
+            Ok(_) => {}
+            Err(err) => {
+                tracing::error!(error = %err, pgid, "could not stop the fallback evaluation's process group")
+            }
+        }
+    }
+}
+
 async fn run_fallback_evaluation() -> Result<()> {
     let mut child = tokio::process::Command::new("php")
         .args([
@@ -143,9 +173,11 @@ async fn run_fallback_evaluation() -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .kill_on_drop(true)
         .spawn()
         .context("could not start php artisan heptapod:evaluate-system-issues")?;
+    let mut group = ProcessGroupKill(child.id());
     let stdout = child.stdout.take().context("missing stdout pipe")?;
     let stderr = child.stderr.take().context("missing stderr pipe")?;
     let log_lines = async {
@@ -173,6 +205,8 @@ async fn run_fallback_evaluation() -> Result<()> {
     match status {
         Ok(status) => {
             let status = status?;
+            // The group leader exited after closing its output: nothing is left to stop.
+            group.0 = None;
             if !status.success() {
                 bail!("evaluation exited with {status}");
             }

@@ -21,9 +21,16 @@ final class EvaluateSystemIssuesCommand extends Command
     public function handle(EvaluateSystemIssues $evaluate): int
     {
         $now = CarbonImmutable::now('UTC');
-        $evaluate($now);
-        // A fallback success must not hide a failing scheduled evaluation (scheduler_stale reads the command's own record).
-        if ($this->option('fallback') !== true) {
+        if ($this->option('fallback') === true) {
+            // A fallback success must not hide a failing scheduled evaluation (scheduler_stale reads the command's own record),
+            // and a running evaluation already does the work.
+            if (! $evaluate($now, skipWhileRunning: true)) {
+                $this->line('Another system issue evaluation is running; skipped.');
+
+                return self::SUCCESS;
+            }
+        } else {
+            $evaluate($now);
             $evaluate->recordCommandEvaluation($now);
         }
         foreach (SystemIssue::open()->get() as $issue) {
