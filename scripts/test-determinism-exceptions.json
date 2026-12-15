@@ -1,0 +1,235 @@
+{
+    "addons/application_health/tests/Feature/ApplicationHealthPersistenceTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "addons/application_health/tests/Feature/ApplicationHealthSecurityAdvisoriesTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "wall clock API"
+    ],
+    "addons/application_health/tests/Pest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "wall clock API"
+    ],
+    "addons/crawl/tests/Feature/CrawlCheckTest.php": [
+        "HTTP facade without fake and preventStrayRequests"
+    ],
+    "addons/crawl/tests/Feature/CrawlMemoryBenchmarkTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "addons/dns/tests/Feature/DnsCheckTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "addons/dns/tests/Feature/DnsPersistenceTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "addons/servers/tests/Feature/ServerIssueRaceTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "database-clock SQL literal",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Api/ApiAuthorizationTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/Api/ClientApiTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/Api/MaintenanceApiTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/Api/MonitorRaceTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Api/ScheduleMonitorTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Api/UpcomingApiTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/ApiTokenPageTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/AuditLogTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/BackupSettingsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/BrowserResponseFramingBoundaryTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/CheckHistory/MaintainCheckDataTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/CheckHistory/RollupReaderTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/CheckPrivateInfoScriptTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/ClaimRevocationTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/ClientMessageRaceTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Contracts/DomainSchemaTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/Contracts/OhDearFixtureTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/CreateOwnerCommandTest.php": [
+        "outbound fetch without the fake HTTP seam"
+    ],
+    "tests/Feature/DatabaseStatementTimeoutTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/DeploymentModesTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/DispatchNotificationsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "database-clock SQL literal",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/EngineNotificationParityTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/ImportOhDearTest.php": [
+        "outbound fetch without the fake HTTP seam"
+    ],
+    "tests/Feature/IncidentAcknowledgementMigrationTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/IncomingWebhookChannelsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/InstanceHeartbeatTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/InvitationPageTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/MaintenanceNotificationsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/MaintenancePeriodsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/MaintenanceWindowTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "database-clock SQL literal"
+    ],
+    "tests/Feature/MemberAccessRaceTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/MemberLifecycleTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/MembersPageTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/MonitorEditConcurrencyTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/NotificationChannelLockOrderTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "database-clock SQL literal",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/NotificationChannelParityTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/NotificationDestinationTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/NotificationMailpitTest.php": [
+        "HTTP facade without fake and preventStrayRequests",
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "clock reset or silent quarantine"
+    ],
+    "tests/Feature/NotificationRemovalMigrationTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/NotificationRemovalTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/NotificationScheduleConcurrencyTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/NotificationTransportsTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/OutboundHttpTest.php": [
+        "Guzzle client without production config, fake resolver and MockHandler transport",
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "subprocess or native network client",
+        "wall clock API"
+    ],
+    "tests/Feature/RecurringMaintenanceConcurrencyTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "database-clock SQL literal",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/RefreshSiteIconTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/RequestDeadlockRetryTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/RevocationRaceTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/RollbackToleranceTest.php": [
+        "HTTP facade without fake and preventStrayRequests"
+    ],
+    "tests/Feature/RunsLifecycleTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/RuntimeConfigurationTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Settings/SecurityTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "wall clock API"
+    ],
+    "tests/Feature/Settings/UpdatesPageTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/SiteNotificationConcurrencyTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/SiteProbeTest.php": [
+        "clock reset or silent quarantine",
+        "wall clock API"
+    ],
+    "tests/Feature/SiteWriteRaceTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach",
+        "subprocess or native network client"
+    ],
+    "tests/Feature/SupportedLocalesTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/TimezoneInheritanceTest.php": [
+        "HTTP facade without fake and preventStrayRequests",
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/Ui/CheckSettingsControllerTest.php": ["wall clock API"],
+    "tests/Feature/Ui/HealthProbeConcurrencyTest.php": [
+        "subprocess or native network client"
+    ],
+    "tests/Feature/Ui/SiteStateTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/UpdateChecksTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Feature/UptimeReaderTest.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Support/ClientMessageRace.php": [
+        "clock read without a fixed literal travelTo() in beforeEach"
+    ],
+    "tests/Support/SiteWriteRace.php": ["subprocess or native network client"]
+}

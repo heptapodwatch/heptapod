@@ -43,7 +43,7 @@ These rules take precedence over generated guidance below. Keep private machine 
 - Route, login or landing changes update the `tests/Deployment` OPS contracts in the same change. Assert the canonical HTTPS origin and raw headers, not normalized URLs.
 
 ## Tests
-- Follow [CONTRIBUTING.md](CONTRIBUTING.md#checks-and-hooks): the PHP Gate, non-quarantined Feature/Unit tests, architecture tests and Vitest block merges; Browser is not in CI for v0.1. Never run a frontend build concurrently with Pest in the same checkout.
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md#checks-and-hooks): non-quarantined Feature/Unit tests, architecture tests and Vitest block merges; Browser is not in CI for v0.1. Never run a frontend build concurrently with Pest in the same checkout.
 - Read `.agents/skills/test-audit` before changing tests. Use feature entry points, fixed clocks, isolated database state and fake external seams; no new unit tests, real network, sleeps or retries.
 - Record the random seed and actual output. Quarantine failures without a code cause in a separate commit and public issue with a responsible maintainer; never hide them with skips. Gate re-entry requires five green isolated runs.
 - Bug fixes include reproduction and verification evidence.

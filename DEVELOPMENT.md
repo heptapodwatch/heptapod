@@ -119,7 +119,7 @@ Add each new key to exactly one matching area in `lang/en/<area>.json` and `lang
 ## CI
 
 - CI runs formatting, spelling, lint, TypeScript, static analysis, type coverage, generated-file comparison and dependency audits. Production image, deployment OPS and security gates are active.
-- The PHP Gate, non-quarantined Feature/Unit tests, architecture tests and Vitest block merges. Browser, mutation and coverage suites stay disabled. The type-coverage check is part of the static gate.
+- Non-quarantined Feature/Unit tests, architecture tests and Vitest block merges. Browser, mutation and coverage suites stay disabled. The type-coverage check is part of the static gate.
 - The development image gate runs when its inputs change. Hadolint permits current apt package versions on its install step, so distro security fixes stay available. Development-image vulnerability findings are report-only.
 - Production app and Lighthouse images have HIGH/CRITICAL gates on amd64 and arm64. Official runtime image scans are report-only and need upstream review. See [operations](docs/deploy/operations.md) for image and capacity caveats.
 - The development image includes headless Chromium and Playwright's OS dependencies. The separate browser service supports manual CDP sessions.

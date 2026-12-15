@@ -16,8 +16,8 @@ use Symfony\Component\Process\Process;
 final class RaceProcess
 {
     /**
-     * A process (not started) that boots the application against this test database and then runs $code, with
-     * $arguments in $argv[1…].
+     * A process (not started) that boots the application against this test database and then runs $code, with the
+     * command line $arguments after it.
      *
      * @param  array<string, string>  $environment  added to or overriding environment()
      * @param  list<string>  $arguments

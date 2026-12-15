@@ -168,99 +168,6 @@ jobs:
         run: |
           printf 'Vitest outcome (blocking, no retries): %s\n' "$OUTCOME" >> "$GITHUB_STEP_SUMMARY"
 
-  # Blocking since the 20x seeded proof on f1cd861c (2026-10-20). No retries: a failure without a code cause is quarantined.
-  php-gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    services:
-      postgres:
-        image: postgres:17-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
-        env:
-          POSTGRES_DB: heptapod_test
-          POSTGRES_USER: heptapod
-          POSTGRES_PASSWORD: secret
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd="pg_isready -U heptapod -d heptapod_test"
-          --health-interval=5s --health-timeout=5s --health-retries=20
-      redis:
-        image: redis:8-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
-        ports: ['6379:6379']
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s --health-timeout=5s --health-retries=20
-    env:
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_DATABASE: heptapod_test
-      DB_USERNAME: heptapod
-      DB_PASSWORD: secret
-      REDIS_HOST: 127.0.0.1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: gate-composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-      - uses: ./.github/actions/setup-ci
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: assets
-        with:
-          path: public/build
-          key: gate-assets-${{ runner.os }}-${{ hashFiles('package-lock.json', 'composer.lock', 'vite.config.*', 'resources/**', 'lang/**', 'app/**', 'routes/**', 'config/**', 'addons/**') }}
-      - name: Build normal assets
-        if: steps.assets.outputs.cache-hit != 'true'
-        run: npm run build
-      - name: Run the explicit Gate once in random order
-        id: tests
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/gate-results"
-          php scripts/check-gate-tests.php
-          seed=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')
-          printf 'Gate random seed: %s\n' "$seed" | tee "$RUNNER_TEMP/gate-results/seed.txt"
-          php artisan config:clear --ansi
-          vendor/bin/pest --testsuite=Gate --list-tests --colors=never > "$RUNNER_TEMP/gate-results/selection.txt"
-          started=$(date +%s)
-          result=0
-          vendor/bin/pest --testsuite=Gate --order-by=random --random-order-seed="$seed" --colors=never \
-            --log-junit "$RUNNER_TEMP/gate-results/gate.xml" 2>&1 | tee "$RUNNER_TEMP/gate-results/output.txt" || result=$?
-          elapsed=$(( $(date +%s) - started ))
-          printf 'Gate runtime: %ss; seed: %s; exit: %s\n' "$elapsed" "$seed" "$result" | tee "$RUNNER_TEMP/gate-results/runtime.txt" >> "$GITHUB_STEP_SUMMARY"
-          test -s "$RUNNER_TEMP/gate-results/gate.xml"
-          # shellcheck disable=SC2016 # single-quoted PHP source, not shell
-          php -r '$xml = simplexml_load_file($argv[1]); $cases = $xml->xpath("//testcase"); if (count($cases) < 29) { fwrite(STDERR, "Gate ran fewer than 29 cases.\n"); exit(1); } $quiet = count($xml->xpath("//testcase[skipped or incomplete]")); if ($quiet !== 0) { fwrite(STDERR, "Gate has {$quiet} skipped or incomplete cases; quarantine by removal, never by skip.\n"); exit(1); }' "$RUNNER_TEMP/gate-results/gate.xml"
-          exit "$result"
-      - name: Report Gate outcome
-        if: always()
-        env:
-          OUTCOME: ${{ steps.tests.outcome }}
-        run: |
-          printf 'Gate outcome (blocking, no retries): %s\n' "$OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-      # TODO: remove continue-on-error once the account storage quota is resolved.
-      # The seed is printed in the test step's log before the tests run, so a red Gate stays reproducible without this artifact.
-      - name: Retain Gate seed, selection, runtime and raw results
-        id: retain
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: php-gate-${{ github.run_id }}
-          path: ${{ runner.temp }}/gate-results/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Report Gate evidence upload
-        if: always()
-        env:
-          OUTCOME: ${{ steps.retain.outcome }}
-        run: |
-          printf 'Gate evidence upload (non-blocking): %s\n' "$OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$OUTCOME" != success ]; then
-            echo "::warning title=Gate evidence not retained::The Gate artifact upload ended with '$OUTCOME'. The Gate result is decided by the test step; the seed is in its log."
-          fi
-
   # Blocking since test-hygiene T1 (2026-10-29): Feature+Unit minus tests/Quarantine.php, plus the Arch suite on shard 1.
   # No retries: a failure without a code cause is quarantined in its own commit.
   php-tests:
@@ -621,7 +528,7 @@ jobs:
 
   gate:
     if: always()
-    needs: [agent, changes, checks, dev-image, php-gate, php-tests, rust-engine, rust-engine-image, vitest]
+    needs: [agent, changes, checks, dev-image, php-tests, rust-engine, rust-engine-image, vitest]
     runs-on: ubuntu-latest
     steps:
       - name: Require every gate
@@ -629,7 +536,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -e '
-            ([.changes, .checks, .["php-gate"], .["php-tests"], .["rust-engine"], .["rust-engine-image"], .vitest] | all(.result == "success")) and
+            ([.changes, .checks, .["php-tests"], .["rust-engine"], .["rust-engine-image"], .vitest] | all(.result == "success")) and
             (if .changes.outputs["dev-image"] == "true" then .["dev-image"].result == "success"
              elif .changes.outputs["dev-image"] == "false" then .["dev-image"].result == "skipped"
              else false end) and

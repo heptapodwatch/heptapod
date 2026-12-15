@@ -6,54 +6,6 @@
          colors="true"
 >
     <testsuites>
-        <testsuite name="Gate">
-            <file>tests/Feature/AddSiteAvailabilityTest.php</file>
-            <file>tests/Feature/FirstOwnerAlertsTest.php</file>
-            <file>tests/Feature/ClientInlineCreateTest.php</file>
-            <file>tests/Feature/MoveSiteToClientTest.php</file>
-            <file>tests/Feature/AlertSensitivitySettingsTest.php</file>
-            <file>addons/lighthouse/tests/Feature/LighthouseFailureCauseTest.php</file>
-            <file>addons/dns/tests/Feature/DnsAcceptTest.php</file>
-            <file>tests/Feature/CrawlEvaluationTest.php</file>
-            <file>tests/Feature/CheckFreshnessTest.php</file>
-            <file>tests/Feature/CheckFreshnessClockTest.php</file>
-            <file>tests/Feature/ChecksNotRunningTest.php</file>
-            <file>tests/Feature/DiskSpaceIssuesTest.php</file>
-            <file>tests/Feature/SystemIssueDeliveryTest.php</file>
-            <file>tests/Feature/HistoryRetentionTest.php</file>
-            <file>tests/Feature/LandingRedirectTest.php</file>
-            <file>tests/Feature/ReminderNotificationsTest.php</file>
-            <file>tests/Feature/RecoveryMailTest.php</file>
-            <file>tests/Feature/MailDeliveryTruthTest.php</file>
-            <file>tests/Feature/ShellHealthCausesTest.php</file>
-            <file>tests/Feature/SaveNotificationRuleTest.php</file>
-            <file>tests/Feature/NotificationMigrationTest.php</file>
-            <file>tests/Feature/NotificationPlanningTest.php</file>
-            <file>tests/Feature/NotificationCategoryTest.php</file>
-            <file>tests/Feature/NotificationArchiveTest.php</file>
-            <file>tests/Feature/WebhookContractTest.php</file>
-            <file>tests/Feature/ChannelOutcomeTest.php</file>
-            <file>tests/Feature/ClientContactMigrationTest.php</file>
-            <file>tests/Feature/RecipientSettingsTest.php</file>
-            <file>tests/Feature/NotificationExplainTest.php</file>
-            <file>tests/Feature/ClientMessageTest.php</file>
-            <file>tests/Feature/MailDesignTest.php</file>
-            <file>tests/Feature/OutboundProfileTest.php</file>
-            <file>tests/Feature/ReclassifyLinksUpgradeTest.php</file>
-            <file>tests/Feature/MorphAliasMigrationTest.php</file>
-            <file>tests/Feature/ScheduledBackupFailureTest.php</file>
-            <file>tests/Feature/WorkerMemoryBudgetTest.php</file>
-            <file>tests/Feature/UptimeEvidenceReasonsTest.php</file>
-            <file>tests/Feature/CountHeadlinePluralTest.php</file>
-            <file>tests/Feature/IncidentBlockTest.php</file>
-            <file>tests/Feature/IncidentsDefaultStatusTest.php</file>
-            <file>tests/Feature/EventPayloadRedactionTest.php</file>
-            <file>tests/Feature/OhDearClientFactoryTest.php</file>
-            <file>tests/Feature/Api/MonitorCheckOrderTest.php</file>
-            <file>tests/Feature/ImportOhDearControllerTest.php</file>
-            <file>tests/Feature/ExactRateLimitTest.php</file>
-            <file>tests/Unit/SecretRedactorTest.php</file>
-        </testsuite>
         <testsuite name="Arch">
             <directory>tests/Arch</directory>
         </testsuite>

@@ -128,7 +128,7 @@ Once the first daily partition exists, the maintenance of a release with monthly
 
 ## Development test hooks
 
-Application tests run in CI. The PHP Gate, non-quarantined Feature/Unit tests, architecture tests and Vitest checks block merges. Browser, mutation and coverage suites remain disabled. Static checks, including `composer test:types`, and production image, deployment OPS and security gates remain active.
+Application tests run in CI. Non-quarantined Feature/Unit tests, architecture tests and Vitest checks block merges. Browser, mutation and coverage suites remain disabled. Static checks, including `composer test:types`, and production image, deployment OPS and security gates remain active.
 
 During a rebase with conflicts only in generated Wayfinder files, `resources/js/types/generated.d.ts`, or the `composer.lock` content hash, run `scripts/rebase-regenerate.sh` from the checkout root with the Compose app running. It takes the current branch's version, regenerates routes and types inside the app container, refreshes the lock hash if needed, stages generated files, and continues the rebase. Any non-generated conflict or lockfile dependency change stops the script without resolving conflicts; resolve those by hand before retrying.
 

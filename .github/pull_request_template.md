@@ -7,7 +7,7 @@ Docs: the `docs/` page changed, or "none, because ...".
 ## Verification
 
 List commands and actual results. Include redacted evidence made with synthetic data.
-Application tests run in CI, and the PHP Gate, non-quarantined PHP tests, architecture tests and Vitest block merges. Run affected PHP tests with `docker compose exec app bash scripts/run-tests.sh focused <test-file>` or the PHP suites with `docker compose exec app bash scripts/run-tests.sh ci-php`; use random order and record the seed. See `docs/deploy/operations.md` (Development test hooks). Browser, mutation and coverage suites remain disabled.
+Application tests run in CI, and non-quarantined PHP tests, architecture tests and Vitest block merges. Run affected PHP tests with `docker compose exec app bash scripts/run-tests.sh focused <test-file>` or the PHP suites with `docker compose exec app bash scripts/run-tests.sh ci-php`; use random order and record the seed. See `docs/deploy/operations.md` (Development test hooks). Browser, mutation and coverage suites remain disabled.
 
 ## Risks
 
