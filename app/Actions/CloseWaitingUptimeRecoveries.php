@@ -30,7 +30,7 @@ final class CloseWaitingUptimeRecoveries
         self::pending($checkId)->chunkById(100, static function (Collection $rows) use ($checkId, $at): void {
             $changed = self::pending($checkId)->whereKey($rows->modelKeys())->update([
                 'suppressed' => true, 'suppression_reason' => 'monitoring_stopped',
-                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), 'last_reason' => null, 'claim_token' => null, 'lease_until' => null,
+                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), 'last_reason' => null, ...Delivery::ReleasedClaim,
             ]);
             if ($changed > 0) {
                 /** @var list<int> $events */

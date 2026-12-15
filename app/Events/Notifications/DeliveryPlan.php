@@ -60,18 +60,17 @@ final readonly class DeliveryPlan
     public function apply(Delivery $delivery, Event $event, DeliveryDecision $decision, CarbonImmutable $at, bool $claimed): void
     {
         $returned = $claimed ? ['attempts' => max(0, $delivery->attempts - 1)] : [];
-        $released = ['claim_token' => null, 'lease_until' => null, 'send_payload' => null];
         match ($decision->kind) {
             DeliveryDecisionKind::Send => throw new \LogicException('A Send decision starts sending; it is not applied.'),
-            DeliveryDecisionKind::Suppress => $delivery->update([...$released, 'suppressed' => true, 'suppression_reason' => $decision->reason,
+            DeliveryDecisionKind::Suppress => $delivery->releaseClaim(['suppressed' => true, 'suppression_reason' => $decision->reason,
                 // A suppressed row is final: one left Sending (this send, or a reclaimed lease) is Pending again, without a lease.
                 'suppression_evaluated_at' => $at, ...($delivery->state === DeliveryState::Sending ? ['state' => DeliveryState::Pending] : []),
                 ...($decision->clearReason ? ['last_reason' => null] : [])]),
             DeliveryDecisionKind::Hold => $delivery->update($decision->keepState && ! $claimed && $delivery->state !== DeliveryState::Sending
                 ? ['next_attempt_at' => $decision->until ?? $delivery->next_attempt_at]
-                : [...$released, ...$returned, 'state' => DeliveryState::Pending, ...($decision->until instanceof CarbonImmutable ? ['next_attempt_at' => $decision->until] : []),
+                : [...Delivery::ReleasedClaim, ...$returned, 'state' => DeliveryState::Pending, ...($decision->until instanceof CarbonImmutable ? ['next_attempt_at' => $decision->until] : []),
                     ...($decision->setReason ? ['last_reason' => $decision->reason] : [])]),
-            DeliveryDecisionKind::Rebuild => $delivery->update([...$released, ...$returned, 'state' => DeliveryState::Pending, 'next_attempt_at' => $at]),
+            DeliveryDecisionKind::Rebuild => $delivery->releaseClaim([...$returned, 'state' => DeliveryState::Pending, 'next_attempt_at' => $at]),
             DeliveryDecisionKind::Moved => $returned === [] ? null : $delivery->update($returned),
         };
         // A suppressed digest takes the items still waiting in it along (an archived or paused channel, nothing left).

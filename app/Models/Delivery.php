@@ -58,6 +58,15 @@ use Illuminate\Support\Facades\DB;
 #[WithoutTimestamps]
 final class Delivery extends Model
 {
+    /** Every write that ends a claim clears the lease and an approved payload the engine has not taken yet. */
+    public const array ReleasedClaim = ['claim_token' => null, 'lease_until' => null, 'send_payload' => null];
+
+    /** @param array<string, mixed> $attributes */
+    public function releaseClaim(array $attributes = []): void
+    {
+        $this->update([...self::ReleasedClaim, ...$attributes]);
+    }
+
     protected static function booted(): void
     {
         self::creating(function (self $delivery): void {

@@ -60,8 +60,7 @@ final readonly class HandleDeferredUptimeOpening
             } else {
                 throw new \LogicException('Unsupported delayed-opener suppression: '.$decision->reason);
             }
-            $delivery->fill(['state' => DeliveryState::Pending, 'next_attempt_at' => $until, 'last_reason' => 'deferred_by_'.$decision->reason,
-                'claim_token' => null, 'lease_until' => null, 'send_payload' => null])->save();
+            $delivery->releaseClaim(['state' => DeliveryState::Pending, 'next_attempt_at' => $until, 'last_reason' => 'deferred_by_'.$decision->reason]);
             $delivery->announceChanges();
 
             return true;
@@ -219,9 +218,8 @@ final readonly class HandleDeferredUptimeOpening
         if ($catchUpDelivery->wasRecentlyCreated) {
             DB::afterCommit(static fn () => app(DeliveryHandOff::class)->wake());
         }
-        $delivery->update(['suppressed' => true, 'suppression_reason' => 'superseded_by_maintenance_catch_up',
-            'suppression_evaluated_at' => $at, 'deferred_maintenance_period_id' => null, 'blocking_maintenance_period_id' => null, 'claim_token' => null, 'lease_until' => null,
-            'send_payload' => null]);
+        $delivery->releaseClaim(['suppressed' => true, 'suppression_reason' => 'superseded_by_maintenance_catch_up',
+            'suppression_evaluated_at' => $at, 'deferred_maintenance_period_id' => null, 'blocking_maintenance_period_id' => null]);
         $delivery->announceChanges();
     }
 }

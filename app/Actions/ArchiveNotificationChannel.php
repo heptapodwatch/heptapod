@@ -56,7 +56,7 @@ final readonly class ArchiveNotificationChannel
             /** @var list<int> $eventIds */
             $eventIds = (clone $pending)->pluck('event_id')->all();
             $suppressed = $pending->getQuery()->update(['suppressed' => true, 'suppression_reason' => $suppression,
-                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), 'claim_token' => null, 'lease_until' => null, 'send_payload' => null]);
+                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), ...Delivery::ReleasedClaim]);
             $recurring->getQuery()->update(['digest_recurrence_ended_at' => $at->format('Y-m-d H:i:s.uP')]);
             Delivery::announceEvents($eventIds);
             $audit = activity('audit')->performedOn($locked)->event('notification.channel_archived')

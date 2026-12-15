@@ -53,12 +53,12 @@ final readonly class CompleteSystemProbe
             }
             $channel = NotificationDestination::query()->findOrFail($delivery->destination_id);
             if ($result->status === DeliveryState::Sent) {
-                $delivery->update(['state' => DeliveryState::Sent, 'sent_at' => $at, 'last_reason' => null, 'last_diagnosis' => null, 'claim_token' => null, 'lease_until' => null,
+                $delivery->releaseClaim(['state' => DeliveryState::Sent, 'sent_at' => $at, 'last_reason' => null, 'last_diagnosis' => null,
                     'provider_message_id' => $result->providerMessageId]);
                 $channel->update(['last_outcome' => 'accepted', 'last_outcome_diagnosis' => null, 'last_outcome_at' => $at]);
                 DB::table('system_issues')->where('id', $issue->id)->whereNull('resolved_at')->update(['resolved_at' => $at]);
                 Delivery::query()->where('event_id', $delivery->event_id)->where('last_reason', ClaimNotificationDelivery::SystemProbeReason)->where('suppressed', false)
-                    ->whereKeyNot($delivery->id)->update(['state' => DeliveryState::Pending, 'last_reason' => null, 'next_attempt_at' => $at, 'claim_token' => null, 'lease_until' => null]);
+                    ->whereKeyNot($delivery->id)->update(['state' => DeliveryState::Pending, 'last_reason' => null, 'next_attempt_at' => $at, ...Delivery::ReleasedClaim]);
                 $this->mailer->queueRecovery($issue->refresh());
                 Log::info('System issue resolved.', ['kind' => $issue->kind->value, 'issue_id' => $issue->id, 'by' => 'accepted_recovery_submission']);
 
@@ -68,16 +68,15 @@ final readonly class CompleteSystemProbe
                 // Stated change (design §3.4): a rejected recipient ends this probe round, the run tries the next row.
                 // The rejected address is kept so SystemTransportProbe re-arms the round once it changes or cools down.
                 $address = ChannelRecipient::forChannel($channel->destinationConfig())->routeNotificationForMail();
-                $delivery->update(['state' => DeliveryState::Failed, 'suppressed' => true, 'suppression_reason' => 'smtp_recipient_rejected', 'suppression_evaluated_at' => $at,
-                    'last_reason' => $result->reason, 'last_diagnosis' => $result->diagnosis, 'claim_token' => null, 'lease_until' => null,
+                $delivery->releaseClaim(['state' => DeliveryState::Failed, 'suppressed' => true, 'suppression_reason' => 'smtp_recipient_rejected', 'suppression_evaluated_at' => $at,
+                    'last_reason' => $result->reason, 'last_diagnosis' => $result->diagnosis,
                     'recipient_snapshot' => $address === null ? null : ['address' => $address, 'name' => $channel->label, 'locale' => $channel->effectiveLocale()]]);
                 $channel->update(['last_outcome' => 'rejected', 'last_outcome_diagnosis' => $result->diagnosis, 'last_outcome_at' => $at]);
 
                 return 'rejected';
             }
             // Retry on the next evaluation pass, never through delivery backoff; a log-only mailer also lands here.
-            $delivery->update(['state' => DeliveryState::Pending, 'last_reason' => ClaimNotificationDelivery::SystemProbeReason, 'last_diagnosis' => $result->diagnosis,
-                'claim_token' => null, 'lease_until' => null]);
+            $delivery->releaseClaim(['state' => DeliveryState::Pending, 'last_reason' => ClaimNotificationDelivery::SystemProbeReason, 'last_diagnosis' => $result->diagnosis]);
             $channel->update(['last_outcome' => $result->status === DeliveryState::Logged ? 'logged' : 'failed', 'last_outcome_diagnosis' => $result->diagnosis, 'last_outcome_at' => $at]);
             if ($result->reason === 'notifications.transport_failed') {
                 $this->transport->recordFailure($at, $result->diagnosis ?? throw new \LogicException('A transport failure must carry a diagnosis.'));

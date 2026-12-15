@@ -171,7 +171,7 @@ final readonly class SystemIssueMailer implements AlertRule
         $event = $this->event($issue, 'system.issue_resolved', $issue->resolved_at ?? $now, ['probe' => false]);
         // A dead transport resolved without its probe (another mail succeeded first): its waiting probe rows send normally.
         Delivery::query()->where('event_id', $event->id)->where('last_reason', ClaimNotificationDelivery::SystemProbeReason)->where('suppressed', false)
-            ->update(['last_reason' => null, 'state' => DeliveryState::Pending, 'next_attempt_at' => $now, 'claim_token' => null, 'lease_until' => null]);
+            ->update(['last_reason' => null, 'state' => DeliveryState::Pending, 'next_attempt_at' => $now, ...Delivery::ReleasedClaim]);
         $this->insertDeliveries($event, $recipients);
     }
 
