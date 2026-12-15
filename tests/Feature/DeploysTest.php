@@ -13,6 +13,7 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
@@ -24,6 +25,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
+use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
@@ -562,4 +564,24 @@ it('never makes a failed deploy a site problem while deploys are off', function 
 
     expect(deploysSiteAttention($owner, $check->site))->toMatchArray(['state' => 'ok', 'failed_filter' => false, 'deploy' => null])
         ->and(app(RecordDeployAlerts::class)->sweep())->toBe(0);
+});
+
+it('wakes the decide run for a failed deploy and for its recovery, and hands both deliveries off', function (): void {
+    $check = deploysUptime();
+    $token = deploysToken();
+    deploysAlertsRouted();
+    $handOff = new RecordingDeliveryHandOff;
+    app()->instance(DeliveryHandOff::class, $handOff);
+
+    $failed = deploysApi('POST', '/api/deploys', $token, ['site' => $check->site_id, 'expects_finish' => true])->assertCreated()->json();
+    deploysApi('POST', "/api/deploys/{$failed['id']}/finish", $token, ['status' => 'failed'])->assertOk();
+    expect($handOff->wakes)->toBe(1);
+    dispatchNotifications();
+    $next = deploysApi('POST', '/api/deploys', $token, ['site' => $check->site_id, 'expects_finish' => true])->assertCreated()->json();
+    deploysApi('POST', "/api/deploys/{$next['id']}/finish", $token)->assertOk();
+    expect($handOff->wakes)->toBe(2);
+    dispatchNotifications();
+
+    $types = Delivery::query()->whereIn('id', $handOff->handedOff)->with('event')->get()->map(fn (Delivery $delivery): string => $delivery->event->type)->unique()->values()->all();
+    expect($types)->toBe(['deploy.failed', 'deploy.recovered']);
 });

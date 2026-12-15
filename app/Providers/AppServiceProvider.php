@@ -75,6 +75,7 @@ use Heptapod\Mail\MarkedLogTransport;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckSnooze;
 use Heptapod\Models\Client;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event as OutboxEvent;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Invitation;
@@ -261,7 +262,8 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(OutboxRecorded::class, function (OutboxRecorded $recorded): void {
             $event = OutboxEvent::query()->find($recorded->eventId);
             // A site can be deleted in the recording transaction; its wake-up outlives the cascaded event.
-            if ($event !== null && app(NotificationEventTypes::class)->key($event) !== null) {
+            // Deploy alerts have no check, so no routing key; their category routes them (NotificationCategory::of).
+            if ($event !== null && (app(NotificationEventTypes::class)->key($event) !== null || in_array($event->type, Deploy::AlertTypes, true))) {
                 DB::afterCommit(static fn () => app(DeliveryHandOff::class)->wake());
             }
         });

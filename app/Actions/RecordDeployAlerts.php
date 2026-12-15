@@ -50,7 +50,7 @@ final readonly class RecordDeployAlerts
     }
 
     /**
-     * Each minute (the scheduler): the sites whose open failure a deploy without a finish cleared since, by an end the
+     * Each decide run (DispatchNotifications): the sites whose open failure a deploy without a finish cleared since, by an end the
      * uptime checks found (the engine records it) or a grace that passed. Reads the open-failures index only.
      *
      * @return int the sites that recovered
