@@ -73,6 +73,7 @@ function page(
             search: listFilter('search', 'Search clients'),
             state: listFilter('segmented', 'Client state', { default: 'all' }),
         },
+        sort: 'status',
         can_manage: false,
     };
 }

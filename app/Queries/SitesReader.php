@@ -231,20 +231,32 @@ final readonly class SitesReader
     {
         $query = $this->projected($user);
         $query->getQuery()->whereIn('state', SiteStatus::attention());
+        $this->orderBy($query, $sort);
+
+        /** @var LengthAwarePaginator<int, Site> $page */
+        $page = $this->paging->paginate($query, 'sites', 'page');
+
+        return $page;
+    }
+
+    /**
+     * Orders projected sites as the Sites list does (Sorts, `uptime`, `deploys`; a leading minus reverses one), then by id.
+     *
+     * @param  Builder<Site>  $query
+     */
+    public function orderBy(Builder $query, string $sort): void
+    {
         $descending = str_starts_with($sort, '-');
         match (ltrim($sort, '-')) {
             'status' => $this->orderByStatus($query, $descending),
             'name' => $this->orderByName($query, $descending),
             'client' => $this->orderByClient($query, $descending),
             'url' => $query->getQuery()->orderBy('url', $descending ? 'desc' : 'asc'),
+            'uptime' => $this->orderByUptime($query, $descending),
+            'deploys' => $this->orderByDeploys($query, $descending),
             default => throw new \InvalidArgumentException('Unknown sites order: '.$sort),
         };
         $query->getQuery()->orderBy('sites.id');
-
-        /** @var LengthAwarePaginator<int, Site> $page */
-        $page = $this->paging->paginate($query, 'sites', 'page');
-
-        return $page;
     }
 
     /**

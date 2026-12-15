@@ -336,7 +336,8 @@ function ColumnHeader<Row>({ column }: { column: ListColumn<Row> }) {
 
 /**
  * The FilterBar's Sort below the table breakpoint, where the cards have no sortable headers: every server sort of the
- * table's columns and its reverse, writing the same `?sort=` as the headers.
+ * table's columns and its reverse, writing the same `?sort=` as the headers. `breakpoint` null leaves showing it to the
+ * caller (a list without a FilterBar shows it above its cards). Without a sort (`sort` empty) it shows its label.
  */
 export function ListSortSelect({
     columns,
@@ -347,7 +348,7 @@ export function ListSortSelect({
     columns: Pick<ListColumn<never>, 'header' | 'title' | 'sort'>[];
     sort: string;
     onSort: (sort: string) => void;
-    breakpoint?: ListBreakpoint;
+    breakpoint?: ListBreakpoint | null;
 }) {
     const { t } = useTranslation();
     const inRow = useFilterInRow();
@@ -370,8 +371,11 @@ export function ListSortSelect({
     return (
         <div
             className={cn(
-                inRow ? 'flex min-w-0' : 'order-1 flex min-w-0 flex-1',
-                listBreakpoints[breakpoint].cards,
+                // At least 12rem wide: beside a segmented control it wraps to a row of its own instead of shrinking to its chevron.
+                inRow
+                    ? 'flex min-w-0'
+                    : 'order-1 flex min-w-0 flex-[1_1_12rem]',
+                breakpoint && listBreakpoints[breakpoint].cards,
             )}
         >
             <Select value={sort} onValueChange={onSort}>
@@ -379,7 +383,7 @@ export function ListSortSelect({
                     aria-label={t('list.sort.label')}
                     onClear={null}
                 >
-                    <SelectValue />
+                    <SelectValue placeholder={t('list.sort.label')} />
                 </FilterSelectTrigger>
                 <SelectContent>
                     {sortOptions.map((option) => (

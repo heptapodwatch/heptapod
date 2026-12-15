@@ -202,6 +202,7 @@ source: string | null,
 readonly not_verifiable_pagination: Heptapod.Contracts.PaginationData | null,
 readonly ignored_count: number,
 readonly ignored_view: boolean,
+readonly findings_sort: string | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
 };
 export type CrawlMetrics = {
@@ -1038,6 +1039,7 @@ readonly source_observed_at: string | null,
 readonly current_observation_cause: Heptapod.Contracts.Findings.FindingCause | null,
 readonly field_truncation: string[],
 };
+export type FindingsSort = 'since' | 'result' | 'found_on';
 export type FindingsSourceGroup = 'rows' | 'mixed' | 'verification';
 export type FindingsUnavailableReason = 'not_retained' | 'no_observation' | 'comparison_limit' | 'legacy_metadata_missing' | 'incomparable';
 export type FindingsUnavailableStatus = 'evidence_expired' | 'unsupported' | 'no_dataset';
@@ -1469,6 +1471,7 @@ readonly client: Heptapod.Data.Ui.ClientData,
 readonly summary: Heptapod.Data.Ui.DashboardTilesData,
 readonly sites: Heptapod.Data.Ui.SiteRowData[],
 readonly sites_pagination: Heptapod.Contracts.PaginationData,
+readonly sort: string,
 readonly incidents: Heptapod.Data.Ui.IncidentListRowData[],
 readonly can_manage: boolean,
 };
@@ -1512,6 +1515,7 @@ export type ClientsIndexPageData = {
 readonly clients: Heptapod.Data.Ui.ClientRowData[],
 readonly clients_pagination: Heptapod.Contracts.PaginationData,
 readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
+readonly sort: string,
 readonly can_manage: boolean,
 };
 export type CurrentRunData = {
@@ -1795,6 +1799,7 @@ readonly incidents_pagination: Heptapod.Contracts.PaginationData,
 readonly open_count: number,
 readonly types: Heptapod.Enums.IncidentType[],
 readonly filters: Record<string, Heptapod.Contracts.ListFilterData>,
+readonly sort: string,
 readonly summary: Heptapod.Data.Ui.IncidentSummaryData,
 };
 export type InstancePageData = {

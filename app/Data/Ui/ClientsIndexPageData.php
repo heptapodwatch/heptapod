@@ -21,6 +21,8 @@ final class ClientsIndexPageData extends Data
         public readonly ClosureLazy|array $clients,
         public readonly ClosureLazy|PaginationData $clients_pagination,
         public readonly ClosureLazy|array $filters,
+        /** The list's order (ClientsReader::Sorts). */
+        public readonly string $sort,
         public readonly bool $can_manage,
     ) {}
 }

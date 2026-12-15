@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Http\Controllers;
 
+use Heptapod\Contracts\Findings\FindingsSort;
 use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Enums\DailyMetricRange;
 use Heptapod\Enums\ResponseTimeRange;
@@ -14,6 +15,7 @@ use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -46,6 +48,7 @@ final class CheckTabController extends Controller
             'notification_group' => ['nullable', 'string', 'regex:/^(delivery|event):[1-9][0-9]*$/D', 'required_with:notification_before'],
             'notification_before' => ['nullable', 'date', 'required_with:notification_before_id'],
             'notification_before_id' => ['nullable', 'integer', 'min:1', 'required_with:notification_before'],
+            'findings_sort' => ['sometimes', 'string', Rule::in(FindingsSort::parameters())],
         ])->validate();
         $notifications = $request->filled('notification_group') ? [
             'group' => $request->string('notification_group')->toString(),

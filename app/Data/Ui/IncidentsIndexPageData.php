@@ -26,6 +26,8 @@ final class IncidentsIndexPageData extends Data
         public readonly ClosureLazy|int $open_count,
         public readonly array $types,
         public readonly ClosureLazy|array $filters,
+        /** The list's order (IncidentsReader::Sorts). */
+        public readonly string $sort,
         public readonly ClosureLazy|IncidentSummaryData $summary,
     ) {}
 }

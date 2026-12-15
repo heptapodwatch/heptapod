@@ -206,3 +206,62 @@ it('paginates client sites with a fixed detail query budget', function (int $cou
     // and Running now (visible sites, check runs, imports, backup).
     expect($few)->toBeLessThanOrEqual(43, 'the client detail used '.$few.' queries, over its budget of 43');
 })->with([30, 300]);
+
+it('sorts every listed client by status, name, sites or open incidents in both directions and refuses an unknown sort', function (): void {
+    $this->withoutVite();
+    $owner = User::factory()->owner()->create();
+    $alpha = Client::factory()->create(['name' => 'Alpha']);
+    $beta = Client::factory()->create(['name' => 'Beta']);
+    Client::factory()->create(['name' => 'Gamma']);
+    foreach (range(1, 4) as $index) {
+        Check::factory()->for(Site::factory()->for($alpha)->create())->create(['latest_run_result' => CheckResult::Succeeded]);
+    }
+    foreach (range(1, 2) as $index) {
+        Incident::factory()->for(Check::factory()->for(Site::factory()->for($beta)->create())->create(['latest_run_result' => CheckResult::Warning]))->create();
+    }
+    // Held after its uptime parent recovered: the row does not count it, and neither does the sort.
+    $held = Check::factory()->for(Site::factory()->for($beta)->create())->create(['latest_run_result' => CheckResult::Warning]);
+    $parent = Incident::factory()->for($held)->create(['resolved_at' => now()]);
+    Incident::factory()->for($held)->create(['evidence' => ['uptime_parent_incident_id' => $parent->id, 'uptime_recheck_after' => now()->addMinutes(4)->toIso8601String()]]);
+    $this->actingAs($owner);
+    $names = function (string $sort): array {
+        $rows = $this->get('/clients?sort='.$sort)->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('sort', $sort))->inertiaProps('clients');
+
+        return array_values(array_intersect(array_map(static fn (array $row): string => $row['client']['name'], $rows), ['Alpha', 'Beta', 'Gamma']));
+    };
+
+    expect($names('status'))->toBe(['Beta', 'Alpha', 'Gamma'])
+        ->and($names('-status'))->toBe(['Alpha', 'Gamma', 'Beta'])
+        ->and($names('name'))->toBe(['Alpha', 'Beta', 'Gamma'])
+        ->and($names('-name'))->toBe(['Gamma', 'Beta', 'Alpha'])
+        ->and($names('sites'))->toBe(['Alpha', 'Beta', 'Gamma'])
+        ->and($names('-sites'))->toBe(['Gamma', 'Beta', 'Alpha'])
+        ->and($names('open_incidents'))->toBe(['Beta', 'Alpha', 'Gamma'])
+        ->and($names('-open_incidents'))->toBe(['Alpha', 'Gamma', 'Beta'])
+        ->and($this->get('/clients')->inertiaProps('sort'))->toBe('status')
+        ->and(collect($this->get('/clients?sort=open_incidents')->inertiaProps('clients'))->firstWhere('client.id', $beta->id)['summary']['open_incidents'])->toBe(2);
+    $this->get('/clients?sort=uptime')->assertSessionHasErrors('sort');
+});
+
+it('sorts a client\'s sites as the Sites list does, lists by status where the table has no such column, and refuses an unknown sort', function (): void {
+    $this->withoutVite();
+    $client = Client::factory()->create();
+    foreach (['Mango' => CheckResult::Succeeded, 'Apple' => CheckResult::Succeeded, 'Zucchini' => CheckResult::Failed] as $name => $result) {
+        Check::factory()->for(Site::factory()->for($client)->create(['friendly_name' => $name]))->create(['latest_run_result' => $result]);
+    }
+    $this->actingAs(User::factory()->owner()->create());
+    $read = function (string $query) use ($client): array {
+        $props = $this->get('/clients/'.$client->id.$query)->assertOk()->inertiaProps();
+
+        return [$props['sort'], array_column($props['sites'], 'name')];
+    };
+
+    expect($read(''))->toBe(['status', ['Zucchini', 'Apple', 'Mango']])
+        ->and($read('?sort=name'))->toBe(['name', ['Apple', 'Mango', 'Zucchini']])
+        ->and($read('?sort=-name'))->toBe(['-name', ['Zucchini', 'Mango', 'Apple']])
+        // No site has an uptime figure: all last, by name.
+        ->and($read('?sort=uptime'))->toBe(['uptime', ['Apple', 'Mango', 'Zucchini']])
+        ->and($read('?sort=deploys'))->toBe(['status', ['Zucchini', 'Apple', 'Mango']])
+        ->and($read('?sort=-client'))->toBe(['status', ['Zucchini', 'Apple', 'Mango']]);
+    $this->get('/clients/'.$client->id.'?sort=checked_at')->assertSessionHasErrors('sort');
+});

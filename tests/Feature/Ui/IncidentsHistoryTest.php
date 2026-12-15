@@ -131,3 +131,38 @@ it('exports system issues in the incident columns: the name under Site, the type
     expect($rows)->toHaveCount(2)
         ->and(array_slice($rows[1], 0, 7))->toBe(['', 'Open', 'System health', '', 'System', 'The last backup failed', '']);
 });
+
+it('sorts every listed incident by state, start or duration in both directions, pages stably, and exports in that order', function (): void {
+    $owner = User::factory()->owner()->create();
+    $site = static fn (int $hoursAgo, ?int $lastedMinutes): Incident => Incident::factory()->for(Check::factory())->create([
+        'first_failure_at' => now()->subHours($hoursAgo), 'opened_at' => now()->subHours($hoursAgo),
+        'resolved_at' => $lastedMinutes === null ? null : now()->subHours($hoursAgo)->addMinutes($lastedMinutes)]);
+    $openSite = 'site:'.$site(5, null)->id;
+    $resolvedSite = 'site:'.$site(1, 30)->id;
+    $resolvedSystem = 'system:'.SystemIssue::query()->create(['kind' => SystemIssueKind::SchedulerStale, 'scope' => '', 'opened_at' => now()->subHours(3),
+        'resolved_at' => now()->subHours(2), 'details' => []])->id;
+    $openSystem = 'system:'.SystemIssue::query()->create(['kind' => SystemIssueKind::BackupFailed, 'scope' => '', 'opened_at' => now()->subHours(2), 'details' => []])->id;
+    $keys = fn (string $sort): array => array_column($this->get('/incidents?sort='.$sort)->assertOk()->inertiaProps('incidents'), 'key');
+    $this->actingAs($owner);
+
+    // An open incident lasts up to now: the one open for five hours is the longest.
+    expect($keys('state'))->toBe([$openSystem, $openSite, $resolvedSite, $resolvedSystem])
+        ->and($keys('-state'))->toBe([$resolvedSite, $resolvedSystem, $openSystem, $openSite])
+        ->and($keys('started'))->toBe([$resolvedSite, $openSystem, $resolvedSystem, $openSite])
+        ->and($keys('-started'))->toBe([$openSite, $resolvedSystem, $openSystem, $resolvedSite])
+        ->and($keys('duration'))->toBe([$openSite, $openSystem, $resolvedSystem, $resolvedSite])
+        ->and($keys('-duration'))->toBe([$resolvedSite, $resolvedSystem, $openSystem, $openSite])
+        ->and($this->get('/incidents')->inertiaProps('sort'))->toBe('state');
+    $this->get('/incidents?sort=cause')->assertSessionHasErrors('sort');
+
+    $started = array_column(array_slice(array_map(str_getcsv(...), explode("\n", trim($this->get('/incidents/export.csv?sort=-started')->assertOk()->streamedContent()))), 1), 7);
+    expect($started)->toHaveCount(4)->and($started)->toEqual(collect($started)->sort()->values()->all());
+
+    // Equal durations keep one order across pages: every incident once.
+    foreach (range(1, 12) as $index) {
+        $site(10 + $index, 60);
+    }
+    $paged = [...array_column($this->get('/incidents?sort=-duration&per_page=10')->inertiaProps('incidents'), 'key'),
+        ...array_column($this->get('/incidents?sort=-duration&per_page=10&page=2')->inertiaProps('incidents'), 'key')];
+    expect($paged)->toHaveCount(16)->and(array_unique($paged))->toHaveCount(16)->and(array_slice($paged, 0, 2))->toBe([$resolvedSite, $resolvedSystem]);
+});

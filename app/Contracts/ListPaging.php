@@ -32,4 +32,12 @@ interface ListPaging
      * @return LengthAwarePaginator<int, TItem>
      */
     public function paginateList(array $items, string $list, ?string $pageName = null): LengthAwarePaginator;
+
+    /**
+     * The list's sort by the current request (`<list>_sort`, one of $keys; a leading minus reverses it), validated where the
+     * request enters; null when absent or not one of $keys (an order this list has no column for), so it keeps its default.
+     *
+     * @param  list<string>  $keys
+     */
+    public function sort(string $list, array $keys): ?string;
 }

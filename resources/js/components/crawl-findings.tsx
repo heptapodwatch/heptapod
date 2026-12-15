@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/card';
 import {
     listCardPadding,
+    SortableTableHead,
     Table,
     TableBody,
     TableCell,
@@ -27,6 +28,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { ListSortSelect, type ListSort } from '@/components/list-table';
 import { useFormat } from '@/hooks/use-format';
 import { safeHttpUrl, TextLink } from '@/components/text-link';
 import {
@@ -148,6 +150,9 @@ export function FindingsTable({
     origin,
     empty,
     pagination,
+    sorts,
+    sort = '',
+    onSort,
 }: {
     rows: FindingRow[];
     showSource?: boolean;
@@ -164,6 +169,11 @@ export function FindingsTable({
     empty?: string;
     /** The rows are one page of a longer list: adds the shared pager. */
     pagination?: Heptapod.Contracts.PaginationData;
+    /** The columns the server sorts by (`findings_sort`); headers sort only when `onSort` is given. */
+    sorts?: Partial<Record<'status' | 'source' | 'since', ListSort>>;
+    /** The current sort; empty for the stored order. */
+    sort?: string;
+    onSort?: (sort: string) => void;
 }) {
     const { t } = useTranslation();
     const format = useFormat();
@@ -171,18 +181,57 @@ export function FindingsTable({
     if (rows.length === 0) {
         return empty ? <p className="text-muted-foreground">{empty}</p> : null;
     }
+    const cardsOnly = hasActions
+        ? '@[768px]/findings:hidden'
+        : '@[640px]/findings:hidden';
+    const headers = {
+        status: t(showFindingDetails ? 'Result' : 'Status'),
+        source: t('Found on'),
+        since: t('Since'),
+    };
+    const sortColumns = (['status', 'source', 'since'] as const).flatMap(
+        (column) => {
+            const columnSort = sorts?.[column];
+            return columnSort
+                ? [{ header: headers[column], sort: columnSort }]
+                : [];
+        },
+    );
+    const head = (
+        column: keyof typeof headers,
+        className?: string,
+    ): ReactNode => {
+        const columnSort = sorts?.[column];
+        return columnSort && onSort ? (
+            <SortableTableHead
+                sortKey={columnSort.key}
+                sort={sort}
+                onSort={onSort}
+                firstDirection={columnSort.firstDirection}
+                className={className}
+            >
+                {headers[column]}
+            </SortableTableHead>
+        ) : (
+            <TableHead className={className}>{headers[column]}</TableHead>
+        );
+    };
     return (
-        <div className="space-y-2">
-            <div className="@container/findings overflow-hidden rounded-lg border">
+        <div className="@container/findings space-y-2">
+            {/* No FilterBar here: the Sort for the cards stands above them. */}
+            {stackWhenNarrow && onSort && sortColumns.length > 0 && (
+                <div className={cn('flex', cardsOnly)}>
+                    <ListSortSelect
+                        columns={sortColumns}
+                        sort={sort}
+                        onSort={onSort}
+                        breakpoint={null}
+                    />
+                </div>
+            )}
+            <div className="overflow-hidden rounded-lg border">
                 {stackWhenNarrow && (
-                    <ul
-                        className={cn(
-                            'divide-y',
-                            hasActions
-                                ? '@[768px]/findings:hidden'
-                                : '@[640px]/findings:hidden',
-                        )}
-                    >
+                    <ul className={cn('divide-y', cardsOnly)}>
                         {rows.map((row, index) => (
                             <li
                                 key={`${row.url}-${index}`}
@@ -282,22 +331,12 @@ export function FindingsTable({
                                             : 'URL',
                                     )}
                                 </TableHead>
-                                <TableHead className="w-28">
-                                    {t(
-                                        showFindingDetails
-                                            ? 'Result'
-                                            : 'Status',
-                                    )}
-                                </TableHead>
-                                {showSource && (
-                                    <TableHead>{t('Found on')}</TableHead>
-                                )}
+                                {head('status', 'w-28')}
+                                {showSource && head('source')}
                                 {showFindingDetails ? (
                                     <>
                                         <TableHead>{t('Link text')}</TableHead>
-                                        <TableHead className="w-44">
-                                            {t('Since')}
-                                        </TableHead>
+                                        {head('since', 'w-44')}
                                     </>
                                 ) : (
                                     showProblem && (
@@ -501,6 +540,25 @@ export function CrawlFindings({
             { only: ['history'], preserveState: true, preserveScroll: true },
         );
     };
+    // The findings' server sorts (CrawlPersistence, FindingsSort): Mixed content has only Found on.
+    const findingSorts =
+        history.check_type === 'broken_links'
+            ? ({
+                  status: { key: 'result' },
+                  source: { key: 'found_on' },
+                  since: { key: 'since', firstDirection: 'descending' },
+              } satisfies Record<string, ListSort>)
+            : { source: { key: 'found_on' } };
+    const sortFindings = (sort: string) => {
+        const target = new URL(url, 'http://localhost');
+        target.searchParams.delete('findings_page');
+        target.searchParams.set('findings_sort', sort);
+        router.get(
+            target.pathname + target.search,
+            {},
+            { only: ['history'], preserveState: true, preserveScroll: true },
+        );
+    };
     const isNew = (finding: Findings['findings'][number]) =>
         Boolean(
             newSince &&
@@ -580,6 +638,7 @@ export function CrawlFindings({
                                             ? null
                                             : history.not_verifiable_pagination
                                     }
+                                    sorted={history.findings_sort !== null}
                                 />
                             )
                         }
@@ -684,6 +743,9 @@ export function CrawlFindings({
                         }
                         muted={ignoredView}
                         pagination={history.findings_pagination ?? undefined}
+                        sorts={findingSorts}
+                        sort={history.findings_sort ?? ''}
+                        onSort={sortFindings}
                         rows={findings.map((finding) => ({
                             action:
                                 finding.ignored_by === 'pattern' &&

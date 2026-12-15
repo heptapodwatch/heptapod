@@ -3,7 +3,11 @@ import {
     filtersActive,
     ListFilterBar,
 } from '@/components/list-filter-bar';
-import { IncidentsTable } from '@/components/incidents-table';
+import {
+    IncidentsTable,
+    useIncidentSortColumns,
+} from '@/components/incidents-table';
+import { ListSortSelect } from '@/components/list-table';
 import { Siren } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
@@ -24,6 +28,7 @@ import {
 export default function IncidentsIndex({
     incidents,
     filters,
+    sort,
     incidents_pagination: latestPagination,
     open_count,
     types,
@@ -42,8 +47,9 @@ export default function IncidentsIndex({
     );
     const buffered = useBufferedPage(incidents, page, (row) => row.key);
     const incidents_pagination = buffered.pagination;
+    const sortColumns = useIncidentSortColumns();
     const values = filterValues(filters);
-    const apply = (changes: Record<string, string | null>) =>
+    const apply = (changes: Record<string, string | null>, nextSort = sort) =>
         router.get(
             incidentsIndex.url(),
             {
@@ -57,6 +63,7 @@ export default function IncidentsIndex({
                             ),
                     ),
                 ),
+                sort: nextSort,
             },
             { preserveState: true, preserveScroll: true },
         );
@@ -77,6 +84,7 @@ export default function IncidentsIndex({
                           exportIncidents.url(format, {
                               query: {
                                   filter: activeFilter,
+                                  sort,
                                   page: incidents_pagination.current_page,
                                   per_page: incidents_pagination.per_page,
                               },
@@ -93,7 +101,7 @@ export default function IncidentsIndex({
             csvLimited: true,
             url: (format) =>
                 exportIncidents.url(format, {
-                    query: { filter: activeFilter },
+                    query: { filter: activeFilter, sort },
                 }),
         },
         // Every filter at its widest value already exports every incident.
@@ -107,7 +115,7 @@ export default function IncidentsIndex({
                       label: t('export.scope.every_incident'),
                       url: (format: Heptapod.Enums.ExportFormat) =>
                           exportIncidents.url(format, {
-                              query: { filter: unfiltered },
+                              query: { filter: unfiltered, sort },
                           }),
                   },
               ]
@@ -147,8 +155,18 @@ export default function IncidentsIndex({
                     clients: { kind: 'clients', scope: { browse: true } },
                 }}
                 count={incidents_pagination.open_count}
-                onChange={apply}
-                onClearFilters={() => router.get(incidentsIndex.url())}
+                onChange={(changes) => apply(changes)}
+                onClearFilters={() =>
+                    router.get(incidentsIndex.url(), { sort })
+                }
+                sort={
+                    <ListSortSelect
+                        columns={Object.values(sortColumns)}
+                        sort={sort}
+                        onSort={(nextSort) => apply({}, nextSort)}
+                        breakpoint="xl"
+                    />
+                }
             />
             <PendingChanges
                 count={buffered.pendingCount}
@@ -183,6 +201,8 @@ export default function IncidentsIndex({
                     formattedCount: format.number(incidents_pagination.total),
                 })}
                 pagination={incidents_pagination}
+                sort={sort}
+                onSort={(nextSort) => apply({}, nextSort)}
             />
         </PageContainer>
     );

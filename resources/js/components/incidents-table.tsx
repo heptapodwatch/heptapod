@@ -3,7 +3,11 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { EntityLink } from '@/components/entity-link';
-import { ListTable, type ListColumn } from '@/components/list-table';
+import {
+    ListTable,
+    type ListColumn,
+    type ListSort,
+} from '@/components/list-table';
 import { StatusBadge } from '@/components/monitoring';
 import { SiteAvatar } from '@/components/site-avatar';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
@@ -59,6 +63,22 @@ function rowState(row: Row): SiteState {
         : 'check-error';
 }
 
+/** The Incidents list's server sorts (IncidentsReader::Sorts), shared by its headers and the FilterBar's Sort. */
+export function useIncidentSortColumns() {
+    const { t } = useTranslation();
+    return {
+        state: { header: t('State'), sort: { key: 'state' } },
+        started: {
+            header: t('Started'),
+            sort: { key: 'started', firstDirection: 'descending' },
+        },
+        duration: {
+            header: t('Duration'),
+            sort: { key: 'duration', firstDirection: 'descending' },
+        },
+    } satisfies Record<string, { header: string; sort: ListSort }>;
+}
+
 /**
  * The one incidents table: site incidents, server issues and system issues, State Open / Resolved (Closed), `#12` for a site
  * incident. `client` scope (a client's page) leaves out the client line.
@@ -71,6 +91,8 @@ export function IncidentsTable({
     count,
     pagination,
     footerExtra,
+    sort,
+    onSort,
 }: {
     rows: Row[];
     scope?: 'all' | 'client';
@@ -80,8 +102,12 @@ export function IncidentsTable({
     count: ReactNode;
     pagination?: Heptapod.Contracts.PaginationData;
     footerExtra?: ReactNode;
+    /** The server's current sort (`state`, `-duration`, …); headers sort only when `onSort` is given. */
+    sort?: string;
+    onSort?: (sort: string) => void;
 }) {
     const { t } = useTranslation();
+    const sortColumns = useIncidentSortColumns();
     const format = useFormat();
     const incidentLabel = (incident: Heptapod.Data.Ui.IncidentData) =>
         t('Open incident {{id}} for {{site}}', {
@@ -210,7 +236,11 @@ export function IncidentsTable({
             tableClassName="table-fixed"
             columns={(
                 [
-                    { id: 'state', header: t('State'), className: 'w-24' },
+                    {
+                        id: 'state',
+                        ...sortColumns.state,
+                        className: 'w-28',
+                    },
                     {
                         id: 'name',
                         header: t(siteOnly ? 'Site' : 'Name'),
@@ -222,12 +252,16 @@ export function IncidentsTable({
                         className: 'w-40',
                     },
                     { id: 'cause', header: t('Cause') },
-                    { id: 'started', header: t('Started'), className: 'w-40' },
+                    {
+                        id: 'started',
+                        ...sortColumns.started,
+                        className: 'w-40',
+                    },
                     {
                         id: 'duration',
-                        header: t('Duration'),
+                        ...sortColumns.duration,
                         align: 'end',
-                        className: 'w-20',
+                        className: 'w-28',
                     },
                 ] satisfies Omit<ListColumn<Row>, 'cell'>[]
             ).map((column, index) => ({
@@ -245,6 +279,8 @@ export function IncidentsTable({
             count={count}
             pagination={pagination}
             footerExtra={footerExtra}
+            sort={sort}
+            onSort={onSort}
         />
     );
 }
