@@ -114,24 +114,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
-      - name: Image retention fixture contracts
-        if: matrix.group == 'frontend'
-        run: bash tests/Deployment/image-retention.sh
-      - name: Image retention collection contracts
-        if: matrix.group == 'frontend'
-        run: bash tests/Deployment/image-retention-collection.sh
-      - name: PHP base lint and security pin parity
-        if: matrix.group == 'frontend'
-        run: bash tests/Deployment/php-base-pins.sh
-      - name: PHP base bump fixture contracts
-        if: matrix.group == 'frontend'
-        run: bash tests/Deployment/php-base-bump.sh
       - name: Release bundle builder contracts
         if: matrix.group == 'frontend'
         run: sh tests/Deployment/build-release-bundle.sh
       - name: Hosted installer contracts
         if: matrix.group == 'frontend'
         run: sh tests/Deployment/bootstrap-install.sh
+      - name: Diagnostics filter contracts
+        if: matrix.group == 'frontend'
+        run: bash tests/Deployment/diagnostics-filter.sh
+      - name: Image config digest contracts
+        if: matrix.group == 'frontend'
+        run: bash tests/Deployment/image-config-digest.sh
+      - name: Browser profile selection contracts
+        if: matrix.group == 'frontend'
+        run: sh tests/Deployment/browser-profile-config.sh
       - name: Static checks
         env:
           CHECK_GROUP: ${{ matrix.group }}

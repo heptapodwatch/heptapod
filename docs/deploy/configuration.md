@@ -89,7 +89,7 @@ For reverse-proxy installation flags (`--behind-proxy`, `--port`, `--app-url`), 
 
 The Rust check engine (`engine` container) runs every check. If it stops, due checks wait until it runs again. After ten minutes without the engine, **System → Health** shows "The check engine is not running" and emails Owners and Admins who opted into system alerts.
 
-Releases before the engine ran every check read `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`. An upgrade removes that line from `.env.prod` and prints one line about it. `HEPTAPOD_FAST_CONCURRENCY`, `HEPTAPOD_CRAWL_CONCURRENCY`, and `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` size nothing; you can delete them.
+Releases before the engine ran every check read `HEPTAPOD_RUST_ENGINE_CHECK_TYPES`. An upgrade removes that line from `.env.prod` and prints one line about it. `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB` sizes nothing; you can delete it. `compose.prod.yaml` sets the engine's concurrency on the `engine` service, so `HEPTAPOD_FAST_CONCURRENCY` and `HEPTAPOD_CRAWL_CONCURRENCY` in `.env.prod` change nothing; you can delete them too.
 
 ### Worker memory preflight
 

@@ -161,12 +161,6 @@ final readonly class EvaluateSystemIssues
         } while ($refill);
     }
 
-    /** Read-only forecast used before the freshness migration; no issue or delivery is created. */
-    public function suppressesCheckFreshness(CarbonImmutable $now): bool
-    {
-        return $this->schedulerStale($now) !== null || $this->checksNotRunning($now) !== null;
-    }
-
     private function applyCheckFreshness(CarbonImmutable $now): void
     {
         $stale = $this->freshness->notFresh($now);

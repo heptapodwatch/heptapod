@@ -7,7 +7,6 @@ namespace Tests\Arch;
 use Heptapod\Checks\Execution\ManualRunRefused;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Execution\WorkerMemoryExhausted;
-use Heptapod\Console\Commands\BackfillAvatarBacking;
 use Heptapod\Console\Commands\RefreshSiteIcons;
 use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\Findings\FindingCause;
@@ -44,7 +43,6 @@ final class ArchDrift
 
     /** Controllers and commands that write models or open transactions themselves. @var list<array{file: string, method: string, call: string}> */
     public const array ControllerWrites = [
-        ['file' => 'app/Console/Commands/PreviewCheckFreshnessCommand.php', 'method' => 'handle', 'call' => 'transaction'],
         ['file' => 'app/Console/Commands/PruneHistoryCommand.php', 'method' => 'handle', 'call' => 'transaction'],
         ['file' => 'app/Console/Commands/RebalanceCheckScheduleCommand.php', 'method' => 'handle', 'call' => 'transaction'],
         ['file' => 'app/Console/Commands/RebalanceCheckScheduleCommand.php', 'method' => 'handle', 'call' => 'update'],
@@ -81,7 +79,7 @@ final class ArchDrift
     ];
 
     /** Console commands without the Command suffix. @var list<class-string> */
-    public const array CommandsWithoutSuffix = [BackfillAvatarBacking::class, RefreshSiteIcons::class];
+    public const array CommandsWithoutSuffix = [RefreshSiteIcons::class];
 
     /** Classes in Heptapod\Mail that are not queued Mailables. @var list<class-string> */
     public const array MailNonMailables = [CapabilityRedactingMailLogger::class, MarkedLogTransport::class];

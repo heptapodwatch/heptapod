@@ -19,10 +19,14 @@ case " $* " in
     *) printf '%s\n' "$*" >> daemon-boundary.log; echo 'Test refuses daemon access' >&2; exit 95 ;;
 esac
 SH
-chmod +x "$fresh/bin/docker"
+# No host listeners: the install port preflight must not depend on what this host serves on 80/443.
+printf '#!/bin/sh\n' > "$fresh/bin/ss"
+chmod +x "$fresh/bin/docker" "$fresh/bin/ss"
 export PATH="$fresh/bin:$PATH"
 cd "$fresh"
 trap 'rm -rf "$fresh"' EXIT HUP INT TERM
+# upgrade.sh runs only from a Git checkout or a release bundle.
+git init -q && git -c user.name=fixture -c user.email=fixture@example.test commit -q --allow-empty -m fixture
 for entry in upgrade install; do
     for enabled in false true; do
         for profiles in '*' 'browser,*' '*,disabled'; do

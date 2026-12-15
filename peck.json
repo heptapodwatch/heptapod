@@ -125,10 +125,6 @@
             "dmarc",
             "subaddress"
         ],
-        "paths": [
-            ".worktrees",
-            "agent/testdata",
-            "tests/Deployment/fixtures/image-retention"
-        ]
+        "paths": [".worktrees", "agent/testdata"]
     }
 }

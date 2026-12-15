@@ -1,5 +1,5 @@
 #!/bin/sh
-# Real archive operations in an isolated /backups tmpfs; only Compose routing is stubbed.
+# Real archive operations in the production image with an isolated /backups tmpfs; only Compose routing is stubbed.
 # shellcheck disable=SC2016
 set -eu
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -8,10 +8,9 @@ evidence=${OPS_EVIDENCE_DIR:-$(mktemp -d)}
 mkdir -p "$fresh/scripts" "$fresh/bin" "$fresh/.heptapod/upgrade/previous" "$evidence"
 REAL_DOCKER=$(command -v docker)
 export REAL_DOCKER
-source_container=${RETENTION_APP_CONTAINER:-$(docker compose ps -q app)}
-[ -n "$source_container" ] || { echo 'A running dev app container is required.' >&2; exit 1; }
-image=$(docker inspect --format '{{.Image}}' "$source_container")
-RETENTION_FIXTURE=$(docker run -d --network none --volumes-from "$source_container:ro" --tmpfs /backups:rw,size=16m --tmpfs /tmp:rw,size=16m -e APP_NAME=Fixture -e LOG_CHANNEL=stderr -e MAIL_MAILER=array -e BACKUP_DISK=backups -e BACKUP_PATH=/backups -e HEPTAPOD_UPGRADE_BACKUP_KEEP=3 --entrypoint sleep "$image" infinity)
+: "${APP_IMAGE:?Set APP_IMAGE to the production image under test}"
+# The image's own entrypoint prepares /tmp/heptapod. Sticky world-writable tmpfs: rootless Podman rejects uid=, and the app runs as 33:33.
+RETENTION_FIXTURE=$(docker run -d --network none --tmpfs /backups:rw,mode=1777,size=16m --tmpfs /tmp:rw,mode=1777,size=16m -e APP_NAME=Fixture -e LOG_CHANNEL=stderr -e MAIL_MAILER=array -e BACKUP_DISK=backups -e BACKUP_PATH=/backups -e HEPTAPOD_UPGRADE_BACKUP_KEEP=3 -e RUN_MIGRATIONS=0 "$APP_IMAGE" sleep infinity)
 export RETENTION_FIXTURE
 cleanup() {
     status=$?

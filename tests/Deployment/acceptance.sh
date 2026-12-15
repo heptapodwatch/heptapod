@@ -6,6 +6,7 @@ case "${1:-}" in
         COMPOSE_PROJECT_NAME=ops-env-ci sh tests/Deployment/install-env.sh
         sh tests/Deployment/upgrade-mode.sh
         sh tests/Deployment/host-agent-start.sh
+        APP_IMAGE=heptapod-app:ci sh tests/Deployment/upgrade-backup-retention.sh
         ;;
     ops)
         npm ci --ignore-scripts
