@@ -39,6 +39,7 @@ brotli = "9.1"
 bytes = "1.10"
 cbc = "0.2.1"
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
 clap = { version = "4.5", features = ["derive"] }
 crc32fast = "1.4"
 dotenvy = "0.15"
@@ -53,6 +54,16 @@ http-body-util = "0.1"
 hyper = { version = "1.6", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1"] }
 idna = "1.1"
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "hostname",
+    "smtp-transport",
+    "tokio1",
+    "tokio1-rustls",
+    "ring",
+    "rustls-native-certs",
+] }
+minijinja = "2"
 percent-encoding = "2.3"
 quick-xml = "0.42"
 redis = { version = "1.8", features = ["tokio-comp"] }

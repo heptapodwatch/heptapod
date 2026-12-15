@@ -1,0 +1,31 @@
+{#- The text part of every design (addons/channels/resources/views/mail/skeleton.blade.php with $plain). #}
+{% if site_line is not none %}
+{{ site_line }}
+{% endif %}
+{{ mail.headline }}
+{% if mail.lead is not none %}
+{{ mail.lead }}
+{% endif %}
+{% if mail.chip is not none %}
+{{ mail.chip }} · {{ mail.stateMeta }}
+{% endif %}
+
+{% for block in mail.blocks %}
+{% filter ltrim %}{% include "text/" ~ block.type ~ ".txt.j2" %}{% endfilter %}
+
+{% endfor %}
+{% if mail.primary is not none %}
+{{ mail.primary.label }}: {{ mail.primary.url }}
+{% endif %}
+{% if mail.secondary is not none %}
+{{ mail.secondary.label }}: {{ mail.secondary.url }}
+{% endif %}
+
+{{ mail.footerWhy }}
+{% if mail.routingUrl is not none %}
+{{ mail.routingLabel }}: {{ mail.routingUrl }}
+{% endif %}
+{{ mail.instance }}
+{% if branding.footer is not none %}
+{{ branding.footer }}
+{% endif %}

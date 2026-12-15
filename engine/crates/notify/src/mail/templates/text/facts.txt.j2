@@ -1,0 +1,4 @@
+{{ block.title }}
+{% for row in block.rows %}
+{{ row.label }}: {{ row.value.plainWithBadge }}
+{% endfor %}

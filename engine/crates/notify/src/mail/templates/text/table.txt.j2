@@ -1,0 +1,8 @@
+{{ block.title }}
+{{ block.head|join(" | ") }}
+{% for row in block.rows %}
+{{ row|map(attribute="plainWithBadge")|join(" | ") }}
+{% endfor %}
+{% if block.more is not none %}
+{{ block.more }}
+{% endif %}

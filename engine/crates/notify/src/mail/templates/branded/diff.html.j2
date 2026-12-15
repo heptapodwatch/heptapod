@@ -1,0 +1,9 @@
+{% with title = block.title %}{% filter ltrim %}{% include "branded/title.html.j2" %}{% endfilter %}{% endwith %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-sunken" style="background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;"><tr><td style="padding:12px 14px;">
+{% for line in block.lines %}
+<div class="c-{{ line.color }}" style="color:{{ light[line.color] }};font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:12px;line-height:20px;overflow-wrap:anywhere;word-break:break-word;">{{ line.sign }}&nbsp;{{ line.text }}</div>
+{% endfor %}
+{% if block.action is not none %}
+<p style="margin:10px 0 0;font-size:13px;"><a href="{{ block.action.url }}" class="c-fg" style="color:#101418;text-decoration:underline;">{{ block.action.label }}</a></p>
+{% endif %}
+</td></tr></table>

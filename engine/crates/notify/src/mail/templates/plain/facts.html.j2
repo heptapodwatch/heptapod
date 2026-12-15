@@ -1,0 +1,4 @@
+{% with title = block.title %}{% filter ltrim %}{% include "plain/title.html.j2" %}{% endfilter %}{% endwith %}
+{% for row in block.rows %}
+<div>{{ row.label }}: {% with cell = row.value %}{% filter ltrim %}{% include "plain/cell.html.j2" %}{% endfilter %}{% endwith %}</div>
+{% endfor %}

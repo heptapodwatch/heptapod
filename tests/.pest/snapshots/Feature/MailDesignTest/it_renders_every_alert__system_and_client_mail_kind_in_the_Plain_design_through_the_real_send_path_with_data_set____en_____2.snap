@@ -1,0 +1,1401 @@
+{
+    "alert opened": {
+        "alert": {
+            "locale": "en",
+            "instanceName": "Golden Monitor",
+            "instanceUrl": "https://monitor.example.test",
+            "message": {
+                "since": "2026-10-30T09:10:00.000000+00:00",
+                "downtimeSeconds": null,
+                "siteLabel": "Golden shop",
+                "clientName": "Golden client",
+                "link": "http://monitor.example.test/incidents/{id}",
+                "checkType": "uptime",
+                "presentation": null
+            },
+            "context": {
+                "incidentId": 1,
+                "event": "incident.opened",
+                "eventAt": "2026-10-30T09:15:00.000000+00:00",
+                "timezone": "Europe/Berlin",
+                "checkLabelKey": "checks.uptime.label",
+                "reason": {
+                    "key": "uptime.http_reason",
+                    "params": {
+                        "status": 503,
+                        "reason": "Service Unavailable"
+                    },
+                    "labels": [],
+                    "shortKey": "causes.http",
+                    "untrusted": [],
+                    "trusted": [],
+                    "lists": []
+                },
+                "blocks": [
+                    {
+                        "type": "table",
+                        "title": "Last attempt",
+                        "head": [
+                            "Time",
+                            "Result",
+                            "Response"
+                        ],
+                        "rows": [
+                            [
+                                {
+                                    "text": "10:11:00 CET",
+                                    "mono": true,
+                                    "tone": null,
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                },
+                                {
+                                    "text": "HTTP 503 Service Unavailable",
+                                    "mono": true,
+                                    "tone": "down",
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                },
+                                {
+                                    "text": "No response",
+                                    "mono": true,
+                                    "tone": null,
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                }
+                            ]
+                        ],
+                        "more": null
+                    }
+                ],
+                "avatarPng": null,
+                "avatarCid": null,
+                "checkUrl": "http://monitor.example.test/sites/{id}/checks/{id}",
+                "routingWhy": "You receive this because Golden inbox (ops@golden.example) gets outages.",
+                "routingUrl": "http://monitor.example.test/settings/alerts#team",
+                "avatarTile": {
+                    "text": "GC",
+                    "background": "#336699",
+                    "foreground": "#ffffff"
+                },
+                "routingLabelKey": "emails.change_notifications",
+                "explanation": null,
+                "tone": "down",
+                "additionalReasons": [],
+                "design": "plain",
+                "eventFacts": {
+                    "type": "incident.opened",
+                    "componentType": null,
+                    "payload": []
+                }
+            }
+        },
+        "model": {
+            "locale": "en",
+            "subject": "[Down] Golden shop — HTTP 503 since 10:10 CET",
+            "preheader": "HTTP 503 Service Unavailable",
+            "headline": "Golden shop is down: HTTP 503 Service Unavailable.",
+            "footerWhy": "You receive this because Golden inbox (ops@golden.example) gets outages.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "down",
+            "lead": null,
+            "client": "Golden client",
+            "site": "Golden shop",
+            "chip": "Down",
+            "stateMeta": "since 10:10 CET · #{id}",
+            "blocks": [
+                {
+                    "type": "table",
+                    "title": "Last attempt",
+                    "head": [
+                        "Time",
+                        "Result",
+                        "Response"
+                    ],
+                    "rows": [
+                        [
+                            {
+                                "text": "10:11:00 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "HTTP 503 Service Unavailable",
+                                "mono": true,
+                                "tone": "down",
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "No response",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        ]
+                    ],
+                    "more": null
+                }
+            ],
+            "primary": {
+                "label": "Open incident #{id}",
+                "url": "http://monitor.example.test/incidents/{id}"
+            },
+            "secondary": {
+                "label": "Open check",
+                "url": "http://monitor.example.test/sites/{id}/checks/{id}"
+            },
+            "routingLabel": "Change notifications",
+            "routingUrl": "http://monitor.example.test/settings/alerts#team",
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": {
+                "text": "GC",
+                "background": "#336699",
+                "foreground": "#ffffff"
+            },
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[Down] Golden shop — HTTP 503 since 10:10 CET</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important}.avatar-letter{background:#336699!important;color:#ffffff!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}[data-ogsc] .avatar-letter{background:#336699!important;color:#ffffff!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">HTTP 503 Service Unavailable</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td valign=\"middle\"><div class=\"avatar-letter\" aria-hidden=\"true\" style=\"width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#336699;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;font-weight:600;\">GC</div></td><td style=\"width:5px;\"></td>\n<td><span class=\"c-fg2\" style=\"color:#3f4952;vertical-align:middle;\">Golden client · Golden shop</span></td></tr></table>\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 12px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Golden shop is down: HTTP 503 Service Unavailable.</h1>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 20px;\"><tr><td class=\"chip-down\" style=\"border:1px solid #b42f28;border-radius:11px;padding:1px 9px;font-size:12px;font-weight:600;color:#b42f28;white-space:nowrap;\">Down</td><td class=\"c-fg3\" style=\"padding-left:10px;font-size:12.5px;color:#5c6771;\">since 10:10 CET · #{id}</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Last attempt</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Time</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Result</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Response</td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">10:11:00 CET</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-down\" style=\"color:#b42f28;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">HTTP 503 Service Unavailable</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">No response</span></td>\n</tr>\n</table>\n</td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/incidents/{id}\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open incident #{id}</a></td>\n<td style=\"padding-left:16px;font-size:14px;\"><a href=\"http://monitor.example.test/sites/{id}/checks/{id}\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Open check</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets outages. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n",
+        "restyled": {
+            "branding": {
+                "senderName": "Golden Ops",
+                "accent": "#1d4ed8",
+                "footer": "Golden GmbH · Main Street 1 · Berlin",
+                "logo": {
+                    "bytes": null,
+                    "mime": "image/png",
+                    "width": 200,
+                    "height": 20
+                },
+                "logoDark": {
+                    "bytes": null,
+                    "mime": "image/png",
+                    "width": 48,
+                    "height": 24
+                }
+            },
+            "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[Down] Golden shop — HTTP 503 since 10:10 CET</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important}.logo-light{display:none!important}.logo-dark{display:inline-block!important}.btn-primary{background:#1d4ed8!important;border:1px solid #3a424b!important}.btn-primary a{color:#ffffff!important}.avatar-letter{background:#336699!important;color:#ffffff!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}[data-ogsc] .logo-light{display:none!important}[data-ogsc] .logo-dark{display:inline-block!important}[data-ogsc] .btn-primary{background:#1d4ed8!important;border:1px solid #3a424b!important}[data-ogsc] .btn-primary a{color:#ffffff!important}[data-ogsc] .avatar-letter{background:#336699!important;color:#ffffff!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">HTTP 503 Service Unavailable</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td valign=\"middle\"><div class=\"avatar-letter\" aria-hidden=\"true\" style=\"width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#336699;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;font-weight:600;\">GC</div></td><td style=\"width:5px;\"></td>\n<td><span class=\"c-fg2\" style=\"color:#3f4952;vertical-align:middle;\">Golden client · Golden shop</span></td></tr></table>\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><span class=\"logo-plate\" style=\"display:inline-block;\"><img class=\"logo-light\" src=\"cid:brand-logo@heptapod\" width=\"200\" height=\"20\" alt=\"Golden Monitor · monitor.example.test\" style=\"width:200px;height:20px;border:0;display:inline-block;vertical-align:middle;\"></span><!--[if !mso]><!--><img class=\"logo-dark\" src=\"cid:brand-logo-dark@heptapod\" width=\"48\" height=\"24\" alt=\"Golden Monitor · monitor.example.test\" style=\"display:none;mso-hide:all;width:48px;height:24px;border:0;vertical-align:middle;\"><!--<![endif]--> </td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 12px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Golden shop is down: HTTP 503 Service Unavailable.</h1>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 20px;\"><tr><td class=\"chip-down\" style=\"border:1px solid #b42f28;border-radius:11px;padding:1px 9px;font-size:12px;font-weight:600;color:#b42f28;white-space:nowrap;\">Down</td><td class=\"c-fg3\" style=\"padding-left:10px;font-size:12.5px;color:#5c6771;\">since 10:10 CET · #{id}</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Last attempt</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Time</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Result</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Response</td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">10:11:00 CET</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-down\" style=\"color:#b42f28;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">HTTP 503 Service Unavailable</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">No response</span></td>\n</tr>\n</table>\n</td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#1d4ed8;border-radius:16px;\"><a href=\"http://monitor.example.test/incidents/{id}\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open incident #{id}</a></td>\n<td style=\"padding-left:16px;font-size:14px;\"><a href=\"http://monitor.example.test/sites/{id}/checks/{id}\" class=\"c-fg2\" style=\"color:#1d4ed8;text-decoration:underline;\">Open check</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets outages. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p><p class=\"c-fg3\" style=\"margin:6px 0 0;color:#5c6771;\">Golden GmbH · Main Street 1 · Berlin</p></td></tr>\n</table></td></tr></table></body></html>\n",
+            "plain": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[Down] Golden shop — HTTP 503 since 10:10 CET</title>\n<style>\nbody{margin:0;padding:0;background:#ffffff;color:#101418}a{color:#1f5fa8}.muted,.muted a{color:#5c6771}.rule{border-color:#c4cad0}\n@media (prefers-color-scheme:dark){body{background:#13171b!important;color:#e6e9ec!important}a{color:#8fb4e0!important}.muted,.muted a{color:#a2abb4!important}.rule{border-color:#3a424b!important}}\n[data-ogsc] body{background:#13171b!important;color:#e6e9ec!important}[data-ogsc] a{color:#8fb4e0!important}[data-ogsc] .muted,[data-ogsc] .muted a{color:#a2abb4!important}\n</style></head>\n<body style=\"margin:0;padding:0;background:#ffffff;color:#101418;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">HTTP 503 Service Unavailable</div>\n<div style=\"max-width:600px;padding:16px;text-align:left;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:22px;\">\n<p style=\"margin:0 0 12px;\">Golden client · Golden shop</p>\n<p style=\"margin:0 0 12px;\"><strong>Golden shop is down: HTTP 503 Service Unavailable.</strong></p>\n<p style=\"margin:0 0 12px;\">Down · since 10:10 CET · #{id}</p>\n<div style=\"margin:0 0 12px;\"><p style=\"margin:0 0 4px;\"><strong>Last attempt</strong></p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border-collapse:collapse;font-size:14px;line-height:20px;\">\n<tr>\n<th align=\"left\" valign=\"bottom\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;font-weight:600;\">Time</th>\n<th align=\"left\" valign=\"bottom\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;font-weight:600;\">Result</th>\n<th align=\"left\" valign=\"bottom\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;font-weight:600;\">Response</th>\n</tr>\n<tr>\n<td valign=\"top\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;\"><span style=\"font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;\">10:11:00 CET</span></td>\n<td valign=\"top\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;\"><span style=\"font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;\">HTTP 503 Service Unavailable</span></td>\n<td valign=\"top\" class=\"rule\" style=\"padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;\"><span style=\"font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:13px;overflow-wrap:anywhere;word-break:break-word;\">No response</span></td>\n</tr>\n</table>\n</div>\n<p style=\"margin:16px 0 12px;\"><a href=\"http://monitor.example.test/incidents/{id}\">Open incident #{id} →</a><br><a href=\"http://monitor.example.test/sites/{id}/checks/{id}\">Open check</a></p>\n<p class=\"muted\" style=\"margin:24px 0 0;font-size:13px;line-height:19px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets outages. <a href=\"http://monitor.example.test/settings/alerts#team\" style=\"color:#5c6771;\">Change notifications</a></p>\n<p class=\"muted\" style=\"margin:8px 0 0;font-size:13px;line-height:19px;color:#5c6771;\">Golden GmbH · Main Street 1 · Berlin</p>\n</div>\n</body></html>\n",
+            "text": "Golden client · Golden shop\nGolden shop is down: HTTP 503 Service Unavailable.\nDown · since 10:10 CET · #{id}\n\nLast attempt\nTime | Result | Response\n10:11:00 CET | HTTP 503 Service Unavailable | No response\n\nOpen incident #{id}: http://monitor.example.test/incidents/{id}\nOpen check: http://monitor.example.test/sites/{id}/checks/{id}\n\nYou receive this because Golden inbox (ops@golden.example) gets outages.\nChange notifications: http://monitor.example.test/settings/alerts#team\nGolden Monitor · monitor.example.test\nGolden GmbH · Main Street 1 · Berlin\n"
+        }
+    },
+    "recovery": {
+        "alert": {
+            "locale": "en",
+            "instanceName": "Golden Monitor",
+            "instanceUrl": "https://monitor.example.test",
+            "message": {
+                "since": "2026-10-30T09:10:00.000000+00:00",
+                "downtimeSeconds": 300,
+                "siteLabel": "Golden shop",
+                "clientName": "Golden client",
+                "link": "http://monitor.example.test/incidents/{id}",
+                "checkType": "uptime",
+                "presentation": {
+                    "more_reasons": 0,
+                    "headline_count": 1,
+                    "parts": [
+                        {
+                            "key": "uptime.succeeded",
+                            "params": [],
+                            "labels": [],
+                            "shortKey": null,
+                            "untrusted": [],
+                            "trusted": [],
+                            "lists": []
+                        }
+                    ],
+                    "explanation": null,
+                    "history_label": null,
+                    "names_check": false,
+                    "headline_limit": 2,
+                    "changes": [],
+                    "details": []
+                }
+            },
+            "context": {
+                "incidentId": 1,
+                "event": "incident.resolved",
+                "eventAt": "2026-10-30T09:15:00.000000+00:00",
+                "timezone": "Europe/Berlin",
+                "checkLabelKey": "checks.uptime.label",
+                "reason": {
+                    "key": "uptime.http_reason",
+                    "params": {
+                        "status": 503,
+                        "reason": "Service Unavailable"
+                    },
+                    "labels": [],
+                    "shortKey": "causes.http",
+                    "untrusted": [],
+                    "trusted": [],
+                    "lists": []
+                },
+                "blocks": [
+                    {
+                        "type": "note",
+                        "text": "Resolved: HTTP 503 Service Unavailable, opened 10:10 CET.",
+                        "tone": null
+                    },
+                    {
+                        "type": "facts",
+                        "title": "What changed",
+                        "rows": [
+                            {
+                                "label": "At opening",
+                                "value": {
+                                    "text": "HTTP 503 Service Unavailable · 10:11 CET",
+                                    "mono": true,
+                                    "tone": null,
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                }
+                            },
+                            {
+                                "label": "At recovery",
+                                "value": {
+                                    "text": "Site is reachable · 10:15 CET",
+                                    "mono": true,
+                                    "tone": "ok",
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                }
+                            }
+                        ]
+                    }
+                ],
+                "avatarPng": null,
+                "avatarCid": null,
+                "checkUrl": "http://monitor.example.test/sites/{id}/checks/{id}",
+                "routingWhy": "You receive this because Golden inbox (ops@golden.example) gets recoveries.",
+                "routingUrl": "http://monitor.example.test/settings/alerts#team",
+                "avatarTile": {
+                    "text": "GC",
+                    "background": "#336699",
+                    "foreground": "#ffffff"
+                },
+                "routingLabelKey": "emails.change_notifications",
+                "explanation": null,
+                "tone": "down",
+                "additionalReasons": [],
+                "design": "plain",
+                "eventFacts": {
+                    "type": "incident.resolved",
+                    "componentType": null,
+                    "payload": []
+                }
+            }
+        },
+        "model": {
+            "locale": "en",
+            "subject": "[Recovered] Golden shop after 5 min",
+            "preheader": "The uptime check confirms recovery.",
+            "headline": "Golden shop is up again after 5 min.",
+            "footerWhy": "You receive this because Golden inbox (ops@golden.example) gets recoveries.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "ok",
+            "lead": null,
+            "client": "Golden client",
+            "site": "Golden shop",
+            "chip": "Recovered",
+            "stateMeta": "down 10:10 CET – 10:15 CET · #{id} resolved",
+            "blocks": [
+                {
+                    "type": "note",
+                    "text": "Resolved: HTTP 503 Service Unavailable, opened 10:10 CET.",
+                    "tone": null
+                },
+                {
+                    "type": "facts",
+                    "title": "What changed",
+                    "rows": [
+                        {
+                            "label": "At opening",
+                            "value": {
+                                "text": "HTTP 503 Service Unavailable · 10:11 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "At recovery",
+                            "value": {
+                                "text": "Site is reachable · 10:15 CET",
+                                "mono": true,
+                                "tone": "ok",
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        }
+                    ]
+                }
+            ],
+            "primary": {
+                "label": "Open incident #{id}",
+                "url": "http://monitor.example.test/incidents/{id}"
+            },
+            "secondary": null,
+            "routingLabel": "Change notifications",
+            "routingUrl": "http://monitor.example.test/settings/alerts#team",
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": {
+                "text": "GC",
+                "background": "#336699",
+                "foreground": "#ffffff"
+            },
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[Recovered] Golden shop after 5 min</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important}.avatar-letter{background:#336699!important;color:#ffffff!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}[data-ogsc] .avatar-letter{background:#336699!important;color:#ffffff!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">The uptime check confirms recovery.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td valign=\"middle\"><div class=\"avatar-letter\" aria-hidden=\"true\" style=\"width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#336699;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;font-weight:600;\">GC</div></td><td style=\"width:5px;\"></td>\n<td><span class=\"c-fg2\" style=\"color:#3f4952;vertical-align:middle;\">Golden client · Golden shop</span></td></tr></table>\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 12px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Golden shop is up again after 5 min.</h1>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 20px;\"><tr><td class=\"chip-ok\" style=\"border:1px solid #2c6a4e;border-radius:11px;padding:1px 9px;font-size:12px;font-weight:600;color:#2c6a4e;white-space:nowrap;\">Recovered</td><td class=\"c-fg3\" style=\"padding-left:10px;font-size:12.5px;color:#5c6771;\">down 10:10 CET – 10:15 CET · #{id} resolved</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg2\" style=\"margin:0;color:#3f4952;font-size:13px;line-height:20px;\">Resolved: HTTP 503 Service Unavailable, opened 10:10 CET.</p>\n</td></tr>\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">What changed</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">At opening</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">HTTP 503 Service Unavailable · 10:11 CET</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">At recovery</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-ok\" style=\"color:#2c6a4e;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">Site is reachable · 10:15 CET</span></td></tr>\n</table></td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/incidents/{id}\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open incident #{id}</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets recoveries. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "digest": {
+        "model": {
+            "locale": "en",
+            "subject": "Daily summary",
+            "preheader": "2 alerts are still open.",
+            "headline": "Daily summary",
+            "footerWhy": "You receive this because Golden inbox (ops@golden.example) gets the daily summary.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "neutral",
+            "lead": "2 alerts are still open.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "list",
+                    "title": "Open as of Oct 30, 2026, 10:15 CET",
+                    "items": [
+                        {
+                            "text": "Golden shop (Golden client · shop.golden.example/digest-a)",
+                            "meta": "Performance · Warning"
+                        },
+                        {
+                            "text": "Golden shop (Golden client · shop.golden.example/digest-b)",
+                            "meta": "Performance · Warning"
+                        }
+                    ]
+                }
+            ],
+            "primary": {
+                "label": "Open Status",
+                "url": "http://monitor.example.test/status"
+            },
+            "secondary": null,
+            "routingLabel": "Change notifications",
+            "routingUrl": "http://monitor.example.test/settings/alerts#team",
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>Daily summary</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">2 alerts are still open.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Daily summary</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">2 alerts are still open.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Open as of Oct 30, 2026, 10:15 CET</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<div style=\"font-size:13px;line-height:22px;overflow-wrap:anywhere;word-break:break-word;\"><span class=\"c-fg\" style=\"color:#101418;\">Golden shop (Golden client · shop.golden.example/digest-a)</span> <span class=\"c-fg3\" style=\"color:#5c6771;\">· Performance · Warning</span></div>\n<div style=\"font-size:13px;line-height:22px;overflow-wrap:anywhere;word-break:break-word;\"><span class=\"c-fg\" style=\"color:#101418;\">Golden shop (Golden client · shop.golden.example/digest-b)</span> <span class=\"c-fg3\" style=\"color:#5c6771;\">· Performance · Warning</span></div>\n</td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/status\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open Status</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets the daily summary. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "catch-up": {
+        "model": {
+            "locale": "en",
+            "subject": "[After maintenance] Golden shop is still failing",
+            "preheader": "1 check is still failing.",
+            "headline": "Maintenance has ended. Golden shop is still failing.",
+            "footerWhy": "You receive this because Golden inbox (ops@golden.example) gets failures.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "failed",
+            "lead": "1 check is still failing.",
+            "client": "Golden client",
+            "site": "Golden shop",
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "list",
+                    "title": "Still open after maintenance",
+                    "items": [
+                        {
+                            "text": "Certificate",
+                            "meta": "Failed · since Oct 30, 2026, 09:15 CET"
+                        }
+                    ]
+                }
+            ],
+            "primary": {
+                "label": "Open site",
+                "url": "http://monitor.example.test/sites/{id}"
+            },
+            "secondary": null,
+            "routingLabel": "Change notifications",
+            "routingUrl": "http://monitor.example.test/settings/alerts#team",
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": {
+                "text": "GC",
+                "background": "#336699",
+                "foreground": "#ffffff"
+            },
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[After maintenance] Golden shop is still failing</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important}.avatar-letter{background:#336699!important;color:#ffffff!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}[data-ogsc] .avatar-letter{background:#336699!important;color:#ffffff!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">1 check is still failing.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td valign=\"middle\"><div class=\"avatar-letter\" aria-hidden=\"true\" style=\"width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#336699;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;font-weight:600;\">GC</div></td><td style=\"width:5px;\"></td>\n<td><span class=\"c-fg2\" style=\"color:#3f4952;vertical-align:middle;\">Golden client · Golden shop</span></td></tr></table>\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Maintenance has ended. Golden shop is still failing.</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">1 check is still failing.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Still open after maintenance</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<div style=\"font-size:13px;line-height:22px;overflow-wrap:anywhere;word-break:break-word;\"><span class=\"c-fg\" style=\"color:#101418;\">Certificate</span> <span class=\"c-fg3\" style=\"color:#5c6771;\">· Failed · since Oct 30, 2026, 09:15 CET</span></div>\n</td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/sites/{id}\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open site</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Golden inbox (ops@golden.example) gets failures. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "system issue": {
+        "model": {
+            "locale": "en",
+            "subject": "[System] The last backup failed",
+            "preheader": "Check the backup disk and its credentials, then start a backup in System › Updates & backups.",
+            "headline": "The last backup failed",
+            "footerWhy": "This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "warn",
+            "lead": "Check the backup disk and its credentials, then start a backup in System › Updates & backups.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "facts",
+                    "title": "Details",
+                    "rows": [
+                        {
+                            "label": "Since",
+                            "value": {
+                                "text": "2026-10-30 09:15 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Backup disk",
+                            "value": {
+                                "text": "backups",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Failed at",
+                            "value": {
+                                "text": "2026-10-30 09:15 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        }
+                    ]
+                }
+            ],
+            "primary": {
+                "label": "Open System health",
+                "url": "http://monitor.example.test/system"
+            },
+            "secondary": null,
+            "routingLabel": null,
+            "routingUrl": null,
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[System] The last backup failed</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">Check the backup disk and its credentials, then start a backup in System › Updates &amp; backups.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">The last backup failed</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">Check the backup disk and its credentials, then start a backup in System › Updates &amp; backups.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Details</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Since</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">2026-10-30 09:15 CET</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Backup disk</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">backups</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Failed at</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">2026-10-30 09:15 CET</span></td></tr>\n</table></td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/system\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open System health</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.</p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "system recovery": {
+        "model": {
+            "locale": "en",
+            "subject": "[System recovered] The last backup failed",
+            "preheader": "A backup completed successfully.",
+            "headline": "Resolved: The last backup failed",
+            "footerWhy": "This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "ok",
+            "lead": "A backup completed successfully.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "facts",
+                    "title": "Details",
+                    "rows": [
+                        {
+                            "label": "Since",
+                            "value": {
+                                "text": "2026-10-30 09:15 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Resolved",
+                            "value": {
+                                "text": "2026-10-30 10:15 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Backup disk",
+                            "value": {
+                                "text": "backups",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Failed at",
+                            "value": {
+                                "text": "2026-10-30 09:15 CET",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        }
+                    ]
+                }
+            ],
+            "primary": {
+                "label": "Open System health",
+                "url": "http://monitor.example.test/system"
+            },
+            "secondary": null,
+            "routingLabel": null,
+            "routingUrl": null,
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[System recovered] The last backup failed</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">A backup completed successfully.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Resolved: The last backup failed</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">A backup completed successfully.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Details</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Since</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">2026-10-30 09:15 CET</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Resolved</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">2026-10-30 10:15 CET</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Backup disk</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">backups</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Failed at</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">2026-10-30 09:15 CET</span></td></tr>\n</table></td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/system\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open System health</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">This channel receives this because System alerts are turned on for it under Team channels in Settings › Alerts.</p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "test send": {
+        "model": {
+            "locale": "en",
+            "subject": "Test email from Heptapod",
+            "preheader": "This address receives Heptapod alerts.",
+            "headline": "This address receives Heptapod alerts.",
+            "footerWhy": "You receive this because someone added this address as an alert channel.",
+            "instance": "Golden Monitor · monitor.example.test",
+            "tone": "ok",
+            "lead": "Golden Owner sent this test from Heptapod. Channel: Golden inbox. Address: ops@golden.example. Sent: 2026-10-30 10:15 CET. No action needed.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [],
+            "primary": null,
+            "secondary": null,
+            "routingLabel": null,
+            "routingUrl": null,
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>Test email from Heptapod</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">This address receives Heptapod alerts.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">This address receives Heptapod alerts.</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">Golden Owner sent this test from Heptapod. Channel: Golden inbox. Address: ops@golden.example. Sent: 2026-10-30 10:15 CET. No action needed.</p>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because someone added this address as an alert channel.</p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "client findings with CSV": {
+        "model": {
+            "locale": "en",
+            "subject": "Broken links on shop.example.test: 22 found",
+            "preheader": "When we checked shop.example.test on 28 Oct 2026 at 22:40, we found 22 links that no longer work.",
+            "headline": "Hello,",
+            "footerWhy": "Anna Berger sent you this message from Golden Monitor. Reply to this email to reach them.",
+            "instance": "Golden Monitor",
+            "tone": "neutral",
+            "lead": "When we checked shop.example.test on 28 Oct 2026 at 22:40, we found 22 links that no longer work.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "note",
+                    "text": "Please look at these by Friday.",
+                    "tone": null
+                },
+                {
+                    "type": "table",
+                    "title": "",
+                    "head": [
+                        "Address",
+                        "Result",
+                        "Found on"
+                    ],
+                    "rows": [
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-1?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-1?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-2?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-2?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-3?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-3?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-4?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-4?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-5?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-5?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-6?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-6?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-7?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-7?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-8?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-8?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-9?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-9?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-10?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-10?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-11?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-11?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-12?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-12?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-13?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-13?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-14?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-14?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-15?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-15?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-16?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-16?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-17?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-17?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-18?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-18?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-19?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-19?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ],
+                        [
+                            {
+                                "text": "https://shop.example.test/products/old-20?ref=nav",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/products/old-20?ref=nav",
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "404",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            },
+                            {
+                                "text": "https://shop.example.test/catalog",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": "/catalog",
+                                "inlineCode": false
+                            }
+                        ]
+                    ],
+                    "more": "and 2 more; the attached CSV file lists every one."
+                },
+                {
+                    "type": "note",
+                    "text": "Kind regards, Anna Berger (Golden Monitor)",
+                    "tone": null
+                }
+            ],
+            "primary": null,
+            "secondary": null,
+            "routingLabel": null,
+            "routingUrl": null,
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>Broken links on shop.example.test: 22 found</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">When we checked shop.example.test on 28 Oct 2026 at 22:40, we found 22 links that no longer work.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Hello,</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">When we checked shop.example.test on 28 Oct 2026 at 22:40, we found 22 links that no longer work.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg2\" style=\"margin:0;color:#3f4952;font-size:13px;line-height:20px;\">Please look at these by Friday.</p>\n</td></tr>\n<tr><td style=\"padding:0 0 16px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Address</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Result</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Found on</td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-1?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-2?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-3?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-4?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-5?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-6?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-7?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-8?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-9?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-10?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-11?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-12?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-13?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-14?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-15?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-16?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-17?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-18?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-19?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/products/old-20?ref=nav</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">404</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">https://shop.example.test/catalog</span></td>\n</tr>\n</table>\n<p class=\"c-fg3\" style=\"margin:8px 0 0;color:#5c6771;font-size:12px;\">and 2 more; the attached CSV file lists every one.</p>\n</td></tr></table>\n</td></tr>\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg2\" style=\"margin:0;color:#3f4952;font-size:13px;line-height:20px;\">Kind regards, Anna Berger (Golden Monitor)</p>\n</td></tr>\n</table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">Anna Berger sent you this message from Golden Monitor. Reply to this email to reach them.</p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    },
+    "client incident": {
+        "model": {
+            "locale": "en",
+            "subject": "Problem on www.client.test: Uptime",
+            "preheader": "We noticed a problem on www.client.test and wanted to let you know.",
+            "headline": "Hello,",
+            "footerWhy": "Anna Berger sent you this message from Golden Monitor. Reply to this email to reach them.",
+            "instance": "Golden Monitor",
+            "tone": "failed",
+            "lead": "We noticed a problem on www.client.test and wanted to let you know.",
+            "client": null,
+            "site": null,
+            "chip": null,
+            "stateMeta": null,
+            "blocks": [
+                {
+                    "type": "facts",
+                    "title": "",
+                    "rows": [
+                        {
+                            "label": "What we saw",
+                            "value": {
+                                "text": "The check reported a problem.",
+                                "mono": false,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        },
+                        {
+                            "label": "Since",
+                            "value": {
+                                "text": "28 Oct 2026 at 21:00",
+                                "mono": true,
+                                "tone": null,
+                                "badge": null,
+                                "keepOnOneLine": false,
+                                "plainHtmlText": null,
+                                "inlineCode": false
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "note",
+                    "text": "Kind regards, Anna Berger (Golden Monitor)",
+                    "tone": null
+                }
+            ],
+            "primary": null,
+            "secondary": null,
+            "routingLabel": null,
+            "routingUrl": null,
+            "avatarPng": null,
+            "avatarCid": null,
+            "avatarTile": null,
+            "design": "plain"
+        },
+        "branding": {
+            "senderName": null,
+            "accent": null,
+            "footer": null,
+            "logo": null,
+            "logoDark": null
+        },
+        "branded": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>Problem on www.client.test: Uptime</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">We noticed a problem on www.client.test and wanted to let you know.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 8px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Hello,</h1>\n<p class=\"c-fg2\" style=\"margin:0 0 14px;font-size:14px;line-height:21px;color:#3f4952;\">We noticed a problem on www.client.test and wanted to let you know.</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">What we saw</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-size:13px;word-break:break-word;\">The check reported a problem.</span></td></tr>\n<tr><td valign=\"top\" class=\"c-fg3\" style=\"color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;\">Since</td><td valign=\"top\" style=\"padding:3px 0;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">28 Oct 2026 at 21:00</span></td></tr>\n</table></td></tr></table>\n</td></tr>\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg2\" style=\"margin:0;color:#3f4952;font-size:13px;line-height:20px;\">Kind regards, Anna Berger (Golden Monitor)</p>\n</td></tr>\n</table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">Anna Berger sent you this message from Golden Monitor. Reply to this email to reach them.</p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Golden Monitor</p></td></tr>\n</table></td></tr></table></body></html>\n"
+    }
+}

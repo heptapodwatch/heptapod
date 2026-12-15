@@ -1,0 +1,7 @@
+{{ block.title }}
+{% for line in block.lines %}
+{{ line.sign }} {{ line.text }}
+{% endfor %}
+{% if block.action is not none %}
+{{ block.action.label }}: {{ block.action.url }}
+{% endif %}

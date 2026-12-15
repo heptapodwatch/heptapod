@@ -1,0 +1,4 @@
+{% with title = block.title %}{% filter ltrim %}{% include "plain/title.html.j2" %}{% endfilter %}{% endwith %}
+{% for item in block.items %}
+<div style="overflow-wrap:anywhere;word-break:break-word;">{{ item.text }}{% if item.meta != "" %} · {{ item.meta }}{% endif %}</div>
+{% endfor %}

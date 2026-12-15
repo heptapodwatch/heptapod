@@ -6,9 +6,17 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\Mail\AlertMailContext;
+use Heptapod\Contracts\Mail\EvidenceBlock;
+use Heptapod\Contracts\Mail\MailBranding;
 use Heptapod\Contracts\Mail\MailDesign;
+use Heptapod\Contracts\Mail\MailLogo;
+use Heptapod\Contracts\Mail\MailModel;
+use Heptapod\Contracts\Notifications\AlertMailRenderer;
+use Heptapod\Contracts\Notifications\AlertMessage;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
+use Heptapod\Contracts\Notifications\DestinationConfig;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Jobs\SendNotification;
@@ -29,6 +37,8 @@ use Heptapod\Settings\InstanceSettings;
 use Heptapod\SystemHealth\SystemIssueKind;
 use Heptapod\SystemHealth\SystemIssueMailer;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\Events\MessageSending;
+use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Notifications\ChannelManager as NotificationChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;
@@ -98,8 +108,89 @@ function mailDesignGolden(Email $mail): string
         $mail->getAttachments());
     $text = implode("\n", $headers)."\n-- PARTS --\n".implode("\n", $parts)."\n-- PLAIN --\n".$mail->getTextBody()."\n-- HTML --\n".$mail->getHtmlBody();
 
+    return mailDesignNormalise($text);
+}
+
+function mailDesignNormalise(string $text): string
+{
     return preg_replace(['#/(incidents|sites|checks|notifications/channels)/[1-9][0-9]*#', '/(?<=[ ]|\\/)#[1-9][0-9]*\b/'], ['/$1/{id}', '#{id}'], $text)
         ?? throw new LogicException('Could not normalise the mail golden.');
+}
+
+/** The mail model, enums as values, blocks tagged with their type, binary images as base64, ids normalised like the golden. */
+function mailDesignJson(mixed $value, ?string $key = null): mixed
+{
+    return match (true) {
+        is_string($value) && in_array($key, ['avatarPng', 'bytes'], true) => base64_encode($value),
+        is_string($value) => mailDesignNormalise($value),
+        $value instanceof BackedEnum => $value->value,
+        $value instanceof CarbonImmutable => $value->format('Y-m-d\TH:i:s.uP'),
+        $value instanceof EvidenceBlock => ['type' => $value->type(), ...mailDesignJson(get_object_vars($value))],
+        is_object($value) => mailDesignJson(get_object_vars($value)),
+        is_array($value) => array_combine(array_keys($value), array_map(mailDesignJson(...), $value, array_map(strval(...), array_keys($value)))),
+        default => $value,
+    };
+}
+
+/** Exactly the inputs AlertMailBuilder reads; the incident id is fixed at 1 because ids come from shared sequences. */
+function mailDesignAlertInput(AlertMessage $message, DestinationConfig $destination): array
+{
+    $context = $message->mailContext ?? throw new LogicException('An alert mail input needs its mail context.');
+    $facts = $context->eventFacts;
+    $payload = array_intersect_key($facts->payload, ['failure_started_at' => true]);
+
+    return mailDesignJson(['locale' => $destination->locale, 'instanceName' => $destination->instanceName, 'instanceUrl' => $destination->instanceUrl,
+        'message' => ['since' => $message->since, 'downtimeSeconds' => $message->downtimeSeconds, 'siteLabel' => $message->siteLabel, 'clientName' => $message->clientName,
+            'link' => $message->link, 'checkType' => $message->checkType, 'presentation' => $message->presentation],
+        'context' => [...array_diff_key(get_object_vars($context), ['eventFacts' => true]), 'incidentId' => $context->incidentId === null ? null : 1,
+            'eventFacts' => ['type' => $facts->type, 'componentType' => $facts->componentType, 'payload' => $payload === [] ? new stdClass : $payload]]]);
+}
+
+function mailDesignView(string $view, MailModel $model, MailDesign $design, MailBranding $branding): string
+{
+    return mailDesignNormalise(view($view, ['mail' => new MailModel(...[...get_object_vars($model), 'design' => $design]), 'branding' => $branding])->render());
+}
+
+/** @return array<string, mixed> the model in both designs with an operator branding that takes every branding branch of the views */
+function mailDesignRestyled(MailModel $model): array
+{
+    $branding = new MailBranding('Golden Ops', '#1d4ed8', 'Golden GmbH · Main Street 1 · Berlin', new MailLogo(null, 'image/png', 200, 20), new MailLogo(null, 'image/png', 48, 24));
+
+    return ['branding' => mailDesignJson($branding), 'branded' => mailDesignView('channels::mail.skeleton', $model, MailDesign::Branded, $branding),
+        'plain' => mailDesignView('channels::mail.plain', $model, MailDesign::Plain, $branding), 'text' => mailDesignView('channels::mail.text', $model, MailDesign::Plain, $branding)];
+}
+
+/**
+ * Records every sent mail's model and branding and, for an alert built from its mail context, the AlertMailBuilder input.
+ *
+ * @return ArrayObject<int, array{alert: array<string, mixed>|null, model: MailModel, branding: MailBranding}>
+ */
+function mailDesignCaptureModels(): ArrayObject
+{
+    $sent = new ArrayObject;
+    $pending = new ArrayObject;
+    $inner = app(AlertMailRenderer::class);
+    app()->instance(AlertMailRenderer::class, new readonly class($inner, $pending) implements AlertMailRenderer
+    {
+        /** @param ArrayObject<int, array<string, mixed>> $pending */
+        public function __construct(private AlertMailRenderer $inner, private ArrayObject $pending) {}
+
+        public function mailable(AlertMessage $message, DestinationConfig $destination): Mailable
+        {
+            $this->pending->exchangeArray($message->mailContext instanceof AlertMailContext ? [mailDesignAlertInput($message, $destination)] : []);
+
+            return $this->inner->mailable($message, $destination);
+        }
+    });
+    app('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent, $pending): void {
+        $model = $event->data['mail'] ?? null;
+        if ($model instanceof MailModel) {
+            $sent[] = ['alert' => $pending[0] ?? null, 'model' => $model, 'branding' => $event->data['branding']];
+        }
+        $pending->exchangeArray([]);
+    });
+
+    return $sent;
 }
 
 function mailDesignChannel(string $locale): NotificationDestination
@@ -208,6 +299,7 @@ it('renders every alert, system and client mail kind in the Plain design through
     $transport = mailDesignTransport();
     $channel = mailDesignChannel($locale);
     $golden = [];
+    $captured = mailDesignCaptureModels();
 
     $opened = Check::factory()->for(mailDesignSite('opened'))->create(['type' => CheckKey::Uptime]);
     $incident = Incident::factory()->for($opened)->create(['site_id' => $opened->site_id, 'opened_at' => now()->subMinutes(4),
@@ -277,6 +369,16 @@ it('renders every alert, system and client mail kind in the Plain design through
         expect($text)->not->toContain('cid:', 'lockup', 'inline image/png', '<h1', 'class="btn-primary"', 'border-radius', 'background:', $name);
     }
     expect(implode("\n=====\n", array_map(static fn (string $name, string $text): string => $name."\n".$text, array_keys($golden), $golden)))->toMatchSnapshot();
+    // One captured model per golden, in send order. engine/crates/notify/tests/mail_parity.rs turns these inputs into the goldens
+    // above, and into the same models' Branded HTML (the instance branding, and for the first mail an operator branding).
+    expect($captured)->toHaveCount(count($golden));
+    $inputs = [];
+    foreach (array_keys($golden) as $index => $name) {
+        ['alert' => $alert, 'model' => $model, 'branding' => $branding] = $captured[$index];
+        $inputs[$name] = [...($alert === null ? [] : ['alert' => $alert]), 'model' => mailDesignJson($model), 'branding' => mailDesignJson($branding),
+            'branded' => mailDesignView('channels::mail.skeleton', $model, MailDesign::Branded, $branding), ...($index === 0 ? ['restyled' => mailDesignRestyled($model)] : [])];
+    }
+    expect(json_encode($inputs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n")->toMatchSnapshot();
 })->with(['en', 'de']);
 
 it('uses a neutral dash instead of stored initials for No client in branded mail', function (): void {
