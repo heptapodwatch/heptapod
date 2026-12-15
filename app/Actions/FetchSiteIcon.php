@@ -7,12 +7,12 @@ namespace Heptapod\Actions;
 use Dom\HTMLDocument;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\HtmlPage;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Data\Ui\IconRefreshResultData;
@@ -35,7 +35,7 @@ final readonly class FetchSiteIcon
     public function __invoke(Site $site): string
     {
         $now = now()->toImmutable();
-        $context = new CheckContext($site->id, 0, 0, '', $site->url, $now, $now->addSeconds(40), [], []);
+        $context = new OutboundContext($site->url, $now->addSeconds(40));
         $page = $this->fetch($site->url, $context, HtmlPage::MAX_HTML_BYTES);
         $base = $page->effectiveUrl ?? $site->url;
         $candidates = [];
@@ -93,7 +93,7 @@ final readonly class FetchSiteIcon
             : new IconRefreshResultData('icons.'.$failure->kind->value);
     }
 
-    private function fetch(#[\SensitiveParameter] string $url, CheckContext $context, int $byteCap = self::ByteCap): FetchResult
+    private function fetch(#[\SensitiveParameter] string $url, OutboundContext $context, int $byteCap = self::ByteCap): FetchResult
     {
         return $this->http->fetch(new FetchRequest($url, headers: ['Cache-Control' => 'no-cache'],
             maxWireBytes: $byteCap, maxDecodedBytes: $byteCap, redirects: RedirectPolicy::Untrusted,

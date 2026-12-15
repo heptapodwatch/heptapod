@@ -10,12 +10,12 @@ use GuzzleHttp\Psr7\Message;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\TransferStats;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\PublicRequestProfile;
@@ -281,11 +281,11 @@ it('attributes a throwing on_stats observer to its transfer without interrupting
         ->and($client->get('http://fixtures.test/status/200')->getStatusCode())->toBe(200);
 });
 
-function outboundContext(float $seconds = 10): CheckContext
+function outboundContext(float $seconds = 10): OutboundContext
 {
     $now = CarbonImmutable::now();
 
-    return new CheckContext(1, 1, 1, 'token', 'http://fixtures.test', $now, $now->addMilliseconds((int) ($seconds * 1000)), [], []);
+    return new OutboundContext('http://fixtures.test', $now->addMilliseconds((int) ($seconds * 1000)));
 }
 
 it('aborts huge decoded success and error bodies while streaming', function (string $path, int $status): void {
@@ -434,7 +434,7 @@ it('names credential and scheme refusals without exposing the destination', func
         }
         $summary = $failure?->policySummary();
         $messages = array_map(static fn (string $locale): string => __($summary['key'], $summary['params'], $locale), ['en', 'de']);
-        $this->assertFalse(str_contains(json_encode([$result, $failure, $failure?->detail(), $result instanceof Throwable ? $result->getMessage() : null, $summary, $messages, $logs, $context->policyRefusals], JSON_THROW_ON_ERROR), $secret), 'Credential sentinel must not appear in diagnostics or logs.');
+        $this->assertFalse(str_contains(json_encode([$result, $failure, $failure?->detail(), $result instanceof Throwable ? $result->getMessage() : null, $summary, $messages, $logs], JSON_THROW_ON_ERROR), $secret), 'Credential sentinel must not appear in diagnostics or logs.');
 
         expect($summary)->toBe(['key' => 'checks.policy.'.($redirected ? 'redirect_' : '').$class, 'params' => []]);
         expect($messages)->toBe([$english, $german]);
@@ -515,7 +515,7 @@ it('keeps site headers only on the normalised site origin for initial library di
     $transport = new MockHandler([new Response(200)]);
     ClosedGuardedHttp::run([$host => [['8.8.8.8']]], $transport, function () use ($url, $sameOrigin, $transport): void {
         $context = outboundContext();
-        $context = new CheckContext(1, 1, 1, 'token', 'http://FIXTURES.TEST.:80', $context->startedAt, $context->deadline, [], []);
+        $context = new OutboundContext('http://FIXTURES.TEST.:80', $context->deadline);
         $template = new FetchRequest($context->url, redirects: RedirectPolicy::Untrusted, siteHost: 'fixtures.test');
         $client = new Client([...app(OutboundHttp::class)->clientConfig($template, $context), 'headers' => [
             'X-Site-Secret' => 'site-secret', 'User-Agent' => 'secret-agent', 'Accept' => 'secret-accept',

@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts\Http;
 
-use Heptapod\Contracts\CheckContext;
-
 interface OutboundHttp
 {
-    public function fetch(FetchRequest $request, CheckContext $context): FetchResult;
+    public function fetch(FetchRequest $request, OutboundContext $context): FetchResult;
 
     /**
      * Guzzle library integration. Keep the handler intact; it enforces policy even
@@ -17,5 +15,5 @@ interface OutboundHttp
      *
      * @return array<string, mixed>
      */
-    public function clientConfig(FetchRequest $request, CheckContext $context, ?float $selectTimeoutSeconds = null): array;
+    public function clientConfig(FetchRequest $request, OutboundContext $context, ?float $selectTimeoutSeconds = null): array;
 }

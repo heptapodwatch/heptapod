@@ -3,7 +3,6 @@
 namespace Heptapod\Contracts;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\Http\PolicyRefusals;
 
 final readonly class CheckContext implements \JsonSerializable
 {
@@ -20,7 +19,6 @@ final readonly class CheckContext implements \JsonSerializable
         public CarbonImmutable $deadline,
         #[\SensitiveParameter] public array $config,
         #[\SensitiveParameter] public array $crawlerHeaders,
-        public PolicyRefusals $policyRefusals = new PolicyRefusals,
     ) {}
 
     /** @return array{siteId: int, checkId: int, runId: int} */

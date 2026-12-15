@@ -66,7 +66,7 @@ it('atomically replaces a valid list and dates its attribution without truncatin
             ->redirects->toBe(RedirectPolicy::Off)
             ->maxWireBytes->toBe(2097152)
             ->maxDecodedBytes->toBe(2097152);
-        expect($http->requests[0]['context']->deadline->diffInSeconds($http->requests[0]['context']->startedAt, absolute: true))->toBe(30.0);
+        expect($http->requests[0]['context']->deadline->diffInSeconds(now(), absolute: true))->toBe(30.0);
     } finally {
         fclose($reader);
     }

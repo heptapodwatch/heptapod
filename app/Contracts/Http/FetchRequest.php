@@ -12,8 +12,6 @@ final readonly class FetchRequest
      *
      * @param  array<array-key, string|non-empty-array<string>>  $headers
      * @param  ?list<int>  $acceptedStatuses  Null accepts 2xx; explicit statuses replace that default.
-     * @param  bool  $refusalIsFinding  The caller reports a policy refusal of this discovered target (a crawled link or a
-     *                                  sitemap entry) as a per-item finding, so the refusal does not become a Check error.
      */
     public function __construct(
         string $url,
@@ -30,7 +28,6 @@ final readonly class FetchRequest
         public bool $strictRedirects = true,
         public bool $withCertificateInfo = false,
         public bool $publicTargetsOnly = false,
-        public bool $refusalIsFinding = false,
     ) {
         $parts = parse_url($url);
         $scheme = strtolower($parts['scheme'] ?? '');
@@ -47,9 +44,6 @@ final readonly class FetchRequest
         }
         if ($publicTargetsOnly && ($redirects !== RedirectPolicy::Untrusted || $siteHost !== null)) {
             throw new \InvalidArgumentException('Public-only HTTP cannot trust an operator site host.');
-        }
-        if ($refusalIsFinding && $redirects !== RedirectPolicy::Untrusted) {
-            throw new \InvalidArgumentException('Only untrusted discovered targets can report a policy refusal as a finding.');
         }
     }
 
