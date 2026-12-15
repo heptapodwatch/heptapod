@@ -2,7 +2,7 @@
 //! the same method, URL, headers and body bytes from the same rendered alert.
 
 use heptapod_notify::RenderedAlert;
-use heptapod_notify::http::{ChannelRequest, Destination, SendAttempt, request};
+use heptapod_notify::http::{Destination, SendAttempt, request};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -71,20 +71,10 @@ fn builds_the_request_php_sent_for_every_channel_and_alert_shape() {
         let actual = request(alert, &destination, attempt).unwrap();
         let expected = &case.request;
         let name = format!("{} {}", case.channel, case.alert);
-        assert_eq!(
-            actual,
-            ChannelRequest {
-                method: if expected.method == "POST" {
-                    "POST"
-                } else {
-                    panic!("{name}: unexpected method")
-                },
-                url: expected.url.clone(),
-                headers: expected.headers.clone(),
-                body: expected.body.clone(),
-            },
-            "{name}"
-        );
+        assert_eq!(actual.method, expected.method, "{name} method");
+        assert_eq!(actual.url, expected.url, "{name} url");
+        assert_eq!(actual.headers, expected.headers, "{name} headers");
+        assert_eq!(actual.body, expected.body, "{name} body");
         channels.push(case.channel.clone());
     }
     channels.dedup();
@@ -103,4 +93,52 @@ fn builds_the_request_php_sent_for_every_channel_and_alert_shape() {
             "webhook"
         ]
     );
+}
+
+#[test]
+fn debug_output_never_shows_destination_or_request_secrets() {
+    let fixture: Fixture = serde_json::from_str(FIXTURE).unwrap();
+    for channel in ["telegram", "webhook"] {
+        let case = fixture
+            .requests
+            .iter()
+            .find(|case| case.channel == channel)
+            .unwrap();
+        let config = &fixture.channels[channel];
+        let destination: Destination =
+            serde_json::from_value(json!({"channel": channel, "config": config})).unwrap();
+        let variants = &fixture.alerts[&case.alert];
+        let alert = if channel == "webhook" {
+            &variants.machine
+        } else {
+            &variants.human
+        };
+        let attempt = SendAttempt {
+            destination_id: fixture.destination_id,
+            idempotency_key: &case.idempotency_key,
+            timestamp: fixture.timestamp,
+            multipart_boundary: &fixture.multipart_boundary,
+        };
+        let request = request(alert, &destination, attempt).unwrap();
+        let signature = request
+            .headers
+            .iter()
+            .find(|(name, _)| name == "Signature")
+            .map(|(_, value)| value.clone());
+        let debug = format!("{destination:?} {request:?}");
+        let secrets = [
+            "123:parity-bot",
+            "parity-webhook-secret",
+            "receiver-parity-value",
+            "cGFyaXR5",
+            "receiver.example",
+        ];
+        for secret in secrets.iter().copied().chain(signature.as_deref()) {
+            assert!(
+                !debug.contains(secret),
+                "{channel} Debug shows {secret}: {debug}"
+            );
+        }
+        assert!(debug.contains(channel), "{debug}");
+    }
 }

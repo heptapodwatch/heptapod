@@ -1,6 +1,13 @@
 //! HTTP notification channels: a rendered alert and a destination's configuration become the exact request PHP's
 //! channel drivers (`addons/channels/src`) send. Sending, the delivery guard, retries and the response
 //! interpretation stay with the caller. The transport sets `Host`, `Content-Length` and `User-Agent` itself.
+//!
+//! Caller contract:
+//! - `Destination::Webhook` takes the machine-readable `RenderedAlert` (check keys, ISO instants); every other
+//!   channel takes the human-readable one.
+//! - The sender sets `User-Agent` from PHP's `PublicRequestProfile`, as `GuardedDeliveryHttp` does.
+//! - `ChannelRequest.url` carries secrets (Telegram's bot token, webhook URLs): redact it in failure messages and
+//!   logs, like its headers and body.
 
 mod php;
 mod slack;
@@ -10,6 +17,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::fmt;
 use thiserror::Error;
 
 // https://core.telegram.org/bots/api#sendmessage
@@ -42,7 +50,7 @@ pub enum ChannelError {
 }
 
 /// A destination's stored channel configuration, keyed as PHP's channel keys and config schemas.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "channel", content = "config", rename_all = "camelCase")]
 pub enum Destination {
     Slack {
@@ -86,10 +94,40 @@ pub enum Destination {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+impl fmt::Debug for Destination {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Only the channel: URLs, tokens, secrets and header values are credentials.
+        let channel = match self {
+            Self::Slack { .. } => "slack",
+            Self::SlackWebhook { .. } => "slackWebhook",
+            Self::Discord { .. } => "discord",
+            Self::DiscordWebhook { .. } => "discordWebhook",
+            Self::GoogleChat { .. } => "googleChat",
+            Self::MicrosoftTeams { .. } => "microsoftTeams",
+            Self::Ntfy { .. } => "ntfy",
+            Self::Pushover { .. } => "pushover",
+            Self::Telegram { .. } => "telegram",
+            Self::Webhook { .. } => "webhook",
+        };
+        f.debug_struct("Destination")
+            .field("channel", &channel)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct WebhookHeader {
     pub name: String,
     pub value: String,
+}
+
+impl fmt::Debug for WebhookHeader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebhookHeader")
+            .field("name", &self.name)
+            .field("value", &"[redacted]")
+            .finish()
+    }
 }
 
 /// Per-attempt values of one delivery.
@@ -103,13 +141,30 @@ pub struct SendAttempt<'a> {
     pub multipart_boundary: &'a str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ChannelRequest {
     pub method: &'static str,
+    /// Secret-bearing: Telegram's bot token, webhook URLs.
     pub url: String,
     /// In PHP's order, without the transport's `Host`, `Content-Length` and `User-Agent`.
     pub headers: Vec<(String, String)>,
     pub body: String,
+}
+
+impl fmt::Debug for ChannelRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Deliberately omit url, header values and body: they carry tokens, secrets and signatures.
+        let header_names = self
+            .headers
+            .iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        f.debug_struct("ChannelRequest")
+            .field("method", &self.method)
+            .field("headers", &header_names)
+            .field("body_bytes", &self.body.len())
+            .finish_non_exhaustive()
+    }
 }
 
 const JSON: &str = "application/json";
