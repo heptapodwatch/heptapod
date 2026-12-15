@@ -26,6 +26,10 @@ async fn test_pool() -> Option<PgPool> {
     cfg.connect_pool().await.ok()
 }
 
+/// The tests share one database, and a take reads every approval in it: the first test's take (its clock a century ahead)
+/// would take the second test's approval, whose lease runs a day later. Each test holds this lock for its whole run.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// One approved delivery: a claim in Sending with its lease and an (opaque) encrypted payload.
 struct Approval {
     event_id: i64,
@@ -117,6 +121,7 @@ fn sent_at(at: DateTime<Utc>) -> SendOutcome {
 
 #[tokio::test]
 async fn takes_an_approval_once_and_records_its_outcome_only_on_the_taken_claim() {
+    let _serial = SERIAL.lock().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
@@ -188,6 +193,7 @@ async fn takes_an_approval_once_and_records_its_outcome_only_on_the_taken_claim(
 
 #[tokio::test]
 async fn leaves_an_approval_whose_lease_ran_out_to_php() {
+    let _serial = SERIAL.lock().await;
     let pool = test_pool()
         .await
         .expect("postgres heptapod_test unreachable");
