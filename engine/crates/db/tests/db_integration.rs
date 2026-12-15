@@ -886,7 +886,7 @@ async fn record_run_with(
     assert!(recorded.accepted);
 }
 
-/// The Lighthouse addon's outcome for an audit that ended with `code` (LighthouseCheck::execute in PHP).
+/// The Lighthouse check's outcome for an audit that ended with `code`.
 fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
     let mut outcome = CheckOutcome::new(
         RunResult::Errored,

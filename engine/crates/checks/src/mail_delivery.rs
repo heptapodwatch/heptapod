@@ -1,5 +1,5 @@
-//! Port of `addons/mail_delivery` (`MailDeliveryCheck::execute`, `DatabaseMailCanaryInbox::inbox` and `watch`): the
-//! relay records each canary mail that arrives, and this check compares the latest arrival with the expected interval
+//! The mail delivery check (`addons/mail_delivery`): PHP's `DatabaseMailCanaryInbox` records each canary mail the
+//! relay reports, and this check compares the latest arrival with the expected interval
 //! plus grace.
 
 use std::collections::BTreeMap;
@@ -77,8 +77,8 @@ pub struct MailDeliveryInbox {
     pub last_mail_at: Option<DateTime<Utc>>,
 }
 
-/// `MailDeliveryCheck::execute` once the inbox is read and watching recorded: `watching` is since when the check has
-/// been watching without a gap.
+/// The check's verdict once the inbox is read and watching recorded: `watching` is since when the check has been
+/// watching without a gap.
 pub fn evaluate_mail_delivery(
     inbox: &MailDeliveryInbox,
     watching: DateTime<Utc>,

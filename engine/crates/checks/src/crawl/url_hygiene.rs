@@ -167,7 +167,7 @@ impl BrowserUrl {
             .is_ok_and(|parsed| !parsed.username().is_empty() || parsed.password().is_some())
     }
 
-    /// Returns RFC 3986 `path[?query]` matching PHP `CrawlObserver::relative()`.
+    /// Returns RFC 3986 `path[?query]`.
     pub fn relative(raw: &str) -> String {
         let Ok(parsed) = Url::parse(raw) else {
             return raw.to_owned();

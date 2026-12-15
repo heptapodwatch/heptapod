@@ -51,7 +51,7 @@ final class EngineMessage
         'WHOIS lookup returned no response.' => 'causes.engine.whois_no_response',
         'WHOIS lookup timed out.' => 'causes.engine.whois_timeout',
         'WHOIS lookup failed.' => 'causes.engine.whois_failed',
-        // DnsResolverStatusException: the status is clamped to these values, so the family is closed.
+        // The dns_resolver_status error: the engine clamps the status to these values, so the family is closed.
         'DNS resolver returned SERVFAIL.' => 'causes.engine.dns_resolver_servfail',
         'DNS resolver returned REFUSED.' => 'causes.engine.dns_resolver_refused',
         'DNS resolver returned FORMERR.' => 'causes.engine.dns_resolver_formerr',
@@ -63,7 +63,7 @@ final class EngineMessage
         'Lighthouse audit did not complete.' => 'causes.engine.lighthouse_incomplete',
         'Lighthouse service returned HTTP 502.' => 'causes.engine.lighthouse_incomplete',
         'Lighthouse was busy; the audit did not run' => 'lighthouse.busy',
-        // Before it was fixed English, LighthouseBusyException carried the worker-locale text.
+        // Before it was fixed English, the lighthouse_busy error carried the worker-locale text.
         'Lighthouse war ausgelastet; das Audit wurde nicht ausgeführt' => 'lighthouse.busy',
     ];
 

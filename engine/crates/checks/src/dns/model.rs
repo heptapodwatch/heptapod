@@ -786,8 +786,7 @@ fn event_record(record: &DnsRecordMap) -> DnsRecordMap {
     cloned
 }
 
-/// Bounds `dns.records_changed` event payload to `MAX_EVENT_CHANGE_RECORDS` records,
-/// matching `DnsCheck::boundedChangesPayload`.
+/// Bounds `dns.records_changed` event payload to `MAX_EVENT_CHANGE_RECORDS` records.
 pub fn bounded_changes_payload(changes: &BTreeMap<String, DnsTypeChange>) -> Value {
     let total: usize = changes
         .values()

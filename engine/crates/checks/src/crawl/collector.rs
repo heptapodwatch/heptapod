@@ -826,7 +826,7 @@ impl<'a> CrawlCollector<'a> {
         let mut time_limit_reached = false;
         let mut retry_after: HashMap<String, String> = HashMap::new();
 
-        // 3. Check robots & exclusion on start URL (robots reported first, matching PHP rootOutcome).
+        // 3. Check robots & exclusion on start URL (robots reported first).
         let start_forced = forced.matches(&target_url);
         let start_robots_disallowed = config.respect_robots
             && !start_forced
@@ -979,7 +979,7 @@ impl<'a> CrawlCollector<'a> {
             }
         }
 
-        // 6. Validate root outcome (matching CrawlCollector::rootOutcome).
+        // 6. Validate root outcome.
         check_active(control).await?;
         if let Some(root_failure) = observer.root_failure.take() {
             return Err(CollectorError::TargetUnavailable {
@@ -1361,7 +1361,7 @@ impl<'a> CrawlCollector<'a> {
         check_active(control).await?;
 
         if let Some(failure) = result.failure {
-            // Failure path: mirrors CrawlFailureHandler + CrawlObserver::crawlFailed.
+            // Failure path.
             if failure.kind == FetchFailureKind::TooLarge {
                 let head_req = FetchRequest::new(&page.url)
                     .method("HEAD")
@@ -1452,7 +1452,7 @@ impl<'a> CrawlCollector<'a> {
             return Ok(Vec::new());
         }
 
-        // Fulfilled response path: mirrors CrawlResponseHandler.
+        // Fulfilled response path.
         let status = result.status.unwrap_or(0);
         if page.depth == 0 {
             observer.start_page_final_url = Some(final_url.clone());

@@ -451,7 +451,7 @@ pub fn parse_dns_response(
     require_authoritative: bool,
     nameserver: Option<&str>,
 ) -> Result<DnsLookupResult, DnsResolveError> {
-    // Check TC before response code, matching CheckedDig.php.
+    // Check TC before response code: a truncated answer is incomplete whatever its status.
     if response.truncation {
         return Err(DnsResolveError::Network(
             "DNS response was truncated.".to_owned(),

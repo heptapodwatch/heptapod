@@ -246,7 +246,7 @@ impl CrawlSettings {
             .collect()
     }
 
-    /// Combines legacy `exclude_patterns` and `do_not_crawl_urls`, matching `QueueCrawler::scopePatterns`.
+    /// Combines legacy `exclude_patterns` and `do_not_crawl_urls`.
     pub fn combined_excluded(&self) -> Vec<String> {
         let mut combined =
             Vec::with_capacity(self.exclude_patterns.len() + self.do_not_crawl_urls.len());
@@ -318,7 +318,7 @@ fn parse_string_list(
     Ok(out)
 }
 
-/// Computes `CrawlCollector`'s `config_fingerprint` HMAC-SHA256 using the primary app key.
+/// Computes the crawl `config_fingerprint`: HMAC-SHA256 using the primary app key.
 pub fn compute_config_fingerprint(
     primary_key: &[u8; 32],
     settings: &CrawlSettings,
@@ -345,7 +345,7 @@ pub fn compute_config_fingerprint(
     hmac_sha256_hex(primary_key, encoded.as_bytes())
 }
 
-/// Computes `CrawlCollector::targetFingerprint` HMAC-SHA256 over the WHATWG ASCII URL.
+/// Computes the crawl target fingerprint: HMAC-SHA256 over the WHATWG ASCII URL.
 pub fn compute_target_fingerprint(primary_key: &[u8; 32], url: &str) -> Result<String, String> {
     let parsed = Url::parse(url).map_err(|e| format!("invalid site URL for fingerprint: {e}"))?;
     hmac_sha256_hex(primary_key, parsed.as_str().as_bytes())

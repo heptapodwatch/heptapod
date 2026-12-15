@@ -1,4 +1,4 @@
-//! The Rust port against the cases addons/mail_delivery/tests/Feature/MailDeliveryParityTest.php runs against PHP.
+//! The mail delivery check against the shared cases in addons/mail_delivery/tests/Fixtures/parity.json.
 
 use std::sync::Arc;
 

@@ -648,7 +648,7 @@ impl PerformanceCheck {
     }
 }
 
-/// Linear interpolation matching PostgreSQL `percentile_cont` and PHP `PerformanceCheck::percentile`.
+/// Linear interpolation matching PostgreSQL `percentile_cont`.
 pub fn percentile_cont(sorted_samples: &[f64], fraction: f64) -> f64 {
     if sorted_samples.is_empty() {
         return 0.0;

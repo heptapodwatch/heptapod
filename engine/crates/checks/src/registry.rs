@@ -149,7 +149,7 @@ impl CheckRunner {
             context.acceptance_revision = Some(cron_current_revision(&self.pool, check_id).await?);
         }
 
-        // Match CheckExecutor.php:96-102 & SecretMinimum::tooShort(): refuse trimmed credential
+        // As PHP's SecretMinimum::tooShort() validates on save: refuse trimmed credential
         // values shorter than 4 chars before any outbound request (uptime payload & header names excluded).
         let has_short_secret = has_short_credential_in_config(&context.config)
             || context
@@ -696,7 +696,7 @@ impl CheckRunner {
         if let Some(refused) = context.policy_refusals.first()
             && let Some(RunOutcome::Completed(prev)) = outcome
         {
-            // One boundary owns policy refusal classification, matching CheckExecutor.php.
+            // One boundary owns policy refusal classification.
             let (key, params) = refused.policy_summary();
             let mut policy_outcome = CheckOutcome::new(RunResult::Errored, key, params, None);
             policy_outcome.evidence = prev.evidence;
@@ -735,7 +735,7 @@ impl CheckRunner {
         claim_token: Uuid,
         message: &str,
     ) -> Result<Option<RecordedRun>, CheckRunnerError> {
-        // PHP `CheckExecutor::failed` parity: only a started attempt of the current claim records, from its real start.
+        // Only a started attempt of the current claim records, from its real start.
         let run_started_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
             "SELECT run_started_at FROM checks WHERE id = $1 AND claim_token = $2",
         )

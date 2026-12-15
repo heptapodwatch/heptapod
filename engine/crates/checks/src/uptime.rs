@@ -238,7 +238,8 @@ impl MonitorOutageGuard for NoopMonitorOutageGuard {
     }
 }
 
-/// Redis-backed port of `MonitorOutageDetector` (burst ZSETs, cached verdict, and background control probes).
+/// Monitor outage detection (burst ZSETs, cached verdict, and background control probes); PHP's
+/// `MonitorOutageDetector` reads the same Redis keys for the System issue.
 #[derive(Debug, Clone)]
 pub struct RedisMonitorOutageGuard {
     redis: RedisConfig,
@@ -2096,7 +2097,7 @@ pub fn certificate_failure_summary(
         return tls_reason_summary(reason, &cert_result.hostname, None, None, None);
     }
 
-    // Match PHP CertificateFetchResult::failureSummary: DNS SANs only when SAN exists, else CN.
+    // DNS SANs only when SAN exists, else CN.
     let hosts: Vec<&str> = if !leaf.subject_alt_names.is_empty() {
         leaf.subject_alt_names
             .iter()

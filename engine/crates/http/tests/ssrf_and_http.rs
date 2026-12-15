@@ -1767,7 +1767,7 @@ async fn malformed_ca_file_fails_loud_and_tls_verification_and_tls_fetcher_class
 }
 
 // =========================================================================
-// 4. PacedHttpClient tests (PHP PacedHttpTest)
+// 4. PacedHttpClient tests
 // =========================================================================
 
 #[tokio::test]
