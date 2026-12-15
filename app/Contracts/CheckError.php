@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -14,7 +15,7 @@ final class CheckError extends Data
     /** Rows before the engine's error codes (RunErrorCode) stored a PHP class name; these are the ones a reader branches on. */
     private const array LegacyClassCodes = [
         'Heptapod\Contracts\ReclassifiedCheckError' => 'reclassified_check_error',
-        'Illuminate\Validation\ValidationException' => 'validation_failed',
+        ValidationException::class => 'validation_failed',
     ];
 
     /** @param string $code the engine's RunErrorCode (engine/crates/core/src/types.rs) */
