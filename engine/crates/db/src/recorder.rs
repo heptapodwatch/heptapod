@@ -1025,7 +1025,7 @@ impl DbResultRecorder {
             .as_ref()
             .is_some_and(|i| i.resolved_at.is_none());
         // A run that started before a catch-up it cannot confirm (in flight at the window's end) also
-        // gets its confirming rerun soon (`TransactionalResultRecorder`).
+        // gets its confirming rerun soon.
         let opened_or_changed = (incident_outcome.opened || incident_outcome.cause_changed)
             && inc_open
             && check_key != CheckKey::Uptime

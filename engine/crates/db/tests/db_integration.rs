@@ -758,7 +758,7 @@ async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
 }
 
 /// A run that started before a pending catch-up cannot confirm it; its recording brings the
-/// confirming rerun forward like an opening's (TransactionalResultRecorder).
+/// confirming rerun forward like an opening's.
 #[tokio::test]
 async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
     let _serial = serial().await;
