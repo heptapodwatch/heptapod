@@ -10,8 +10,6 @@ use Heptapod\Addons\Domain\DomainPersistence;
 use Heptapod\Addons\Domain\DomainSnapshot;
 use Heptapod\Addons\Domain\DomainUpcomingSource;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -27,6 +25,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\DomainStaging;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);
@@ -81,8 +82,8 @@ it('keeps the accepted registration baseline across raw retention', function ():
     foreach ([1, 2] as $second) {
         $this->travel($second)->seconds();
         $attempt = domainAttempt($check);
-        $store->stage($attempt, 'snapshot', [domainSnapshotRow()]);
-        $store->finalize(new RunReference($attempt->runId, $attempt->startedAt), $attempt->claimToken);
+        app(DomainStaging::class)->stage($attempt, 'snapshot', [domainSnapshotRow()]);
+        app(DomainStaging::class)->finalize(new RunReference($attempt->runId, $attempt->startedAt), $attempt->claimToken);
     }
     $baseline = DB::table('domain_snapshots')->orderByDesc('run_id')->value('run_id');
 
@@ -97,34 +98,34 @@ it('fences staging, finalization, rollback and repeated discard by attempt token
     $other = domainAttempt($check, 123);
     $store = app(CheckRegistry::class)->get(CheckKey::Domain)->persistence();
     $run = new RunReference(123, $context->startedAt->addSecond()->setMicrosecond(123456));
-    $store->finalize($run, $context->claimToken);
+    app(DomainStaging::class)->finalize($run, $context->claimToken);
     $store->discard(123, $context->claimToken);
     expect(DB::table('domain_snapshots')->count())->toBe(0);
-    $store->stage($context, 'snapshot', [domainSnapshotRow()]);
-    $store->stage($other, 'snapshot', [domainSnapshotRow()]);
-    expect(fn () => DB::transaction(function () use ($store, $run, $context): void {
-        $store->finalize($run, $context->claimToken);
+    app(DomainStaging::class)->stage($context, 'snapshot', [domainSnapshotRow()]);
+    app(DomainStaging::class)->stage($other, 'snapshot', [domainSnapshotRow()]);
+    expect(fn () => DB::transaction(function () use ($run, $context): void {
+        app(DomainStaging::class)->finalize($run, $context->claimToken);
         throw new RuntimeException('recorder rollback');
     }))->toThrow(RuntimeException::class, 'recorder rollback');
     expect(DB::table('domain_snapshots')->whereNotNull('run_ended_at')->count())->toBe(0);
-    $store->finalize($run, (string) Str::uuid());
+    app(DomainStaging::class)->finalize($run, (string) Str::uuid());
     expect(DB::table('domain_snapshots')->whereNotNull('run_ended_at')->count())->toBe(0);
-    $store->finalize($run, $other->claimToken);
-    $store->finalize($run, $other->claimToken);
+    app(DomainStaging::class)->finalize($run, $other->claimToken);
+    app(DomainStaging::class)->finalize($run, $other->claimToken);
     $store->discard(123, $context->claimToken);
     $store->discard(123, $context->claimToken);
     $store->discard(123, $other->claimToken);
     expect(DB::table('domain_snapshots')->count())->toBe(1)->and(DB::table('domain_snapshots')->value('run_ended_at'))->toContain('.123456');
-    expect(fn () => $store->stage($other, 'snapshot', [domainSnapshotRow()]))->toThrow(LogicException::class, 'Cannot stage an accepted');
-    expect(fn () => $store->finalize(new RunReference(123, $context->startedAt), $other->claimToken))->toThrow(LogicException::class);
-    expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => $store->stage($context, 'snapshot', []))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(DomainStaging::class)->stage($other, 'snapshot', [domainSnapshotRow()]))->toThrow(LogicException::class, 'Cannot stage an accepted');
+    expect(fn () => app(DomainStaging::class)->finalize(new RunReference(123, $context->startedAt), $other->claimToken))->toThrow(LogicException::class);
+    expect(fn () => app(DomainStaging::class)->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(DomainStaging::class)->stage($context, 'snapshot', []))->toThrow(InvalidArgumentException::class);
 });
 
 it('stores an empty registry status map as a JSON object, not a list', function (): void {
     $attempt = domainAttempt(domainCheckFor());
 
-    app(CheckRegistry::class)->get(CheckKey::Domain)->persistence()->stage($attempt, 'snapshot', [[...domainSnapshotRow(), 'domain_statuses' => []]]);
+    app(DomainStaging::class)->stage($attempt, 'snapshot', [[...domainSnapshotRow(), 'domain_statuses' => []]]);
 
     expect(DB::scalar("SELECT jsonb_typeof(snapshot->'domain_statuses') FROM domain_snapshots"))->toBe('object')
         ->and(DB::scalar("SELECT (snapshot->'domain_statuses')::text FROM domain_snapshots"))->toBe('{}');
@@ -144,7 +145,7 @@ it('replaces the operator registration baseline with a private-suffix snapshot t
 
     $check->site->update(['url' => 'https://www.re.co.com']);
     $record(static function (CheckContext $context): CheckOutcome {
-        app(DomainPersistence::class)->stage($context, 'snapshot', [[...domainSnapshotRow(), 'domain' => 're.co.com', 'registrar' => null, 'expires_at' => null,
+        app(DomainStaging::class)->stage($context, 'snapshot', [[...domainSnapshotRow(), 'domain' => 're.co.com', 'registrar' => null, 'expires_at' => null,
             'nameservers' => [], 'domain_statuses' => [], 'rdap_domain_response' => null, 'source' => null, 'server' => '', 'not_supported_reason' => 'private_suffix']]);
 
         return new CheckOutcome(RunResult::Succeeded, 'domain.private_suffix', ['domain' => 're.co.com', 'suffix' => 'co.com'], new DomainMetrics(null, null));

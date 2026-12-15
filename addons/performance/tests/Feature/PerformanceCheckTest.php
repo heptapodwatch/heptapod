@@ -7,8 +7,6 @@ use Heptapod\Actions\BuildAlertMailContext;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Addons\Performance\PerformanceMetrics;
 use Heptapod\Checks\CheckRunPresentations;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -35,6 +33,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../../../../tests/Support/NotificationChannels.php';
 require_once __DIR__.'/../../../../tests/Support/ActivityFeed.php';

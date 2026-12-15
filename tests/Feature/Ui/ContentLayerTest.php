@@ -7,8 +7,6 @@ use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AlertPreviewRenderer;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -29,6 +27,8 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../../Support/ActivityFeed.php';
 

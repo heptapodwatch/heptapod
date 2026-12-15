@@ -7,8 +7,6 @@ use GuzzleHttp\Psr7\Message;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Addons\Uptime\UptimeSummary;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -25,6 +23,8 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));

@@ -124,7 +124,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Known limit of the drift guard (tests/Arch/NotificationLockDrift.php): it sees explicit lock clauses only. A plain
  * UPDATE, DELETE or INSERT also locks rows (and an insert takes its foreign keys) without one, so bulk writes need review
- * against this hierarchy. Single-row writes outside a transaction (WakeUptimeRecoveries,
+ * against this hierarchy. Single-row writes outside a transaction (the uptime recovery wake, heptapod_wake_uptime_recovery;
  * EmitNotificationDigests::suppressArchivedSources) hold one row lock at a time and cannot cycle.
  *
  * Window deletion (HandleDeferredUptimeOpening::deletingWindow) locks its whole referential-action set up front: the window

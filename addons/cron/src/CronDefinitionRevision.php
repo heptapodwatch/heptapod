@@ -8,15 +8,6 @@ use Illuminate\Support\Facades\DB;
 
 final class CronDefinitionRevision
 {
-    public function current(int $checkId): int
-    {
-        // A parent without definition writes (including pre-migration parents) starts at revision zero.
-        /** @var int|null $revision */
-        $revision = DB::table('cron_definition_revisions')->where('check_id', $checkId)->value('revision');
-
-        return $revision ?? 0;
-    }
-
     /** Writers call inside their transaction, before taking any task locks. */
     public function lock(int $checkId): void
     {
@@ -31,11 +22,5 @@ final class CronDefinitionRevision
     {
         $this->lock($checkId);
         DB::table('cron_definition_revisions')->where('check_id', $checkId)->increment('revision');
-    }
-
-    public function serializeNext(int $checkId, bool $required): void
-    {
-        $this->lock($checkId);
-        DB::table('cron_definition_revisions')->where('check_id', $checkId)->update(['serialized_retry' => $required]);
     }
 }

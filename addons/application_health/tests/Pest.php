@@ -6,8 +6,6 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\ApplicationHealth\ApplicationHealthEvidence;
 use Heptapod\Addons\ApplicationHealth\ApplicationHealthMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -20,6 +18,8 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in(__DIR__.'/Feature');

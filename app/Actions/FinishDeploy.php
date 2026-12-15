@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * Records the end of a deploy: its grace now ends a minute after the finish, never later than the maximum fixed at the
  * start and never before the start (a clock that stepped back). It touches no delivery: the send-time hold (DeployGrace)
  * releases what it held at its next look, within a minute. A repeated finish changes nothing. A finish replaces an end the
- * checks found (EndDeploysFromChecks), but never extends the grace that end already shortened.
+ * checks found (heptapod_end_start_only_deploys), but never extends the grace that end already shortened.
  */
 final readonly class FinishDeploy
 {

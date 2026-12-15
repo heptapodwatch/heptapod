@@ -7,9 +7,6 @@ namespace Heptapod\Checks\Execution;
 use Carbon\CarbonImmutable;
 use Heptapod\Checks\CheckSchedule;
 use Heptapod\Checks\DatabaseClock;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Events\LiveSignal;
@@ -29,7 +26,7 @@ final readonly class ClaimService
     /** Outstanding manual attempts per heavy queue, so manual work cannot crowd out scheduled monitoring. */
     private const array ManualHeavyOutstanding = ['checks-crawl' => 2, 'checks-browser' => 1];
 
-    public function __construct(private CheckRegistry $registry, private ResultRecorder $recorder, private DatabaseClock $clock) {}
+    public function __construct(private CheckRegistry $registry, private DatabaseClock $clock) {}
 
     /**
      * The attempt of this check's queued or running run, read under the check's row lock (callers hold a transaction): a
@@ -88,9 +85,7 @@ final readonly class ClaimService
 
     private function queueOf(int $checkId): string
     {
-        $type = Check::query()->findOrFail($checkId)->type;
-
-        return in_array($type, $this->registry->keys(), true) ? $this->registry->get($type)->definition()->queue : 'checks-fast';
+        return $this->registry->get(Check::query()->findOrFail($checkId)->type)->definition()->queue;
     }
 
     public function revoke(Check $check): void
@@ -99,7 +94,7 @@ final readonly class ClaimService
             $query = Check::query()->whereKey($check->id);
             $query->getQuery()->lockForUpdate();
             $current = $query->firstOrFail();
-            if ($current->active_run_id !== null && $current->claim_token !== null && in_array($current->type, $this->registry->keys(), true)) {
+            if ($current->active_run_id !== null && $current->claim_token !== null) {
                 $this->registry->get($current->type)->persistence()?->discard($current->active_run_id, $current->claim_token);
             }
             $attempt = CheckRunAttempt::query()->with('actor')->where('claim_token', $current->claim_token)->first();
@@ -123,9 +118,9 @@ final readonly class ClaimService
         RunOrigin $origin = RunOrigin::Scheduled, ?int $actorTokenId = null): CheckRunAttempt
     {
         $checkId = $check->id;
-        $type = in_array($check->type, $this->registry->keys(), true) ? $this->registry->get($check->type) : null;
+        $type = $this->registry->get($check->type);
         if ($check->active_run_id !== null && $check->claim_token !== null) {
-            $type?->persistence()?->discard($check->active_run_id, $check->claim_token);
+            $type->persistence()?->discard($check->active_run_id, $check->claim_token);
         }
         $lost = 0;
         $lastLossStartedAt = $check->last_loss_started_at;
@@ -139,8 +134,8 @@ final readonly class ClaimService
                     $replaced->started_at, $replaced->actor?->name, outcome: RunPhase::Skipped, attemptId: $replaced->id);
             }
         }
-        $definition = $type?->definition();
-        $lease = ExecutionBudget::queuedLease($definition->timeout ?? ExecutionBudget::MaximumTimeout, $definition->queue ?? 'checks-fast');
+        $definition = $type->definition();
+        $lease = ExecutionBudget::queuedLease($definition->timeout, $definition->queue);
         $token = (string) Str::uuid();
         $nextRunAt = $check->next_run_at <= $at
             ? CheckSchedule::nextSlot($checkId, $check->interval_seconds, $at)
@@ -160,19 +155,12 @@ final readonly class ClaimService
 
         $check->update(['run_headers' => $headers === [] ? null : $headers]);
         $attempt = CheckRunAttempt::query()->create(['check_id' => $checkId, 'claim_token' => $token, 'phase' => RunPhase::Queued,
-            'queue' => $definition->queue ?? 'checks-fast', 'actor_user_id' => $actorUserId, 'actor_token_id' => $actorTokenId, 'origin' => $origin->value, 'requested_at' => now(),
+            'queue' => $definition->queue, 'actor_user_id' => $actorUserId, 'actor_token_id' => $actorTokenId, 'origin' => $origin->value, 'requested_at' => now(),
             'due_at' => $actorUserId === null ? min($check->next_run_at, now()) : now()]);
         $site = $check->site()->getQuery()->firstOrFail();
         LiveSignal::forRun('run.queued', $site, $checkId, $origin, actor: $attempt->actor?->name,
             queuePosition: CheckRunAttempt::query()->where('queue', $attempt->queue)->where('phase', RunPhase::Queued)->where('id', '<=', $attempt->id)->getQuery()->count(),
             attemptId: $attempt->id);
-
-        if (! $definition instanceof CheckDefinition) {
-            $at = CarbonImmutable::now('UTC');
-            $this->recorder->record(new RecordableRun($checkId, $token, $at, $at, null));
-
-            return $attempt;
-        }
 
         // The engine also picks the claim up on its next tick, so a lost notification only delays the run.
         DB::afterCommit(static function () use ($checkId): void {

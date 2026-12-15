@@ -7,8 +7,6 @@ use Heptapod\Actions\CreateApiToken;
 use Heptapod\Actions\RequestCheckRun;
 use Heptapod\Addons\Cron\CronMetrics;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -24,6 +22,8 @@ use Heptapod\Testing\ApiSpec;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));

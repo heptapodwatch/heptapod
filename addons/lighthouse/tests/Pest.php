@@ -3,8 +3,6 @@
 declare(strict_types=1);
 
 use Database\Seeders\Support\ReviewOutcomes;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -16,6 +14,8 @@ use Heptapod\Models\CheckRun;
 use Heptapod\Models\Site;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in(__DIR__.'/Feature');

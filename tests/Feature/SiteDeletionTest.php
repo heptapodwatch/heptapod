@@ -3,9 +3,8 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\CreateApiToken;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CronTaskStore;
@@ -29,6 +28,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
@@ -182,7 +183,7 @@ it('lets a run started before the deletion request record nothing, during and af
     purgeSlice($site->id, seconds: 0);
     $runs = DB::table('check_runs')->count();
     $events = DB::table('events')->count();
-    $recorded = app(TransactionalResultRecorder::class)->record(new RecordableRun($uptime->id, $running->claimToken, $running->startedAt, now()->toImmutable(), null));
+    $recorded = app(ResultRecorder::class)->record(new RecordableRun($uptime->id, $running->claimToken, $running->startedAt, now()->toImmutable(), ReviewOutcomes::uptime($running, 0.2, 200)));
 
     expect(DB::table('check_run_attempts')->where('check_id', $uptime->id)->pluck('claim_token')->all())->toBe([$running->claimToken])
         ->and($recorded->accepted)->toBeFalse()
@@ -192,7 +193,7 @@ it('lets a run started before the deletion request record nothing, during and af
     purgeSlice($site->id);
 
     expect(Site::query()->find($site->id))->toBeNull()
-        ->and(app(TransactionalResultRecorder::class)->record(new RecordableRun($uptime->id, $running->claimToken, $running->startedAt, now()->toImmutable(), null))->accepted)
+        ->and(app(ResultRecorder::class)->record(new RecordableRun($uptime->id, $running->claimToken, $running->startedAt, now()->toImmutable(), ReviewOutcomes::uptime($running, 0.2, 200)))->accepted)
         ->toBeFalse();
 });
 

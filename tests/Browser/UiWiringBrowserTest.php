@@ -6,8 +6,6 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\ReviewStatesSeeder;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
@@ -25,6 +23,8 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Vite;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/Support/NavigationTrace.php';
 require_once __DIR__.'/../Support/EngineRuns.php';

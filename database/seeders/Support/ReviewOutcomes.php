@@ -47,6 +47,7 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SuppressionComponent;
 use Heptapod\Contracts\SuppressionSubject;
 use Heptapod\Models\Check;
+use Tests\Support\Recording\Staging\RunStaging;
 
 /**
  * Synthetic results for the review fixtures, shaped as the engine records them: each builder stages the addon datasets
@@ -366,8 +367,8 @@ final class ReviewOutcomes
     private static function stage(CheckContext $context, string $dataset, array $rows): void
     {
         $type = Check::query()->findOrFail($context->checkId)->type;
-        $persistence = app(CheckRegistry::class)->get($type)->persistence() ?? throw new \LogicException('Review check requires an addon persistence contract.');
+        $staging = app(RunStaging::Types[$type->value] ?? throw new \LogicException('Review check requires addon staging.'));
         /** @var list<array<string, mixed>> $rows Addon dataset rows are keyed by field name. */
-        $persistence->stage($context, $dataset, $rows);
+        $staging->stage($context, $dataset, $rows);
     }
 }

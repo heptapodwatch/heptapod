@@ -12,7 +12,6 @@ use Heptapod\Actions\UpdateCheckConfig;
 use Heptapod\Actions\UpdateSite;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Events\EventFlapGroups;
@@ -161,8 +160,8 @@ test('only the capability definitions read roles', function (): void {
     }
 });
 
-// Validate on write, tolerate on read: the previous release must read the metrics this one records.
-test('only the recorder validates stored metrics against their schema', function (): void {
+// Validate on write (the engine's recorder), tolerate on read: the previous release must read the metrics this one records.
+test('no PHP code validates stored metrics against their schema', function (): void {
     $root = dirname(__DIR__, 2);
     foreach ([$root.'/app', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory)) as $file) {
@@ -172,14 +171,27 @@ test('only the recorder validates stored metrics against their schema', function
             $source = file_get_contents($file->getPathname());
             expect($source)->not->toBeFalse();
             if (preg_match('/->validateValues\s*\(/', $source) === 1) {
-                expect(substr($file->getPathname(), strlen($root) + 1))->toBeIn(['app/Checks/Recording/TransactionalResultRecorder.php', 'app/Contracts/Schema/Schema.php']);
+                expect(substr($file->getPathname(), strlen($root) + 1))->toBe('app/Contracts/Schema/Schema.php');
             }
         }
     }
 });
 
+// The test recorder and the addon staging live in tests/Support (autoload-dev): a --no-dev production image has no Tests
+// classes. Dev-only demo and review seeders may use them; DatabaseSeeder is reachable from production (its demo email).
+arch('production code never uses test support', function (string $target): void {
+    expect($target)->not->toUse('Tests');
+})->with(['Heptapod', ...$addonPrefixes, DatabaseSeeder::class]);
+
+// The deployment proofs run their PHP inside the production app container, so they may not name a Tests class either.
+test('deployment proofs never use test support', function (): void {
+    foreach (glob(__DIR__.'/../Deployment/*.php') ?: [] as $file) {
+        expect(preg_match('/(?<!\w)Tests\\\\/', (string) file_get_contents($file)))->toBe(0, basename($file).' uses a Tests class the production image does not autoload.');
+    }
+});
+
 arch('storage and presentation share the credential redaction context')
-    ->expect([TransactionalResultRecorder::class, CauseSummary::class, EventPresenter::class, NotificationMessage::class, SiteDetailReader::class])
+    ->expect([CauseSummary::class, EventPresenter::class, NotificationMessage::class, SiteDetailReader::class])
     ->toUse(RedactionContext::class);
 
 // One target per dataset row: Pest's not->toUse over an array of targets fails only when every target uses the dependency.

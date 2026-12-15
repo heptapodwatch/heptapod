@@ -5,13 +5,9 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\RequestSiteDeletion;
 use Heptapod\Addons\Crawl\CrawlPersistence;
-use Heptapod\Addons\Crawl\LinkClassificationPolicy;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -38,10 +34,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\CrawlStaging;
 
 require_once __DIR__.'/../../../../tests/Support/NotificationChannels.php';
 require_once __DIR__.'/../../../../tests/Support/EngineRuns.php';
@@ -138,19 +136,19 @@ it('fences staged findings and rolls back publication while retaining accepted b
     $store = app(CrawlPersistence::class);
     crawlOutcome($context);
     $run = new RunReference($context->runId, CarbonImmutable::parse('2026-10-02T12:00:00.123456Z'));
-    $store->finalize($run, (string) Str::uuid());
+    app(CrawlStaging::class)->finalize($run, (string) Str::uuid());
     expect($store->baseline($check->id))->toBeNull();
     try {
-        DB::transaction(function () use ($store, $run, $context): void {
-            $store->finalize($run, $context->claimToken);
+        DB::transaction(function () use ($run, $context): void {
+            app(CrawlStaging::class)->finalize($run, $context->claimToken);
             throw new RuntimeException('rollback');
         });
     } catch (RuntimeException $exception) {
         expect($exception->getMessage())->toBe('rollback');
     }
     expect($store->baseline($check->id))->toBeNull();
-    $store->finalize($run, $context->claimToken);
-    $store->finalize($run, $context->claimToken);
+    app(CrawlStaging::class)->finalize($run, $context->claimToken);
+    app(CrawlStaging::class)->finalize($run, $context->claimToken);
     $store->discard($context->runId, $context->claimToken);
     expect($store->baseline($check->id)['run_id'])->toBe($context->runId)
         ->and(DB::table('crawl_snapshots')->value('run_ended_at'))->toContain('.123456');
@@ -159,9 +157,9 @@ it('fences staged findings and rolls back publication while retaining accepted b
     crawlOutcome($next);
     $store->discard($next->runId, $next->claimToken);
     $store->discard($next->runId, $next->claimToken);
-    $store->finalize(new RunReference($next->runId, $next->startedAt), $next->claimToken);
+    app(CrawlStaging::class)->finalize(new RunReference($next->runId, $next->startedAt), $next->claimToken);
     expect(DB::table('crawl_snapshots')->count())->toBe(1);
-    expect(fn () => $store->stage($next, 'other', [[]]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(CrawlStaging::class)->stage($next, 'other', [[]]))->toThrow(InvalidArgumentException::class);
 });
 
 /** @param list<string> $ignored */
@@ -414,22 +412,6 @@ it('exports only the selected broken-link findings view and labels it', function
     expect($history)->toContain('/missing-internal', '/missing-nested');
 });
 
-it('preserves original row indexes when validating batched findings', function (): void {
-    $check = crawlCheck(config: ['respect_robots' => false, 'max_depth' => 0]);
-    recordCrawl($check);
-    $artifact = app(CrawlPersistence::class)->baseline($check->id)['artifact'];
-    $rows = [...$artifact->privateStorage(), 'evaluated_finding_ids' => array_fill(0, 1001, str_repeat('a', 64))];
-    $rows['evaluated_finding_ids'][1000] = 'invalid';
-    $context = ClaimedRun::start($check);
-    try {
-        app(CrawlPersistence::class)->stage($context, 'artifact', [$rows]);
-        $this->fail('The invalid later row must be rejected.');
-    } catch (ValidationException $exception) {
-        expect(array_keys($exception->errors()))->toBe(['evaluated_finding_ids.1000']);
-    }
-    expect(DB::table('crawl_snapshots')->where('run_id', $context->runId)->exists())->toBeFalse();
-});
-
 it('names the classification of every exported broken-links and mixed-content row', function (): void {
     $snapshotFor = function (CheckKey $type): array {
         $check = Check::factory()->create(['type' => $type]);
@@ -462,31 +444,6 @@ it('names the classification of every exported broken-links and mixed-content ro
             ['http://cdn.example.test/a.png', 'broken'], ['https://export.example.test/blocked', 'not_verifiable'],
         ]);
     });
-});
-
-it('rejects oversized crawl artifacts at the persistence boundary', function (): void {
-    $site = Site::factory()->create(['url' => 'https://bounded-crawl.example.test']);
-    $check = Check::factory()->for($site)->create(['type' => CheckKey::BrokenLinks]);
-    $oversizedUrl = 'https://bounded-crawl.example.test/'.str_repeat('a', 9000);
-    $artifact = [
-        'evaluated_finding_ids' => [],
-        'site_url' => 'https://bounded-crawl.example.test',
-        'target_fingerprint' => str_repeat('a', 64),
-        'config_fingerprint' => str_repeat('b', 64),
-        'classification_policy_version' => LinkClassificationPolicy::VERSION,
-        'collected_at' => now()->toIso8601String(),
-        'truncated' => false,
-        'observed_urls' => [$oversizedUrl],
-        'observed_pages' => [],
-        'discovered_urls' => [],
-        'discovery_complete' => true,
-        'notes' => [],
-        'settings' => ['max_pages' => 100],
-        'urls' => [],
-        'mixed_content' => [],
-    ];
-    expect(fn () => app(CrawlPersistence::class)->stage(ClaimedRun::start($check), 'artifact', [$artifact]))
-        ->toThrow(ValidationException::class);
 });
 
 it('bounds first-seen history to the exported historical crawl snapshot', function (): void {
@@ -546,7 +503,7 @@ it('leaves no crawl row of a deleted site, nor of a crawl still running during t
     $outcome = crawlOutcome($live, ['https://fixtures.test/crawl-addon/missing' => [404]]);
     app(RequestSiteDeletion::class)($check->site);
 
-    $recorded = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $live->claimToken, $live->startedAt, $live->startedAt->addSecond(), $outcome));
+    $recorded = app(ResultRecorder::class)->record(new RecordableRun($check->id, $live->claimToken, $live->startedAt, $live->startedAt->addSecond(), $outcome));
     app()->call(Queue::pushed(PurgeDeletedSite::class)->sole()->handle(...));
 
     expect($recorded->accepted)->toBeFalse()

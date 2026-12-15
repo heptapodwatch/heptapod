@@ -13,7 +13,7 @@ namespace Tests\Arch;
 final class NotificationLockDrift
 {
     /** @var list<string> */
-    public const array Roots = ['app/Actions', 'app/Events/Notifications', 'app/SystemHealth', 'app/Incidents', 'app/Checks/Recording', 'addons/channels'];
+    public const array Roots = ['app/Actions', 'app/Events/Notifications', 'app/SystemHealth', 'app/Incidents', 'addons/channels'];
 
     public const string Hierarchy = 'app/Events/Notifications/NotificationLocks.php';
 

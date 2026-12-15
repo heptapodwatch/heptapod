@@ -10,9 +10,6 @@ use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\RecordedRun;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
@@ -43,6 +40,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as DomainEvents;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\RecordedRun;
+use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\RunStaging;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
@@ -64,7 +65,7 @@ function recordObservation(Check $check, CheckOutcome|NoResultReason $outcome, C
 {
     $context = ClaimedRun::start($check, $at->subSecond());
 
-    return app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $at, $outcome));
+    return app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $at, $outcome));
 }
 
 dataset('recorder transitions', [
@@ -177,31 +178,13 @@ it('fences stale and duplicate results without clearing the replacement slot', f
     $check = Check::factory()->create();
     $at = CarbonImmutable::now();
     $replacement = ClaimedRun::start($check, $at->subSecond())->claimToken;
-    $recorder = app(TransactionalResultRecorder::class);
+    $recorder = app(ResultRecorder::class);
     $stale = $recorder->record(new RecordableRun($check->id, (string) Str::uuid(), $at->subSecond(), $at, recorderOutcome(RunResult::Failed)));
     expect($stale->accepted)->toBeFalse()->and($check->fresh()->claim_token)->toBe($replacement);
     $accepted = $recorder->record(new RecordableRun($check->id, $replacement, $at->subSecond(), $at, recorderOutcome(RunResult::Succeeded)));
     $duplicate = $recorder->record(new RecordableRun($check->id, $replacement, $at->subSecond(), $at, recorderOutcome(RunResult::Failed)));
     expect($accepted->accepted)->toBeTrue()->and($duplicate->accepted)->toBeFalse();
     expect(CheckRun::query()->count())->toBe(1)->and(Event::query()->count())->toBe(1);
-});
-
-it('rejects an unclassified null outcome without accepting the attempt or changing history', function (): void {
-    $check = Check::factory()->create();
-    $context = ClaimedRun::start($check);
-    $before = $check->refresh()->getRawOriginal();
-    $attempt = CheckRunAttempt::query()->where('claim_token', $context->claimToken)->sole();
-    $attemptBefore = $attempt->getRawOriginal();
-
-    expect(fn () => app(TransactionalResultRecorder::class)->record(new RecordableRun(
-        $check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now(), null,
-    )))->toThrow(LogicException::class, 'A no-result attempt must carry a classified reason.');
-
-    expect($check->refresh()->getRawOriginal())->toBe($before)
-        ->and($attempt->refresh()->getRawOriginal())->toBe($attemptBefore)
-        ->and(CheckRun::query()->count())->toBe(0)
-        ->and(Event::query()->count())->toBe(0)
-        ->and(Incident::query()->count())->toBe(0);
 });
 
 it('records invalid metrics as an engine error with the exact validation field', function (): void {
@@ -228,7 +211,7 @@ it('discards inactive queued results and preserves existing history', function (
     } else {
         $check->site->update(['paused_at' => $at, $flag => $at]);
     }
-    $discarded = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $pending->claimToken,
+    $discarded = app(ResultRecorder::class)->record(new RecordableRun($check->id, $pending->claimToken,
         $at, $at->addSecond(), recorderOutcome(RunResult::Succeeded)));
     expect($discarded->accepted)->toBeFalse()->and($check->fresh()->claim_token)->toBeNull();
     expect(CheckRun::query()->count())->toBe(1)->and(Event::query()->count())->toBe(2)
@@ -240,7 +223,7 @@ it('discards a result when its site has been deleted', function (): void {
     $check = Check::factory()->create(['claim_token' => (string) Str::uuid()]);
     $at = CarbonImmutable::now();
     $check->site->delete();
-    $recorded = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $check->claim_token, $at, $at, recorderOutcome(RunResult::Failed)));
+    $recorded = app(ResultRecorder::class)->record(new RecordableRun($check->id, $check->claim_token, $at, $at, recorderOutcome(RunResult::Failed)));
     expect($recorded->accepted)->toBeFalse()->and(CheckRun::query()->count())->toBe(0)->and(Event::query()->count())->toBe(0);
 });
 
@@ -253,7 +236,7 @@ it('uses the current threshold without rewriting the outcome of a config edit mi
     $token = $pending->claimToken;
     $check->update(['failure_threshold' => 1, 'config' => $schema->validateConfig(['look_for_string' => 'new assertion']), 'interval_seconds' => 300]);
     $at = CarbonImmutable::now();
-    app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $token, $at->subSecond(), $at, $outcome));
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $token, $at->subSecond(), $at, $outcome));
     expect(Incident::query()->sole()->evidence['evidence']['status_code'])->toBe(418)
         ->and($check->fresh()->interval_seconds)->toBe(300)->and($check->fresh()->failure_threshold)->toBe(1)
         ->and($check->fresh()->config['look_for_string'])->toBe('new assertion');
@@ -368,7 +351,7 @@ function acceptAddonObservation(Check $check): RecordedRun
     $context = addonRecorderContext($check);
     $outcome = addonOutcome($check, $context);
 
-    return app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
+    return app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 }
 
 function recorderCronTask(Check $check, string $name): CronCheck
@@ -438,7 +421,7 @@ it('rejects an addon event subject belonging to another check', function (): voi
         new AddonEvent($event->type, $event->dedupeKey, $event->version, $event->payload,
             new SuppressionSubject($foreign->id, SuppressionComponent::Cron, $task->id)),
     ]);
-    expect(fn () => app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $bad)))
+    expect(fn () => app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $bad)))
         ->toThrow(InvalidArgumentException::class, 'another check');
     expect(CheckRun::query()->count())->toBe(0)->and(Event::query()->count())->toBe(0)
         ->and(DB::table('cron_run_tasks')->whereNotNull('run_ended_at')->count())->toBe(0)
@@ -459,7 +442,7 @@ it('finalizes only accepted attempt artifacts in the recorder transaction', func
     app(ClaimService::class)->revoke($check);
     $accepted = addonRecorderContext($check, $stale->runId);
     $outcome = addonOutcome($check, $accepted);
-    $recorder = app(TransactionalResultRecorder::class);
+    $recorder = app(ResultRecorder::class);
     expect($recorder->record(new RecordableRun($check->id, $stale->claimToken, $stale->startedAt, $stale->startedAt->addSecond(), $staleOutcome))->accepted)->toBeFalse();
     expect(DB::table($table)->whereNotNull('run_ended_at')->count())->toBe(0);
     DB::beginTransaction();
@@ -474,15 +457,15 @@ it('finalizes only accepted attempt artifacts in the recorder transaction', func
     $recorded = $recorder->record(new RecordableRun($check->id, $accepted->claimToken, $accepted->startedAt, $accepted->startedAt->addSecond(), $outcome));
     expect($recorded->accepted)->toBeTrue();
     $reference = new RunReference($accepted->runId, $accepted->startedAt->addSecond());
-    $type->persistence()->finalize($reference, $accepted->claimToken);
-    $type->persistence()->finalize($reference, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($reference, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($reference, $accepted->claimToken);
     $type->persistence()->discard($stale->runId, $stale->claimToken);
     $type->persistence()->discard($stale->runId, $stale->claimToken);
     $type->persistence()->discard($accepted->runId, $accepted->claimToken);
     $type->persistence()->discard($accepted->runId, $accepted->claimToken);
     $absent = new RunReference($accepted->runId + 100000, $reference->endedAt);
-    $type->persistence()->finalize($absent, $accepted->claimToken);
-    $type->persistence()->finalize($absent, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($absent, $accepted->claimToken);
+    app(RunStaging::Types[$key->value])->finalize($absent, $accepted->claimToken);
     $type->persistence()->discard($absent->id, $accepted->claimToken);
     $type->persistence()->discard($absent->id, $accepted->claimToken);
     expect(DB::table($table)->count())->toBe(1)

@@ -15,6 +15,7 @@ use Heptapod\Testing\ApiSpec;
 use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Recording\Staging\DnsStaging;
 
 beforeEach(function (): void {
     app()->singleton(ApiSpec::class);
@@ -46,7 +47,7 @@ it('discards staged addon data belonging to a revoked claim', function (): void 
     $runId = (int) DB::scalar("SELECT nextval('check_runs_id_seq')");
     $check->update(['active_run_id' => $runId, 'run_started_at' => $at]);
     $context = new CheckContext($check->site_id, $check->id, $runId, $check->claim_token, $check->site->url, $at, $at->addMinute(), $check->executionConfig(), []);
-    app(CheckRegistry::class)->get(CheckKey::Dns)->persistence()->stage($context, 'snapshot', [[
+    app(DnsStaging::class)->stage($context, 'snapshot', [[
         'dns_records' => [], 'raw_dns_records' => [], 'normalized_records' => [], 'issues' => [],
         'authoritative_nameservers' => [], 'baseline_generation' => 0, 'expected' => [],
     ]]);

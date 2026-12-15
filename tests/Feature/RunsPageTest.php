@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\RunPhase;
@@ -22,6 +20,8 @@ use Heptapod\Queries\CheckRunsReader;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/EngineRuns.php';
 

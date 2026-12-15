@@ -19,6 +19,7 @@ use Heptapod\Models\Site;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Recording\Staging\RunStaging;
 
 /** Check-detail review data for the attention scenario; requires DemoSeeder's demo-01 and demo-09 sites. */
 final class CheckDetailReviewSeeder extends Seeder
@@ -204,9 +205,8 @@ final class CheckDetailReviewSeeder extends Seeder
         $context = new CheckContext($check->site_id, $check->id, $run->id, $token, $site->url,
             $run->started_at ?? throw new \LogicException('Review run has no start time.'),
             $run->ended_at->addMinute(), $check->executionConfig(), []);
-        $persistence = app(CheckRegistry::class)->get($check->type)->persistence()
-            ?? throw new \LogicException('Review check requires an addon persistence contract.');
-        $persistence->stage($context, $dataset, [$row]);
-        $persistence->finalize(new RunReference($run->id, $run->ended_at), $token);
+        $staging = app(RunStaging::Types[$check->type->value] ?? throw new \LogicException('Review check requires addon staging.'));
+        $staging->stage($context, $dataset, [$row]);
+        $staging->finalize(new RunReference($run->id, $run->ended_at), $token);
     }
 }

@@ -7,9 +7,6 @@ use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\Dns\DnsPersistence;
 use Heptapod\Addons\Dns\ResetDnsBaseline;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -28,6 +25,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);
@@ -242,7 +241,7 @@ it('applies baseline resets to the next poll even when a pre-reset observation f
     expect($outcome->result)->toBe(RunResult::Failed)->and($outcome->events)->toHaveCount(1);
 
     app(ResetDnsBaseline::class)($check->id);
-    $accepted = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, CarbonImmutable::now(), $outcome));
+    $accepted = app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, CarbonImmutable::now(), $outcome));
     expect($accepted->accepted)->toBeTrue();
     // The in-flight outcome remains valid; reset affects the next evaluation, not this event.
     expect(Event::query()->where('type', 'dns.records_changed')->count())->toBe(1);
@@ -292,7 +291,7 @@ it('rejects a stale DNS observation without publishing its baseline or change ev
     $again = ReviewOutcomes::dns($context, 'example.com', dnsReplies(), ['ns.fixture.example']);
     expect($outcome->events)->toHaveCount(1)->and($again->events[0]->dedupeKey)->toBe($outcome->events[0]->dedupeKey);
     $check->update(['claim_token' => (string) Str::uuid(), 'active_run_id' => $context->runId, 'run_started_at' => $context->startedAt]);
-    $accepted = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at->addSecond(), $outcome));
+    $accepted = app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at->addSecond(), $outcome));
     app(DnsPersistence::class)->discard($context->runId, $context->claimToken);
     expect($accepted->accepted)->toBeFalse();
     expect(app(DnsPersistence::class)->baseline($check->id))->toBe($old);

@@ -9,11 +9,7 @@ use Heptapod\Actions\DisableCheck;
 use Heptapod\Actions\FetchSiteIcon;
 use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
@@ -22,7 +18,6 @@ use Heptapod\Models\Client;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Testing\ClaimedRun;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -315,19 +310,24 @@ echo "PASS: Owner check enable persists and redirects to the canonical HTTPS ori
 $tlsProofStarted = now()->subSecond();
 $tlsProofSite = null;
 try {
-    // The engine classifies TLS failures (its own tests); this proves the recorded cause reaches the public-Host detail.
-    // One transaction: the engine sees no claim of these checks, only their recorded results.
+    // The engine classifies and records TLS failures (its own tests); this proves a recorded cause reaches the public-Host
+    // detail. The run rows and check columns are written as the engine's recorder stores them (the production image has no
+    // test recorder). One transaction: the engine never claims these checks, it only sees their results.
     $tlsProofSite = DB::transaction(function () use ($clientRecord): Site {
         $created = app(CreateSite::class)($clientRecord->id, ['url' => 'https://outbound.fixture.test/clarity-tls', 'friendly_name' => 'OPS TLS clarity', 'checks' => ['certificate_health', 'uptime']]);
         foreach ($created->checks as $tlsCheck) {
-            $claim = ClaimedRun::start($tlsCheck, now()->subSecond());
+            $startedAt = now()->subSecond()->toImmutable();
+            [$started, $ended] = [$startedAt->format('Y-m-d H:i:s.uP'), now()->format('Y-m-d H:i:s.uP')];
             $metrics = $tlsCheck->type === CheckKey::Uptime
-                ? new UptimeMetrics(null, null, null, null, null, null, array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null), $claim->startedAt->toIso8601String())
+                ? new UptimeMetrics(null, null, null, null, null, null, array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null), $startedAt->toIso8601String())
                 : new CertificateMetrics(null, null, false);
-            $recorded = app(ResultRecorder::class)->record(new RecordableRun($tlsCheck->id, $claim->claimToken, $claim->startedAt, now(), new CheckOutcome(RunResult::Failed,
-                'causes.tls.name_mismatch_subject', ['host' => 'outbound.fixture.test', 'subject' => 'fixtures.test'], $metrics, availabilityFailure: AvailabilityFailure::Tls)));
-            verify($recorded->accepted, 'TLS clarity run was not accepted');
-            $tlsCheck->refresh()->update(['next_run_at' => now()->addDay()]);
+            $summary = ['summary' => 'causes.tls.name_mismatch_subject', 'summary_params' => json_encode(['host' => 'outbound.fixture.test', 'subject' => 'fixtures.test'], JSON_THROW_ON_ERROR)];
+            $runId = DB::table('check_runs')->insertGetId(['check_id' => $tlsCheck->id, 'check_type' => $tlsCheck->type->value, 'result' => RunResult::Failed->value,
+                'started_at' => $started, 'ended_at' => $ended, ...$summary, 'metrics' => json_encode($metrics->toArray(), JSON_THROW_ON_ERROR),
+                'evidence' => json_encode(['availability_failure' => 'tls', 'verified_nothing' => false], JSON_THROW_ON_ERROR)]);
+            DB::table('checks')->where('id', $tlsCheck->id)->update(['latest_run_result' => RunResult::Failed->value, 'latest_run_id' => $runId,
+                'latest_run_started_at' => $started, 'latest_run_ended_at' => $ended, ...$summary, 'failing_since' => $started,
+                'consecutive_failures' => 1, 'first_result_at' => $ended, 'next_run_at' => now()->addDay()->format('Y-m-d H:i:s.uP')]);
         }
 
         return $created;

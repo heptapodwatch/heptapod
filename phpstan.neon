@@ -15,6 +15,7 @@ parameters:
         - config/
         - database/
         - routes/
+        - tests/Support/Recording/
     excludePaths:
         - .worktrees/*
         - addons/*/tests/*

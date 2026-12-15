@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Heptapod\Checks\Recording;
+namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckOutcome;
@@ -15,7 +15,6 @@ final readonly class RecordableRun
         public string $claimToken,
         public CarbonImmutable $startedAt,
         public CarbonImmutable $endedAt,
-        public CheckOutcome|NoResultReason|null $outcome,
-        public ?int $acceptanceRevision = null,
+        public CheckOutcome|NoResultReason $outcome,
     ) {}
 }

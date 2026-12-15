@@ -14,6 +14,7 @@ use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\Staging\ApplicationHealthStaging;
 
 require_once __DIR__.'/../Pest.php';
 
@@ -21,7 +22,7 @@ require_once __DIR__.'/../Pest.php';
 function stageApplicationHealth(Check $check, CheckContext $context): void
 {
     $id = app(ApplicationHealthPersistence::class)->components($check->id, ['DiskSpace'])[hash('sha256', 'DiskSpace')]['id'];
-    app(CheckRegistry::class)->get(CheckKey::ApplicationHealth)->persistence()->stage($context, 'components', [['components' => [[
+    app(ApplicationHealthStaging::class)->stage($context, 'components', [['components' => [[
         'snapshot' => ['id' => $id, 'name' => 'DiskSpace', 'label' => 'Disk space', 'status' => 'ok', 'notificationMessage' => 'Disk usage at 70%',
             'shortSummary' => '70%', 'meta' => ['disk_space_used_percentage' => 70], 'latest_result' => 'succeeded', 'unresolved_result' => null],
         'change_identity' => hash('sha256', 'ok'),
@@ -36,19 +37,19 @@ it('isolates attempts and makes publication transactional and idempotent', funct
     stageApplicationHealth($check, $other);
     $run = new RunReference($first->runId, CarbonImmutable::parse('2026-10-01T12:00:00.123456Z'));
     $store = app(CheckRegistry::class)->get(CheckKey::ApplicationHealth)->persistence();
-    $store->finalize($run, (string) Str::uuid());
+    app(ApplicationHealthStaging::class)->finalize($run, (string) Str::uuid());
     expect(DB::table('application_health_components')->value('snapshot'))->toBeNull();
-    expect(function () use ($store, $run, $first): void {
-        DB::transaction(function () use ($store, $run, $first): void {
-            $store->finalize($run, $first->claimToken);
+    expect(function () use ($run, $first): void {
+        DB::transaction(function () use ($run, $first): void {
+            app(ApplicationHealthStaging::class)->finalize($run, $first->claimToken);
             throw new RuntimeException('recorder rollback');
         });
     })->toThrow(RuntimeException::class, 'recorder rollback');
     expect(DB::table('application_health_components')->value('snapshot'))->toBeNull()
         ->and(DB::table('application_health_snapshots')->whereNotNull('run_ended_at')->count())->toBe(0);
 
-    $store->finalize($run, $other->claimToken);
-    $store->finalize($run, $other->claimToken);
+    app(ApplicationHealthStaging::class)->finalize($run, $other->claimToken);
+    app(ApplicationHealthStaging::class)->finalize($run, $other->claimToken);
     $store->discard($first->runId, $first->claimToken);
     $store->discard($first->runId, $first->claimToken);
     $store->discard($first->runId, $other->claimToken);
@@ -57,24 +58,10 @@ it('isolates attempts and makes publication transactional and idempotent', funct
         ->and(DB::table('application_health_snapshots')->value('run_ended_at'))->toContain('.123456')
         ->and(DB::table('application_health_components')->value('active'))->toBeTrue();
     expect(fn () => stageApplicationHealth($check, $other))->toThrow(LogicException::class, 'Cannot stage an accepted');
-    expect(fn () => $store->finalize(new RunReference($run->id, $run->endedAt->addSecond()), $other->claimToken))->toThrow(LogicException::class, 'different run timestamp');
+    expect(fn () => app(ApplicationHealthStaging::class)->finalize(new RunReference($run->id, $run->endedAt->addSecond()), $other->claimToken))->toThrow(LogicException::class, 'different run timestamp');
     $absent = new RunReference($run->id + 1, $run->endedAt);
-    $store->finalize($absent, $first->claimToken);
+    app(ApplicationHealthStaging::class)->finalize($absent, $first->claimToken);
     $store->discard($absent->id, $first->claimToken);
-    expect(DB::table('application_health_snapshots')->count())->toBe(1);
-});
-
-it('rejects foreign components and unsupported or malformed staging datasets', function (): void {
-    $check = applicationHealthCheck();
-    $context = applicationHealthContext($check);
-    stageApplicationHealth($check, $context);
-    $rows = json_decode(DB::table('application_health_snapshots')->value('components'), true, flags: JSON_THROW_ON_ERROR);
-    $other = applicationHealthContext(applicationHealthCheck());
-    $store = app(CheckRegistry::class)->get(CheckKey::ApplicationHealth)->persistence();
-
-    expect(fn () => $store->stage($other, 'components', [['components' => $rows]]))->toThrow(InvalidArgumentException::class, 'another check');
-    expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => $store->stage($context, 'components', []))->toThrow(InvalidArgumentException::class);
     expect(DB::table('application_health_snapshots')->count())->toBe(1);
 });
 

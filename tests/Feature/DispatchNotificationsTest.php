@@ -12,8 +12,6 @@ use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Console\Commands\DispatchNotificationsCommand;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -51,6 +49,8 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Tests\Support\QueryPlanWork;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../../addons/lighthouse/tests/Pest.php';
 

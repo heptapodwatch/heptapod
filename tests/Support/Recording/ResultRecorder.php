@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Heptapod\Checks\Recording;
+namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Actions\EndDeploysFromChecks;
-use Heptapod\Actions\WakeUptimeRecoveries;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckPending;
 use Heptapod\Checks\CheckSchedule;
@@ -18,9 +16,9 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\GuardsAcceptance;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\NoResultReason;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\RedactsEvidence;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -31,19 +29,26 @@ use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Events\RecordedRunSignal;
-use Heptapod\Incidents\IncidentTransitions;
 use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
+use Heptapod\Models\Delivery;
 use Heptapod\Models\Site;
 use Heptapod\Support\RedactionContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
+use Tests\Support\Recording\Staging\RunStaging;
 
-final readonly class TransactionalResultRecorder implements ResultRecorder
+/**
+ * Tests and the dev review seeders record synthetic engine outcomes here, inside their own transaction. Production records
+ * only in the engine (engine/crates/db/src/recorder.rs): this mirrors it, and a recording rule that production must run
+ * goes there first. Rules both can share live in SQL functions both call (heptapod_end_start_only_deploys, the uptime
+ * recovery wake).
+ */
+final readonly class ResultRecorder
 {
     public function __construct(
         private CheckRegistry $registry,
@@ -74,10 +79,10 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
             }
             NotificationLocks::sites([$check->site_id]);
             $attempt = CheckRunAttempt::query()->with('actor')->where('claim_token', $run->claimToken)->firstOrFail();
-            $type = in_array($check->type, $this->registry->keys(), true) ? $this->registry->get($check->type) : null;
+            $type = $this->registry->get($check->type);
             if ($attempt->cancel_requested_at !== null) {
                 if ($check->active_run_id !== null) {
-                    $type?->persistence()?->discard($check->active_run_id, $run->claimToken);
+                    $type->persistence()?->discard($check->active_run_id, $run->claimToken);
                 }
                 $attempt->update(['phase' => RunPhase::Cancelled, 'finished_at' => $run->endedAt, 'note' => 'cancelled']);
                 $cleared = $this->clearSlot($check);
@@ -86,23 +91,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(true, null);
             }
-            $persistence = $type?->persistence();
-            if ($type instanceof GuardsAcceptance && $run->acceptanceRevision !== null && $type->revision($check->id) !== $run->acceptanceRevision) {
-                if ($check->active_run_id !== null) {
-                    $persistence?->discard($check->active_run_id, $run->claimToken);
-                }
-                $type->serializeNext($check->id, true);
-                $cleared = $this->clearSlot($check);
-                $attempt->update(['phase' => RunPhase::Skipped, 'finished_at' => $run->endedAt, 'note' => 'definition_changed']);
-                LiveSignal::forRun('run.finished', $check->site()->getQuery()->firstOrFail(), $check->id, $attempt->origin, $run->startedAt, $attempt->actor?->name, outcome: RunPhase::Skipped, attemptId: $attempt->id);
-                $this->announceCleared($cleared, $check);
-                // Definition churn waits at least one interval, never retrying in an immediate hot loop.
-                $check->update(['next_run_at' => CheckSchedule::nextSlot($check->id, $check->interval_seconds,
-                    max($this->clock->now(), $run->endedAt)->addSeconds($check->interval_seconds))]);
-                Log::notice('Discarded stale check evaluation.', ['check_id' => $check->id]);
-
-                return new RecordedRun(false, null);
-            }
+            $persistence = $type->persistence();
             $site = $check->site()->getQuery()->firstOrFail();
             $check->setRelation('site', $site);
             if (! $check->isActive()) {
@@ -117,18 +106,10 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(false, null);
             }
-            $outcome = $type instanceof CheckType ? $run->outcome
-                : new CheckOutcome(RunResult::Errored, 'checks.engine.addon_missing', [], null,
-                    error: new CheckError(\LogicException::class, 'Check addon is not installed.'));
-            if ($type instanceof GuardsAcceptance) {
-                $type->serializeNext($check->id, false);
-            }
-            if (! $outcome instanceof CheckOutcome) {
+            $outcome = $run->outcome;
+            if ($outcome instanceof NoResultReason) {
                 if ($check->active_run_id !== null) {
                     $persistence?->discard($check->active_run_id, $run->claimToken);
-                }
-                if (! $outcome instanceof NoResultReason) {
-                    throw new \LogicException('A no-result attempt must carry a classified reason.');
                 }
                 $classification = app(NoResultFreshness::class)->classify($outcome, $check, $run->endedAt);
                 $cleared = $this->clearSlot($check, $run->endedAt, $classification['action'] === 'resets');
@@ -138,7 +119,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(true, null);
             }
-            if ($outcome->metrics instanceof Data && $type instanceof CheckType) {
+            if ($outcome->metrics instanceof Data) {
                 try {
                     /** @var array<string, mixed> $metrics */
                     $metrics = $outcome->metrics->toArray();
@@ -196,7 +177,10 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
             if ($outcome->result === RunResult::Errored) {
                 $persistence?->discard($stored->id, $run->claimToken);
             } else {
-                $persistence?->finalize($stored->reference(), $run->claimToken);
+                $staging = RunStaging::Types[$check->type->value] ?? null;
+                if ($staging !== null) {
+                    app($staging)->finalize($stored->reference(), $run->claimToken);
+                }
             }
             $from = $check->latest_run_result;
             $to = CheckResult::from($outcome->result->value);
@@ -258,7 +242,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                     $incident, $incident?->cause, suppressionReason: 'policy_reclassified');
             }
             foreach ($outcome->events as $event) {
-                if (! $type instanceof CheckType || ! in_array($event->type, $type->definition()->emittedEvents, true)) {
+                if (! in_array($event->type, $type->definition()->emittedEvents, true)) {
                     throw new \InvalidArgumentException('An addon emitted an undeclared event type.');
                 }
                 $this->outbox->record($check, $run->endedAt, $event->type, $from, $to,
@@ -281,14 +265,32 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                 attemptId: $attempt->id, recorded: new RecordedRunSignal($stored->id, $run->endedAt, CheckResult::from($stored->result->value)));
             LiveSignal::forSite($site, ['check' => $check->id]);
             if ($check->type === CheckKey::Uptime) {
-                DB::afterCommit(static fn () => app(WakeUptimeRecoveries::class)($check->id));
-                if ($outcome->result === RunResult::Succeeded) {
-                    app(EndDeploysFromChecks::class)($site->id, $check->id, $run->endedAt);
+                if ($outcome->result === RunResult::Succeeded && InstanceFeature::Deploys->available()) {
+                    DB::selectOne('SELECT heptapod_end_start_only_deploys(?, ?, ?)', [$site->id, $check->id, $run->endedAt->format('Y-m-d H:i:s.uP')]);
                 }
+                DB::afterCommit(static fn () => self::wakeUptimeRecoveries($check->id));
             }
 
             return new RecordedRun(true, $stored->id);
         }, attempts: 2);
+    }
+
+    /** The engine's wake after an uptime recording commits: one statement per delivery, then one announcement and one wake. */
+    private static function wakeUptimeRecoveries(int $checkId): void
+    {
+        $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.uP');
+        $woken = [];
+        foreach (array_column(DB::select('SELECT id FROM heptapod_waiting_uptime_recoveries(?) AS id', [$checkId]), 'id') as $deliveryId) {
+            /** @var int|null $eventId */
+            $eventId = DB::scalar('SELECT heptapod_wake_uptime_recovery(?, ?)', [$deliveryId, $now]);
+            if ($eventId !== null) {
+                $woken[] = $eventId;
+            }
+        }
+        if ($woken !== []) {
+            Delivery::announceEvents($woken);
+            app(DeliveryHandOff::class)->wake();
+        }
     }
 
     /** A skip stores no result and sends no state.changed, yet a cleared mark moves the site off pending. */

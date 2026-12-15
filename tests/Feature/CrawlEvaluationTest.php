@@ -6,11 +6,8 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Crawl\CrawlArtifact;
 use Heptapod\Addons\Crawl\CrawlEvidence;
 use Heptapod\Addons\Crawl\CrawlMetrics;
-use Heptapod\Addons\Crawl\CrawlPersistence;
 use Heptapod\Addons\Crawl\LinkClassificationPolicy;
 use Heptapod\Checks\CheckFreshness;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
@@ -35,6 +32,9 @@ use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\CrawlStaging;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-21T12:00:00Z'));
@@ -98,7 +98,7 @@ function crawlNoteArtifact(CheckContext $context, array $metadata): array
 it('stages crawl notes with legacy or typed list metadata', function (array $metadata): void {
     $context = ClaimedRun::start(Check::factory()->create(['type' => CheckKey::BrokenLinks]));
 
-    app(CrawlPersistence::class)->stage($context, 'artifact', [crawlNoteArtifact($context, $metadata)]);
+    app(CrawlStaging::class)->stage($context, 'artifact', [crawlNoteArtifact($context, $metadata)]);
 
     $this->assertDatabaseHas('crawl_snapshots', ['run_id' => $context->runId, 'claim_token' => $context->claimToken, 'check_id' => $context->checkId]);
 })->with([
@@ -111,7 +111,7 @@ it('rejects malformed crawl note lists before staging an artifact', function (mi
     $context = ClaimedRun::start(Check::factory()->create(['type' => CheckKey::BrokenLinks]));
 
     try {
-        app(CrawlPersistence::class)->stage($context, 'artifact', [crawlNoteArtifact($context, ['lists' => $lists])]);
+        app(CrawlStaging::class)->stage($context, 'artifact', [crawlNoteArtifact($context, ['lists' => $lists])]);
         $this->fail('Malformed presentation lists must not be staged.');
     } catch (ValidationException $exception) {
         expect(array_keys($exception->errors()))->toContain($field);

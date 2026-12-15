@@ -7,8 +7,6 @@ use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\CertificateHealth\CertificateSnapshot;
 use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -28,6 +26,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
+use Tests\Support\Recording\Staging\CertificateHealthStaging;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);
@@ -68,46 +69,46 @@ it('publishes only the specified attempt and rolls back all certificate writes w
     $context = certificateContext();
     $other = new CheckContext($context->siteId, $context->checkId, $context->runId, (string) Str::uuid(), $context->url, $context->startedAt, $context->deadline, [], []);
     $persistence = app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->persistence();
-    $persistence->stage($context, 'snapshot', [certificateSnapshot()->toArray()]);
-    $persistence->stage($other, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->stage($context, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->stage($other, 'snapshot', [certificateSnapshot()->toArray()]);
     $run = new RunReference($context->runId, CarbonImmutable::parse('2026-10-01T12:00:00.123456Z'));
     try {
-        DB::transaction(function () use ($persistence, $run, $context): void {
-            $persistence->finalize($run, $context->claimToken);
+        DB::transaction(function () use ($run, $context): void {
+            app(CertificateHealthStaging::class)->finalize($run, $context->claimToken);
             throw new RuntimeException('recorder rollback');
         });
     } catch (RuntimeException $exception) {
         expect($exception->getMessage())->toBe('recorder rollback');
     }
     expect(DB::table('detected_certificates')->count())->toBe(0)->and(DB::table('certificate_health_snapshots')->whereNotNull('run_ended_at')->count())->toBe(0);
-    $persistence->finalize($run, $other->claimToken);
-    $persistence->finalize($run, $other->claimToken);
+    app(CertificateHealthStaging::class)->finalize($run, $other->claimToken);
+    app(CertificateHealthStaging::class)->finalize($run, $other->claimToken);
     $persistence->discard($context->runId, $context->claimToken);
     $persistence->discard($context->runId, $other->claimToken);
     expect(DB::table('certificate_health_snapshots')->count())->toBe(1)
         ->and(DB::table('certificate_health_snapshots')->value('claim_token'))->toBe($other->claimToken)
         ->and(DB::table('certificate_health_snapshots')->value('run_ended_at'))->toContain('.123456')
         ->and(DB::table('detected_certificates')->count())->toBe(1);
-    expect(fn () => $persistence->stage($other, 'snapshot', [certificateSnapshot()->toArray()]))->toThrow(LogicException::class, 'Cannot stage an accepted');
-    expect(fn () => $persistence->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
-    expect(fn () => $persistence->stage($context, 'snapshot', []))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(CertificateHealthStaging::class)->stage($other, 'snapshot', [certificateSnapshot()->toArray()]))->toThrow(LogicException::class, 'Cannot stage an accepted');
+    expect(fn () => app(CertificateHealthStaging::class)->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
+    expect(fn () => app(CertificateHealthStaging::class)->stage($context, 'snapshot', []))->toThrow(InvalidArgumentException::class);
 });
 
 it('prunes raw snapshots and dead attempts but keeps detected certificate history', function (): void {
     $context = certificateContext();
     $persistence = app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->persistence();
-    $persistence->stage($context, 'snapshot', [certificateSnapshot()->toArray()]);
-    $persistence->finalize(new RunReference($context->runId, $context->startedAt), $context->claimToken);
+    app(CertificateHealthStaging::class)->stage($context, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->finalize(new RunReference($context->runId, $context->startedAt), $context->claimToken);
     $this->travel(1)->hours();
     $baseline = nextCertificateAttempt($context);
-    $persistence->stage($baseline, 'snapshot', [certificateSnapshot()->toArray()]);
-    $persistence->finalize(new RunReference($baseline->runId, $baseline->startedAt), $baseline->claimToken);
+    app(CertificateHealthStaging::class)->stage($baseline, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->finalize(new RunReference($baseline->runId, $baseline->startedAt), $baseline->claimToken);
     $this->travel(61)->days();
     $abandoned = certificateContext('https://fixtures.test/abandoned');
-    $persistence->stage($abandoned, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->stage($abandoned, 'snapshot', [certificateSnapshot()->toArray()]);
     DB::table('certificate_health_snapshots')->where('run_id', $abandoned->runId)->update(['created_at' => now()->subHours(2)]);
     $fresh = certificateContext('https://fixtures.test/fresh');
-    $persistence->stage($fresh, 'snapshot', [certificateSnapshot()->toArray()]);
+    app(CertificateHealthStaging::class)->stage($fresh, 'snapshot', [certificateSnapshot()->toArray()]);
     $persistence->discard($abandoned->runId, $abandoned->claimToken);
     app(AddonHistoryRetention::class)->prune(CarbonImmutable::now()->subDays(31));
     expect(DB::table('certificate_health_snapshots')->orderBy('run_id')->pluck('run_id')->all())->toBe([$baseline->runId, $fresh->runId])->and(DB::table('detected_certificates')->count())->toBe(1);
@@ -131,7 +132,7 @@ it('records certificate expiry facts before redacting query values from display 
     $check->update(['latest_run_result' => CheckResult::Failed]);
     $incident = Incident::factory()->for($check)->create(['first_failure_at' => $at->subMinute(), 'opened_at' => $at->subMinute()]);
     $snapshot = certificateSnapshot();
-    app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->persistence()->stage($context, 'snapshot', [$snapshot->toArray()]);
+    app(CertificateHealthStaging::class)->stage($context, 'snapshot', [$snapshot->toArray()]);
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $at, new CheckOutcome(RunResult::Warning,
         'causes.certificate_expiry', ['days' => 7030, 'presentation' => 'direct'], new CertificateMetrics('Heptapod Fixture CA', str_repeat('a', 64), true), $snapshot)));
 
