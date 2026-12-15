@@ -585,3 +585,35 @@ it('wakes the decide run for a failed deploy and for its recovery, and hands bot
     $types = Delivery::query()->whereIn('id', $handOff->handedOff)->with('event')->get()->map(fn (Delivery $delivery): string => $delivery->event->type)->unique()->values()->all();
     expect($types)->toBe(['deploy.failed', 'deploy.recovered']);
 });
+
+it('sorts every listed site by its deploys of the last 30 days, sites without one last, and falls back while the column is gone', function (): void {
+    $shop = deploysUptime()->site;
+    $blog = deploysUptime('https://blog.example.test')->site;
+    $news = deploysUptime('https://news.example.test')->site;
+    $deploy = static fn (Site $site, int $daysAgo) => DB::table('deploys')->insert(['site_id' => $site->id, 'started_at' => now()->subDays($daysAgo),
+        'grace_until' => now()->subDays($daysAgo)->addMinutes(5), 'finished_at' => now()->subDays($daysAgo)->addMinute(), 'status' => 'succeeded', 'end_source' => 'finish']);
+    foreach ([1, 2, 3, 40, 41] as $daysAgo) {
+        $deploy($shop, $daysAgo);
+    }
+    $deploy($blog, 4);
+    // Older than 30 days only: no value, like a site that never deployed.
+    $deploy($news, 35);
+    $owner = User::factory()->owner()->create();
+    $this->actingAs($owner);
+    $names = [$shop->id => 'shop', $blog->id => 'blog', $news->id => 'news'];
+    $read = function (string $query) use ($names): array {
+        $props = $this->get('/sites?'.$query)->assertOk()->inertiaProps();
+
+        return [$props['sort'], array_map(static fn (array $site): string => $names[$site['id']], $props['sites'])];
+    };
+    // `deploys` lists the most deploys first, as its header first sorts; `-deploys` the fewest.
+    expect($read('sort=deploys'))->toBe(['deploys', ['shop', 'blog', 'news']])
+        ->and($read('sort=-deploys'))->toBe(['-deploys', ['blog', 'shop', 'news']]);
+
+    // Without the column the order is the default one: no listed site deployed lately, or deploys are off.
+    $default = $read('sort=status')[1];
+    expect($read('sort=deploys&filter[search]=news'))->toBe(['status', ['news']]);
+    deploysSwitch(false);
+    $this->actingAs($owner);
+    expect($read('sort=-deploys'))->toBe(['status', $default]);
+});

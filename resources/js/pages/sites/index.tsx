@@ -185,7 +185,12 @@ export default function SitesIndex({
                             }
                             sort={
                                 <ListSortSelect
-                                    columns={Object.values(sortColumns)}
+                                    // Deploys 30d sorts only while its column shows: a listed site deployed lately.
+                                    columns={Object.values(sortColumns).filter(
+                                        (column) =>
+                                            column.sort.key !== 'deploys' ||
+                                            site_deploys.length > 0,
+                                    )}
                                     sort={currentSort}
                                     onSort={(sort) => visit({}, sort)}
                                 />

@@ -83,7 +83,6 @@ final class SitesIndexController extends Controller
             }),
                 'kind' => FilterKind::Chip, 'label' => 'Needs attention', 'rules' => ['boolean']],
         ], ['sort' => ['sometimes', 'string', 'max:100'], 'page' => ['sometimes', 'integer', 'min:1']], nested: 'filter');
-        $sort = $filters->parameter('sort');
 
         $partial = $request->header('X-Inertia-Partial-Component') === 'sites/index';
         $only = explode(',', (string) $request->header('X-Inertia-Partial-Data'));
@@ -111,7 +110,12 @@ final class SitesIndexController extends Controller
             sites_pagination: Lazy::closure(static fn (): PaginationData => PaginationData::fromPaginator($read()['page'])),
             // The filters the list was read with: a search that matched nothing lists its similar matches.
             filters: Lazy::closure(static fn (): array => $read()['filters']->data()),
-            sort: is_string($sort) ? $sort : 'status',
+            // The order the list was read with: a Deploys 30d order without its column falls back to the default.
+            sort: Lazy::closure(static function () use ($read): string {
+                $sort = $read()['filters']->parameter('sort');
+
+                return is_string($sort) ? $sort : 'status';
+            }),
             clients: Lazy::closure(static fn (): array => $reader->clients($user)),
             tags: Lazy::closure(static fn (): array => $tags->read($user)),
             summary: Lazy::closure(static fn (): SiteListSummaryData => $readIndex()['summary']),

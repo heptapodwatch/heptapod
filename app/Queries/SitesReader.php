@@ -19,6 +19,7 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\DeployMarkerData;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\ListScore;
@@ -51,6 +52,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder as QueryBuilderBase;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -186,6 +188,39 @@ final readonly class SitesReader
     /** The orders a sites list offers; a leading minus reverses one. */
     public const array Sorts = ['status', 'name', 'client', 'url'];
 
+    /** The site states whose 30-day uptime is no value to sort by: the list shows the state word there. */
+    private const array UptimeStatesWithoutRank = [SiteStatus::Disabled, SiteStatus::Paused, SiteStatus::Maintenance, SiteStatus::Pending];
+
+    /**
+     * By the 30-day uptime the list shows (UptimeReader::siteUptimeSql) over every filtered site, then the name. A site
+     * without one (no uptime check or result, Off, Paused, Maintenance, Pending) comes last in both directions.
+     *
+     * @param  Builder<Site>  $query
+     */
+    private function orderByUptime(Builder $query, bool $descending): void
+    {
+        $until = CarbonImmutable::now('UTC');
+        [$uptime, $bindings] = UptimeReader::siteUptimeSql('sites.id', $until->subDays(30), $until);
+        $states = implode(', ', array_fill(0, count(self::UptimeStatesWithoutRank), '?'));
+        $query->getQuery()->orderByRaw("CASE WHEN state IN ({$states}) THEN NULL ELSE {$uptime} END ".($descending ? 'DESC' : 'ASC').' NULLS LAST',
+            [...array_map(static fn (SiteStatus $status): string => $status->value, self::UptimeStatesWithoutRank), ...$bindings]);
+        $this->orderByName($query, false);
+    }
+
+    /**
+     * By the deploys started in the last DeployReader::CadenceDays (most first), then the name; a site without one comes last in both
+     * directions. An index-only (site_id, started_at) range per filtered site.
+     *
+     * @param  Builder<Site>  $query
+     */
+    private function orderByDeploys(Builder $query, bool $reversed): void
+    {
+        // `deploys` lists the most deploys first, as its column header first sorts (ListSort firstDirection); `-deploys` reverses.
+        $query->getQuery()->orderByRaw('(SELECT nullif(count(*), 0) FROM deploys d WHERE d.site_id = sites.id AND d.started_at > ?::timestamptz) '
+            .($reversed ? 'ASC' : 'DESC').' NULLS LAST', [CarbonImmutable::now('UTC')->subDays(DeployReader::CadenceDays)->format('Y-m-d H:i:s.uP')]);
+        $this->orderByName($query, false);
+    }
+
     /**
      * One page of the sites that need attention, as Status lists them: the Sites list's rows, order and page size, and
      * no filter but that one.
@@ -219,6 +254,11 @@ final readonly class SitesReader
      */
     public function page(User $user, ListFilters $filters): array
     {
+        // The Deploys 30d order exists only while its column does: deploys on, and some filtered site deployed lately.
+        $sort = $filters->parameter('sort');
+        if (is_string($sort) && ltrim($sort, '-') === 'deploys' && ! $this->anyRecentDeploys($user, $filters)) {
+            $filters = $filters->withParameter('sort', null);
+        }
         $read = fn (ListFilters $filters): LengthAwarePaginator => $this->paging->paginate($this->pageQuery($this->projected($user), $filters)->getEloquentBuilder(), 'sites', 'page');
         $page = $read($filters);
         $similar = $page->total() === 0 ? $filters->similar() : null;
@@ -233,6 +273,19 @@ final readonly class SitesReader
         return ['page' => $page, 'filters' => $filters];
     }
 
+    /** Whether a site the filters list started a deploy in the last DeployReader::CadenceDays; never while deploys are off. */
+    private function anyRecentDeploys(User $user, ListFilters $filters): bool
+    {
+        if (! InstanceFeature::Deploys->enabled()) {
+            return false;
+        }
+        $listed = $filters->query($this->projected($user))->getEloquentBuilder()->getQuery();
+        $listed->whereExists(static fn (QueryBuilderBase $deploys) => $deploys->selectRaw('1')->from('deploys')->whereColumn('deploys.site_id', 'sites.id')
+            ->where('deploys.started_at', '>', CarbonImmutable::now('UTC')->subDays(DeployReader::CadenceDays)->format('Y-m-d H:i:s.uP')));
+
+        return $listed->exists();
+    }
+
     /** @param Builder<Site> $query
      * @return QueryBuilder<Site>
      */
@@ -242,7 +295,8 @@ final readonly class SitesReader
         $sortStatus = $this->orderByStatus(...);
         $sortClient = $this->orderByClient(...);
         $builder = $filters->query($query)
-            ->allowedSorts(AllowedSort::callback('status', $sortStatus), AllowedSort::callback('name', $sortName), AllowedSort::callback('client', $sortClient), 'url')
+            ->allowedSorts(AllowedSort::callback('status', $sortStatus), AllowedSort::callback('name', $sortName), AllowedSort::callback('client', $sortClient), 'url',
+                AllowedSort::callback('uptime', $this->orderByUptime(...)), AllowedSort::callback('deploys', $this->orderByDeploys(...)))
             ->defaultSort(AllowedSort::callback('status', $sortStatus));
         $builder->getEloquentBuilder()->getQuery()->orderBy('sites.id');
 

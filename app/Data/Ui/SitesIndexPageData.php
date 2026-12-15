@@ -29,7 +29,7 @@ final class SitesIndexPageData extends Data
         public readonly ClosureLazy|array $sites_history,
         public readonly ClosureLazy|PaginationData $sites_pagination,
         public readonly ClosureLazy|array $filters,
-        public readonly string $sort,
+        public readonly ClosureLazy|string $sort,
         public readonly ClosureLazy|array $clients,
         public readonly ClosureLazy|array $tags,
         public readonly ClosureLazy|SiteListSummaryData $summary,

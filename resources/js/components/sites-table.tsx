@@ -48,6 +48,15 @@ export function useSiteSortColumns() {
         state: { header: t('Status'), sort: { key: 'status' } },
         name: { header: t('Site'), sort: { key: 'name' } },
         client_id: { header: t('Client'), sort: { key: 'client' } },
+        // The inventory only (Sites): a list of sites that need attention keeps its fixed order choices.
+        uptime: {
+            header: t('Uptime 30d'),
+            sort: { key: 'uptime', firstDirection: 'ascending' },
+        },
+        deploys: {
+            header: t('deploys.cadence_column'),
+            sort: { key: 'deploys', firstDirection: 'descending' },
+        },
     } satisfies Record<string, { header: string; sort: ListSort }>;
 }
 
@@ -406,6 +415,7 @@ export function SitesTable({
             id: 'uptime',
             header: t('Uptime 30d'),
             title: t('30-day uptime'),
+            ...(attention ? {} : { sort: sortColumns.uptime.sort }),
             align: 'end',
             cell: (site) => (
                 <span
@@ -425,6 +435,7 @@ export function SitesTable({
             id: 'deploys',
             header: t('deploys.cadence_column'),
             title: t('deploys.cadence_column_title'),
+            sort: sortColumns.deploys.sort,
             align: 'end',
             cell: (site) => {
                 const count = deployCount(site);

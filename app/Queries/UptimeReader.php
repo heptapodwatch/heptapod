@@ -17,6 +17,53 @@ use Illuminate\Support\Facades\DB;
 /** @phpstan-type Snapshot array{EloquentCollection<int, Check>, array<int, int|null>, array<int, list<array{int, int}>>, array<int, list<array{int, int}>>, array<int, list<array{int, int}>>, array<int, list<array{int, int}>>} */
 final class UptimeReader
 {
+    /**
+     * percentages() of a site's uptime check over [$from, $until] as one SQL expression on the site id column $site, for
+     * sorting every listed site: the same monitored window (from the later of the site's and the check's creation and its
+     * first result), the same exclusions (pauses, a turned-off check, maintenance and the site's leaving of it) and the
+     * same failed incidents, as unions of ranges instead of merged PHP intervals. NULL without a result or a
+     * monitored moment. Each part is one index range: checks by site, unmonitored periods by site, maintenance by target,
+     * incidents by check.
+     *
+     * @param  literal-string  $site
+     * @return array{0: literal-string, 1: list<string>}
+     */
+    public static function siteUptimeSql(string $site, CarbonImmutable $from, CarbonImmutable $until): array
+    {
+        $fromAt = $from->utc()->format('Y-m-d H:i:s.uP');
+        $untilAt = $until->utc()->format('Y-m-d H:i:s.uP');
+        [$maintenance, $maintenanceBindings] = MaintenanceTargets::coveredBySitesSql('(SELECT s0.id, s0.client_id) ', $from, $until);
+        $sql = <<<SQL
+            (SELECT CASE WHEN u.monitored > 0 THEN 100 * (1 - u.down / u.monitored) END FROM (
+                -- Lengths in seconds of: the window, minus its excluded part; the down part, minus its excluded part.
+                SELECT (SELECT coalesce(sum(extract(epoch FROM upper(r) - lower(r))), 0) FROM unnest(w.win) r)
+                        - (SELECT coalesce(sum(extract(epoch FROM upper(r) - lower(r))), 0) FROM unnest(w.win * w.ex) r) AS monitored,
+                    (SELECT coalesce(sum(extract(epoch FROM upper(r) - lower(r))), 0) FROM unnest(w.win * w.dn) r)
+                        - (SELECT coalesce(sum(extract(epoch FROM upper(r) - lower(r))), 0) FROM unnest(w.win * w.dn * w.ex) r) AS down
+                FROM (
+                    SELECT tstzmultirange(tstzrange(least(greatest(?::timestamptz, s0.created_at, c.created_at, c.first_result_at), ?::timestamptz), ?::timestamptz)) AS win,
+                        (SELECT coalesce(range_agg(x.r), '{}'::tstzmultirange) FROM (
+                            SELECT tstzrange(p.started_at, greatest(p.started_at, coalesce(p.ended_at, ?::timestamptz))) AS r FROM unmonitored_periods p
+                            WHERE p.site_id = s0.id AND (p.check_id IS NULL OR p.check_id = c.id) AND p.started_at < ?::timestamptz
+                                AND (p.ended_at IS NULL OR p.ended_at > ?::timestamptz)
+                            UNION ALL
+                            SELECT tstzrange(m.starts_at, greatest(m.starts_at, least(m.ends_at, coalesce(ex.left_at, m.ends_at)))) FROM ({$maintenance}) m
+                            LEFT JOIN maintenance_site_exclusions ex ON ex.maintenance_period_id = m.id AND ex.site_id = m.site_id
+                            WHERE ex.left_at IS NULL OR ex.left_at > ?::timestamptz
+                        ) x) AS ex,
+                        (SELECT coalesce(range_agg(tstzrange(i.first_failure_at, greatest(i.first_failure_at, coalesce(i.resolved_at, ?::timestamptz)))), '{}'::tstzmultirange)
+                            FROM incidents i WHERE i.check_id = c.id AND i.cause = 'failed' AND i.first_failure_at < ?::timestamptz
+                                AND (i.resolved_at IS NULL OR i.resolved_at > ?::timestamptz)) AS dn
+                    FROM checks c JOIN sites s0 ON s0.id = c.site_id
+                    WHERE c.site_id = {$site} AND c.type = 'uptime' AND c.first_result_at IS NOT NULL
+                    ORDER BY c.id DESC LIMIT 1
+                ) w
+            ) u)
+            SQL;
+
+        return [$sql, [$fromAt, $untilAt, $untilAt, $untilAt, $untilAt, $fromAt, ...$maintenanceBindings, $fromAt, $untilAt, $untilAt, $fromAt]];
+    }
+
     /** @param list<int> $checkIds
      * @return array<int, array{int, int}>
      */
