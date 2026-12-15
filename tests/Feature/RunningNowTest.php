@@ -6,12 +6,10 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\MarkBackupRunning;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Events\LiveSignal;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\ImportRun;
 use Heptapod\Models\Site;
@@ -24,6 +22,8 @@ use Illuminate\Support\Facades\Event as FrameworkEvent;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Backup\Events\BackupWasSuccessful;
+
+require_once __DIR__.'/../Support/EngineRuns.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-20T12:00:00Z'));
@@ -40,8 +40,7 @@ function runningNowUser(string $role, ClientScope $scope = ClientScope::All): Us
 
 function finishQueuedRun(Check $check): void
 {
-    $definition = app(CheckRegistry::class)->get($check->type)->definition();
-    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
+    finishUptimeClaim($check);
 }
 
 it('shares manual runs the viewer may see, own first, and never scheduled ones', function (): void {

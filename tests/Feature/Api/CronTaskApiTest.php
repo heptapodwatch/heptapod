@@ -5,26 +5,25 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CreateApiToken;
 use Heptapod\Actions\RequestCheckRun;
-use Heptapod\Addons\Cron\CronCheck;
-use Heptapod\Checks\Execution\CheckExecutor;
-use Heptapod\Checks\Execution\ClaimService;
+use Heptapod\Addons\Cron\CronMetrics;
 use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CronTaskStore;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Models\CheckRun;
+use Heptapod\Models\Check;
 use Heptapod\Models\Client;
-use Heptapod\Models\Event;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ApiSpec;
-use Illuminate\Database\Events\QueryExecuted;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
-use Symfony\Component\Process\Process;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
@@ -36,6 +35,13 @@ beforeEach(function (): void {
     $this->url = '/api/monitors/'.$this->site->id.'/cron-checks';
     $this->definition = ['name' => 'schedule', 'type' => 'cron', 'cron_expression' => '* * * * *', 'server_timezone' => 'Europe/Berlin', 'grace_time_in_minutes' => 5, 'description' => ''];
 });
+
+/** Records the cron evaluation of the claim the check holds, as the engine records it. */
+function recordCronRun(Check $check, CheckOutcome $outcome): void
+{
+    $context = ClaimedRun::begin($check, now()->subSecond());
+    expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), $outcome))->accepted)->toBeTrue();
+}
 
 it('manages cron definitions through every spec operation and preserves UUID during sync', function (): void {
     $this->getJson($this->url)->assertOk()->assertExactJson(['data' => []]);
@@ -149,20 +155,22 @@ it('returns not found for an uninstalled cron addon without resolving the unboun
     $this->postJson('/api/cron-checks/1/snooze', ['minutes' => 5])->assertNotFound();
 });
 
-it('resolves a failed parent through the engine after empty sync even during an active claim', function (string $locale, string $message): void {
+it('resolves a failed parent with the no-tasks run after empty sync, keeping the active claim', function (string $locale, string $message): void {
     $this->owner->update(['locale' => $locale]);
     $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
     $this->postJson($task['ping_url'].'/failed')->assertNoContent();
     $check = $this->site->checks()->sole();
     app(RequestCheckRun::class)($check, RunOrigin::System);
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
+    recordCronRun($check, new CheckOutcome(RunResult::Failed, 'cron.tasks_failed', ['succeeded' => 0, 'warning' => 0, 'failed' => 1, 'pending' => 0, 'total' => 1,
+        'names' => 'Backup', 'remaining' => 0], new CronMetrics(0, 0, 1, 0)));
     $incident = $check->incidents()->sole();
     expect($incident->resolved_at)->toBeNull();
+    $this->travel(1)->minutes();
     app(RequestCheckRun::class)($check, RunOrigin::System);
     $claim = $check->refresh()->claim_token;
     $this->postJson($this->url.'/sync', ['cron_checks' => []])->assertOk();
     expect($check->refresh()->claim_token)->toBe($claim);
-    app(CheckExecutor::class)->execute($check->id, $claim, 30);
+    recordCronRun($check, new CheckOutcome(RunResult::Succeeded, 'cron.no_tasks', ['resolution_key' => 'cron.resolved_no_tasks'], new CronMetrics(0, 0, 0, 0)));
     expect($check->refresh()->summary)->toBe('cron.no_tasks')->and($check->latest_run_result)->toBe(CheckResult::Succeeded);
     expect($incident->refresh()->resolved_at)->not->toBeNull();
     $this->actingAs($this->owner)->getIncidentPage($incident)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
@@ -173,14 +181,11 @@ it('resolves a failed parent through the engine after empty sync even during an 
     ['de', 'Behoben — keine geplanten Aufgaben'],
 ]);
 
-it('records a no tasks outcome without an incident for an empty fresh parent', function (): void {
+it('requests an evaluation when the last task of a fresh parent is deleted', function (): void {
     $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
     $this->deleteJson('/api/cron-checks/'.$task['id'])->assertNoContent();
     $check = $this->site->checks()->sole();
-    expect($check->claim_token)->not->toBeNull();
-    app(CheckExecutor::class)->execute($check->id, $check->claim_token, 30);
-    expect($check->refresh()->summary)->toBe('cron.no_tasks')->and($check->latest_run_result)->toBe(CheckResult::Succeeded);
-    expect($check->incidents()->count())->toBe(0);
+    expect($check->claim_token)->not->toBeNull()->and($check->incidents()->count())->toBe(0);
 });
 
 it('keeps distinct numeric string task identities across repeated sync', function (): void {
@@ -190,164 +195,4 @@ it('keeps distinct numeric string task identities across repeated sync', functio
     expect(array_column($second, 'id'))->toBe(array_column($first, 'id'));
     expect(array_column($second, 'uuid'))->toBe(array_column($first, 'uuid'));
     $this->getJson($this->url)->assertOk()->assertJsonCount(2, 'data');
-});
-
-it('discards a cron evaluation deleted between reading and staging or between staging and acceptance', function (string $barrier): void {
-    $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
-    $this->postJson($task['ping_url'].'/failed')->assertNoContent();
-    $check = $this->site->checks()->sole();
-    app(RequestCheckRun::class)($check, RunOrigin::System);
-    $deleted = false;
-    $delete = function () use (&$deleted, $task): void {
-        if (! $deleted) {
-            $deleted = true;
-            $this->deleteJson('/api/cron-checks/'.$task['id'])->assertNoContent();
-        }
-    };
-    if ($barrier === 'read') {
-        Illuminate\Support\Facades\Event::listen('eloquent.retrieved: '.CronCheck::class, $delete);
-    } else {
-        DB::listen(function (QueryExecuted $query) use ($delete): void {
-            if (str_starts_with($query->sql, 'insert into "cron_run_tasks"')) {
-                $delete();
-            }
-        });
-    }
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    expect($deleted)->toBeTrue();
-    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Pending);
-    expect($check->claim_token)->toBeNull();
-    expect($check->incidents()->count())->toBe(0);
-    expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(0);
-    expect(Event::query()->where('check_id', $check->id)->count())->toBe(0);
-    expect($check->next_run_at->getTimestamp())->toBeGreaterThan(now()->addMinute()->getTimestamp())
-        ->toBeLessThanOrEqual(now()->addMinutes(2)->getTimestamp());
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    expect($check->refresh()->summary)->toBe('cron.no_tasks');
-    expect($check->latest_run_result)->toBe(CheckResult::Succeeded);
-})->with(['read', 'staged']);
-
-it('resolves an existing incident on the next interval after a requested evaluation is invalidated by empty sync', function (): void {
-    $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
-    $this->postJson($task['ping_url'].'/failed')->assertNoContent();
-    $check = $this->site->checks()->sole();
-    app(RequestCheckRun::class)($check, RunOrigin::System);
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    $incident = $check->incidents()->sole();
-    app(RequestCheckRun::class)($check, RunOrigin::System);
-    $synced = false;
-    DB::listen(function (QueryExecuted $query) use (&$synced): void {
-        if (! $synced && str_starts_with($query->sql, 'insert into "cron_run_tasks"')) {
-            $synced = true;
-            $this->postJson($this->url.'/sync', ['cron_checks' => []])->assertOk();
-        }
-    });
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    expect($synced)->toBeTrue();
-    expect($incident->refresh()->resolved_at)->toBeNull();
-    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Failed);
-    expect($check->claim_token)->toBeNull();
-    expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(1);
-    expect(Event::query()->where('check_id', $check->id)->where('type', 'incident.resolved')->count())->toBe(0);
-    expect($check->next_run_at->isFuture())->toBeTrue();
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    expect($check->refresh()->summary)->toBe('cron.no_tasks');
-    expect($incident->refresh()->resolved_at)->not->toBeNull();
-    expect(Event::query()->where('check_id', $check->id)->where('type', 'incident.resolved')->count())->toBe(1);
-});
-
-it('publishes a failed ping despite continuous irrelevant sync', function (bool $descriptive): void {
-    $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
-    $this->postJson($task['ping_url'].'/failed')->assertNoContent();
-    $check = $this->site->checks()->sole();
-    $inside = false;
-    $changes = 0;
-    Illuminate\Support\Facades\Event::listen('eloquent.retrieved: '.CronCheck::class, function () use (&$inside, &$changes, $descriptive): void {
-        if ($inside) {
-            return;
-        }
-        $inside = true;
-        $changes++;
-        $this->postJson($this->url.'/sync', ['cron_checks' => [array_replace($this->definition, $descriptive ? ['description' => 'revision '.$changes] : [])]])->assertOk();
-        $inside = false;
-    });
-    foreach ([1, 2] as $attempt) {
-        app(RequestCheckRun::class)($check, RunOrigin::System);
-        app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-        expect($changes)->toBeGreaterThanOrEqual($attempt);
-        expect($check->refresh()->claim_token)->toBeNull();
-        expect($check->latest_run_result)->toBe(CheckResult::Failed);
-        expect($check->next_run_at->isFuture())->toBeTrue();
-    }
-    expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(2);
-    expect($check->incidents()->count())->toBe(1);
-})->with(['identical' => false, 'description only' => true]);
-
-it('publishes a failure after at most one discard while relevant sync waits for the serialized retry', function (): void {
-    $task = $this->postJson($this->url, $this->definition)->assertCreated()->json();
-    $this->postJson($task['ping_url'].'/failed')->assertNoContent();
-    $check = $this->site->checks()->sole();
-    $changed = false;
-    $event = 'eloquent.retrieved: '.CronCheck::class;
-    Illuminate\Support\Facades\Event::listen($event, function () use (&$changed): void {
-        if (! $changed) {
-            $changed = true;
-            $this->definition['grace_time_in_minutes']++;
-            $this->postJson($this->url.'/sync', ['cron_checks' => [$this->definition]])->assertOk();
-        }
-    });
-    app(RequestCheckRun::class)($check, RunOrigin::System);
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-    expect($check->refresh()->latest_run_result)->toBe(CheckResult::Pending);
-    expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(0);
-    Illuminate\Support\Facades\Event::forget($event);
-    $token = $this->owner->createToken('concurrent-sync', ['*'])->plainTextToken;
-    $worker = new Process([PHP_BINARY, __DIR__.'/Fixtures/cron-sync-process.php', (string) $this->site->id, $token,
-        json_encode(['cron_checks' => [array_replace($this->definition, ['grace_time_in_minutes' => 15])]], JSON_THROW_ON_ERROR)], base_path(), [
-            'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-            'QUEUE_CONNECTION' => 'redis', 'CACHE_STORE' => 'array',
-        ], timeout: 15);
-    // Independent writer sessions must see these fixtures, like the existing process-recovery tests.
-    DB::commit();
-    $waiting = false;
-    try {
-        Illuminate\Support\Facades\Event::listen($event, function () use ($worker, &$waiting): void {
-            if ($worker->isStarted()) {
-                return;
-            }
-            $worker->start();
-            $deadline = hrtime(true) + 5_000_000_000;
-            do {
-                DB::select('SELECT pg_stat_clear_snapshot()');
-                $waiting = DB::table('pg_stat_activity')->where('application_name', 'cron_sync_progress_test')->where('wait_event_type', 'Lock')->exists();
-                if (! $waiting) {
-                    usleep(10000);
-                }
-            } while (! $waiting && $worker->isRunning() && hrtime(true) < $deadline);
-            expect($waiting)->toBeTrue($worker->getErrorOutput());
-        });
-        app(RequestCheckRun::class)($check, RunOrigin::System);
-        $started = hrtime(true);
-        app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
-        $seconds = (hrtime(true) - $started) / 1_000_000_000;
-        expect($seconds)->toBeLessThan(10);
-        fwrite(STDERR, sprintf("Serialized cron evaluation: %.3f seconds\n", $seconds));
-        expect($waiting)->toBeTrue($worker->getErrorOutput().$worker->getOutput());
-        expect($worker->wait())->toBe(0);
-        expect($worker->getOutput())->toContain('synced');
-        expect($check->refresh()->latest_run_result)->toBe(CheckResult::Failed);
-        expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(1);
-        expect($check->incidents()->sole()->resolved_at)->toBeNull();
-    } finally {
-        $worker->stop();
-        Illuminate\Support\Facades\Event::forget($event);
-        $clientId = $this->site->client_id;
-        $this->site->delete();
-        DB::table('clients')->where('id', $clientId)->where('is_internal', false)->delete();
-        $this->owner->tokens()->delete();
-        $this->owner->delete();
-        DB::beginTransaction();
-    }
 });

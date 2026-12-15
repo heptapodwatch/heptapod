@@ -19,7 +19,6 @@ $sqlOwners = [
 ];
 $clockOwners = [
     'app/Checks/Execution/ClaimService.php' => 'Dispatch and lease ownership.',
-    'app/Checks/Execution/CheckExecutor.php' => 'Running lease ownership.',
     'app/Checks/Recording/TransactionalResultRecorder.php' => 'Result schedule ownership.',
     'app/Actions/UpdateCheckConfig.php' => 'Initial and changed check schedules.',
     'app/Console/Commands/RebalanceCheckScheduleCommand.php' => 'Schedule rebalancing.',

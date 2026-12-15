@@ -116,32 +116,6 @@ final class CertificatePersistence implements RunPersistence
         return new CertificateTimelineData($groups);
     }
 
-    /**
-     * Snapshots from before the issuer organization was retained have none; the issuer name decides then.
-     *
-     * @return array{run_id: int, certificate: array{fingerprint: string, issuer: string, valid_to: string}, issuer_organization: ?string}|null
-     */
-    public function latestCertificate(int $checkId): ?array
-    {
-        $row = DB::table('certificate_health_snapshots')
-            ->where('check_id', $checkId)
-            ->whereNotNull('run_ended_at')
-            ->whereNotNull('snapshot->certificate_details->fingerprint')
-            ->orderByDesc('run_ended_at')->orderByDesc('run_id')
-            ->first(['run_id', 'snapshot']);
-        if ($row === null) {
-            return null;
-        }
-        /** @var \stdClass&object{run_id: int, snapshot: string} $row */
-        /** @var array{certificate_details: array{fingerprint: string, issuer: string, issuer_organization?: ?string, valid_until: string}} $snapshot */
-        $snapshot = json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR);
-        $details = $snapshot['certificate_details'];
-
-        return ['run_id' => $row->run_id, 'certificate' => [
-            'fingerprint' => $details['fingerprint'], 'issuer' => $details['issuer'], 'valid_to' => $details['valid_until'],
-        ], 'issuer_organization' => $details['issuer_organization'] ?? null];
-    }
-
     public function purgeCheck(int $checkId, int $limit): int
     {
         return StagedSnapshots::purge('certificate_health_snapshots', $checkId, $limit);

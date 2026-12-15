@@ -5,18 +5,22 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CreateClient;
 use Heptapod\Actions\ImportOhDearAccount;
-use Heptapod\Checks\Execution\CheckExecutor;
+use Heptapod\Addons\Performance\PerformanceMetrics;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\NoResultFreshness;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
+use Heptapod\Contracts\NoResultReason;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ImportRunStatus;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Jobs\RunOhDearImport;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -29,10 +33,10 @@ use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
 use Heptapod\Support\ImportTokenStore;
 use Heptapod\SystemHealth\EvaluateSystemIssues;
+use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeOutboundHttp;
 use Heptapod\Testing\OffsetDatabaseClock;
 use Heptapod\Testing\OhDearAccountTransport;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -56,15 +60,21 @@ afterEach(function (): void {
     }
 });
 
+/** Records the run of the claim the check holds at the app clock, as the engine records it. */
+function freshnessClockRecord(Check $check, CheckOutcome|NoResultReason $outcome): void
+{
+    $context = ClaimedRun::begin($check);
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now('UTC'), $outcome));
+}
+
 it('recognizes no-result work and result recovery when the database clock is ahead of the app', function (): void {
-    Bus::fake([RunCheck::class]);
     Mail::fake();
     $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
     $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'next_run_at' => now()->addDay()]);
     $attempt = app(ClaimService::class)->runNow($check->id, RunOrigin::System);
     expect($attempt)->toBeInstanceOf(CheckRunAttempt::class);
 
-    new RunCheck($check->id, $attempt->claim_token, 60, 'checks-fast')->handle(app(CheckExecutor::class));
+    freshnessClockRecord($check, NoResultReason::PerformanceNoSamples);
 
     expect($check->refresh()->awaiting_result_since?->toIso8601String())->toBe('2026-10-20T12:00:00+00:00');
     expect($attempt->refresh()->started_at?->toIso8601String())->toBe('2026-10-20T12:00:00+00:00');
@@ -80,7 +90,7 @@ it('recognizes no-result work and result recovery when the database clock is ahe
     $next = app(ClaimService::class)->runNow($check->id, RunOrigin::System);
     expect($next)->toBeInstanceOf(CheckRunAttempt::class);
 
-    new RunCheck($check->id, $next->claim_token, 60, 'checks-fast')->handle(app(CheckExecutor::class));
+    freshnessClockRecord($check, new CheckOutcome(RunResult::Succeeded, 'performance.succeeded', ['average' => 200], new PerformanceMetrics(200, null, null, 1, 0)));
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
 
     expect($check->refresh()->awaiting_result_since)->toBeNull();
@@ -94,7 +104,6 @@ it('recognizes no-result work and result recovery when the database clock is ahe
 });
 
 it('queues a manual request with a database-clock lease', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
     $db = OffsetDatabaseClock::use($offset);
     $uptime = Check::factory()->create(['next_run_at' => $db->addDay()]);
     $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'next_run_at' => $db->addDay()]);
@@ -102,26 +111,6 @@ it('queues a manual request with a database-clock lease', function (int $offset)
     app(ClaimService::class)->runNow($check->id, RunOrigin::Manual);
 
     expect($check->refresh()->lease_expires_at?->equalTo($db->addSeconds(ExecutionBudget::queuedLease(60, 'checks-fast'))))->toBeTrue();
-})->with([-700, 0, 700]);
-
-it('persists the running lease at the database-clock instant before recording the result', function (int $offset): void {
-    Bus::fake([RunCheck::class]);
-    $db = OffsetDatabaseClock::use($offset);
-    $uptime = Check::factory()->create(['next_run_at' => $db->addDay()]);
-    $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'next_run_at' => $db->addDay()]);
-    $attempt = app(ClaimService::class)->runNow($check->id, RunOrigin::Manual);
-    expect($attempt)->toBeInstanceOf(CheckRunAttempt::class);
-    $leases = [];
-    Check::updated(function (Check $updated) use ($check, &$leases): void {
-        if ($updated->id === $check->id && $updated->wasChanged('run_started_at') && $updated->run_started_at !== null) {
-            $leases[] = Check::query()->findOrFail($check->id)->lease_expires_at;
-        }
-    });
-
-    new RunCheck($check->id, $attempt->claim_token, 60, 'checks-fast')->handle(app(CheckExecutor::class));
-
-    expect($leases)->toHaveCount(1);
-    expect($leases[0]?->equalTo($db->addSeconds(ExecutionBudget::runningLease(60))))->toBeTrue();
 })->with([-700, 0, 700]);
 
 it('sets the initial database-clock schedule through web sites.store', function (): void {

@@ -5,12 +5,8 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Contracts\ChromiumRenderer;
-use Heptapod\Contracts\ExternalTimeoutException;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\User;
-use Heptapod\Testing\FakeChromiumRenderer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -28,14 +24,11 @@ it('excludes unavailable checks without changing observations and presents the c
     $user->assignRole('Owner');
     $check = lighthouseCheck();
     if ($previousError) {
-        $fake = new FakeChromiumRenderer;
-        lighthouseReply($fake, new ExternalTimeoutException('Browser did not complete.'));
-        app()->instance(ChromiumRenderer::class, $fake);
-        runLighthouse($check);
+        runLighthouse($check, lighthouseTimeout());
     }
     $result = $check->refresh()->latest_run_result->value;
     $counts = array_map(static fn (string $table): int => DB::table($table)->count(), ['check_runs', 'incidents', 'events']);
-    Queue::fake([RunCheck::class]);
+    Queue::fake();
     Notification::fake();
     config(['heptapod.browser.enabled' => false]);
 
@@ -53,23 +46,6 @@ it('excludes unavailable checks without changing observations and presents the c
         ->assertJsonPath('checks.0.latest_run_result', $result)->assertJsonPath('checks.0.unavailable_reason', 'Browser service not installed.');
 
     config(['heptapod.browser.enabled' => true]);
-    $fake = new FakeChromiumRenderer;
-    lighthouseReply($fake, lighthouseFixture());
-    app()->instance(ChromiumRenderer::class, $fake);
     expect(runLighthouse($check)->metrics)->toHaveKeys(['performance_score', 'accessibility_score', 'best_practices_score', 'seo_score']);
     expect(CheckRun::query()->count())->toBe($counts[0] + 1);
 })->with(['never run' => false, 'last run errored' => true]);
-
-it('drops a queued claim when its capability disappears before execution', function (): void {
-    $check = lighthouseCheck();
-    Queue::fake([RunCheck::class]);
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    $token = $check->refresh()->claim_token;
-    config(['heptapod.browser.enabled' => false]);
-    $job = new RunCheck($check->id, $token, 135, 'checks-browser');
-
-    app()->call($job->handle(...));
-
-    expect(CheckRun::query()->count())->toBe(0)->and($check->refresh()->claim_token)->toBeNull();
-    expect(DB::table('incidents')->count())->toBe(0)->and(DB::table('events')->count())->toBe(0);
-});

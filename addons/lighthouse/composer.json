@@ -6,13 +6,11 @@
   "version": "0.1.0",
   "require": {
     "php": "^8.5",
-    "ext-zlib": "^8.5",
     "illuminate/database": "^13.34",
     "illuminate/support": "^13.34",
     "illuminate/validation": "^13.34",
     "nesbot/carbon": "^3.14",
     "spatie/laravel-data": "^4.23",
-    "spatie/lighthouse-php": "^2.0",
     "spatie/typescript-transformer": "^3.3"
   },
   "autoload": {

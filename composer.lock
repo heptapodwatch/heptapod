@@ -1746,7 +1746,7 @@
             "dist": {
                 "type": "path",
                 "url": "addons/certificate_health",
-                "reference": "a5996f2f3d7280628923048f379e71d21e128482"
+                "reference": "819cb8b0d3c0c87206067b52fb6ca7dff383dd75"
             },
             "require": {
                 "ext-openssl": "^8.5",
@@ -1756,7 +1756,6 @@
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.23",
-                "spatie/ssl-certificate": "^2.7",
                 "spatie/typescript-transformer": "^3.3"
             },
             "type": "library",
@@ -1828,10 +1827,9 @@
             "dist": {
                 "type": "path",
                 "url": "addons/crawl",
-                "reference": "63e63e2de791e2c9a2d0488cd5b69695adbe374d"
+                "reference": "8ece6bf7f23699c31e289e50cf5306394e621a7e"
             },
             "require": {
-                "ext-dom": "^20031129",
                 "ext-uri": "*",
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
@@ -1839,10 +1837,8 @@
                 "league/uri": "^7.8",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
-                "spatie/crawler": "^9.4.2",
                 "spatie/laravel-data": "^4.23",
-                "spatie/typescript-transformer": "^3.3",
-                "symfony/dom-crawler": "^8.1"
+                "spatie/typescript-transformer": "^3.3"
             },
             "type": "library",
             "extra": {
@@ -1913,7 +1909,7 @@
             "dist": {
                 "type": "path",
                 "url": "addons/dns",
-                "reference": "efe11662daa76f7fa17347be55d54907d846eee9"
+                "reference": "6bf97ce9e124e86c430bdf9272c1f77c34b82edb"
             },
             "require": {
                 "illuminate/database": "^13.34",
@@ -1922,11 +1918,9 @@
                 "jeremykendall/php-domain-parser": "^6.4",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
-                "spatie/dns": "^2.8",
                 "spatie/laravel-data": "^4.23",
                 "spatie/typescript-transformer": "^3.3",
-                "symfony/http-foundation": "^8.1",
-                "symfony/process": "^8.1"
+                "symfony/http-foundation": "^8.1"
             },
             "type": "library",
             "extra": {
@@ -1960,18 +1954,15 @@
             "dist": {
                 "type": "path",
                 "url": "addons/domain",
-                "reference": "275a2ffd833a29fc7a917e7b6434e2edb839a240"
+                "reference": "f5093848f78c9f4af68af57cab19c2c28c0e5262"
             },
             "require": {
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
                 "illuminate/validation": "^13.34",
-                "jeremykendall/php-domain-parser": "^6.4",
-                "klkvsk/whoeasy": "^2.0.3",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.23",
-                "spatie/laravel-rdap": "^1.4.2",
                 "spatie/typescript-transformer": "^3.3"
             },
             "type": "library",
@@ -2001,17 +1992,15 @@
             "dist": {
                 "type": "path",
                 "url": "addons/lighthouse",
-                "reference": "790fde11a84a8d57dbc3701214d47b614ba1071f"
+                "reference": "3334d58d3e3511943ef7734121bca4d4cdfd8512"
             },
             "require": {
-                "ext-zlib": "^8.5",
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
                 "illuminate/validation": "^13.34",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.23",
-                "spatie/lighthouse-php": "^2.0",
                 "spatie/typescript-transformer": "^3.3"
             },
             "type": "library",
@@ -2159,18 +2148,12 @@
             "dist": {
                 "type": "path",
                 "url": "addons/sitemap",
-                "reference": "fff32f52f8650ffc2cdba1054b435a5baf874b3e"
+                "reference": "942e4289ff6caf36cea24e9b5ed944897dbab39c"
             },
             "require": {
-                "ext-dom": "*",
-                "ext-libxml": "^8.5",
-                "ext-xml": "*",
-                "ext-xmlreader": "*",
-                "ext-zlib": "*",
                 "illuminate/database": "^13.34",
                 "illuminate/support": "^13.34",
                 "illuminate/validation": "^13.34",
-                "league/uri": "^7.8",
                 "nesbot/carbon": "^3.14",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.23",
@@ -2203,11 +2186,9 @@
             "dist": {
                 "type": "path",
                 "url": "addons/uptime",
-                "reference": "e1b3caee2f235060c7764ac368f145eb58b1b2bf"
+                "reference": "ed3e87d915dcc5b0d8830aff8e0d7c10cfb3ad75"
             },
             "require": {
-                "guzzlehttp/guzzle": "^7.9",
-                "illuminate/http": "^13.34",
                 "illuminate/support": "^13.34",
                 "php": "^8.5",
                 "spatie/laravel-data": "^4.22",
@@ -2444,60 +2425,6 @@
                 "type"
             ],
             "time": "2026-06-12T13:19:10+00:00"
-        },
-        {
-            "name": "klkvsk/whoeasy",
-            "version": "v2.0.3",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/klkvsk/whoeasy.git",
-                "reference": "a8347b80113836a7960fd4b6bc247e85a18260bb"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/klkvsk/whoeasy/zipball/a8347b80113836a7960fd4b6bc247e85a18260bb",
-                "reference": "a8347b80113836a7960fd4b6bc247e85a18260bb",
-                "shasum": ""
-            },
-            "require": {
-                "ext-curl": "*",
-                "ext-mbstring": "*",
-                "php": ">=8.2",
-                "psr/log": "^3.0"
-            },
-            "require-dev": {
-                "phpstan/phpstan": "^2.0",
-                "phpunit/phpunit": "^11.0"
-            },
-            "bin": [
-                "bin/whoeasy"
-            ],
-            "type": "library",
-            "autoload": {
-                "files": [
-                    "src/functions.php"
-                ],
-                "psr-4": {
-                    "Klkvsk\\Whoeasy\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "Apache-2.0"
-            ],
-            "description": "Easily lookup domain names, IP addresses and AS numbers by WHOIS and RDAP.",
-            "homepage": "https://github.com/klkvsk/whoeasy",
-            "keywords": [
-                "php",
-                "rdap",
-                "whois",
-                "whoisparser"
-            ],
-            "support": {
-                "issues": "https://github.com/klkvsk/whoeasy/issues",
-                "source": "https://github.com/klkvsk/whoeasy/tree/v2.0.3"
-            },
-            "time": "2026-04-23T12:18:56+00:00"
         },
         {
             "name": "laminas/laminas-diactoros",
@@ -7072,86 +6999,6 @@
             "time": "2026-12-02T21:51:10+00:00"
         },
         {
-            "name": "spatie/crawler",
-            "version": "9.4.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/crawler.git",
-                "reference": "937bcf5786e66bca20da50db004f6d1443e81418"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/crawler/zipball/937bcf5786e66bca20da50db004f6d1443e81418",
-                "reference": "937bcf5786e66bca20da50db004f6d1443e81418",
-                "shasum": ""
-            },
-            "require": {
-                "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
-                "guzzlehttp/psr7": "^2.6.3 || ^3.0",
-                "php": "^8.4",
-                "psr/http-client": "^1.0",
-                "spatie/robots-txt": "^2.0",
-                "symfony/css-selector": "^7.0|^8.0",
-                "symfony/dom-crawler": "^7.0|^8.0"
-            },
-            "require-dev": {
-                "pestphp/pest": "^4.0",
-                "phpstan/extension-installer": "^1.4",
-                "phpstan/phpstan": "^2.0",
-                "phpstan/phpstan-deprecation-rules": "^2.0",
-                "phpstan/phpstan-phpunit": "^2.0",
-                "spatie/invade": "^2.1",
-                "spatie/ray": "^1.37"
-            },
-            "suggest": {
-                "spatie/browsershot": "Required for JavaScript rendering with BrowsershotRenderer (^5.0.5)"
-            },
-            "type": "library",
-            "extra": {
-                "branch-alias": {
-                    "dev-v9": "9.x-dev"
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Crawler\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be"
-                }
-            ],
-            "description": "Crawl all internal links found on a website",
-            "homepage": "https://github.com/spatie/crawler",
-            "keywords": [
-                "crawler",
-                "link",
-                "spatie",
-                "website"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/crawler/issues",
-                "source": "https://github.com/spatie/crawler/tree/9.4.2"
-            },
-            "funding": [
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-08-07T07:19:51+00:00"
-        },
-        {
             "name": "spatie/db-dumper",
             "version": "4.2.0",
             "source": {
@@ -7214,72 +7061,6 @@
                 }
             ],
             "time": "2026-11-23T14:48:58+00:00"
-        },
-        {
-            "name": "spatie/dns",
-            "version": "2.8.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/dns.git",
-                "reference": "f600615a28f306e527e0f083343fb5672d02cbef"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/dns/zipball/f600615a28f306e527e0f083343fb5672d02cbef",
-                "reference": "f600615a28f306e527e0f083343fb5672d02cbef",
-                "shasum": ""
-            },
-            "require": {
-                "ext-mbstring": "*",
-                "php": "^8.2",
-                "spatie/macroable": "^1.0|^2.0",
-                "symfony/process": "^6.0|^7.0|^8.0"
-            },
-            "require-dev": {
-                "laravel/pint": "^1.0",
-                "pestphp/pest": "^3.0|^4.0",
-                "spatie/ray": "^1.30"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Dns\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Harish Toshniwal",
-                    "email": "harish@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                },
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                },
-                {
-                    "name": "Tom Witkowski",
-                    "email": "dev.gummibeer@gmail.com",
-                    "homepage": "https://gummibeer.de",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Retrieve DNS records",
-            "homepage": "https://github.com/spatie/dns",
-            "keywords": [
-                "dns",
-                "spatie"
-            ],
-            "support": {
-                "source": "https://github.com/spatie/dns/tree/2.8.1"
-            },
-            "time": "2026-06-16T09:21:17+00:00"
         },
         {
             "name": "spatie/eloquent-sortable",
@@ -8154,78 +7935,6 @@
             "time": "2026-12-03T10:08:34+00:00"
         },
         {
-            "name": "spatie/laravel-rdap",
-            "version": "1.4.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/laravel-rdap.git",
-                "reference": "7f657f803795b1b33b03c747b9b79e654d1ee31d"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/laravel-rdap/zipball/7f657f803795b1b33b03c747b9b79e654d1ee31d",
-                "reference": "7f657f803795b1b33b03c747b9b79e654d1ee31d",
-                "shasum": ""
-            },
-            "require": {
-                "guzzlehttp/guzzle": "^7.8.1|^8.0",
-                "illuminate/cache": "^10.0|^11.0|^12.0|^13.0",
-                "illuminate/contracts": "^10.0|^11.0|^12.0|^13.0",
-                "illuminate/http": "^10.0|^11.0|^12.0|^13.0",
-                "php": "^8.2",
-                "spatie/laravel-package-tools": "^1.16.4"
-            },
-            "require-dev": {
-                "larastan/larastan": "^2.9.2|^3.0",
-                "nunomaduro/collision": "^6.0|^7.10|^8.9",
-                "orchestra/testbench": "^8.22.2|^9.0|^10.0|^11.0",
-                "pestphp/pest": "^2.34.6|^3.7|^4.4",
-                "pestphp/pest-plugin-laravel": "^2.3|^3.0|^4.1",
-                "phpstan/extension-installer": "^1.3.1",
-                "phpstan/phpstan-deprecation-rules": "^1.1.4|^2.0",
-                "spatie/laravel-ray": "^1.36"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "aliases": {
-                        "Rdap": "Spatie\\Rdap\\Facades\\Rdap"
-                    },
-                    "providers": [
-                        "Spatie\\Rdap\\RdapServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Rdap\\": "src",
-                    "Spatie\\Rdap\\Database\\Factories\\": "database/factories"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Perform RDAP queries in a Laravel app",
-            "homepage": "https://github.com/spatie/laravel-rdap",
-            "keywords": [
-                "laravel",
-                "laravel-rdap",
-                "spatie"
-            ],
-            "support": {
-                "source": "https://github.com/spatie/laravel-rdap/tree/1.4.2"
-            },
-            "time": "2026-08-23T20:26:45+00:00"
-        },
-        {
             "name": "spatie/laravel-settings",
             "version": "3.10.3",
             "source": {
@@ -8691,117 +8400,6 @@
             "time": "2026-08-23T23:33:55+00:00"
         },
         {
-            "name": "spatie/lighthouse-php",
-            "version": "2.0.1",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/lighthouse-php.git",
-                "reference": "b786de649fdc9dde49ee372ff1530602250f612e"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/lighthouse-php/zipball/b786de649fdc9dde49ee372ff1530602250f612e",
-                "reference": "b786de649fdc9dde49ee372ff1530602250f612e",
-                "shasum": ""
-            },
-            "require": {
-                "php": "^8.3",
-                "symfony/process": "^7.0|^8.0"
-            },
-            "require-dev": {
-                "pestphp/pest": "^4.0",
-                "phpstan/phpstan": "^2.0",
-                "spatie/pest-plugin-snapshots": "^2.2.1",
-                "spatie/ray": "^1.36",
-                "spatie/temporary-directory": "^2.1.1"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Lighthouse\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Run Google Lighthouse using PHP",
-            "homepage": "https://github.com/spatie/lighthouse-php",
-            "keywords": [
-                "lighthouse-php",
-                "spatie"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/lighthouse-php/issues",
-                "source": "https://github.com/spatie/lighthouse-php/tree/2.0.1"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2025-11-25T21:04:04+00:00"
-        },
-        {
-            "name": "spatie/macroable",
-            "version": "2.1.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/macroable.git",
-                "reference": "2967f69810ba4df158391665c0850010b9d1507c"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/macroable/zipball/2967f69810ba4df158391665c0850010b9d1507c",
-                "reference": "2967f69810ba4df158391665c0850010b9d1507c",
-                "shasum": ""
-            },
-            "require": {
-                "php": "^8.3"
-            },
-            "require-dev": {
-                "pestphp/pest": "^4",
-                "phpunit/phpunit": "^12"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Macroable\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "A trait to dynamically add methods to a class",
-            "homepage": "https://github.com/spatie/macroable",
-            "keywords": [
-                "macroable",
-                "spatie"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/macroable/issues",
-                "source": "https://github.com/spatie/macroable/tree/2.1.0"
-            },
-            "time": "2026-01-30T17:13:34+00:00"
-        },
-        {
             "name": "spatie/php-structure-discoverer",
             "version": "2.4.4",
             "source": {
@@ -8879,137 +8477,6 @@
                 }
             ],
             "time": "2026-06-15T07:14:32+00:00"
-        },
-        {
-            "name": "spatie/robots-txt",
-            "version": "2.5.4",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/robots-txt.git",
-                "reference": "a8dd35d0a94e863f52509a366a634978e9c1db03"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/robots-txt/zipball/a8dd35d0a94e863f52509a366a634978e9c1db03",
-                "reference": "a8dd35d0a94e863f52509a366a634978e9c1db03",
-                "shasum": ""
-            },
-            "require": {
-                "php": "^8.1"
-            },
-            "require-dev": {
-                "phpunit/phpunit": "^11.5.2"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Spatie\\Robots\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Brent Roose",
-                    "email": "brent@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "Determine if a page may be crawled from robots.txt and robots meta tags",
-            "homepage": "https://github.com/spatie/robots-txt",
-            "keywords": [
-                "robots-txt",
-                "spatie"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/robots-txt/issues",
-                "source": "https://github.com/spatie/robots-txt/tree/2.5.4"
-            },
-            "funding": [
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/spatie",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-02-25T07:59:20+00:00"
-        },
-        {
-            "name": "spatie/ssl-certificate",
-            "version": "2.7.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/spatie/ssl-certificate.git",
-                "reference": "ccf1109da16694994e150b8a35d1faa258f62353"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/spatie/ssl-certificate/zipball/ccf1109da16694994e150b8a35d1faa258f62353",
-                "reference": "ccf1109da16694994e150b8a35d1faa258f62353",
-                "shasum": ""
-            },
-            "require": {
-                "ext-intl": "*",
-                "ext-json": "*",
-                "nesbot/carbon": "^2.68.1|^3.0",
-                "php": "^8.1",
-                "spatie/macroable": "^2.0"
-            },
-            "require-dev": {
-                "laravel/pint": "^1.29",
-                "pestphp/pest": "^4.0",
-                "phpstan/phpstan": "^2.2",
-                "spatie/pest-plugin-snapshots": "^2.2",
-                "spatie/ray": "^1.37.2"
-            },
-            "type": "library",
-            "autoload": {
-                "files": [
-                    "src/helpers.php"
-                ],
-                "psr-4": {
-                    "Spatie\\SslCertificate\\": "src"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Freek Van der Herten",
-                    "email": "freek@spatie.be",
-                    "homepage": "https://spatie.be",
-                    "role": "Developer"
-                }
-            ],
-            "description": "A class to easily query the properties of an ssl certificate",
-            "homepage": "https://github.com/spatie/ssl-certificate",
-            "keywords": [
-                "spatie",
-                "ssl-certificate"
-            ],
-            "support": {
-                "issues": "https://github.com/spatie/ssl-certificate/issues",
-                "source": "https://github.com/spatie/ssl-certificate/tree/2.7.0"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/sponsors/spatie",
-                    "type": "github"
-                },
-                {
-                    "url": "https://spatie.be/open-source/support-us",
-                    "type": "other"
-                }
-            ],
-            "time": "2026-06-05T21:47:57+00:00"
         },
         {
             "name": "spatie/temporary-directory",
@@ -9691,76 +9158,6 @@
                 }
             ],
             "time": "2026-09-16T14:15:10+00:00"
-        },
-        {
-            "name": "symfony/dom-crawler",
-            "version": "v8.1.10",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/symfony/dom-crawler.git",
-                "reference": "aa0674b52e1bd00502756fbaba8c982b446472e6"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/symfony/dom-crawler/zipball/aa0674b52e1bd00502756fbaba8c982b446472e6",
-                "reference": "aa0674b52e1bd00502756fbaba8c982b446472e6",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.4.1",
-                "symfony/polyfill-ctype": "^1.8",
-                "symfony/polyfill-mbstring": "^1.0"
-            },
-            "require-dev": {
-                "symfony/css-selector": "^7.4|^8.0"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Symfony\\Component\\DomCrawler\\": ""
-                },
-                "exclude-from-classmap": [
-                    "/Tests/"
-                ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Fabien Potencier",
-                    "email": "fabien@symfony.com"
-                },
-                {
-                    "name": "Symfony Community",
-                    "homepage": "https://symfony.com/contributors"
-                }
-            ],
-            "description": "Eases DOM navigation for HTML and XML documents",
-            "homepage": "https://symfony.com",
-            "support": {
-                "source": "https://github.com/symfony/dom-crawler/tree/v8.1.10"
-            },
-            "funding": [
-                {
-                    "url": "https://symfony.com/sponsor",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/fabpot",
-                    "type": "github"
-                },
-                {
-                    "url": "https://github.com/nicolas-grekas",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-10-25T14:40:25+00:00"
         },
         {
             "name": "symfony/error-handler",

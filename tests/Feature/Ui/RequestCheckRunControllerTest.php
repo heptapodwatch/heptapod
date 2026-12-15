@@ -4,20 +4,17 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Client;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__.'/../../Support/EngineRuns.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
@@ -70,16 +67,11 @@ it('accepts a manual request right after a completed run', function (): void {
     $check = Check::factory()->create();
     $path = "/sites/{$check->site_id}/checks/{$check->id}/run";
     $target = "/sites/{$check->site_id}/checks/{$check->id}";
-    $http = (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => new FetchResult(200, 'ok'));
-    app()->instance(OutboundHttp::class, $http);
 
     $this->actingAs($user)->post($path)->assertRedirect($target);
-    $check->refresh();
-    $definition = app(CheckRegistry::class)->get($check->type)->definition();
-    app()->call(new RunCheck($check->id, $check->claim_token, $definition->timeout, $definition->queue)->handle(...));
+    finishUptimeClaim($check);
 
-    expect($http->requests)->toHaveCount(1)
-        ->and($check->refresh()->claim_token)->toBeNull()
+    expect($check->refresh()->claim_token)->toBeNull()
         ->and(CheckRunAttempt::query()->where('check_id', $check->id)->sole()->phase)->toBe(RunPhase::Done);
     $this->post($path)->assertRedirect($target)->assertSessionHasNoErrors();
     expect(CheckRunAttempt::query()->where('check_id', $check->id)->count())->toBe(2)

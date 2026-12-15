@@ -10,13 +10,8 @@ use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\FetchSiteIcon;
 use Heptapod\Actions\UpdateCheckConfig;
 use Heptapod\Actions\UpdateSite;
-use Heptapod\Addons\CertificateHealth\StreamCertificateFetcher;
-use Heptapod\Addons\Crawl\CrawlCollector;
-use Heptapod\Addons\Crawl\CrawlFailureHandler;
-use Heptapod\Addons\Crawl\CrawlObserver;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckRunPresentations;
-use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\CheckKey;
@@ -25,7 +20,6 @@ use Heptapod\Events\EventPresenter;
 use Heptapod\Events\Notifications\NotificationMessage;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Outbound\NativeTargetResolver;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Providers\LocalFixtureServiceProvider;
 use Heptapod\Queries\SiteDetailReader;
 use Heptapod\Queries\SitesReader;
@@ -43,12 +37,10 @@ use Symfony\Component\Process\Process;
 arch()->preset()->php();
 arch()->preset()->security()->ignoring('tempnam');
 
-arch('temporary files stay in bounded TLS diagnostics and icon decoding')
+arch('temporary files stay in bounded icon decoding')
     ->expect('tempnam')->not->toBeUsed()
-    ->ignoring([
-        StreamCertificateFetcher::class, // tempnam creates a 0600 file; chainTrusted removes it in finally.
-        FetchSiteIcon::class, // tempnam creates a 0600 input; icon decoding removes input and output in finally.
-    ]);
+    // tempnam creates a 0600 input; icon decoding removes input and output in finally.
+    ->ignoring(FetchSiteIcon::class);
 
 arch('browser tests do not use the nonawaiting Playwright URL method', function (): void {
     foreach (glob(__DIR__.'/../Browser/*.php') ?: [] as $file) {
@@ -135,7 +127,7 @@ arch('secret update entry points delegate merging to one helper')
 test('raw secret property access stays in credential handling boundaries', function (): void {
     $allowed = [
         'Actions/UpdateCheckConfig.php', 'Actions/UpdateSite.php',
-        'Checks/CheckEnablement.php', 'Checks/CheckSettingsProjection.php', 'Checks/Execution/CheckExecutor.php',
+        'Checks/CheckEnablement.php', 'Checks/CheckSettingsProjection.php',
         'Checks/HealthSettingsProbe.php',
         'Models/Check.php', 'Models/NotificationDestination.php',
         'Support/RedactionContext.php',
@@ -312,11 +304,7 @@ arch('addons only depend on contracts and framework or vendor', function (string
 
 arch('addons fetch only through the core HTTP seam', function (string $addon): void {
     expect($addon)->not->toUse([Http::class, 'Illuminate\\Http\\Client', 'GuzzleHttp'])
-        ->ignoring([
-            'Heptapod\\Addons\\Channels', // TODO: migrate to core HTTP seam (signed-off notification transports).
-            // spatie/crawler takes Guzzle client options; these classes build them from OutboundHttp::clientConfig().
-            CrawlCollector::class, CrawlObserver::class, CrawlFailureHandler::class,
-        ]);
+        ->ignoring('Heptapod\\Addons\\Channels'); // TODO: migrate to core HTTP seam (signed-off notification transports).
 })->with($addonPrefixes);
 
 arch('concrete controllers are final')
@@ -409,45 +397,5 @@ arch('addons never bundle a Public Suffix List', function (): void {
     }
 });
 
-// The Rust engine runs every check. RunCheck and CheckExecutor stay only as the PHP parity reference that tests run.
-arch('nothing outside the tests dispatches RunCheck')
-    ->expect(RunCheck::class)->toOnlyBeUsedIn(['Tests']);
-
-arch('only RunCheck resolves the CheckExecutor parity reference')
-    ->expect(CheckExecutor::class)->toOnlyBeUsedIn(['Tests', RunCheck::class]);
-
 arch('the decide run is a command, never a queued job')
     ->expect(DispatchNotifications::class)->not->toImplement(ShouldQueue::class);
-
-// Pest's toOnlyBeUsedIn sees only the PSR-4 roots of composer.json; addons and routes are scanned as files.
-arch('addons and routes never reach the PHP check execution reference', function (): void {
-    $root = dirname(__DIR__, 2);
-    foreach ([$root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() === 'php') {
-                expect(preg_match('/\b(?:RunCheck|CheckExecutor)\b/', (string) file_get_contents($file->getPathname())))
-                    ->toBe(0, $file->getPathname().' reaches the PHP check execution reference; the Rust engine runs every check.');
-            }
-        }
-    }
-});
-
-arch('only the listed files call an execute() method, so no new path runs an addon check in PHP', function (): void {
-    $root = dirname(__DIR__, 2);
-    $allowed = array_map(static fn (string $file): string => $root.'/'.$file, [
-        'app/Checks/Execution/CheckExecutor.php', // the parity reference
-        'app/Jobs/RunCheck.php', // the parity reference
-        'addons/crawl/src/BrokenLinksCheck.php', // CrawlEvaluation::execute(), inside the check
-        'addons/crawl/src/MixedContentCheck.php', // CrawlEvaluation::execute(), inside the check
-        'app/Http/Controllers/Notifications/NotificationChannelTestController.php', // SendTestNotification::execute()
-    ]);
-    foreach ([$root.'/app', $root.'/database', $root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file->getExtension() !== 'php' || in_array($file->getPathname(), $allowed, true)) {
-                continue;
-            }
-            expect(str_contains((string) file_get_contents($file->getPathname()), '->execute('))
-                ->toBeFalse($file->getPathname().' calls execute(); add it to this list only if it does not run a check.');
-        }
-    }
-});

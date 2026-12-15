@@ -364,7 +364,6 @@ readonly performed_on_checker_server: string,
 readonly device_emulation: string | null,
 readonly load_timed_out: boolean,
 };
-export type LighthouseFailureCode = 'audit_budget_exceeded' | 'page_hung' | 'page_crashed' | 'no_content' | 'not_html' | 'page_load_failed' | 'report_unscored' | 'report_too_large' | 'audit_incomplete';
 export type LighthouseHistoryData = {
 readonly last_successful_run_id: number | null,
 readonly last_successful_at: string | null,
@@ -418,9 +417,6 @@ dmarc_policy?: string | null,
 readonly last_mail_at: string | null,
 readonly expected_by: string | null,
 readonly check_type: Heptapod.Contracts.CheckKey,
-};
-export type MailDeliveryMetrics = {
-readonly seconds_since_last_mail: number | null,
 };
 }
 namespace Performance {
@@ -881,7 +877,6 @@ readonly url: string,
 readonly state: Heptapod.Enums.SiteStatus,
 readonly client_name: string | null,
 };
-export type DomainRegistrationSource = 'rdap' | 'whois';
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
 export type InstanceFeature = 'mail_delivery' | 'deploys';
@@ -921,14 +916,6 @@ readonly last_page: number,
 readonly next_page_url: string | null,
 readonly previous_page_url: string | null,
 readonly page_name: string,
-};
-export type PreviousResult = {
-readonly run: Heptapod.Contracts.RunReference,
-readonly result: Heptapod.Contracts.RunResult,
-readonly startedAt: string | null,
-readonly summary: string,
-readonly summaryParams: Record<string, number | string | boolean | null>,
-readonly metrics: Record<string, any> | null,
 };
 export type RunPhase = 'scheduled' | 'queued' | 'running' | 'done' | 'failed' | 'late' | 'skipped' | 'cancelled';
 export type RunReference = {

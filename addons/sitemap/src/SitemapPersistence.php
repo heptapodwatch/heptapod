@@ -250,16 +250,6 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
         return ['run_id' => $row->run_id, 'issues' => $issues];
     }
 
-    /** The rotation window of the latest accepted run ends where the next run starts; errored attempts are never accepted here. */
-    public function rotationStart(int $checkId): int
-    {
-        $row = DB::table('sitemap_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')
-            ->orderByDesc('run_ended_at')->orderByDesc('run_id')->selectRaw("(snapshot->>'rotation_next')::integer AS rotation_next")->first();
-        /** @var (\stdClass&object{rotation_next: int|null})|null $row */
-
-        return $row->rotation_next ?? 0;
-    }
-
     public function exportFindings(CheckKey $type, int $checkId, RunReference $run, FindingsView $view = FindingsView::Raw): ?iterable
     {
         if ($type !== CheckKey::Sitemap) {

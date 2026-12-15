@@ -12,7 +12,6 @@ use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Events\LiveSignal;
 use Heptapod\Jobs\BroadcastLiveSignal;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\User;
@@ -162,7 +161,6 @@ it('emits only site identity after commit and never the changed name', function 
 
 it('dispatches claimed runs when broadcast enqueue is unavailable', function (): void {
     config(['queue.connections.redis-broadcasts' => null]);
-    Queue::fake([RunCheck::class]);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = Check::factory()->create();
@@ -202,7 +200,7 @@ it('finishes a claimed run and reports a missing Reverb configuration once', fun
         'broadcasting.connections.reverb.app_id' => null]);
     app(BroadcastManager::class)->purge('reverb');
     RateLimiter::clear('live:reverb:configuration');
-    Queue::fake([RunCheck::class, BroadcastLiveSignal::class]);
+    Queue::fake([BroadcastLiveSignal::class]);
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = Check::factory()->create();
@@ -282,7 +280,6 @@ it('broadcasts a queued run without leaking site config', function (): void {
     $check = Check::factory()->create();
     $check->site->update(['friendly_name' => 'Sensitive monitor label']);
     Event::fake([LiveSignal::class]);
-    Queue::fake([RunCheck::class]);
 
     $this->actingAs($user)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
 

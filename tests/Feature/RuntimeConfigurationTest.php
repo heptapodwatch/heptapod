@@ -9,7 +9,6 @@ use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
@@ -52,9 +51,7 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
         $check->refresh();
         expect($check->lease_expires_at->diffInSeconds($check->dispatched_at, true))->toBe((float) ExecutionBudget::queuedLease($definition->timeout, $definition->queue));
     }
-    $maximumJob = new RunCheck(1, 'maximum-budget-claim', 1200, 'checks-crawl');
-    expect($maximumJob->timeout)->toBe(1215)->toBeLessThan(ExecutionBudget::WorkerTimeout)
-        ->and(ExecutionBudget::lease(1200))->toBe(1290)
+    expect(ExecutionBudget::lease(1200))->toBe(1290)
         ->and(config('heptapod.crawl.timeout_seconds'))->toBe(1200)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-fast'))->toBe(600)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-crawl'))->toBe(1500);

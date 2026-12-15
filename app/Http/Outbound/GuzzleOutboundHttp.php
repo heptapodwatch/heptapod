@@ -26,7 +26,6 @@ use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\PublicRequestProfile;
 use Heptapod\Contracts\Http\RedirectPolicy;
@@ -86,11 +85,6 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
         $certificateLeaf = null;
 
         return $this->config($request, $context, $transfers, $effectiveUrl, $certificateLeaf, $selectTimeoutSeconds);
-    }
-
-    public function pacedClient(CheckContext $context, int $additionalDelayMilliseconds = 0): PacedHttpClient
-    {
-        return new GuzzlePacedHttpClient($this, $context, $additionalDelayMilliseconds);
     }
 
     /** @param list<array<string, int|float>> $transfers

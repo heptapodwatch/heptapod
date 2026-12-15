@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Crawl;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
@@ -23,7 +21,6 @@ use Heptapod\Contracts\Mail\MailEvidenceProvider;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\Mail\NoteBlock;
 use Heptapod\Contracts\Mail\TableBlock;
-use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\Schema\Schema;
@@ -31,7 +28,7 @@ use Illuminate\Support\Facades\Config;
 
 final readonly class MixedContentCheck implements CheckDetailProvider, CheckHistoryProvider, CheckRunPresenter, CheckType, MailEvidenceProvider
 {
-    public function __construct(private CrawlEvaluation $evaluation, private CrawlPersistence $store) {}
+    public function __construct(private CrawlPersistence $store) {}
 
     public function mailEventPhrases(): array
     {
@@ -157,11 +154,6 @@ final readonly class MixedContentCheck implements CheckDetailProvider, CheckHist
     public function namesCheck(string $key): bool
     {
         return CrawlEvidence::namesCheck($key);
-    }
-
-    public function execute(CheckContext $context): CheckOutcome|NoResultReason
-    {
-        return $this->evaluation->execute($context, true);
     }
 
     public function persistence(): RunPersistence

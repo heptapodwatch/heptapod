@@ -43,12 +43,6 @@ foreach ([...LinkClassificationPolicy::NOT_VERIFIABLE, ...LinkClassificationPoli
         $failures++;
     }
 }
-foreach (CrawlFindingValues::crawlerKinds() as $kind) {
-    if (! array_key_exists($kind, CrawlFindingValues::Kinds)) {
-        fwrite(STDERR, 'Missing declared crawl finding kind: '.$kind.PHP_EOL);
-        $failures++;
-    }
-}
 $keys = 0;
 foreach ($required as $addon => $translations) {
     foreach ($locales as $locale) {

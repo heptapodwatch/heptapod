@@ -22,6 +22,4 @@ foreach ($ranges as $range) {
 
 return [
     'cloudflare_proxy_ranges' => $ranges,
-    // null uses the OS resolver; overrides are useful for private authoritative DNS.
-    'resolver' => env('DNS_RESOLVER'),
 ];

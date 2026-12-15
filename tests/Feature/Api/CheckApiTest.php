@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\UpdateCheckConfig;
-use Heptapod\Checks\Execution\CheckExecutor;
+use Heptapod\Addons\Uptime\UptimeEvidence;
+use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\History\RollupReader;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\IncidentCause;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -23,13 +22,12 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ApiSpec;
-use Heptapod\Testing\FakeOutboundHttp;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +42,15 @@ beforeEach(function (): void {
     $this->token = $owner->createToken('check-api', ['*'])->plainTextToken;
     $this->withToken($this->token);
 });
+
+/** Records a passing uptime run for the claim the check holds, as the engine records it. */
+function checkApiRecordUp(Check $check): void
+{
+    $context = ClaimedRun::begin($check, now()->subSecond());
+    $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
+    expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), new CheckOutcome(RunResult::Succeeded,
+        'uptime.succeeded', [], new UptimeMetrics(null, null, null, null, null, 0.1, $curl, $context->startedAt->toIso8601String()), new UptimeEvidence(200, []))))->accepted)->toBeTrue();
+}
 
 it('preserves the Oh Dear check label independently of the UI label key', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::CertificateHealth]);
@@ -104,10 +111,8 @@ it('claims manual runs once applies encrypted one-run headers and preserves perm
     expect($claim)->not->toBeNull()->and($check->getRawOriginal('run_headers'))->not->toContain('one-run-secret');
     $this->postJson('/api/checks/'.$check->id.'/request-run')->assertOk();
     expect($check->refresh()->claim_token)->toBe($claim);
-    $http = (new FakeOutboundHttp)->respondWith(new FetchRequest('https://headers.test', headers: ['authorization' => ['one-run-secret']], maxWireBytes: 10485760, maxDecodedBytes: 10485760, redirects: RedirectPolicy::Operator, timeoutSeconds: 30.0, acceptedStatuses: range(100, 599), strictRedirects: false), new FetchResult(200, 'healthy'));
-    app()->instance(OutboundHttp::class, $http);
-    app(CheckExecutor::class)->execute($check->id, $claim, 60);
-    expect($http->requests)->toHaveCount(1);
+    expect($check->run_headers)->toBe([['name' => 'Authorization', 'value' => 'one-run-secret']]);
+    checkApiRecordUp($check);
     expect($check->refresh()->executionConfig()['http_client_headers'][0]['value'])->toBe('permanent')->and($check->run_headers)->toBeNull();
     $this->postJson('/api/checks/'.$check->id.'/disable')->assertOk();
     $this->postJson('/api/checks/'.$check->id.'/request-run')->assertUnprocessable();
@@ -181,10 +186,6 @@ it('rejects short one-run credentials and ignores empty override rows without ch
     }
     $this->postJson('/api/checks/'.$check->id.'/request-run', ['httpClientHeaders' => [['name' => 'X-Override', 'value' => '']]])->assertOk();
     expect($check->refresh()->run_headers)->toBeNull();
-    $http = (new FakeOutboundHttp)->respondWith(new FetchRequest('https://override-policy.test', headers: ['authorization' => ['configured-secret']], maxWireBytes: 10485760, maxDecodedBytes: 10485760, redirects: RedirectPolicy::Operator, timeoutSeconds: 30.0, acceptedStatuses: range(100, 599), strictRedirects: false), new FetchResult(200, 'healthy'));
-    app()->instance(OutboundHttp::class, $http);
-    app(CheckExecutor::class)->execute($check->id, $check->claim_token, 60);
-    expect($http->requests)->toHaveCount(1)->and($check->refresh()->latest_run_result)->toBe(CheckResult::Succeeded);
     expect($check->refresh()->executionConfig()['http_client_headers'][0]['value'])->toBe('configured-secret');
 });
 
@@ -249,9 +250,6 @@ it('enforces heavy-queue admission and manual-run budgets on the request-run end
 });
 
 it('answers an in-flight duplicate with the same run and accepts an immediate rerun after it completed', function (): void {
-    Queue::fake();
-    $http = (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => new FetchResult(200, 'ok'));
-    app()->instance(OutboundHttp::class, $http);
     $check = Check::factory()->create(['type' => CheckKey::Uptime]);
     // ApiTestCase validates against the pinned Oh Dear spec, which has no Heptapod run endpoint: call the kernel directly.
     $createRun = function () use ($check): array {
@@ -270,11 +268,9 @@ it('answers an in-flight duplicate with the same run and accepts an immediate re
     expect(CheckRunAttempt::query()->count())->toBe(1)
         ->and(RateLimiter::attempts($tokenBudget))->toBe(1);
 
-    $definition = app(CheckRegistry::class)->get(CheckKey::Uptime)->definition();
-    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
+    checkApiRecordUp($check);
     $second = $createRun();
     expect($second['attempt_ref'])->not->toBe($first['attempt_ref'])
-        ->and($http->requests)->toHaveCount(1)
         ->and(CheckRunAttempt::query()->count())->toBe(2);
 });
 

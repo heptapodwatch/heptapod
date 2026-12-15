@@ -4,7 +4,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\DeployEndSource;
 use Heptapod\Contracts\DeployStatus;
-use Heptapod\Contracts\DomainRegistrationSource;
 use Heptapod\Contracts\Export\ColumnType;
 use Heptapod\Contracts\ExternalNetworkException;
 use Heptapod\Contracts\ExternalTimeoutException;
@@ -22,11 +21,9 @@ use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\OhDear\OhDearIdentityConflict;
-use Heptapod\Contracts\RunCancelled;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\Schema\FieldType;
-use Heptapod\Contracts\StaleEvaluation;
 use Heptapod\Contracts\SuppressionComponent;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Container\ContextualAttribute;
@@ -51,7 +48,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
     // Addons need these wire/schema enums in Contracts, not the core-only Enums namespace.
     expect('Heptapod')
         ->not->toBeEnums()
-        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, DomainRegistrationSource::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsSort::class, FindingsView::class, InstanceFeature::class, DeployStatus::class, DeployEndSource::class]),
+        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsSort::class, FindingsView::class, InstanceFeature::class, DeployStatus::class, DeployEndSource::class]),
 
     expect('Heptapod\Enums')
         ->toBeEnums()
@@ -73,7 +70,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
     // Addons catch typed transport failures without importing core-only Exceptions.
     expect('Heptapod')
         ->not->toImplement(Throwable::class)
-        ->ignoring([...ArchDrift::ThrowablesOutsideExceptions, 'Heptapod\Exceptions', ExternalNetworkException::class, ExternalTimeoutException::class, FetchException::class, TargetResolutionException::class, StaleEvaluation::class, RunCancelled::class, OhDearIdentityConflict::class]),
+        ->ignoring([...ArchDrift::ThrowablesOutsideExceptions, 'Heptapod\Exceptions', ExternalNetworkException::class, ExternalTimeoutException::class, FetchException::class, TargetResolutionException::class, OhDearIdentityConflict::class]),
 
     expect('Heptapod\Http\Middleware')
         ->classes()

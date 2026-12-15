@@ -7,16 +7,11 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
-use Heptapod\Addons\Domain\BoundedWhoisClient;
-use Heptapod\Contracts\CertificateFetcher;
 use Heptapod\Contracts\CheckContext;
-use Heptapod\Contracts\DnsLookupResult;
-use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Http\TargetResolver;
-use Heptapod\Testing\FakeDnsResolver;
 use Heptapod\Testing\FakeTargetResolver;
 use Psr\Http\Message\ResponseInterface;
 
@@ -30,7 +25,7 @@ function profileContext(): CheckContext
 {
     $at = CarbonImmutable::now();
 
-    return new CheckContext(1, 1, 1, 'profile-token', 'http://fixtures.test', $at, $at->addSeconds(10), [], [], null);
+    return new CheckContext(1, 1, 1, 'profile-token', 'http://fixtures.test', $at, $at->addSeconds(10), [], []);
 }
 
 it('keeps DNS lookups within the check deadline for normal fetches and public probes across redirects', function (): void {
@@ -97,42 +92,9 @@ it('refuses non-fixture hosts before DNS or transport even when a fixture redire
         ->and($resolver->deadlines)->toHaveCount($redirect ? 1 : 0);
 })->with(['direct' => false, 'fixture redirect' => true]);
 
-it('refuses non-fixture certificate and WHOIS endpoints before resolution or socket connection', function (string $transport): void {
-    $host = 'registry.fixtures.test.attacker.example.test';
-    $resolver = (new FakeTargetResolver)->respondWith($host, ['127.0.0.1']);
-    // A bind retains TestCase's decorator; explicit instance fakes in other tests remain offline overrides.
-    app()->bind(TargetResolver::class, static fn (): TargetResolver => $resolver);
-
-    $fetchCertificate = [app(CertificateFetcher::class), 'fetch'];
-    $attempt = $transport === 'certificate'
-        ? fn () => $fetchCertificate($host)
-        : fn () => app(BoundedWhoisClient::class)->query($host, 'example.test');
-
-    expect($attempt)->toThrow(LogicException::class, 'Blocked non-fixture host '.$host);
-    expect($resolver->deadlines)->toBeEmpty();
-})->with(['certificate', 'whois']);
-
-it('refuses non-fixture DNS questions and nameservers before dig', function (string $host, ?string $nameserver, ?string $configuredServer, string $blocked): void {
-    $resolver = (new FakeDnsResolver)->respondWith($host, 'A', new DnsLookupResult([], [], $nameserver), $nameserver);
-    app()->bind(DnsResolver::class, static fn (): DnsResolver => $resolver);
-    config(['dns.resolver' => $configuredServer]);
-
-    expect(fn () => app(DnsResolver::class)->resolve($host, 'A', $nameserver))
-        ->toThrow(LogicException::class, 'Blocked non-fixture host '.$blocked);
-})->with([
-    'question' => ['attacker.example.test', 'dns-fixtures', null, 'attacker.example.test'],
-    'explicit server' => ['fixtures.test', 'resolver.attacker.example.test', 'dns-fixtures', 'resolver.attacker.example.test'],
-    'configured server' => ['fixtures.test', null, 'resolver.attacker.example.test', 'resolver.attacker.example.test'],
-    'OS resolver' => ['fixtures.test', null, null, '(os resolver)'],
-]);
-
-it('preserves explicit fixture resolution and dig answers through the network guards', function (): void {
+it('preserves explicit fixture resolution through the network guards', function (): void {
     $resolver = (new FakeTargetResolver)->respondWith('fixtures.test', ['127.0.0.1']);
     app()->bind(TargetResolver::class, static fn (): TargetResolver => $resolver);
-    $answer = new DnsLookupResult([['type' => 'A', 'ip' => '127.0.0.1']], [], 'dns-fixtures');
-    $dns = (new FakeDnsResolver)->respondWith('fixtures.test', 'A', $answer, 'dns-fixtures');
-    app()->bind(DnsResolver::class, static fn (): DnsResolver => $dns);
 
     expect(app(TargetResolver::class)->resolve('fixtures.test'))->toBe(['127.0.0.1']);
-    expect(app(DnsResolver::class)->resolve('fixtures.test', 'A', 'dns-fixtures'))->toBe($answer);
 });

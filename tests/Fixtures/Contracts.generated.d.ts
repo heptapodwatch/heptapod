@@ -90,7 +90,6 @@ declare namespace Heptapod {
             readonly trusted: string[];
             readonly lists: Record<string, string[]>;
         };
-        export type DomainRegistrationSource = 'rdap' | 'whois';
         export type ListScore = {
             readonly label_key: string;
             readonly score: number;
@@ -108,17 +107,6 @@ declare namespace Heptapod {
             readonly next_page_url: string | null;
             readonly previous_page_url: string | null;
             readonly page_name: string;
-        };
-        export type PreviousResult = {
-            readonly run: Heptapod.Contracts.RunReference;
-            readonly result: Heptapod.Contracts.RunResult;
-            readonly startedAt: string | null;
-            readonly summary: string;
-            readonly summaryParams: Record<
-                string,
-                number | string | boolean | null
-            >;
-            readonly metrics: Record<string, any> | null;
         };
         export type RunPhase =
             | 'scheduled'

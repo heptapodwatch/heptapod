@@ -25,7 +25,7 @@ final readonly class RefreshPublicSuffixList
         $result = $this->http->fetch(new FetchRequest(
             $url, maxWireBytes: 2097152, maxDecodedBytes: 2097152,
             redirects: RedirectPolicy::Off, timeoutSeconds: 30,
-        ), new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(30), [], [], null));
+        ), new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(30), [], []));
         if ($result->failure instanceof FetchFailure) {
             throw new FetchException($result->failure);
         }

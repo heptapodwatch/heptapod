@@ -5,41 +5,27 @@ declare(strict_types=1);
 namespace Heptapod\Addons\ApplicationHealth;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\AddonEvent;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
-use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\HealthProbeEvaluator;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Mail\Cell;
 use Heptapod\Contracts\Mail\MailEventFacts;
 use Heptapod\Contracts\Mail\MailEvidenceProvider;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\Mail\NoteBlock;
 use Heptapod\Contracts\Mail\TableBlock;
-use Heptapod\Contracts\ReclassifiedCheckError;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
-use Heptapod\Contracts\SecretRedactor;
-use Heptapod\Contracts\SuppressionComponent;
-use Heptapod\Contracts\SuppressionSubject;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Validator;
 use OhDear\HealthCheckResults\CheckResults;
@@ -58,7 +44,7 @@ final readonly class ApplicationHealthCheck implements CheckHistoryProvider, Che
     /** Aggregate serialized metadata byte budget across all components in one response. */
     public const int MaxTotalMetaBytes = 128 * 1024;
 
-    public function __construct(private ApplicationHealthPersistence $store, private OutboundHttp $http) {}
+    public function __construct(private ApplicationHealthPersistence $store) {}
 
     public function history(int $checkId, bool $canViewCapabilities = false): ApplicationHealthDetailData
     {
@@ -214,160 +200,6 @@ final readonly class ApplicationHealthCheck implements CheckHistoryProvider, Che
         return $this->store;
     }
 
-    public function execute(CheckContext $context): CheckOutcome
-    {
-        /** @var array{result_url: string, secret: string, headers: list<array{name: string, value: string}>} $settings */
-        $settings = array_replace($this->definition()->configSchema->defaults(), $context->config);
-        $staleAfter = $this->limit('stale_after_seconds', 1);
-        $clockSkew = $this->limit('clock_skew_seconds', 0);
-        $this->limit('max_components', 1, 1000);
-        $maxBytes = $this->limit('max_response_bytes', 1);
-        $headers = ['oh-dear-health-check-secret' => [$settings['secret']]];
-        $secrets = [$settings['secret']];
-        foreach ($settings['headers'] as $header) {
-            $headers[strtolower($header['name'])][] = $header['value'];
-            $secrets[] = $header['value'];
-        }
-        // The health endpoint returns JSON; the shared request profile is HTML-first. A configured Accept header wins.
-        $headers['accept'] ??= ['application/json'];
-        foreach ($context->crawlerHeaders as $header) {
-            $secrets[] = $header['value'];
-        }
-        $secrets = array_values(array_filter($secrets, static fn (string $value): bool => $value !== ''));
-        $urls = [$settings['result_url'], $context->url];
-        $response = $this->http->fetch(new FetchRequest(
-            $settings['result_url'], headers: $headers, maxWireBytes: $maxBytes, maxDecodedBytes: $maxBytes,
-            redirects: RedirectPolicy::Off, timeoutSeconds: 30, acceptedStatuses: range(200, 399),
-        ), $context);
-        $time = isset($response->transfers[0]['total_time']) ? (float) $response->transfers[0]['total_time'] : null;
-        if ($response->failure instanceof FetchFailure) {
-            $reason = match ($response->failure->kind) {
-                FetchFailureKind::TooLarge => 'response_too_large',
-                FetchFailureKind::HttpStatus => 'http_status',
-                FetchFailureKind::Timeout, FetchFailureKind::Tls, FetchFailureKind::Dns, FetchFailureKind::Connect,
-                FetchFailureKind::RedirectBlocked, FetchFailureKind::TooManyRedirects, FetchFailureKind::PrivateTarget,
-                FetchFailureKind::InvalidRequest => 'unreachable',
-            };
-
-            return $this->failure($reason, $time, $response->status, failureKind: $response->failure->kind->value);
-        }
-        if ($response->status >= 300 && $response->status < 400) {
-            $host = parse_url(array_change_key_case($response->headers)['location'][0] ?? '', PHP_URL_HOST);
-            $host = is_string($host) ? $host : parse_url($settings['result_url'], PHP_URL_HOST);
-
-            return $this->failure('redirect', $time, $response->status, redirectHost: is_string($host) ? $this->redactText($host, $secrets, $urls) : null);
-        }
-        $body = $response->body;
-        if (! json_validate($body, 64)) {
-            return $this->failure('invalid_json', $time, $response->status);
-        }
-        $payload = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
-        if (! is_array($payload) || array_is_list($payload)) {
-            return $this->failure('invalid_payload', $time, $response->status);
-        }
-        /** @var array<string, mixed> $payload */
-        $validated = $this->validatedPayload($payload);
-        if ($validated === null) {
-            return $this->failure('invalid_payload', $time, $response->status);
-        }
-        $finishedAt = $validated['finishedAt'];
-        if ($finishedAt > $context->startedAt->getTimestamp() + $clockSkew) {
-            return $this->failure('future_finished_at', $time, $response->status, $finishedAt);
-        }
-        if ($finishedAt < $context->startedAt->getTimestamp() - $staleAfter) {
-            return $this->failure('stale', $time, $response->status, $finishedAt);
-        }
-        $reported = CheckResults::fromJson(json_encode($validated, JSON_THROW_ON_ERROR))->checkResults();
-        $baselines = $this->store->components($context->checkId, array_column($validated['checkResults'], 'name'));
-        $counts = ['succeeded' => 0, 'warning' => 0, 'failed' => 0];
-        $skipped = 0;
-        $retained = [];
-        $components = $evidenceComponents = $rows = $events = [];
-        $metaEntries = 0;
-        $metaBytes = 0;
-        foreach ($reported as $source) {
-            $baseline = $baselines[hash('sha256', $source->name)];
-            // Only an explicit ok is healthy. Skipped is shown as unverified and never counts as healthy.
-            $result = match ($source->status) {
-                'ok' => CheckResult::Succeeded,
-                'failed', 'crashed' => CheckResult::Failed,
-                'warning' => CheckResult::Warning,
-                'skipped' => CheckResult::Pending,
-                default => null,
-            };
-            if ($result === null) {
-                return new CheckOutcome(RunResult::Errored, 'application_health.unknown_status',
-                    ['status' => $this->redactText($source->status, $secrets, $urls), 'component' => $this->redactText($source->label !== '' ? $source->label : $source->name, $secrets, $urls)],
-                    new ApplicationHealthMetrics(0, 0, 0, $finishedAt, $time), new ApplicationHealthEvidence('unknown_status', $response->status, null, []),
-                    error: new CheckError(\UnexpectedValueException::class, 'Application health reported an unknown component status.'));
-            }
-            $metaFailure = $this->checkMetaBounds($source->meta, $metaEntries, $metaBytes);
-            if ($metaFailure !== null) {
-                return $this->failure($metaFailure, $time, $response->status);
-            }
-            // The last verified non-ok severity survives skipped runs; Check-error runs never replace the stored baseline.
-            if ($result === CheckResult::Pending) {
-                $skipped++;
-                $previous = $baseline['snapshot']['latest_result'] ?? null;
-                $unresolved = in_array($previous, ['failed', 'warning'], true) ? $previous : ($baseline['snapshot']['unresolved_result'] ?? null);
-                if ($unresolved !== null) {
-                    $retained[] = $unresolved;
-                }
-            } else {
-                $counts[$result->value]++;
-                $unresolved = $result === CheckResult::Succeeded ? null : $result->value;
-            }
-            $identity = hash('sha256', json_encode([$source->status, $source->notificationMessage, $source->shortSummary], JSON_THROW_ON_ERROR));
-            /** @var array<int|string, mixed> $meta */
-            $meta = SecretRedactor::redactValues($source->meta, $secrets, $urls, redactNumeric: true);
-            $component = new ApplicationHealthComponent($baseline['id'], $this->redactText($source->name, $secrets, $urls),
-                $this->redactText($source->label, $secrets, $urls), $this->redactText($source->status, $secrets, $urls),
-                $this->redactText($source->notificationMessage, $secrets, $urls), $this->redactText($source->shortSummary, $secrets, $urls), $meta, $result->value);
-            $components[] = $component;
-            // Only failed SecurityAdvisories meta is read from run evidence (presentRun); omit other meta to avoid duplicating snapshots.
-            $evidenceMeta = $component->name === SecurityAdvisoryData::Component && $result === CheckResult::Failed && SecurityAdvisoryData::parseSpatieMeta($meta) !== [] ? $meta : [];
-            $evidenceComponents[] = $evidenceMeta === $meta ? $component : new ApplicationHealthComponent($component->id, $component->name, $component->label, $component->status, $component->notificationMessage, $component->shortSummary, $evidenceMeta, $component->latest_result);
-            $rows[] = ['snapshot' => [...$component->toArray(), 'unresolved_result' => $unresolved], 'change_identity' => $identity];
-            // A component that turned skipped is unverified; it reports no new state to alert on.
-            if ($baseline['change_identity'] !== null && $baseline['change_identity'] !== $identity && $result !== CheckResult::Pending) {
-                $payload = [
-                    'component_id' => $component->id, 'name' => $component->name,
-                    'old_status' => $this->redactText($baseline['snapshot']['status'] ?? '', $secrets, $urls),
-                    'status' => $component->status, 'change_identity' => $identity,
-                    'result' => $result->value, 'from_result' => $baseline['snapshot']['latest_result'] ?? null,
-                ];
-                foreach (['notificationMessage' => $source->notificationMessage, 'shortSummary' => $source->shortSummary] as $key => $message) {
-                    if (SecretRedactor::redact($message, $secrets, $urls) === $message) {
-                        $payload[$key] = mb_substr($message, 0, 255);
-                    }
-                }
-                $events[] = new AddonEvent('application_health.component_changed',
-                    'application_health:'.$component->id.':'.$baseline['run_id'].':'.$identity, 1, $payload,
-                    new SuppressionSubject($context->checkId, SuppressionComponent::ApplicationHealth, $component->id));
-            }
-        }
-        $this->store->stage($context, 'components', [['components' => $rows]]);
-        $result = $counts['failed'] > 0 ? RunResult::Failed : ($counts['warning'] > 0 ? RunResult::Warning : RunResult::Succeeded);
-
-        [$summary, $summaryParams] = match (true) {
-            $components === [] => ['application_health.no_checks', []],
-            $skipped > 0 => ['application_health.summary_skipped', [...$counts, 'skipped' => $skipped]],
-            default => ['application_health.summary', $counts],
-        };
-
-        // Escalation: verified warnings and failures report normally. Recovery: a skipped component keeps its last unresolved
-        // severity, so a run that would otherwise recover is incomplete and cannot resolve or reach Succeeded. A success beside
-        // a retained severity verifies nothing about that severity, so it cannot end even a pure Check-error incident.
-        $recoveryUnproven = ($skipped > 0 && array_sum($counts) === 0) || ($retained !== [] && $result !== RunResult::Failed);
-        $verifiedNothing = $recoveryUnproven && $result === RunResult::Succeeded;
-
-        return new CheckOutcome($result, $summary, $summaryParams,
-            new ApplicationHealthMetrics(...[...array_values($counts), $finishedAt, $time]),
-            new ApplicationHealthEvidence(null, $response->status, null, $evidenceComponents), $events,
-            incomplete: $recoveryUnproven, confirmedIncompleteFailure: $recoveryUnproven && ! $verifiedNothing && $result === RunResult::Warning,
-            verifiedNothing: $verifiedNothing);
-    }
-
     /** @param array<string, mixed> $payload
      * @return array{finishedAt: int, checkResults: array<int|string, array{name: string, meta?: array<int|string, mixed>}>}|null
      */
@@ -401,14 +233,6 @@ final readonly class ApplicationHealthCheck implements CheckHistoryProvider, Che
         }
 
         return $value;
-    }
-
-    private function failure(string $reason, ?float $time, ?int $status = null, ?int $finishedAt = null, ?string $redirectHost = null, ?string $failureKind = null): CheckOutcome
-    {
-        // Without a current, valid result no component health is known: a Check error, not a reported failure.
-        return new CheckOutcome(RunResult::Errored, 'application_health.'.$reason, [],
-            new ApplicationHealthMetrics(0, 0, 0, $finishedAt, $time), new ApplicationHealthEvidence($reason, $status, $redirectHost, [], $failureKind),
-            error: new CheckError(ReclassifiedCheckError::class, 'Application health result unavailable: '.$reason));
     }
 
     /** @param array<int|string, mixed> $meta
@@ -451,13 +275,5 @@ final readonly class ApplicationHealthCheck implements CheckHistoryProvider, Che
         }
 
         return null;
-    }
-
-    /** @param list<string> $secrets
-     * @param  list<string>  $urls
-     */
-    private function redactText(string $text, array $secrets, array $urls): string
-    {
-        return mb_substr(SecretRedactor::redact($text, $secrets, $urls), 0, 255);
     }
 }

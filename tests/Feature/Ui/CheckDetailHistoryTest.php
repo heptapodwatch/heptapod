@@ -527,7 +527,7 @@ it('shows certificate validity and issuer changes from accepted observations onl
     foreach (['Issuer A', 'Issuer B'] as $index => $issuer) {
         $ended = $at->addHours($index);
         $run = CheckRun::factory()->for($check)->create(['started_at' => $ended->subMinute(), 'ended_at' => $ended]);
-        $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $ended, $ended->addMinute(), [], [], null);
+        $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $ended, $ended->addMinute(), [], []);
         $store->stage($context, 'snapshot', [['certificate_details' => [
             'fingerprint' => str_repeat((string) ($index + 1), 64), 'issuer' => $issuer, 'domain' => 'example.test',
             'additional_domains' => [], 'valid_from' => '2026-10-01T00:00:00Z', 'valid_until' => '2027-10-01T00:00:00Z',

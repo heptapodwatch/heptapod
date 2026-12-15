@@ -9,6 +9,7 @@ use Heptapod\Addons\ApplicationHealth\ApplicationHealthComponent;
 use Heptapod\Addons\ApplicationHealth\ApplicationHealthEvidence;
 use Heptapod\Addons\ApplicationHealth\ApplicationHealthMetrics;
 use Heptapod\Addons\ApplicationHealth\ApplicationHealthPersistence;
+use Heptapod\Addons\ApplicationHealth\SecurityAdvisoryData;
 use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\CertificateHealth\CertificateSnapshot;
 use Heptapod\Addons\Crawl\CrawlEvidence;
@@ -107,29 +108,67 @@ final class ReviewOutcomes
     }
 
     /**
-     * The same answers from $host's authoritative nameservers on every run, so the first run is the baseline.
+     * $host's answers from its authoritative nameservers, compared with the accepted baseline as the engine compares them:
+     * an expected type without records fails (as do disagreeing nameservers when the check compares them), a record change
+     * warns and opens one change event per warning episode.
      *
      * @param  list<array<string, int|string>>  $records
      * @param  list<string>  $nameservers
      */
-    public static function dns(CheckContext $context, string $host, array $records, array $nameservers): CheckOutcome
+    public static function dns(CheckContext $context, string $host, array $records, array $nameservers, bool $nameserversOutOfSync = false): CheckOutcome
     {
+        $config = [...app(CheckRegistry::class)->get(CheckKey::Dns)->definition()->configSchema->defaults(), ...$context->config];
+        /** @var list<string> $ignored */
+        $ignored = $config['ignored_record_types'];
+        $types = array_values(array_diff(DnsCheck::Types, $ignored));
+        $state = app(DnsPersistence::class)->baselineState($context->checkId);
+        $issues = $nameserversOutOfSync && $config['check_nameservers_in_sync'] === true ? [['type' => 'dns.issue.nameservers_out_of_sync', 'host' => $host, 'record_type' => null]] : [];
         $groups = [];
-        foreach (DnsCheck::Types as $type) {
-            $groups[DnsRecordKey::of($host, $type)] = DnsSnapshot::normalize(array_values(array_filter($records, static fn (array $record): bool => $record['type'] === $type)));
+        $expected = [];
+        $observed = [];
+        foreach ($types as $type) {
+            $answer = array_values(array_filter($records, static fn (array $record): bool => $record['type'] === $type));
+            $key = DnsRecordKey::of($host, $type);
+            $groups[$key] = DnsSnapshot::normalize($answer);
+            $observed = [...$observed, ...$answer];
+            if ($answer !== [] || in_array($key, $state['baseline']['expected'] ?? [], true)) {
+                $expected[] = $key;
+                if ($answer === []) {
+                    $issues[] = ['type' => 'dns.issue.records_missing', 'host' => $host, 'record_type' => $type];
+                }
+            }
+        }
+        if (array_filter($records, static fn (array $record): bool => in_array($record['type'], ['A', 'AAAA', 'CNAME'], true)) === []) {
+            $issues[] = ['type' => 'dns.issue.resolves_to_nothing', 'host' => $host, 'record_type' => null];
         }
         ksort($groups);
-        $expected = array_keys(array_filter($groups));
         sort($expected);
-        $snapshot = new DnsSnapshot($records, array_fill_keys(DnsCheck::Types, []), $groups, [], $nameservers);
-        $state = app(DnsPersistence::class)->baselineState($context->checkId);
-        self::stage($context, 'snapshot', [[...$snapshot->toArray(), 'expected' => $expected, 'baseline_generation' => $state['generation'], 'auto_accept_changes' => false]]);
+        $snapshot = new DnsSnapshot($observed, array_fill_keys($types, []), $groups, $issues, $nameservers);
+        self::stage($context, 'snapshot', [[...$snapshot->toArray(), 'expected' => $expected, 'baseline_generation' => $state['generation'],
+            'auto_accept_changes' => $config['accept_changes_automatically'] === true]]);
+        $changes = $state['baseline'] === null ? [] : $snapshot->changes($state['baseline']['snapshot']['normalized_records']);
+        $headlineChanges = array_diff_key($changes, array_flip(array_filter(array_column($issues, 'record_type'))));
+        $events = $changes !== [] && $state['warning_episode_run_id'] === null
+            ? [new AddonEvent('dns.records_changed', 'dns:'.$context->checkId.':'.$context->runId, 1, ['changes' => $changes], presentationParams: [
+                'types' => implode(', ', array_keys($headlineChanges)),
+                'added' => array_sum(array_map(static fn (array $change): int => count($change['added']), $headlineChanges)),
+                'removed' => array_sum(array_map(static fn (array $change): int => count($change['removed']), $headlineChanges)),
+            ])]
+            : [];
+        [$result, $summary] = match (true) {
+            $issues !== [] => [RunResult::Failed, 'dns.failed'],
+            $changes !== [] => [RunResult::Warning, 'dns.changed'],
+            default => [RunResult::Succeeded, 'dns.succeeded'],
+        };
 
-        return new CheckOutcome(RunResult::Succeeded, 'dns.succeeded', [], new DnsMetrics(count($records), 0, false), $snapshot->bounded());
+        return new CheckOutcome($result, $summary, [], new DnsMetrics(count($observed), count($issues), $changes !== []), $snapshot->bounded(), $events);
     }
 
-    /** A mobile audit with fixed scores besides $performanceScore; thresholds come from the check's notification settings. */
-    public static function lighthouse(CheckContext $context, int $performanceScore): CheckOutcome
+    /**
+     * A mobile audit with fixed scores besides $performanceScore; thresholds come from the check's notification settings and
+     * drops from the accepted baseline. A load timeout warns even with healthy scores.
+     */
+    public static function lighthouse(CheckContext $context, int $performanceScore, bool $loadTimedOut = false): CheckOutcome
     {
         $scores = ['performance' => $performanceScore, 'accessibility' => 96, 'best_practices' => 100, 'seo' => 80];
         $metrics = new LighthouseMetrics($performanceScore, 96, 100, 80, null, 787.2195, 787.2195, 787.2195, 787.2195, 0.0, 0.0051);
@@ -147,11 +186,12 @@ final class ReviewOutcomes
                 $drops[] = ['category' => $category, 'previousScore' => $baseline['scores'][$category], 'actualScore' => $score];
             }
         }
-        $evidence = new LighthouseEvidence($issues, $drops, device_emulation: 'mobile');
+        $evidence = new LighthouseEvidence($issues, $drops, device_emulation: 'mobile', load_timed_out: $loadTimedOut);
         self::stage($context, 'report', [['metrics' => $metrics->toArray(), 'evidence' => $evidence->toArray()]]);
-        $warning = $issues !== [] || $drops !== [];
+        $thresholdWarning = $issues !== [] || $drops !== [];
+        $summary = $thresholdWarning ? 'lighthouse.warning' : ($loadTimedOut ? 'lighthouse.load_timed_out' : 'lighthouse.succeeded');
 
-        return new CheckOutcome($warning ? RunResult::Warning : RunResult::Succeeded, $warning ? 'lighthouse.warning' : 'lighthouse.succeeded', [], $metrics, $evidence);
+        return new CheckOutcome($thresholdWarning || $loadTimedOut ? RunResult::Warning : RunResult::Succeeded, $summary, [], $metrics, $evidence);
     }
 
     /**
@@ -198,7 +238,8 @@ final class ReviewOutcomes
     }
 
     /**
-     * The health endpoint's report of these components; any status but ok fails, as a failed or crashed check does.
+     * The health endpoint's report of these components, as the engine evaluates it: failed or crashed fails the run and a
+     * warning warns; a skipped component keeps its last unresolved severity, so the run cannot recover past it.
      *
      * @param  list<array{name: string, label: string, status: string, shortSummary: string, notificationMessage?: string, meta?: array<int|string, mixed>}>  $reported
      */
@@ -206,22 +247,46 @@ final class ReviewOutcomes
     {
         $baselines = app(ApplicationHealthPersistence::class)->components($context->checkId, array_column($reported, 'name'));
         $counts = ['succeeded' => 0, 'warning' => 0, 'failed' => 0];
+        $skipped = 0;
+        $retained = false;
         $rows = $components = [];
         foreach ($reported as $source) {
-            $result = $source['status'] === 'ok' ? CheckResult::Succeeded : CheckResult::Failed;
-            $counts[$result->value]++;
+            $baseline = $baselines[hash('sha256', $source['name'])];
+            $result = match ($source['status']) {
+                'ok' => CheckResult::Succeeded, 'warning' => CheckResult::Warning, 'skipped' => CheckResult::Pending, default => CheckResult::Failed,
+            };
+            if ($result === CheckResult::Pending) {
+                $skipped++;
+                $previous = $baseline['snapshot']['latest_result'] ?? null;
+                $unresolved = in_array($previous, ['failed', 'warning'], true) ? $previous : ($baseline['snapshot']['unresolved_result'] ?? null);
+                $retained = $retained || $unresolved !== null;
+            } else {
+                $counts[$result->value]++;
+                $unresolved = $result === CheckResult::Succeeded ? null : $result->value;
+            }
             $message = $source['notificationMessage'] ?? '';
-            $component = new ApplicationHealthComponent($baselines[hash('sha256', $source['name'])]['id'], $source['name'], $source['label'], $source['status'],
+            $component = new ApplicationHealthComponent($baseline['id'], $source['name'], $source['label'], $source['status'],
                 $message, $source['shortSummary'], $source['meta'] ?? [], $result->value);
-            $components[] = $component;
-            $rows[] = ['snapshot' => [...$component->toArray(), 'unresolved_result' => $result === CheckResult::Succeeded ? null : $result->value],
+            $rows[] = ['snapshot' => [...$component->toArray(), 'unresolved_result' => $unresolved],
                 'change_identity' => hash('sha256', json_encode([$source['status'], $message, $source['shortSummary']], JSON_THROW_ON_ERROR))];
+            // Run evidence keeps only the meta of failed security advisories, which the alert mail names.
+            $components[] = $component->name === SecurityAdvisoryData::Component && $result === CheckResult::Failed ? $component
+                : new ApplicationHealthComponent($component->id, $component->name, $component->label, $component->status, $message, $component->shortSummary, [], $component->latest_result);
         }
         self::stage($context, 'components', [['components' => $rows]]);
+        $result = $counts['failed'] > 0 ? RunResult::Failed : ($counts['warning'] > 0 ? RunResult::Warning : RunResult::Succeeded);
+        [$summary, $params] = match (true) {
+            $components === [] => ['application_health.no_checks', []],
+            $skipped > 0 => ['application_health.summary_skipped', [...$counts, 'skipped' => $skipped]],
+            default => ['application_health.summary', $counts],
+        };
+        $incomplete = ($skipped > 0 && array_sum($counts) === 0) || ($retained && $result !== RunResult::Failed);
+        $verifiedNothing = $incomplete && $result === RunResult::Succeeded;
 
-        return new CheckOutcome($counts['failed'] > 0 ? RunResult::Failed : RunResult::Succeeded, 'application_health.summary', $counts,
+        return new CheckOutcome($result, $summary, $params,
             new ApplicationHealthMetrics($counts['succeeded'], $counts['warning'], $counts['failed'], $context->startedAt->getTimestamp(), 0.4),
-            new ApplicationHealthEvidence(null, 200, null, $components));
+            new ApplicationHealthEvidence(null, 200, null, $components), incomplete: $incomplete,
+            confirmedIncompleteFailure: $incomplete && ! $verifiedNothing && $result === RunResult::Warning, verifiedNothing: $verifiedNothing);
     }
 
     /** Evaluates the check's cron tasks as their pings left them: a task past its grace time has failed. */
@@ -244,15 +309,19 @@ final class ReviewOutcomes
             if ($result === CheckResult::Pending) {
                 continue;
             }
+            // A failed ping since the last accepted result is a new failure, even while the task stays failed.
+            $newFailure = $result === CheckResult::Failed && $task->failure_revision > $task->evaluated_failure_revision;
+            $failureMessage = $newFailure ? ($task->ping_meta['failure_message'] ?? null) : null;
             $failureAt = $result === CheckResult::Failed ? ($task->evaluated_result === CheckResult::Failed ? $task->evaluated_failure_at : $context->startedAt) : null;
             $rows[] = ['cron_check_id' => $task->id, 'result' => $result->value, 'ping_revision' => $task->ping_revision, 'failure_revision' => $task->failure_revision,
-                'failure_message' => null, 'late_by_seconds' => $task->late_by_seconds, 'failure_started_at' => $failureAt?->toIso8601String()];
-            if ($task->evaluated_result !== $result) {
+                'failure_message' => $failureMessage, 'late_by_seconds' => $task->late_by_seconds, 'failure_started_at' => $failureAt?->toIso8601String()];
+            if ($task->evaluated_result !== $result || $newFailure) {
                 $events[] = new AddonEvent('cron.task_result_changed', "cron:{$task->id}:{$context->runId}:{$result->value}:{$task->failure_revision}", 3, [
                     'component_name' => $task->name, 'failure_started_at' => ($failureAt ?? $task->evaluated_failure_at)?->toIso8601String(),
                     'recovered_at' => $result === CheckResult::Succeeded && in_array($task->evaluated_result, [CheckResult::Failed, CheckResult::Warning], true) ? $context->startedAt->toIso8601String() : null,
                     'cron_check_id' => $task->id, 'name' => $task->name, 'from_result' => $task->evaluated_result?->value, 'result' => $result->value,
-                    'late_by_seconds' => $task->late_by_seconds, 'failure_message' => null, 'coalesced_count' => 0,
+                    'late_by_seconds' => $task->late_by_seconds, 'failure_message' => $failureMessage,
+                    'coalesced_count' => $newFailure ? $task->failure_revision - $task->evaluated_failure_revision : 0,
                     'summary' => match ($result) {
                         CheckResult::Succeeded => 'cron.task_succeeded', CheckResult::Failed => 'cron.task_failed', default => 'cron.task_late',
                     },

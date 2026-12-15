@@ -3,19 +3,17 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\DeleteMaintenancePeriod;
 use Heptapod\Addons\Cron\CronCheck;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\RecordedRun;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\AddonEvent;
-use Heptapod\Contracts\CertificateFetcher;
-use Heptapod\Contracts\CertificateFetchResult;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -41,7 +39,6 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Testing\ClaimedRun;
-use Heptapod\Testing\FakeCertificateFetcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as DomainEvents;
 use Illuminate\Support\Str;
@@ -356,10 +353,20 @@ function addonRecorderContext(Check $check, ?int $runId = null, ?string $token =
     return ClaimedRun::start($check, runId: $runId);
 }
 
+/** The engine's outcome for a cron check (its tasks' current results) or a certificate check (a valid fixture certificate). */
+function addonOutcome(Check $check, CheckContext $context): CheckOutcome
+{
+    $outcome = $check->type === CheckKey::Cron
+        ? ReviewOutcomes::cron($context)
+        : ReviewOutcomes::certificate($context, 'fixtures.test', $context->startedAt->addDays(60));
+
+    return $outcome instanceof CheckOutcome ? $outcome : throw new LogicException('The check has no result to record.');
+}
+
 function acceptAddonObservation(Check $check): RecordedRun
 {
     $context = addonRecorderContext($check);
-    $outcome = app(CheckRegistry::class)->get($check->type)->execute($context);
+    $outcome = addonOutcome($check, $context);
 
     return app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 }
@@ -370,46 +377,6 @@ function recorderCronTask(Check $check, string $name): CronCheck
         'name' => $name, 'type' => 'simple', 'frequency_in_minutes' => 60, 'grace_time_in_minutes' => 5,
     ]);
 }
-
-it('records one certificate fingerprint change from the retained accepted baseline at unchanged severity', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::CertificateHealth]);
-    $check->site->update(['url' => 'https://fixtures.test']);
-    $fake = new FakeCertificateFetcher;
-    app()->instance(CertificateFetcher::class, $fake);
-    $oldPem = file_get_contents(base_path('docker/fixtures/tls/valid.crt'));
-    $newPem = file_get_contents(base_path('addons/certificate_health/tests/Fixtures/replacement.crt'));
-    $fake->respondWith('fixtures.test', new CertificateFetchResult([$oldPem], 'fixtures.test', 443, true));
-    expect(acceptAddonObservation($check)->accepted)->toBeTrue()
-        ->and(Event::query()->where('type', 'certificate_health.certificate_changed')->count())->toBe(0);
-    $this->travel(61)->days();
-    app(AddonHistoryRetention::class)->prune(CarbonImmutable::now()->subDays(31));
-    $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
-    $fake->respondWith('fixtures.test', new CertificateFetchResult([$newPem], 'fixtures.test', 443, true));
-    $context = addonRecorderContext($check);
-    $type = app(CheckRegistry::class)->get(CheckKey::CertificateHealth);
-    $outcome = $type->execute($context);
-    $repeated = $type->execute($context);
-    $recorder = app(TransactionalResultRecorder::class);
-    $run = new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome);
-    expect($recorder->record($run)->accepted)->toBeTrue()
-        ->and($recorder->record($run)->accepted)->toBeFalse();
-    expect(Event::query()->where('type', 'certificate_health.certificate_changed')->count())->toBe(1)
-        ->and($outcome->events)->toHaveCount(1)
-        ->and($repeated->events[0]->dedupeKey)->toBe($outcome->events[0]->dedupeKey);
-    $event = Event::query()->where('type', 'certificate_health.certificate_changed')->sole();
-    expect($event->from_result)->toBe(CheckResult::Succeeded)
-        ->and($event->to_result)->toBe(CheckResult::Succeeded)
-        ->and($event->payload_version)->toBe(1)
-        ->and($event->payload)->toEqual([
-            'old' => ['fingerprint' => '6c2692ea51cbda888bfa8d2e15aa6ff0323ef3fbace9da3bdf777a1c9379bf1a', 'issuer' => 'Heptapod offline fixture CA', 'valid_to' => '2046-01-01T00:00:00+00:00'],
-            'new' => ['fingerprint' => '7ff386ccf9821730a803f4ec0507c74b825eea4f8ac1b5e332ec483e7e847311', 'issuer' => 'Heptapod offline fixture CA', 'valid_to' => '2046-09-26T22:48:34+00:00'],
-            'summary' => 'certificate_health.valid', 'summary_params' => [],
-            'run_id' => $context->runId, 'run_ended_at' => '2026-10-05T12:00:01.000000+00:00',
-        ]);
-    expect(acceptAddonObservation($check)->accepted)->toBeTrue()
-        ->and(Event::query()->where('type', 'certificate_health.certificate_changed')->count())->toBe(1)
-        ->and(Event::query()->where('type', 'check.result_changed')->count())->toBe(1);
-});
 
 it('records meaningful addon findings when severity remains warning', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::Cron]);
@@ -464,7 +431,7 @@ it('rejects an addon event subject belonging to another check', function (): voi
     $task = recorderCronTask($check, 'Backup');
     $this->postJson(route('cron.ping', ['uuid' => $task->uuid]))->assertNoContent();
     $context = addonRecorderContext($check);
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Cron)->execute($context);
+    $outcome = addonOutcome($check, $context);
     $event = $outcome->events[0];
     $foreign = Check::factory()->create(['type' => CheckKey::Cron]);
     $bad = new CheckOutcome($outcome->result, $outcome->summary, $outcome->summaryParams, $outcome->metrics, $outcome->evidence, [
@@ -480,7 +447,6 @@ it('rejects an addon event subject belonging to another check', function (): voi
 });
 
 it('finalizes only accepted attempt artifacts in the recorder transaction', function (CheckKey $key, string $table): void {
-    config(['certificate_health.ca_file' => base_path('docker/fixtures/tls/ca.crt')]);
     $check = Check::factory()->create(['type' => $key]);
     $check->site->update(['url' => 'https://fixtures.test']);
     if ($key === CheckKey::Cron) {
@@ -489,10 +455,10 @@ it('finalizes only accepted attempt artifacts in the recorder transaction', func
     }
     $type = app(CheckRegistry::class)->get($key);
     $stale = addonRecorderContext($check);
-    $staleOutcome = $type->execute($stale);
+    $staleOutcome = addonOutcome($check, $stale);
     app(ClaimService::class)->revoke($check);
     $accepted = addonRecorderContext($check, $stale->runId);
-    $outcome = $type->execute($accepted);
+    $outcome = addonOutcome($check, $accepted);
     $recorder = app(TransactionalResultRecorder::class);
     expect($recorder->record(new RecordableRun($check->id, $stale->claimToken, $stale->startedAt, $stale->startedAt->addSecond(), $staleOutcome))->accepted)->toBeFalse();
     expect(DB::table($table)->whereNotNull('run_ended_at')->count())->toBe(0);

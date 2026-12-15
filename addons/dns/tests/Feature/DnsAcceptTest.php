@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\BuildAlertMailContext;
 use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\SendNotificationDelivery;
@@ -15,6 +16,7 @@ use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckHeadline;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -22,10 +24,7 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
-use Heptapod\Contracts\DnsLookupResult;
-use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\ExternalNetworkException;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -34,7 +33,6 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\NotificationEventTypes;
 use Heptapod\Jobs\PurgeDeletedSite;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -45,13 +43,11 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
-use Heptapod\Testing\FakeDnsResolver;
+use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\OffsetDatabaseClock;
 use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Gate;
@@ -78,7 +74,7 @@ beforeEach(function (): void {
     Queue::fake();
     // Notification work waits until the test runs it itself.
     app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
-    app()->instance(DnsResolver::class, new FakeDnsResolver);
+    acceptDnsAnswers([]);
     $alertSettings = app(InstanceSettings::class);
     // DNS acceptance, not alert sensitivity: the former team behaviour.
     $alertSettings->alert_confirms_other_checks = false;
@@ -107,36 +103,30 @@ function acceptDnsMail(): array
     return ['host' => 'www.example.com', 'ttl' => 300, 'class' => 'IN', 'type' => 'MX', 'pri' => 10, 'target' => 'mail.example.com'];
 }
 
-/** @param list<array<string, mixed>> $records */
-function acceptDnsAnswers(array $records, ?string $server = null, int $serial = 1): void
+/**
+ * Sets the answers www.example.com's nameservers give the next DNS runs and returns the current ones. Out of sync means
+ * the nameservers disagree on the zone serial or a non-address type.
+ *
+ * @param  list<array<string, int|string>>|null  $records
+ * @return array{list<array<string, int|string>>, bool}
+ */
+function acceptDnsAnswers(?array $records = null, bool $outOfSync = false): array
 {
-    $fake = app(DnsResolver::class);
-    if (! $fake instanceof FakeDnsResolver) {
-        throw new LogicException('DNS accept tests require the fake resolver.');
+    static $answers = [[], false];
+    if ($records !== null) {
+        $answers = [$records, $outOfSync];
     }
-    if ($server === null) {
-        $fake->respondWith('example.com', 'NS', new DnsLookupResult(array_map(
-            fn (string $name): array => ['host' => 'example.com', 'ttl' => 300, 'class' => 'IN', 'type' => 'NS', 'target' => $name],
-            ['ns1.example.com', 'ns2.example.com'],
-        ), [], null));
-        acceptDnsAnswers($records, 'ns1.example.com');
-        acceptDnsAnswers($records, 'ns2.example.com');
-    } else {
-        $fake->respondWith('example.com', 'SOA', new DnsLookupResult([
-            ['host' => 'example.com', 'ttl' => 300, 'class' => 'IN', 'type' => 'SOA', 'serial' => $serial],
-        ], [], $server), $server);
-    }
-    foreach (['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA'] as $type) {
-        $answers = array_values(array_filter($records, fn (array $record): bool => $record['type'] === $type));
-        $fake->respondWith('www.example.com', $type, new DnsLookupResult($answers, [], $server), $server);
-    }
+
+    return $answers;
 }
 
-function acceptDnsQueuedRun(Check $check): CheckRun
+/** Records the run of the claim the check holds as the engine does: the current answers, or $outcome when given. */
+function acceptDnsQueuedRun(Check $check, ?CheckOutcome $outcome = null): CheckRun
 {
-    $definition = app(CheckRegistry::class)->get(CheckKey::Dns)->definition();
-    $job = new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue);
-    app()->call($job->handle(...));
+    $context = ClaimedRun::begin($check, CarbonImmutable::now('UTC'));
+    [$records, $outOfSync] = acceptDnsAnswers();
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now('UTC'),
+        $outcome ?? ReviewOutcomes::dns($context, 'www.example.com', $records, ['ns1.example.com', 'ns2.example.com'], $outOfSync)));
 
     return $check->runs()->orderByDesc('ended_at')->orderByDesc('id')->firstOrFail();
 }
@@ -176,8 +166,7 @@ function acceptDnsPendingRecheck(): Check
     $check = acceptDnsCheck(['check_nameservers_in_sync' => true]);
     acceptDnsAnswers([acceptDnsAddress()]);
     acceptDnsPoll($check);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')]);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], 'ns2.example.com', serial: 2);
+    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], outOfSync: true);
     $failed = acceptDnsPoll($check);
     expect($failed->result)->toBe(RunResult::Failed);
     test()->travel(1)->seconds();
@@ -281,8 +270,8 @@ it('rejects a stale observation without changing the baseline or audit log', fun
         ->assertSessionHasErrors(['accepted_run_id' => __('There are newer DNS results — please review again.')]);
 
     expect(DB::table('dns_baselines')->where('check_id', $check->id)->sole())->toEqual($before);
-    expect(DB::table('activity_log')->where('event', 'dns.snapshot_accepted')->count())->toBe(0);
-    Queue::assertNotPushed(RunCheck::class);
+    expect(DB::table('activity_log')->where('event', 'dns.snapshot_accepted')->count())->toBe(0)
+        ->and($check->refresh()->claim_token)->toBeNull();
 });
 
 it('emits a new change event for a later deviation after accept', function (): void {
@@ -303,9 +292,9 @@ it('starts a new warning episode on accept even when nameservers remain out of s
     $check = acceptDnsCheck(['check_nameservers_in_sync' => true]);
     acceptDnsAnswers([acceptDnsAddress()]);
     acceptDnsPoll($check);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], 'ns2.example.com');
+    acceptDnsAnswers([acceptDnsAddress(), acceptDnsAddress('192.0.2.2')]);
     expect(acceptDnsPoll($check)->result)->toBe(RunResult::Warning);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], 'ns2.example.com', serial: 2);
+    acceptDnsAnswers([acceptDnsAddress(), acceptDnsAddress('192.0.2.2')], outOfSync: true);
     $outOfSync = acceptDnsPoll($check);
     expect($outOfSync->result)->toBe(RunResult::Failed);
     expect(DB::table('dns_baselines')->where('check_id', $check->id)->value('warning_episode_run_id'))->not->toBeNull();
@@ -314,7 +303,7 @@ it('starts a new warning episode on accept even when nameservers remain out of s
     $baseline = app(DnsPersistence::class)->baseline($check->id);
     expect(array_column($baseline['snapshot']['issues'], 'type'))->toBe(['dns.issue.nameservers_out_of_sync']);
     expect(acceptDnsQueuedRun($check)->result)->toBe(RunResult::Failed);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.3')], 'ns2.example.com', serial: 2);
+    acceptDnsAnswers([acceptDnsAddress(), acceptDnsAddress('192.0.2.3')], outOfSync: true);
     expect(acceptDnsPoll($check)->result)->toBe(RunResult::Failed);
 
     expect(Event::query()->where('type', 'dns.records_changed')->count())->toBe(2);
@@ -367,7 +356,6 @@ it('rolls back accept when an active lease prevents the recheck', function (stri
     expect(DB::table('dns_baseline_generations')->where('check_id', $check->id)->value('generation'))->toBe($generation);
     expect(DB::table('activity_log')->where('event', 'dns.snapshot_accepted')->count())->toBe(0);
     expect(acceptDnsPendingReason($check))->toBeNull();
-    Queue::assertNotPushed(RunCheck::class);
 })->with([
     'EN active lease' => ['en', 'A check is running right now. Try again in a few seconds.', null],
     'DE active lease' => ['de', 'Gerade läuft eine Prüfung. Versuchen Sie es in wenigen Sekunden erneut.', null],
@@ -381,11 +369,10 @@ it('fences a pre-accept observation at the addon generation seam', function (): 
     $check = acceptDnsCheck(['accept_changes_automatically' => true]);
     acceptDnsAnswers([acceptDnsAddress()]);
     $latest = acceptDnsPoll($check);
-    acceptDnsAnswers([acceptDnsAddress(), acceptDnsMail()]);
     $at = CarbonImmutable::now('UTC');
     $context = new CheckContext($check->site_id, $check->id, (int) DB::scalar("SELECT nextval('check_runs_id_seq')"),
-        (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(120), $check->executionConfig(), [], null);
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Dns)->execute($context);
+        (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(120), $check->executionConfig(), []);
+    $outcome = ReviewOutcomes::dns($context, 'www.example.com', [acceptDnsAddress(), acceptDnsMail()], ['ns1.example.com']);
     expect($outcome->result)->toBe(RunResult::Warning);
 
     acceptDnsObservation($check, $latest);
@@ -403,10 +390,7 @@ it('projects whether accepting changes records or inherited record types', funct
     $check = acceptDnsCheck(['check_nameservers_in_sync' => true]);
     acceptDnsAnswers([acceptDnsAddress($proxyRotation ? '104.16.0.1' : '192.0.2.1')]);
     acceptDnsPoll($check);
-    acceptDnsAnswers([acceptDnsAddress($proxyRotation ? '104.16.0.2' : ($changed ? '192.0.2.2' : '192.0.2.1'))]);
-    if ($outOfSync) {
-        acceptDnsAnswers([acceptDnsAddress($changed ? '192.0.2.2' : '192.0.2.1')], 'ns2.example.com', serial: 2);
-    }
+    acceptDnsAnswers([acceptDnsAddress($proxyRotation ? '104.16.0.2' : ($changed ? '192.0.2.2' : '192.0.2.1'))], $outOfSync);
     acceptDnsPoll($check);
 
     $this->actingAs(acceptDnsOwner())->get('/sites/'.$check->site_id.'/checks/'.$check->id)
@@ -441,10 +425,7 @@ it('projects pending and completed accepted DNS states and flashes the requested
     $check = acceptDnsCheck(['check_nameservers_in_sync' => true]);
     acceptDnsAnswers([acceptDnsAddress()]);
     acceptDnsPoll($check);
-    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')]);
-    if ($outOfSync) {
-        acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], 'ns2.example.com', serial: 2);
-    }
+    acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], $outOfSync);
     $changed = acceptDnsPoll($check);
     $owner = acceptDnsOwner();
     $url = '/sites/'.$check->site_id.'/checks/'.$check->id;
@@ -470,34 +451,21 @@ it('projects pending and completed accepted DNS states and flashes the requested
         $this->get($url)->assertInertia(fn (Assert $page): Assert => $page
             ->where('check.state', 'pending')->where('check.pending_recheck', true)
             ->where('schedule.run.phase', 'queued'));
-        Queue::swap(Queue::getFacadeRoot()->queue);
-        Bus::fake([RunCheck::class]);
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
         expect($attempt->refresh()->note)->toBe('lease_replaced');
         // A replaced lease does not end the recheck; the replacing attempt's finish does.
         acceptDnsSiteState($check, 'pending');
         expect(acceptDnsPendingReason($check))->toBe('dns_accept_recheck');
     }
-    if (in_array($outcome, ['errored', 'warning'], true)) {
-        $fake = app(DnsResolver::class);
-        if (! $fake instanceof FakeDnsResolver) {
-            throw new LogicException('DNS accept tests require the fake resolver.');
-        }
-        $fake->respondWith('www.example.com', 'A', $outcome === 'warning'
-            ? new ExternalTimeoutException('DNS fixture timeout.') : new ExternalNetworkException('DNS fixture failure.'), 'ns1.example.com');
-    }
-    if ($outcome === 'timeout') {
-        $check->refresh()->update(['run_started_at' => now()]);
-        $attempt->update(['phase' => 'running', 'started_at' => now()]);
-        new RunCheck($check->id, $check->claim_token, 120, 'checks-fast')->failed(new TimeoutExceededException);
-        $recheck = $check->runs()->orderByDesc('id')->firstOrFail();
-        expect($recheck->summary)->toBe('causes.engine.job_timed_out');
-    } else {
-        $recheck = acceptDnsQueuedRun($check);
-    }
-    $unstaged = in_array($outcome, ['errored', 'warning', 'timeout'], true);
+    // A resolver error, or a nameserver that did not answer, stages no observation.
+    $recheck = acceptDnsQueuedRun($check, match ($outcome) {
+        'errored' => new CheckOutcome(RunResult::Errored, 'causes.error', [], null, error: new CheckError(ExternalNetworkException::class, 'DNS fixture failure.')),
+        'warning' => new CheckOutcome(RunResult::Warning, 'dns.nameservers_unreachable', [], new DnsMetrics(1, 1, false)),
+        default => null,
+    });
+    $unstaged = in_array($outcome, ['errored', 'warning'], true);
     $state = match ($outcome) {
-        'errored', 'timeout' => 'check-error',
+        'errored' => 'check-error',
         'warning' => 'warning',
         default => $outOfSync ? 'failed' : 'ok',
     };
@@ -529,7 +497,6 @@ it('projects pending and completed accepted DNS states and flashes the requested
     'still differs' => [true],
     'resolver error without observation' => [false, 'errored'],
     'warning without observation' => [false, 'warning'],
-    'worker timeout without observation' => [false, 'timeout'],
     'lost lease waits then reclaimed attempt completes' => [false, 'lost-lease'],
 ]);
 
@@ -614,8 +581,7 @@ it('adds no query to a finished run unless its check is marked pending, and then
         $check = acceptDnsCheck(['check_nameservers_in_sync' => true]);
         acceptDnsAnswers([acceptDnsAddress()]);
         acceptDnsPoll($check);
-        acceptDnsAnswers([acceptDnsAddress('192.0.2.2')]);
-        acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], 'ns2.example.com', serial: 2);
+        acceptDnsAnswers([acceptDnsAddress('192.0.2.2')], outOfSync: true);
         expect(acceptDnsPoll($check)->result)->toBe(RunResult::Failed);
         $this->travel(1)->seconds();
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
@@ -788,11 +754,10 @@ it('presents the retained DNS issues rather than the generic either-or summary',
     acceptDnsAnswers(match ($scenario) {
         'missing', 'old' => [acceptDnsAddress()],
         'missing-change' => [acceptDnsAddress('192.0.2.2')],
+        // The other nameserver answers another address, so the address union changes.
+        'change-sync' => [acceptDnsAddress(), acceptDnsAddress('192.0.2.2'), acceptDnsMail()],
         default => [acceptDnsAddress(), acceptDnsMail()],
-    });
-    if (in_array($scenario, ['sync', 'change-sync'], true)) {
-        acceptDnsAnswers([acceptDnsAddress($scenario === 'change-sync' ? '192.0.2.2' : '192.0.2.1'), acceptDnsMail()], 'ns2.example.com', serial: 2);
-    }
+    }, in_array($scenario, ['sync', 'change-sync'], true));
     $run = acceptDnsPoll($check);
     if ($scenario === 'old') {
         $run->update(['evidence' => [], 'result' => RunResult::Failed, 'summary' => 'dns.failed']);

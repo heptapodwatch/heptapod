@@ -34,7 +34,7 @@ final readonly class CheckForUpdates
         $request = new FetchRequest($url, headers: ['Accept' => 'application/vnd.github+json'],
             maxWireBytes: 32768, maxDecodedBytes: 32768, redirects: RedirectPolicy::Untrusted, maxRedirects: 2,
             timeoutSeconds: 10, publicTargetsOnly: true);
-        $context = new CheckContext(0, 0, 0, 'update-check', $url, $now, $now->addSeconds(10), [], [], null);
+        $context = new CheckContext(0, 0, 0, 'update-check', $url, $now, $now->addSeconds(10), [], []);
         $result = $this->http->fetch($request, $context);
         $release = null;
         if (! $result->failure instanceof FetchFailure && $result->status === 200) {

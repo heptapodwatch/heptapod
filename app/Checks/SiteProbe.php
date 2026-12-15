@@ -25,7 +25,7 @@ final readonly class SiteProbe
     public function __invoke(string $url): SiteProbeData
     {
         $now = CarbonImmutable::now('UTC');
-        $context = new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(12), [], [], null);
+        $context = new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(12), [], []);
         $response = $this->http->fetch($this->request($url, true), $context);
         if ($response->failure instanceof FetchFailure) {
             $reason = $response->failure->summary();
@@ -102,7 +102,7 @@ final readonly class SiteProbe
     public function fetch(string $url, #[\SensitiveParameter] array $headers): FetchResult
     {
         $now = CarbonImmutable::now('UTC');
-        $context = new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(12), [], [], null);
+        $context = new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(12), [], []);
 
         return $this->http->fetch($this->request($url, false, $headers, maxRedirects: 0, acceptAllStatuses: true), $context);
     }

@@ -7,10 +7,13 @@ use GuzzleHttp\Client as HttpClient;
 use Heptapod\Actions\CreateSite;
 use Heptapod\Actions\DisableCheck;
 use Heptapod\Actions\FetchSiteIcon;
-use Heptapod\Checks\Execution\CheckExecutor;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Addons\CertificateHealth\CertificateMetrics;
+use Heptapod\Addons\Uptime\UptimeMetrics;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
@@ -19,6 +22,7 @@ use Heptapod\Models\Client;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -308,18 +312,21 @@ try {
     $cookies = $ownerCookies;
 }
 echo "PASS: Owner check enable persists and redirects to the canonical HTTPS origin; Member 403 and mismatched pair 404 leave it disabled; synthetic Member removed\n";
-$originalCa = config('certificate_health.ca_file');
 $tlsProofStarted = now()->subSecond();
 $tlsProofSite = null;
 try {
-    config(['certificate_health.ca_file' => '/app/docker/fixtures/tls/ca.crt']);
+    // The engine classifies TLS failures (its own tests); this proves the recorded cause reaches the public-Host detail.
+    // One transaction: the engine sees no claim of these checks, only their recorded results.
     $tlsProofSite = DB::transaction(function () use ($clientRecord): Site {
         $created = app(CreateSite::class)($clientRecord->id, ['url' => 'https://outbound.fixture.test/clarity-tls', 'friendly_name' => 'OPS TLS clarity', 'checks' => ['certificate_health', 'uptime']]);
         foreach ($created->checks as $tlsCheck) {
-            verify(app(ClaimService::class)->runNow($tlsCheck->id, RunOrigin::System) !== null, 'TLS clarity claim refused');
-            $tlsCheck->refresh();
-            $definition = app(CheckRegistry::class)->get($tlsCheck->type)->definition();
-            app(CheckExecutor::class)->execute($tlsCheck->id, $tlsCheck->claim_token, $definition->timeout);
+            $claim = ClaimedRun::start($tlsCheck, now()->subSecond());
+            $metrics = $tlsCheck->type === CheckKey::Uptime
+                ? new UptimeMetrics(null, null, null, null, null, null, array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null), $claim->startedAt->toIso8601String())
+                : new CertificateMetrics(null, null, false);
+            $recorded = app(ResultRecorder::class)->record(new RecordableRun($tlsCheck->id, $claim->claimToken, $claim->startedAt, now(), new CheckOutcome(RunResult::Failed,
+                'causes.tls.name_mismatch_subject', ['host' => 'outbound.fixture.test', 'subject' => 'fixtures.test'], $metrics, availabilityFailure: AvailabilityFailure::Tls)));
+            verify($recorded->accepted, 'TLS clarity run was not accepted');
             $tlsCheck->refresh()->update(['next_run_at' => now()->addDay()]);
         }
 
@@ -339,14 +346,13 @@ try {
         echo json_encode(['tls_clarity' => $tlsCheck->type->value, 'origin' => 'https://monitor.example.com:8443'.$tlsPath, 'summary' => $tlsPage['props']['check']['summary'], 'params' => $tlsPage['props']['check']['summary_params']], JSON_THROW_ON_ERROR)."\n";
     }
 } finally {
-    config(['certificate_health.ca_file' => $originalCa]);
     if ($tlsProofSite instanceof Site) {
         $tlsCheckIds = $tlsProofSite->checks()->pluck('id');
         CheckRun::query()->whereIn('check_id', $tlsCheckIds)->where('ended_at', '>=', $tlsProofStarted)->delete();
         $tlsProofSite->delete();
     }
 }
-echo "PASS: native certificate and uptime TLS name mismatch reaches the authenticated public-Host detail with identical subject/host evidence; TLS fixtures removed\n";
+echo "PASS: a recorded certificate and uptime TLS name mismatch reaches the authenticated public-Host detail with identical subject/host evidence; TLS fixtures removed\n";
 $signed = URL::temporarySignedRoute('verification.verify', now()->addMinute(), ['id' => $user->id, 'hash' => sha1($user->email)]);
 verify(str_starts_with($signed, 'https://monitor.example.com:8443/'), 'Signed URL origin wrong');
 $signedResponse = $request('GET', substr($signed, strlen('https://monitor.example.com:8443')));

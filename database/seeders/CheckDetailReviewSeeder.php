@@ -203,7 +203,7 @@ final class CheckDetailReviewSeeder extends Seeder
         $site = $check->site()->getQuery()->firstOrFail();
         $context = new CheckContext($check->site_id, $check->id, $run->id, $token, $site->url,
             $run->started_at ?? throw new \LogicException('Review run has no start time.'),
-            $run->ended_at->addMinute(), $check->executionConfig(), [], null);
+            $run->ended_at->addMinute(), $check->executionConfig(), []);
         $persistence = app(CheckRegistry::class)->get($check->type)->persistence()
             ?? throw new \LogicException('Review check requires an addon persistence contract.');
         $persistence->stage($context, $dataset, [$row]);

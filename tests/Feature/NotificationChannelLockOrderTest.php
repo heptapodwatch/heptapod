@@ -16,12 +16,7 @@ use Heptapod\Actions\GenerateMaintenancePeriods;
 use Heptapod\Actions\HandleDeferredUptimeOpening;
 use Heptapod\Actions\RequestRoutingReconciliation;
 use Heptapod\Actions\SendClientMessage;
-use Heptapod\Addons\Cron\CronCheckType;
-use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Execution\CheckExecutor;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\RecordedRun;
 use Heptapod\Checks\Recording\ResultRecorder;
@@ -39,7 +34,6 @@ use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\Notifications\NotificationLocks;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -56,7 +50,6 @@ use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -1434,49 +1427,7 @@ it('records an uptime failure exactly once when its recording deadlocks once, an
     }
 });
 
-it('records a serialized cron evaluation exactly once when its recording deadlocks once inside the executor\'s transaction', function (): void {
-    $fixture = clientMessageRaceFixture(alreadySent: 0);
-    $site = Site::query()->where('client_id', $fixture['client']->id)->firstOrFail();
-    $check = Check::factory()->create(['site_id' => $site->id, 'type' => CheckKey::Cron, 'failure_threshold' => 1]);
-    try {
-        // One overdue task fails the evaluation; a stale attempt before switched this check to the serialized evaluation.
-        $task = app(CronDefinitions::class)->create($check->id, ['name' => 'Nightly backup', 'type' => 'simple', 'frequency_in_minutes' => 5, 'grace_time_in_minutes' => 2]);
-        DB::table('cron_checks')->where('id', $task->id)->update(['next_due_at' => now()->subHour()->format('Y-m-d H:i:s.uP')]);
-        DB::table('cron_definition_revisions')->where('check_id', $check->id)->update(['serialized_retry' => true]);
-        Bus::fake([RunCheck::class]);
-        $claimToken = app(ClaimService::class)->runNow($check->id, RunOrigin::System)?->claim_token ?? throw new LogicException('The cron check must be claimable.');
-        DB::unprepared('CREATE SEQUENCE nl_recorder_deadlocks');
-        DB::unprepared("CREATE FUNCTION nl_recorder_deadlock() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN
-            IF NEW.check_id = {$check->id} AND (SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM nl_recorder_deadlocks) < 1 THEN
-                PERFORM nextval('nl_recorder_deadlocks');
-                RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF; RETURN NEW; END \$\$");
-        DB::unprepared('CREATE TRIGGER nl_recorder_deadlock BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION nl_recorder_deadlock()');
-        DB::commit();
-        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
-        expect(app(CronCheckType::class)->requiresSerialization($check->id))->toBeTrue();
-        // The worker's executor: its serialized transaction is the top level and the recorder's transaction is nested in it.
-        app(CheckExecutor::class)->execute($check->id, $claimToken, 30);
-        expect(DB::scalar('SELECT last_value FROM nl_recorder_deadlocks'))->toBe(1)
-            ->and(CheckRun::query()->where('check_id', $check->id)->pluck('result')->all())->toBe([RunResult::Failed])
-            ->and(Incident::query()->where('check_id', $check->id)->count())->toBe(1)
-            ->and(Event::query()->where('check_id', $check->id)->where('type', 'check.result_changed')->count())->toBe(1)
-            ->and($check->refresh()->claim_token)->toBeNull()
-            ->and(CheckRunAttempt::query()->where('claim_token', $claimToken)->sole()->phase)->toBe(RunPhase::Failed);
-    } finally {
-        if (DB::transactionLevel() > 0) {
-            DB::rollBack();
-        }
-        DB::unprepared('DROP TRIGGER IF EXISTS nl_recorder_deadlock ON events; DROP FUNCTION IF EXISTS nl_recorder_deadlock(); DROP SEQUENCE IF EXISTS nl_recorder_deadlocks');
-        $events = DB::table('events')->where('site_id', $site->id)->pluck('id');
-        DB::table('deliveries')->whereIn('event_id', $events)->delete();
-        DB::table('events')->whereIn('id', $events)->delete();
-        DB::table('incidents')->where('site_id', $site->id)->delete();
-        DB::table('checks')->where('id', $check->id)->delete();
-        ($fixture['cleanup'])();
-    }
-});
-
-it('fails a recording that deadlocks twice and records an errored run carrying the deadlock, as the failed job does', function (): void {
+it('fails a recording that deadlocks twice without keeping any of it', function (): void {
     $setup = channelLockRecorderDeadlockFixture(deadlocks: 2);
     try {
         app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
@@ -1494,12 +1445,6 @@ it('fails a recording that deadlocks twice and records an errored run carrying t
             ->and(CheckRun::query()->where('check_id', $check->id)->exists())->toBeFalse()
             ->and(Incident::query()->where('check_id', $check->id)->exists())->toBeFalse()
             ->and($check->refresh()->claim_token)->toBe($setup['claim']->claimToken);
-        // RunCheck has one try; its failed() hook records the failure through the executor.
-        new RunCheck($check->id, $setup['claim']->claimToken, 30, 'checks-fast')->failed($deadlock);
-        $run = CheckRun::query()->where('check_id', $check->id)->sole();
-        expect($run->result)->toBe(RunResult::Errored)
-            ->and((string) $run->error)->toContain('40P01')
-            ->and($check->refresh()->claim_token)->toBeNull();
     } finally {
         ($setup['cleanup'])();
     }

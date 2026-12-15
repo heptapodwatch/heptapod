@@ -4,21 +4,13 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Uptime\UptimeCheck;
-use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\RedirectPolicy;
-use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Models\Check;
-use Heptapod\Models\CheckRun;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ApiSpec;
-use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
 use OhDear\PhpSdk\Enums\CheckType;
@@ -341,7 +333,7 @@ it('rejects out of range schedules with all fields and keeps stored settings unc
     }
 });
 
-it('round trips native status patterns through the SDK API and executes their real uptime evaluation', function (int $status, RunResult $result): void {
+it('round trips native status patterns through the SDK API', function (): void {
     $sdk = $this->sdk($this->token);
     $patterns = ['2*', '30*', '404'];
     $monitor = $sdk->createMonitor(['team_id' => 1, 'type' => 'http', 'url' => 'https://patterns.test', 'checks' => ['uptime'], 'uptime_check_settings' => ['http_verb' => 'get', 'valid_status_codes' => $patterns, 'look_for_string' => '', 'absent_string' => null]]);
@@ -349,17 +341,8 @@ it('round trips native status patterns through the SDK API and executes their re
     $sdk->updateMonitor($monitor->id, ['uptime_check_settings' => $sdk->monitor($monitor->id)->uptimeCheckSettings]);
     $check = Check::query()->where('site_id', $monitor->id)->sole();
     $this->getJson('/api/monitors/'.$monitor->id)->assertOk()->assertJsonPath('checks.0.settings.uptime_check_settings.valid_status_codes', $patterns);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondWith(new FetchRequest(
-        'https://patterns.test', maxWireBytes: 10485760, maxDecodedBytes: 10485760,
-        redirects: RedirectPolicy::Operator, timeoutSeconds: 30, acceptedStatuses: range(100, 599), strictRedirects: false,
-    ), new FetchResult($status, '')));
-    $this->postJson('/api/checks/'.$check->id.'/request-run')->assertOk();
-    $check->refresh();
-    app(CheckExecutor::class)->execute($check->id, $check->claim_token, 60);
-    $run = CheckRun::query()->where('check_id', $check->id)->latest('id')->firstOrFail();
-    expect($run->result)->toBe($result)
-        ->and($run->evidence['issues'])->toBe($result === RunResult::Failed ? ['status'] : []);
-})->with(['prefix wildcard' => [301, RunResult::Succeeded], 'exact code' => [404, RunResult::Succeeded], 'rejected status' => [410, RunResult::Failed]]);
+    expect($check->executionConfig()['valid_status_codes'])->toBe($patterns);
+});
 
 it('round trips known unpolled DNS types in uppercase and rejects duplicates and unknown names', function (): void {
     $id = $this->postJson('/api/monitors', ['team_id' => 1, 'type' => 'http', 'url' => 'https://ignored.test', 'checks' => ['dns'], 'dns_check_settings' => ['ignored_record_types' => ['soa', 'srv', 'ptr']]])

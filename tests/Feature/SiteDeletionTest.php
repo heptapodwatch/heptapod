@@ -4,18 +4,14 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CreateApiToken;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CronTaskStore;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Enums\IncidentResolutionReason;
 use Heptapod\Jobs\PurgeDeletedSite;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Event;
@@ -175,15 +171,11 @@ it('shrinks the history in batches, then deletes the site as DeleteSite does wit
     Queue::assertPushed(PurgeDeletedSite::class, $slices);
 });
 
-it('lets a worker queued or running before the deletion request record nothing, during and after the purge', function (): void {
+it('lets a run started before the deletion request record nothing, during and after the purge', function (): void {
     $owner = User::factory()->owner()->create();
     $site = siteWithHistory(10);
     $uptime = $site->checks()->sole();
-    $performance = Check::factory()->for($site)->create(['type' => CheckKey::Performance]);
     $running = ClaimedRun::start($uptime);
-    expect(app(ClaimService::class)->runNow($performance->id, RunOrigin::System))->not->toBeNull();
-    $definition = app(CheckRegistry::class)->get(CheckKey::Performance)->definition();
-    $queued = new RunCheck($performance->id, $performance->refresh()->claim_token ?? '', $definition->timeout, $definition->queue);
     $this->actingAs($owner)->delete('/sites/'.$site->id, ['name' => 'Purge shop'])->assertRedirect('/sites');
 
     // The first slice shrinks the uptime check's attempts but keeps the one its claim still names.
@@ -191,11 +183,9 @@ it('lets a worker queued or running before the deletion request record nothing, 
     $runs = DB::table('check_runs')->count();
     $events = DB::table('events')->count();
     $recorded = app(TransactionalResultRecorder::class)->record(new RecordableRun($uptime->id, $running->claimToken, $running->startedAt, now()->toImmutable(), null));
-    app()->call($queued->handle(...));
 
     expect(DB::table('check_run_attempts')->where('check_id', $uptime->id)->pluck('claim_token')->all())->toBe([$running->claimToken])
         ->and($recorded->accepted)->toBeFalse()
-        ->and(app(OutboundHttp::class)->requests)->toBe([])
         ->and(DB::table('check_runs')->count())->toBe($runs)
         ->and(DB::table('events')->count())->toBe($events);
 

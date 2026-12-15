@@ -12,9 +12,6 @@ use Illuminate\Support\Facades\DB;
 
 final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
 {
-    /** Evaluations every 5 minutes: a longer silence means the check was off or paused (or the scheduler down), and watching restarts. */
-    private const int GapMinutes = 15;
-
     public function record(string $token, array $mail): void
     {
         DB::transaction(function () use ($token, $mail): void {
@@ -66,25 +63,5 @@ final readonly class DatabaseMailCanaryInbox implements MailCanaryInbox
 
         return new MailDeliveryInbox($row->token, $lastMail, $row->last_mail_at === null ? null : CarbonImmutable::parse($row->last_mail_at),
             $row->watching_since === null ? null : CarbonImmutable::parse($row->watching_since));
-    }
-
-    /**
-     * Records an evaluation at $at and returns since when the check has been watching: the first evaluation, or the first
-     * one after a silence longer than GapMinutes (check or site paused, check turned off, scheduler stopped), so that time
-     * never counts as missing mail. A relay or feature coming back restarts watching explicitly (restartWatching), however short.
-     * An evaluation older than the recorded one (a revoked run finishing late) moves neither clock back.
-     */
-    public function watch(int $checkId, CarbonImmutable $at): CarbonImmutable
-    {
-        $now = $at->format('Y-m-d H:i:s.uP');
-        $row = DB::selectOne('UPDATE mail_delivery_inboxes SET watching_since = CASE WHEN evaluated_at IS NULL OR evaluated_at < ?
-            THEN ?::timestamptz ELSE watching_since END, evaluated_at = ? WHERE check_id = ? AND (evaluated_at IS NULL OR evaluated_at < ?)
-            RETURNING watching_since', [$at->subMinutes(self::GapMinutes)->format('Y-m-d H:i:s.uP'), $now, $now, $checkId, $now])
-            ?? DB::selectOne('SELECT watching_since FROM mail_delivery_inboxes WHERE check_id = ?', [$checkId]);
-        if (! is_object($row) || ! isset($row->watching_since) || ! is_string($row->watching_since)) {
-            throw new \LogicException('Watching needs the inbox.');
-        }
-
-        return CarbonImmutable::parse($row->watching_since);
     }
 }
