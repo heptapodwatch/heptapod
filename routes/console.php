@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Heptapod\Actions\ReconcileQueuedWork;
+use Heptapod\Actions\RecordDeployAlerts;
 use Heptapod\Actions\RecordScheduledBackupExit;
 use Heptapod\Actions\RecordSchedulerTick;
 use Heptapod\Jobs\PurgeDeletedSite;
@@ -35,6 +36,8 @@ Schedule::call(static function (): void {
 Schedule::command('heptapod:announce-maintenance-boundaries')->everyMinute();
 Schedule::call(app(ReconcileQueuedWork::class))->name('reconcile-queued-work')->everyMinute()->withoutOverlapping(10);
 Schedule::call(app(RecordSchedulerTick::class))->everyMinute();
+// A failed deploy that a deploy without a finish cleared (an end the engine found, a grace that passed) recovers here.
+Schedule::call(static fn (): int => app(RecordDeployAlerts::class)->sweep())->name('deploy-alerts')->everyMinute()->withoutOverlapping(10);
 // The check engine runs it with --fallback while the scheduler tick or this evaluation is stale (scheduler_watch.rs).
 Schedule::command('heptapod:evaluate-system-issues')->everyFiveMinutes()->withoutOverlapping(15);
 Schedule::command('backup:clean')->dailyAt('02:00')->withoutOverlapping(720);

@@ -10,6 +10,7 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Models\Check;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 
 final readonly class NotificationEventTypes
@@ -118,6 +119,10 @@ final readonly class NotificationEventTypes
 
     public function severity(Event $event): AlertSeverity
     {
+        // A failed deploy is in the class of a Failed check result; its clearing deploy is its recovery.
+        if (in_array($event->type, Deploy::AlertTypes, true)) {
+            return $event->type === Deploy::FailedAlert ? AlertSeverity::Down : AlertSeverity::Recovered;
+        }
         if ($event->type === 'incident.resolved' || $this->key($event) === 'check.recovered' || $this->key($event) === 'site.recovered') {
             return AlertSeverity::Recovered;
         }
@@ -140,7 +145,8 @@ final readonly class NotificationEventTypes
     {
         // Warnings/digests wait; outage reminders and incident recoveries bypass
         // quiet hours so an open failure is not hidden.
-        return $event->type !== 'notification.digest'
+        // Deploy alerts are never critical: they wait for quiet hours.
+        return $event->type !== 'notification.digest' && ! in_array($event->type, Deploy::AlertTypes, true)
             && ($event->type === 'incident.resolved' || in_array($this->severity($event), [AlertSeverity::Down, AlertSeverity::Error], true)
                 || ($this->severity($event) === AlertSeverity::Recovered && in_array($this->componentFrom($event), [CheckResult::Failed, CheckResult::Errored], true)));
     }

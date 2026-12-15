@@ -232,24 +232,24 @@ function SitesList({
 }) {
     const { t } = useTranslation();
     const format = useFormat();
-    // Merged before buffering, so a held row keeps the history it was shown with.
+    // Merged before buffering, so a held row keeps the history and deploy count it was shown with.
     const rows = useMemo(() => {
         const byId = new Map(history.map((entry) => [entry.site_id, entry]));
+        const deployCount = new Map(
+            deploys.map((entry) => [entry.site_id, entry.count]),
+        );
         return sites.map((site) => {
             const entry = byId.get(site.id);
-            return entry
-                ? {
-                      ...site,
-                      uptime: entry.uptime,
-                      response: listResponsePoints(entry.response),
-                  }
-                : site;
+            return {
+                ...site,
+                ...(entry && {
+                    uptime: entry.uptime,
+                    response: listResponsePoints(entry.response),
+                }),
+                deployCount: deployCount.get(site.id),
+            };
         });
-    }, [sites, history]);
-    const deployCounts = useMemo(
-        () => new Map(deploys.map((entry) => [entry.site_id, entry.count])),
-        [deploys],
-    );
+    }, [sites, history, deploys]);
     const buffered = useBufferedPage(
         rows,
         latestPagination,
@@ -259,6 +259,18 @@ function SitesList({
         },
     );
     const pagination = buffered.pagination;
+    // From the buffered rows, so a held row keeps the count it was shown with.
+    const deployCounts = useMemo(
+        () =>
+            new Map(
+                buffered.rows.flatMap((site) =>
+                    site.deployCount === undefined
+                        ? []
+                        : [[site.id, site.deployCount] as const],
+                ),
+            ),
+        [buffered.rows],
+    );
     // Reorders, additions and removals wait behind "N new changes"; applying them moves the rows by FLIP.
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     return (

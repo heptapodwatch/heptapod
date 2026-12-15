@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Models\Delivery;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Illuminate\Support\Facades\DB;
 
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * alert of the deploying site that comes due while one of its deploys' grace runs waits, and is looked at again each
  * minute until the grace ends. A deploy never rewrites deliveries; a finish only shortens its grace. Held, never muted:
  * an opener whose problem is gone by then is retired like any delayed opener (Delivery::openerRetiredBy), one whose
- * problem remains is sent with the incident's real start. Recoveries, reminders, digest items and manual sends never wait.
+ * problem remains is sent with the incident's real start. Recoveries, reminders, digest items, manual sends and the alerts of
+ * deploys themselves never wait.
  */
 final class DeployGrace
 {
@@ -26,7 +28,7 @@ final class DeployGrace
     public static function holdUntil(Delivery $delivery, Event $event, AlertSeverity $severity, CarbonImmutable $at): ?CarbonImmutable
     {
         if ($event->site_id === null || $delivery->digest || $delivery->origin === 'manual' || $severity === AlertSeverity::Recovered
-            || in_array($event->type, ['incident.resolved', 'incident.still_down'], true) || str_starts_with($event->type, 'client_message.')) {
+            || in_array($event->type, ['incident.resolved', 'incident.still_down', ...Deploy::AlertTypes], true) || str_starts_with($event->type, 'client_message.')) {
             return null;
         }
         $until = self::activeUntil($event->site_id, $at);

@@ -37,7 +37,7 @@ final class NotificationPreference extends Model
     /**
      * Defaults for new channels (design §1.3). Clients hear nothing automatically; Changes is off for everyone (Q7).
      * New users get Outage, Failure and Recovery (Q2); System is on for Owners and visible but off for Admins and the team;
-     * Servers is on for Owners and Admins and off for the team.
+     * Servers is on for Owners and Admins and off for the team. Deploys is on for every team and personal channel.
      * Check error ("we could not check") is never urgent: team and personal channels get it in the daily digest.
      *
      * @return array<string, NotificationMode>
@@ -49,7 +49,7 @@ final class NotificationPreference extends Model
         $cells = match (true) {
             $kind === RecipientKind::Client => array_fill_keys(self::gridKeys(), $off),
             $kind === RecipientKind::Team, $firstOwner => [...array_fill_keys(self::gridKeys(), $now), 'changes' => $off, 'system' => $off],
-            default => [...array_fill_keys(self::gridKeys(), $off), 'outage' => $now, 'failure' => $now, 'recovery' => $now],
+            default => [...array_fill_keys(self::gridKeys(), $off), 'outage' => $now, 'failure' => $now, 'recovery' => $now, 'deploys' => $now],
         };
         $cells['system'] = $kind === RecipientKind::User && $role === 'Owner' ? $now : $off;
         // Server alerts reach Owners and Admins; a team channel opts in.

@@ -2337,6 +2337,7 @@ readonly checks: Heptapod.Data.Ui.CheckStripData[],
 readonly checked_at: string | null,
 readonly identity: Heptapod.Data.Ui.SiteIdentityData,
 readonly list_scores: Heptapod.Contracts.ListScore[],
+readonly deploy_attention: Heptapod.Contracts.DeployMarkerData | null,
 };
 export type SiteSettingsPageData = {
 readonly site: Heptapod.Data.Ui.SiteRowData,
@@ -2524,7 +2525,7 @@ export type ImportSection = 'sites' | 'maintenance' | 'cron' | 'channels';
 export type IncidentCause = 'failed' | 'errored';
 export type IncidentResolutionReason = 'check_disabled' | 'site_paused' | 'site_deleted' | 'moved_to_client';
 export type IncidentType = 'site' | 'server' | 'system';
-export type NotificationCategory = 'outage' | 'failure' | 'check_error' | 'warning' | 'expiring' | 'recovery' | 'changes' | 'system' | 'servers' | 'report';
+export type NotificationCategory = 'outage' | 'failure' | 'check_error' | 'warning' | 'expiring' | 'recovery' | 'changes' | 'system' | 'servers' | 'deploys' | 'report';
 export type NotificationMode = 'immediate' | 'digest' | 'off';
 export type RecipientKind = 'team' | 'user' | 'client';
 export type ResponseTimeRange = '24h' | '7d' | '30d' | '90d' | '1y' | 'all';

@@ -19,6 +19,7 @@ use Heptapod\Enums\RecipientKind;
 use Heptapod\Enums\RetainedAlert;
 use Heptapod\Events\EventFacts;
 use Heptapod\Incidents\UptimeDependencies;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
@@ -28,7 +29,7 @@ use Heptapod\Support\RedactionContext;
 
 final readonly class NotificationMessage
 {
-    public function __construct(private NotificationEventTypes $types, private UptimeDependencies $dependencies, private BuildAlertMailContext $mailContexts, private CheckRunPresentations $presentations, private DigestMail $digests, private CatchUpMail $catchUps, private RetainedEventMail $retainedMails, private CheckRegistry $registry, private DeployReader $deploys) {}
+    public function __construct(private NotificationEventTypes $types, private UptimeDependencies $dependencies, private BuildAlertMailContext $mailContexts, private CheckRunPresentations $presentations, private DigestMail $digests, private CatchUpMail $catchUps, private RetainedEventMail $retainedMails, private CheckRegistry $registry, private DeployReader $deploys, private DeployAlertMail $deployMails) {}
 
     /** Alerts whose live mail evidence cannot be shown honestly get the retained-facts mail; null means the add-on evidence mail. */
     private function retainedAlert(Event $event, AlertSeverity $severity): ?RetainedAlert
@@ -60,6 +61,25 @@ final readonly class NotificationMessage
         return array_values($site->repositories()->get()->map(static fn (SiteRepository $repository): array => ['url' => $repository->url, 'label' => $repository->label])->all());
     }
 
+    /** A deploy alert (RecordDeployAlerts): no check and no incident, the site and the ref of the deploy only. */
+    private function deployAlert(Event $event, Site $site, ?NotificationDestination $destination): AlertMessage
+    {
+        $failed = $event->type === Deploy::FailedAlert;
+        $ref = is_string($event->payload['ref'] ?? null) ? $event->payload['ref'] : null;
+        $variant = ($failed ? 'failed' : 'recovered').($ref === null ? '_unnamed' : '');
+        $refParam = $ref === null ? [] : ['ref' => $ref];
+        $client = $site->client ?? throw new \LogicException('Alert site must have a client.');
+        $context = RedactionContext::forSite($site, null);
+
+        return new AlertMessage($event->id, $failed ? AlertSeverity::Down : AlertSeverity::Recovered, 'deploys.alert.'.$variant.'_title',
+            ['site' => $site->displayName(), ...$refParam], 'deploys.alert.'.$variant.'_summary', $refParam, $site->id, $site->displayName(),
+            SecretRedactor::redact($site->url, $context->secrets, $context->urls), null, $event->occurred_at->utc(), null, $failed ? 'failed' : null,
+            route('sites.show', ['site' => $site->id]),
+            clientName: $destination?->channel === 'mail' ? $client->displayName($destination->effectiveLocale()) : $client->name,
+            mail: $destination?->channel === 'mail' ? $this->deployMails->build($event, $destination) : null,
+            repositories: $this->repositories($site, $destination));
+    }
+
     /** $category is the delivery's retained category; it outlives an uninstalled add-on, whose routing keys are gone. */
     public function build(Event $event, ?NotificationDestination $destination = null, ?NotificationCategory $category = null, bool $foldedRecovery = false): AlertMessage
     {
@@ -82,6 +102,9 @@ final readonly class NotificationMessage
         }
         // DeliveryPlan sends no alert whose site was deleted.
         $site = $event->site ?? throw new \LogicException('An alert is built for an existing site.');
+        if (in_array($event->type, Deploy::AlertTypes, true)) {
+            return $this->deployAlert($event, $site, $destination);
+        }
         if (($event->type === 'maintenance.catch_up' && ($event->payload['uptime_episode'] ?? false) === true)
             || ($event->type === 'incident.still_down' && ($event->payload['maintenance_first_alert'] ?? false) === true)) {
             // Keep the audit event type; render the first post-maintenance episode alert through the normal opener template.
@@ -197,6 +220,7 @@ final readonly class NotificationMessage
             maintenanceEnded: ($event->payload['uptime_episode'] ?? false) === true || ($event->payload['maintenance_first_alert'] ?? false) === true,
             repositories: $this->repositories($site, $destination),
             recoveredAt: $lateFold ? $recovered->utc() : null,
-            deploy: $event->incident === null ? null : $this->deploys->attribution($site->id, $event->incident->first_failure_at));
+            // Openings and reminders name the deploy; a recovery does not.
+            deploy: $event->incident === null || $severity === AlertSeverity::Recovered ? null : $this->deploys->attribution($site->id, $event->incident->first_failure_at));
     }
 }

@@ -18,11 +18,13 @@ use Heptapod\Enums\IncidentResolutionReason;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Models\Delivery;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\NotificationSchedule;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 
@@ -146,7 +148,12 @@ final readonly class SiteAlertRule implements AlertRule
         if (! $channel->addressVerified()) {
             return DeliveryDecision::hold($at->addHour(), 'personal_email_unverified', setReason: true);
         }
-        if ($event->type !== 'incident.resolved' && $this->types->severity($event) === AlertSeverity::Recovered) {
+        if (in_array($event->type, Deploy::AlertTypes, true)) {
+            $deployDecision = $this->deployAlert($delivery, $event, $at);
+            if ($deployDecision instanceof DeliveryDecision) {
+                return $deployDecision;
+            }
+        } elseif ($event->type !== 'incident.resolved' && $this->types->severity($event) === AlertSeverity::Recovered) {
             $openings = Delivery::recoveryEpisodeOpenings($event, $delivery->destination_id);
             if (! $openings['kept']) {
                 return DeliveryDecision::suppress('warning_opener_not_sent');
@@ -214,6 +221,29 @@ final readonly class SiteAlertRule implements AlertRule
         }
 
         return null;
+    }
+
+    /**
+     * A failed deploy cleared before its alert went out sends nothing; the recovery follows only a failure alert this
+     * channel was sent, and waits while that one is still on its way.
+     */
+    private function deployAlert(Delivery $delivery, Event $event, CarbonImmutable $at): ?DeliveryDecision
+    {
+        if ($event->type === Deploy::FailedAlert) {
+            $cleared = DB::table('deploys')->where('id', $event->payload['deploy_id'] ?? 0)->value('failure_cleared_at');
+
+            return $cleared === null ? null : DeliveryDecision::suppress('recovered_before_send');
+        }
+        $opening = Delivery::query()->where('destination_id', $delivery->destination_id)->whereHas('event', static function (Builder $failures) use ($event): void {
+            $failures->getQuery()->where('site_id', $event->site_id)->where('type', Deploy::FailedAlert)->where('id', '<', $event->id);
+        });
+        $opening->getQuery()->orderByDesc('event_id');
+        $failure = $opening->first();
+        if (! $failure instanceof Delivery || $failure->suppressed || $failure->state === DeliveryState::Logged) {
+            return DeliveryDecision::suppress('opening_not_delivered');
+        }
+
+        return $failure->state === DeliveryState::Sent ? null : DeliveryDecision::hold($at->addMinute(), keepState: true);
     }
 
     private function incidentRecovery(Delivery $delivery, Event $event, ?Incident $episode, CarbonImmutable $at): ?DeliveryDecision

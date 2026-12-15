@@ -18,6 +18,7 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
+use Heptapod\Contracts\DeployMarkerData;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\ListScore;
@@ -65,13 +66,13 @@ use Spatie\Tags\Tag;
  * @phpstan-type CheckRunProjection array{check_id: int, phase: value-of<RunPhase>, attempt_id: int|null, queue: string|null, queue_position: int|null, progress_n: int|null, progress_total: int|null, phase_label: string|null, started_at: string|null, actor: string|null, due_at: string|null, can_cancel: bool, requested_at: string|null, actor_id?: int|null, origin?: string|null}
  * @phpstan-type CheckStripProjection array{pending_recheck: bool, freshness_suppressed_by: value-of<FreshnessSuppression>|null, freshness_suppression_label_key: string|null, dependency_headline_key: string|null, not_fresh: bool, state: value-of<SiteStatus>, id: int, key: value-of<CheckKey>, label_key: string, enabled: bool, result: value-of<CheckResult>, open_incident_id: int|null, open_incident_started_at: string|null, summary: string|null, summary_params: array<string, string|int|float|bool|null>, checked_at: string|null, snoozed_until: string|null, unavailable_reason: string|null, run: CheckRunProjection|null, open_incident_requires_complete_recovery: bool, uptime_parent_incident_id: int|null, affected_checks: list<string>, held_after_recovery: bool, next_run_at: string|null, presentation: array<array-key, mixed>|null}
  * @phpstan-type SiteHistoryProjection array{site_id: int, uptime: float|null, response: array{start: string, step_seconds: int, values: list<int|null>, marks: list<array{slot: int, failure_count: int, error_count: int, warning_count: int, failure_status: value-of<BucketStatus>|null}>}}
- * @phpstan-type SiteRowProjection array{id: int, name: string, url: string, client_id: int, tags: list<string>, state: value-of<SiteStatus>, uptime: float|null, response: list<ResponsePointProjection>, checks: list<CheckStripProjection>, checked_at: string|null, identity: SiteIdentityProjection, list_scores: list<array{label_key: string, score: int}>}
+ * @phpstan-type SiteRowProjection array{id: int, name: string, url: string, client_id: int, tags: list<string>, state: value-of<SiteStatus>, uptime: float|null, response: list<ResponsePointProjection>, checks: list<CheckStripProjection>, checked_at: string|null, identity: SiteIdentityProjection, list_scores: list<array{label_key: string, score: int}>, deploy_attention: array<array-key, mixed>|null}
  */
 final readonly class SitesReader
 {
     private const int AdvisoryPackageLimit = 100;
 
-    public function __construct(private SitePolicy $policy, private SiteState $states, private ListResponseReader $history, private UptimeReader $uptime, private CauseSummary $summaries, private CheckRegistry $registry, private CheckRunsReader $checkRuns, private CheckRunPresentations $presentations, private CheckFreshness $freshness, private NoResultFreshness $noResultFreshness, private ListPaging $paging) {}
+    public function __construct(private SitePolicy $policy, private SiteState $states, private ListResponseReader $history, private UptimeReader $uptime, private CauseSummary $summaries, private CheckRegistry $registry, private CheckRunsReader $checkRuns, private CheckRunPresentations $presentations, private CheckFreshness $freshness, private NoResultFreshness $noResultFreshness, private ListPaging $paging, private DeployReader $deploys) {}
 
     /** @return Builder<Site> */
     public function projected(User $user, bool $includeArchived = false): Builder
@@ -343,6 +344,7 @@ final readonly class SitesReader
             $identity['icon_backing'] = SiteIconBacking::from($identity['icon_backing']);
             $row['identity'] = new SiteIdentityData(...$identity);
             $row['list_scores'] = array_map(static fn (array $score): ListScore => new ListScore(...$score), $row['list_scores']);
+            $row['deploy_attention'] = $row['deploy_attention'] === null ? null : DeployMarkerData::from($row['deploy_attention']);
 
             return new SiteRowData(...$row);
         }, $this->payloads($sites, $includeHistory, $includePresentations));
@@ -396,6 +398,7 @@ final readonly class SitesReader
     private function projectRows(EloquentCollection $sites, bool $includeHistory, bool $presentAll, FreshnessSnapshot $freshness, array $notFreshIds): array
     {
         $at = $freshness->at;
+        $deployAttention = $this->deploys->attention(array_values($sites->modelKeys()), $at);
         $incidentIds = [];
         foreach ($sites as $site) {
             foreach ($site->checks as $check) {
@@ -550,6 +553,7 @@ final readonly class SitesReader
                 'response' => $response, 'checks' => $strip, 'checked_at' => $this->timestamp($checkedAt),
                 'identity' => $fields['identity'],
                 'list_scores' => $listScores,
+                'deploy_attention' => isset($deployAttention[$site->id]) ? DeployReader::marker($deployAttention[$site->id], $fields['name'], $at)->toArray() : null,
             ];
         }
 

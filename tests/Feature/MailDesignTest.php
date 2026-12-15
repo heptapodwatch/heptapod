@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\AlertMailContext;
 use Heptapod\Contracts\Mail\EvidenceBlock;
@@ -25,6 +26,7 @@ use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Invitation;
@@ -143,7 +145,7 @@ function mailDesignAlertInput(AlertMessage $message, DestinationConfig $destinat
     return mailDesignJson(['locale' => $destination->locale, 'instanceName' => $destination->instanceName, 'instanceUrl' => $destination->instanceUrl,
         'message' => ['since' => $message->since, 'downtimeSeconds' => $message->downtimeSeconds, 'siteLabel' => $message->siteLabel, 'clientName' => $message->clientName,
             'link' => $message->link, 'checkType' => $message->checkType, 'presentation' => $message->presentation,
-            'deploy' => $message->deploy === null ? null : ['ref' => $message->deploy->ref, 'minutes' => $message->deploy->minutes]],
+            'deploy' => $message->deploy instanceof DeployAttributionData ? ['ref' => $message->deploy->ref, 'minutes' => $message->deploy->minutes] : null],
         'context' => [...array_diff_key(get_object_vars($context), ['eventFacts' => true]), 'incidentId' => $context->incidentId === null ? null : 1,
             'eventFacts' => ['type' => $facts->type, 'componentType' => $facts->componentType, 'payload' => $payload === [] ? new stdClass : $payload]]]);
 }
@@ -351,6 +353,15 @@ it('renders every alert, system and client mail kind in the Plain design through
     $golden['system issue'] = mailDesignGolden(mailDesignSend($channel, $mailer->event($issue, 'system.issue_opened', now(), []), $transport));
     $issue->update(['resolved_at' => now()]);
     $golden['system recovery'] = mailDesignGolden(mailDesignSend($channel, $mailer->event($issue, 'system.issue_resolved', now(), ['probe' => false]), $transport));
+
+    DB::table('notification_preferences')->where('destination_id', $channel->id)->where('category', 'deploys')->update(['mode' => 'immediate']);
+    $deploySite = mailDesignSite('deploy');
+    $failedDeploy = DB::table('deploys')->insertGetId(['site_id' => $deploySite->id, 'ref' => 'f00ba12', 'message' => 'Release 3.2', 'started_at' => now()->subMinutes(3),
+        'finished_at' => now()->subMinute(), 'grace_until' => now(), 'status' => 'failed', 'end_source' => 'finish', 'expects_finish' => true]);
+    $deployEvent = static fn (string $type, array $payload): Event => Event::factory()->create(['site_id' => $deploySite->id, 'check_id' => null, 'incident_id' => null,
+        'type' => $type, 'cause' => null, 'from_result' => null, 'to_result' => null, 'payload' => $payload]);
+    $golden['deploy failed'] = mailDesignGolden(mailDesignSend($channel, $deployEvent(Deploy::FailedAlert, ['deploy_id' => $failedDeploy, 'ref' => 'f00ba12', 'message' => 'Release 3.2']), $transport));
+    $golden['deploy recovered'] = mailDesignGolden(mailDesignSend($channel, $deployEvent(Deploy::RecoveredAlert, ['deploy_id' => $failedDeploy + 1, 'ref' => 'f00ba13']), $transport));
 
     // The channel test shows what the channel receives, so it follows the instance design.
     $owner = User::factory()->owner()->create(['name' => 'Golden Owner']);

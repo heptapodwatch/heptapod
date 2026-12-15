@@ -77,7 +77,7 @@ final class DeploysApiDocument implements ApiDocumentPart
             'expects_finish' => ['type' => 'boolean', 'default' => false,
                 'description' => 'Send true when the script will call finish: without a finish by the end of the grace period the deploy shows as not finished. '
                     .'Without it the deploy is start-only: its end comes from the site\'s uptime checks, and it never shows as not finished or failed.'],
-        ]], ...array_fill_keys(['finishDeploy', 'finishLatestDeploy'], ['type' => 'object', 'properties' => [
+        ]], ...array_fill_keys(['finishDeploy', 'finishLatestDeploy'], [DocumentApiOperation::OptionalBody => true, 'type' => 'object', 'properties' => [
             'status' => ['type' => 'string', 'enum' => ['succeeded', 'failed'], 'default' => 'succeeded', 'description' => 'How the deploy ended.'],
         ]])];
     }

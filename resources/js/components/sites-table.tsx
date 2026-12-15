@@ -15,7 +15,7 @@ import {
 } from '@/components/monitoring';
 import { Sparkline } from '@/components/sparkline';
 import { siteStateLabel, statusLabels } from '@/lib/status';
-import { attentionChecks } from '@/lib/attention';
+import { attentionChecks, deployAttention } from '@/lib/attention';
 import { EntityLink } from '@/components/entity-link';
 import {
     ListTable,
@@ -300,6 +300,12 @@ export function SitesTable({
         if (site.state === 'ok' || site.state === 'pending') return null;
         if (['maintenance', 'paused', 'disabled'].includes(site.state))
             return t(siteStateLabel(site));
+        // A failed or unfinished deploy heads the site page's Needs attention.
+        const deploy = deployAttention(site);
+        if (deploy)
+            return [t(`deploys.status.${deploy.status}`), deploy.ref]
+                .filter(Boolean)
+                .join(' · ');
         const check = attentionChecks(site, site.checks)[0];
         if (!check) return t('No reason recorded');
         return [

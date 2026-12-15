@@ -115,6 +115,8 @@ final class Event extends Model
         $query->getQuery()->where('type', '<>', 'incident.still_down');
         // Messages sent to a client are listed on the client page, not in Activity or the site and check timelines.
         $query->getQuery()->whereNotIn('type', ['client_message.findings', 'client_message.incident']);
+        // Deploys show on the charts and incident timelines as deploys; their alerts are not timeline lines of their own.
+        $query->getQuery()->whereNotIn('type', Deploy::AlertTypes);
         /** A task's first successful observation is setup, not a state change. */
         $query->getQuery()->whereRaw("NOT ((type = 'cron.task_result_changed' AND (payload->>'from_result' IS NULL OR payload->>'from_result' = 'pending') AND payload->>'result' = 'succeeded') IS TRUE)");
         // Initial observations are not changes. Incident transitions own their run's timeline line.

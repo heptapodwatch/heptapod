@@ -7,8 +7,9 @@ namespace Heptapod\Actions;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\DeployEndSource;
 use Heptapod\Contracts\DeployStatus;
+use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Models\Deploy;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Records the end of a deploy: its grace now ends a minute after the finish, never later than the maximum fixed at the
@@ -18,6 +19,8 @@ use Illuminate\Database\Query\Builder;
  */
 final readonly class FinishDeploy
 {
+    public function __construct(private RecordDeployAlerts $alerts) {}
+
     public function __invoke(Deploy $deploy, DeployStatus $status = DeployStatus::Succeeded): Deploy
     {
         if ($status === DeployStatus::NotFinished) {
@@ -25,11 +28,16 @@ final readonly class FinishDeploy
         }
         $at = CarbonImmutable::now('UTC');
         $finishedAt = $at->max($deploy->started_at);
-        // Only the first finish writes; a concurrent or repeated one finds it set and returns the deploy unchanged.
-        $open = Deploy::query()->whereKey($deploy->id);
-        $open->getQuery()->where(static fn (Builder $query) => $query->whereNull('finished_at')->orWhere('end_source', DeployEndSource::Heuristic->value));
-        $open->update(['finished_at' => $finishedAt, 'status' => $status->value, 'end_source' => DeployEndSource::Finish->value,
-            'grace_until' => $deploy->grace_until->min($finishedAt->addMinute())->format('Y-m-d H:i:s.uP')]);
+        // Only the first finish writes; a concurrent or repeated one finds it set and returns the deploy unchanged. The
+        // grace is shortened against the row as it is now: an end the checks found meanwhile may already have shortened it.
+        // The site first, as RecordDeployAlerts::sweep() takes it before the deploys it clears.
+        NotificationLocks::sites([$deploy->site_id]);
+        $written = DB::update('UPDATE deploys SET finished_at = ?, status = ?, end_source = ?, grace_until = LEAST(grace_until, ?::timestamptz) '
+            ."WHERE id = ? AND (finished_at IS NULL OR end_source = 'heuristic')", [$finishedAt->format('Y-m-d H:i:s.uP'), $status->value,
+                DeployEndSource::Finish->value, $finishedAt->addMinute()->format('Y-m-d H:i:s.uP'), $deploy->id]);
+        if ($written === 1) {
+            ($this->alerts)($deploy->site_id, $status === DeployStatus::Failed ? $deploy->id : null);
+        }
 
         return $deploy->refresh();
     }

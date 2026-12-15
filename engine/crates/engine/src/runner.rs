@@ -139,13 +139,16 @@ async fn build_runtime(
         live.clone(),
         availability.clone(),
     ));
-    let recorder = Arc::new(DbResultRecorder::new(
-        pool.clone(),
-        encrypter.clone(),
-        env.raw_retention_days,
-        live.clone(),
-        availability,
-    ));
+    let recorder = Arc::new(
+        DbResultRecorder::new(
+            pool.clone(),
+            encrypter.clone(),
+            env.raw_retention_days,
+            live.clone(),
+            availability,
+        )
+        .with_deploys_enabled(env.deploys_enabled),
+    );
 
     let resolver = Arc::new(SystemTargetResolver);
     let policy = Arc::new(

@@ -7,9 +7,11 @@ namespace Heptapod\Incidents;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Enums\SiteStatus;
 use Heptapod\Maintenance\MaintenanceTargets;
 use Heptapod\Models\Site;
+use Heptapod\Queries\DeployReader;
 use Illuminate\Database\Eloquent\Builder;
 
 final readonly class SiteState
@@ -43,6 +45,14 @@ final readonly class SiteState
         $available = $unavailable === [] ? 'TRUE' : 'type NOT IN ('.implode(',', array_fill(0, count($unavailable), '?')).')';
         $held = UptimeDependencies::heldAfterRecoverySql('held_incident');
         [$coversSite, $coversSiteBindings] = MaintenanceTargets::coversSiteSql('m', 'sites');
+        // A failed deploy counts like a Failed check, one that never finished like a Warning (DeployReader::attentionSql).
+        [$deployFailed, $deployNotFinished, $deployBindings] = ['', '', []];
+        if (InstanceFeature::Deploys->enabled()) {
+            [$deploy, $bindings] = DeployReader::attentionSql('sites.id', CarbonImmutable::now('UTC'));
+            $deployFailed = "WHEN {$deploy} = 'failed' THEN 'failed'";
+            $deployNotFinished = "WHEN {$deploy} = 'not_finished' THEN 'warning'";
+            $deployBindings = [...$bindings, ...$bindings];
+        }
         $query->getQuery()->select('sites.*')->selectRaw(<<<SQL
             (WITH available_checks AS NOT MATERIALIZED (SELECT * FROM checks WHERE {$available}),
                 attention_checks AS NOT MATERIALIZED (SELECT * FROM available_checks c WHERE NOT EXISTS (
@@ -59,12 +69,14 @@ final readonly class SiteState
                     WHERE c.site_id = sites.id AND c.enabled AND c.type = 'uptime')
                     AND i.site_id = sites.id AND i.resolved_at IS NULL AND i.cause = 'failed') THEN 'down'
                 WHEN EXISTS (SELECT 1 FROM attention_checks c WHERE c.site_id = sites.id AND c.enabled AND c.latest_run_result = 'failed' AND c.pending_reason IS NULL) THEN 'failed'
+                {$deployFailed}
                 WHEN EXISTS (SELECT 1 FROM attention_checks c WHERE c.site_id = sites.id AND c.enabled AND c.latest_run_result = 'errored-or-timed-out' AND c.pending_reason IS NULL) THEN 'check-error'
                 WHEN EXISTS (SELECT 1 FROM attention_checks c WHERE c.site_id = sites.id AND c.enabled AND c.latest_run_result = 'warning' AND c.pending_reason IS NULL) THEN 'warning'
+                {$deployNotFinished}
                 WHEN EXISTS (SELECT 1 FROM attention_checks c WHERE c.site_id = sites.id AND c.enabled AND (c.latest_run_result = 'pending' OR c.pending_reason IS NOT NULL)) THEN 'pending'
                 ELSE 'ok'
             END) AS state
-            SQL, [...$unavailable, $now, $now, ...$coversSiteBindings, $now]);
+            SQL, [...$unavailable, $now, $now, ...$coversSiteBindings, $now, ...$deployBindings]);
 
         return $query;
     }

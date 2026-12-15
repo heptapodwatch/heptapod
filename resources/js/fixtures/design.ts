@@ -168,6 +168,7 @@ export const sites: SiteDto[] = names.map((name, index) => {
         tags: [state === 'paused' ? 'staging' : 'production'],
         state,
         list_scores: [],
+        deploy_attention: null,
         identity: {
             icon_url: null,
             icon_backing: 'none',

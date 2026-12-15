@@ -24,15 +24,15 @@ final readonly class EndDeploysFromChecks
         $at = $passedAt->utc()->format('Y-m-d H:i:s.uP');
         // The (site_id, grace_until) index: only deploys whose grace maximum has not passed.
         $open = DB::table('deploys')->where('site_id', $siteId)->where('grace_until', '>=', $at)->where('started_at', '<=', $at)
-            ->where('expects_finish', false)->whereNull('finished_at')->get(['id', 'started_at', 'grace_until']);
+            ->where('expects_finish', false)->whereNull('finished_at')->get(['id', 'started_at']);
         foreach ($open as $deploy) {
-            /** @var \stdClass&object{id: int, started_at: string, grace_until: string} $deploy */
+            /** @var \stdClass&object{id: int, started_at: string} $deploy */
             $failed = DB::table('check_runs')->where('check_id', $uptimeCheckId)->where('result', 'failed')
                 ->where('ended_at', '>=', $deploy->started_at)->where('ended_at', '<', $at)->exists();
             if ($failed) {
-                DB::table('deploys')->where('id', $deploy->id)->whereNull('finished_at')->update(['finished_at' => $at,
-                    'end_source' => DeployEndSource::Heuristic->value,
-                    'grace_until' => CarbonImmutable::parse($deploy->grace_until)->min($passedAt->addMinute())->utc()->format('Y-m-d H:i:s.uP')]);
+                // LEAST against the row as it is now, so a finish committed meanwhile is never lengthened.
+                DB::update('UPDATE deploys SET finished_at = ?, end_source = ?, grace_until = LEAST(grace_until, ?::timestamptz) WHERE id = ? AND finished_at IS NULL',
+                    [$at, DeployEndSource::Heuristic->value, $passedAt->addMinute()->utc()->format('Y-m-d H:i:s.uP'), $deploy->id]);
             }
         }
     }

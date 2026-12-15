@@ -7,6 +7,7 @@ namespace Heptapod\Enums;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Events\Notifications\NotificationEventTypes;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -27,6 +28,8 @@ enum NotificationCategory: string
     case System = 'system';
     /** Server issues (servers addon): Owners, Admins and team channels without a client limit only. */
     case Servers = 'servers';
+    /** Failed deploys and the deploy that clears one (InstanceFeature::Deploys); its grid row shows only while deploys are on. */
+    case Deploys = 'deploys';
     case Report = 'report';
 
     /** Routing keys whose events become Changes. */
@@ -39,7 +42,7 @@ enum NotificationCategory: string
     /** @return list<self> */
     public static function grid(): array
     {
-        return [self::Outage, self::Failure, self::CheckError, self::Warning, self::Expiring, self::Recovery, self::Changes, self::System, self::Servers];
+        return [self::Outage, self::Failure, self::CheckError, self::Warning, self::Expiring, self::Recovery, self::Changes, self::Deploys, self::System, self::Servers];
     }
 
     public function allowsDigest(): bool
@@ -55,6 +58,9 @@ enum NotificationCategory: string
         }
         if (in_array($event->type, ['server.issue_opened', 'server.issue_resolved'], true)) {
             return self::Servers;
+        }
+        if (in_array($event->type, Deploy::AlertTypes, true)) {
+            return self::Deploys;
         }
         $types = app(NotificationEventTypes::class);
         $routing = $event;

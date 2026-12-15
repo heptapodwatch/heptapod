@@ -4,12 +4,12 @@ description: Report deploys through the API so charts and incident timelines sho
 ---
 
 :::caution
-Deploys are experimental and off by default. To turn them on, set `HEPTAPOD_DEPLOYS_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler`), and enable **Deploys (experimental)** in **Settings → General**.
+Deploys are experimental and off by default. To turn them on, set `HEPTAPOD_DEPLOYS_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler engine`), and enable **Deploys (experimental)** in **Settings → General**.
 :::
 
 A deploy is an event, not a maintenance window. Your deploy script reports its start and finish, and Heptapod uses it as context and for a short alert hold.
 
-- The site page shows its newest deploy under the state, for example "Last deploy 2 h ago · `a1b2c3` · Failed".
+- The site page shows its newest deploy under the state, for example "Last deploy 2 h ago · `a1b2c3` · Deploy failed".
 - **Sites** shows a **Deploys 30d** column with each site's deploys of the last 30 days. A site that never reported a deploy shows nothing there, and the column appears only while a listed site has deploys.
 - The site's **Response time** chart shows each deploy as a thin band from start to end, or as a dashed line while its end is unknown. Its tooltip names the outcome.
 - An incident's **Timeline** lists the site's deploys from one hour before the first failure, for example "Deploy `a1b2c3`".
@@ -44,14 +44,23 @@ The response of each call returns the deploy with its `grace_until` and `status`
 
 The outcome of a deploy comes only from your script, never from a guess:
 
-| Deploy                                                               | Outcome          | End                                |
-| -------------------------------------------------------------------- | ---------------- | ---------------------------------- |
-| Finished with `status: succeeded`                                    | **Succeeded**    | The finish                         |
-| Finished with `status: failed`                                       | **Failed**       | The finish                         |
-| Started with `expects_finish`, no finish when its grace period ended | **Not finished** | Unknown                            |
-| Started without `expects_finish` (start-only)                        | None             | From the uptime checks, or unknown |
+| Deploy                                                               | Outcome                 | End                                |
+| -------------------------------------------------------------------- | ----------------------- | ---------------------------------- |
+| Finished with `status: succeeded`                                    | **Succeeded**           | The finish                         |
+| Finished with `status: failed`                                       | **Deploy failed**       | The finish                         |
+| Started with `expects_finish`, no finish when its grace period ended | **Deploy not finished** | Unknown                            |
+| Started without `expects_finish` (start-only)                        | None                    | From the uptime checks, or unknown |
 
 A start-only deploy never shows as not finished or failed. Its end is the first passing uptime check after a failed one within its grace period, shown as "Ended about 10:04, from checks". If the site never failed during that time, its end stays unknown: the chart shows a line and no duration. A finish sent later replaces the end from checks.
+
+## Failed deploys
+
+A failed deploy is a problem of its site until a later deploy succeeds. It is not an incident.
+
+- **Deploy failed** heads the site's **Needs attention** with its ref, time and message. The site counts as **Failed** on **Status**, in the **Sites** list and its **Status** filter, and in the Heptapod mark.
+- **Deploy not finished** shows the same way as a **Warning**, without an alert.
+- A later deploy that succeeds clears it. A start-only deploy clears it once its end from the uptime checks is known, or once its grace period ends.
+- A failed deploy sends an alert in the **Deploys** [notification category](./notifications.md#categories), and its clearing deploy sends a recovery. Quiet hours and muting maintenance windows apply, snoozes do not. Deploy alerts never wait for another deploy's grace period.
 
 ## Grace period
 

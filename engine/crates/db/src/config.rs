@@ -244,6 +244,8 @@ pub struct EngineEnv {
     pub uptime_max_response_bytes: usize,
     pub browser_enabled: bool,
     pub mail_delivery_enabled: bool,
+    /// config/heptapod.php `features.deploys`: a hard off below the Owner toggle.
+    pub deploys_enabled: bool,
     pub lighthouse_url: Option<String>,
     pub lighthouse_proxy_control_url: Option<String>,
     pub crawl_timeout_seconds: Option<i64>,
@@ -367,6 +369,11 @@ impl EngineEnv {
             lookup("HEPTAPOD_MAIL_DELIVERY_ENABLED"),
             false,
         )?;
+        let deploys_enabled = parse_bool(
+            "HEPTAPOD_DEPLOYS_ENABLED",
+            lookup("HEPTAPOD_DEPLOYS_ENABLED"),
+            false,
+        )?;
         let lighthouse_url = if browser_enabled {
             Some(
                 nullable_env(lookup("HEPTAPOD_LIGHTHOUSE_URL"))
@@ -408,6 +415,7 @@ impl EngineEnv {
             uptime_max_response_bytes,
             browser_enabled,
             mail_delivery_enabled,
+            deploys_enabled,
             lighthouse_url,
             lighthouse_proxy_control_url,
             crawl_timeout_seconds,

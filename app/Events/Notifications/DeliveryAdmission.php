@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Enums\IncidentResolutionReason;
 use Heptapod\Models\Delivery;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,8 @@ final readonly class DeliveryAdmission
                 return self::Skip;
             }
         }
-        if ($event->type !== 'incident.resolved' && $this->types->severity($event) === AlertSeverity::Recovered
+        // A deploy recovery follows its failure alert at the send (SiteAlertRule::deployAlert).
+        if ($event->type !== 'incident.resolved' && ! in_array($event->type, Deploy::AlertTypes, true) && $this->types->severity($event) === AlertSeverity::Recovered
             && ! Delivery::recoveryEpisodeOpenings($event, $channelId)['kept']) {
             return self::Skip;
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use cebe\openapi\Reader;
 use Heptapod\Actions\CreateApiToken;
+use Heptapod\Actions\RecordDeployAlerts;
 use Heptapod\Actions\StartDeploy;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Recording\RecordableRun;
@@ -16,6 +17,7 @@ use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\NotificationCategory;
+use Heptapod\Incidents\SiteState;
 use Heptapod\Models\Check;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Incident;
@@ -428,9 +430,11 @@ it('names the deploy an incident started during or shortly after, in the inciden
     expect($block($check))->toMatchArray(['ref' => 'a1b2c3', 'minutes' => 3])
         ->and($block($other))->toBeNull();
 
-    // More than 15 minutes after the deploy ended, a new incident is not attributed.
+    // Its recovery names no deploy. More than 15 minutes after the deploy ended, a new incident is not attributed.
     $this->travel(1)->minutes();
     deploysRun($check, RunResult::Succeeded);
+    $recovery = collect(deploysAlerts())->last();
+    expect($recovery['severity'])->toBe('recovered')->and($recovery['summary'])->not->toContain('deploy');
     $this->travel(16)->minutes();
     deploysRun($check, RunResult::Failed);
     $this->travel(30)->seconds();
@@ -463,4 +467,99 @@ it('shows the last deploy and the 30-day cadence only for sites that report depl
     expect($this->get("/sites/{$shop->id}")->assertOk()->inertiaProps('last_deploy'))->toBeNull()
         ->and($this->get('/sites')->assertOk()->inertiaProps('site_deploys'))->toBe([])
         ->and(deploysApi('GET', "/api/monitors/{$shop->id}", deploysToken($owner, ['monitors:read']), validate: false)->assertOk()->json())->not->toHaveKeys(['last_deploy', 'deploys_30d']);
+});
+
+/** Routes every channel's Deploys cell, as an Owner who keeps the default does. */
+function deploysAlertsRouted(): void
+{
+    DB::table('notification_preferences')->where('category', NotificationCategory::Deploys->value)->update(['mode' => 'immediate']);
+}
+
+/** The site's state on the Sites list (its status filter), and the deploy its Needs attention leads with. */
+function deploysSiteAttention(User $viewer, Site $site): array
+{
+    test()->actingAs($viewer);
+    $failed = collect(test()->get('/sites?filter[state]=failed')->assertOk()->inertiaProps('sites'))->pluck('id')->all();
+    $warning = collect(test()->get('/sites?filter[state]=warning')->assertOk()->inertiaProps('sites'))->pluck('id')->all();
+
+    return ['state' => app(SiteState::class)->derive($site)->value, 'failed_filter' => in_array($site->id, $failed, true),
+        'warning_filter' => in_array($site->id, $warning, true), 'deploy' => test()->get("/sites/{$site->id}")->assertOk()->inertiaProps('site.deploy_attention.status')];
+}
+
+it('makes a failed deploy a Failed site until a later deploy succeeds, alerting both in the Deploys category even while another deploy holds the site', function (): void {
+    $check = deploysUptime();
+    $site = $check->site;
+    $owner = User::factory()->owner()->create();
+    $token = deploysToken($owner);
+    deploysAlertsRouted();
+    deploysRun($check, RunResult::Succeeded);
+    expect(deploysSiteAttention($owner, $site))->toMatchArray(['state' => 'ok', 'deploy' => null]);
+
+    // A deploy in progress holds the site's alerts, but never the alert of another deploy's failure.
+    deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'grace_minutes' => 30])->assertCreated();
+    $failed = deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'ref' => 'a1b2c3', 'expects_finish' => true])->assertCreated()->json();
+    $this->travel(1)->minutes();
+    deploysApi('POST', "/api/deploys/{$failed['id']}/finish", $token, ['status' => 'failed'])->assertOk();
+    dispatchNotifications();
+
+    expect(deploysSiteAttention($owner, $site))->toMatchArray(['state' => 'failed', 'failed_filter' => true, 'deploy' => 'failed'])
+        ->and(collect(deploysAlerts())->map(fn (array $alert): array => [$alert['severity'], $alert['title']])->all())
+        ->toBe([['down', $site->displayName().': deploy a1b2c3 failed']]);
+
+    // Only a deploy that succeeds afterwards clears it, with one recovery.
+    $next = deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'ref' => 'd4e5f6', 'expects_finish' => true])->assertCreated()->json();
+    expect(deploysSiteAttention($owner, $site)['state'])->toBe('failed');
+    deploysApi('POST', "/api/deploys/{$next['id']}/finish", $token)->assertOk();
+    dispatchNotifications();
+    app(RecordDeployAlerts::class)->sweep();
+    dispatchNotifications();
+
+    expect(deploysSiteAttention($owner, $site))->toMatchArray(['state' => 'ok', 'failed_filter' => false, 'deploy' => null])
+        ->and(collect(deploysAlerts())->pluck('title')->all())->toBe([$site->displayName().': deploy a1b2c3 failed', $site->displayName().': deploy succeeded again'])
+        ->and(collect(deploysAlerts())->pluck('summary')->last())->toContain('Deploy d4e5f6 ended without a failure');
+    // The Deploys row of the routing grid exists only while deploys are on.
+    $grid = fn (): array => collect($this->actingAs($owner)->get('/settings/alerts')->assertOk()->inertiaProps('own.grid'))->pluck('category')->all();
+    expect($grid())->toContain('deploys');
+    deploysSwitch(false);
+    expect($grid())->not->toContain('deploys');
+});
+
+it('shows a deploy that never finished as a Warning without an alert, and lets a start-only deploy clear a failure once its grace passes', function (): void {
+    $check = deploysUptime();
+    $site = $check->site;
+    $owner = User::factory()->owner()->create();
+    $token = deploysToken($owner);
+    deploysAlertsRouted();
+    deploysRun($check, RunResult::Succeeded);
+    $failed = deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'expects_finish' => true])->assertCreated()->json();
+    deploysApi('POST', "/api/deploys/{$failed['id']}/finish", $token, ['status' => 'failed'])->assertOk();
+    deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'expects_finish' => true, 'grace_minutes' => 1])->assertCreated();
+    $this->travel(2)->minutes();
+    app(RecordDeployAlerts::class)->sweep();
+    dispatchNotifications();
+
+    expect(deploysSiteAttention($owner, $site))->toMatchArray(['state' => 'warning', 'warning_filter' => true, 'deploy' => 'not_finished'])
+        ->and(collect(deploysAlerts())->pluck('title')->all())->toBe([$site->displayName().': a deploy failed']);
+
+    deploysApi('POST', '/api/deploys', $token, ['site' => $site->id, 'grace_minutes' => 2])->assertCreated();
+    $this->travel(1)->minutes();
+    expect(app(RecordDeployAlerts::class)->sweep())->toBe(0);
+    $this->travel(1)->minutes();
+    expect(app(RecordDeployAlerts::class)->sweep())->toBe(1);
+    dispatchNotifications();
+
+    expect(deploysSiteAttention($owner, $site))->toMatchArray(['state' => 'ok', 'deploy' => null])
+        ->and(collect(deploysAlerts())->pluck('severity')->all())->toBe(['down', 'recovered']);
+});
+
+it('never makes a failed deploy a site problem while deploys are off', function (): void {
+    $check = deploysUptime();
+    $owner = User::factory()->owner()->create();
+    deploysRun($check, RunResult::Succeeded);
+    DB::table('deploys')->insert(['site_id' => $check->site_id, 'started_at' => now()->subMinutes(5), 'finished_at' => now()->subMinutes(4),
+        'grace_until' => now()->subMinutes(3), 'status' => 'failed', 'end_source' => 'finish', 'expects_finish' => true]);
+    deploysSwitch(false);
+
+    expect(deploysSiteAttention($owner, $check->site))->toMatchArray(['state' => 'ok', 'failed_filter' => false, 'deploy' => null])
+        ->and(app(RecordDeployAlerts::class)->sweep())->toBe(0);
 });

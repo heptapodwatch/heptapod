@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\StartDeploy;
 use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\DeployMarkerData;
+use Heptapod\Contracts\DeployStatus;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\Deploy;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,65 @@ final readonly class DeployReader
     {
         return new DeployMarkerData($deploy->id, $deploy->site_id, $siteName, $deploy->started_at->utc()->toIso8601String(),
             $deploy->finished_at?->utc()->toIso8601String(), $deploy->ref, $deploy->message, $deploy->outcome($now), $deploy->end_source);
+    }
+
+    /**
+     * The deploy that decides a site's deploy attention: its newest deploy whose outcome is known, so one still within its
+     * grace without an end is not yet. A failed one needs attention (Failed tone); so does one that expected a finish and
+     * passed its grace without one (Warning tone, "not finished"). A later succeeded deploy, an end the checks found, or
+     * a start-only deploy whose grace passed clears it. SQL over the site id column $site at the bound instant; one
+     * backward (site_id, started_at) index scan that stops at the first decided deploy.
+     *
+     * @param  literal-string  $site
+     * @return array{0: literal-string, 1: list<string>} the attention of the deciding deploy: 'failed', 'not_finished' or NULL, and its bindings
+     */
+    public static function attentionSql(string $site, CarbonImmutable $now): array
+    {
+        return [<<<SQL
+            (SELECT CASE WHEN d.status = 'failed' THEN 'failed' WHEN d.expects_finish AND d.finished_at IS NULL THEN 'not_finished' END
+                FROM deploys d WHERE d.site_id = {$site} AND (d.finished_at IS NOT NULL OR d.grace_until <= ?::timestamptz)
+                ORDER BY d.started_at DESC, d.id DESC LIMIT 1)
+            SQL, [$now->utc()->format('Y-m-d H:i:s.uP')]];
+    }
+
+    /**
+     * The deploy each site needs attention for (attentionSql), by site id; a site whose deciding deploy is fine is absent,
+     * and so is every site while deploys are off.
+     *
+     * @param  list<int>  $siteIds
+     * @return array<int, Deploy>
+     */
+    public function attention(array $siteIds, CarbonImmutable $now): array
+    {
+        return array_filter($this->deciding($siteIds, $now), static fn (Deploy $deploy): bool => self::needsAttention($deploy, $now));
+    }
+
+    public static function needsAttention(Deploy $deploy, CarbonImmutable $now): bool
+    {
+        return in_array($deploy->outcome($now), [DeployStatus::Failed, DeployStatus::NotFinished], true);
+    }
+
+    /**
+     * Each site's deciding deploy (attentionSql), by site id; a site without a decided deploy is absent, and so is every
+     * site while deploys are off.
+     *
+     * @param  list<int>  $siteIds
+     * @return array<int, Deploy>
+     */
+    public function deciding(array $siteIds, CarbonImmutable $now): array
+    {
+        if ($siteIds === [] || ! InstanceFeature::Deploys->enabled()) {
+            return [];
+        }
+        $rows = DB::select('SELECT d.* FROM unnest(?::bigint[]) AS s(id) CROSS JOIN LATERAL (SELECT * FROM deploys WHERE deploys.site_id = s.id '
+            .'AND (finished_at IS NOT NULL OR grace_until <= ?::timestamptz) ORDER BY started_at DESC, id DESC LIMIT 1) d',
+            [$this->idArray($siteIds), $now->utc()->format('Y-m-d H:i:s.uP')]);
+        $deciding = [];
+        foreach (Deploy::hydrate($rows) as $deploy) {
+            $deciding[$deploy->site_id] = $deploy;
+        }
+
+        return $deciding;
     }
 
     /**

@@ -24,6 +24,7 @@ import {
 import { ConfirmDialog, confirmVisit } from '@/components/confirm-dialog';
 import { useFormat } from '@/hooks/use-format';
 import { checkState, siteStateLabel, stateCountOrder } from '@/lib/status';
+import { deployAttention } from '@/lib/attention';
 import { pause, resume } from '@/routes/sites';
 import { index as maintenanceIndex } from '@/routes/maintenance';
 
@@ -203,15 +204,18 @@ export function SiteOverviewHeader({
     const { t } = useTranslation();
     const format = useFormat();
     const enabledChecks = site.checks.filter((check) => check.enabled);
-    const attentionSummary = stateCountOrder
-        .filter((state) => state !== 'ok')
-        .flatMap((state) => {
-            const count = enabledChecks.filter(
-                (check) => checkState(check) === state,
-            ).length;
-            return count ? [t(`site.checks.${state}`, { count })] : [];
-        })
-        .join(', ');
+    const deploy = deployAttention(site);
+    const attentionSummary = [
+        ...(deploy ? [t(`deploys.status.${deploy.status}`)] : []),
+        ...stateCountOrder
+            .filter((state) => state !== 'ok')
+            .flatMap((state) => {
+                const count = enabledChecks.filter(
+                    (check) => checkState(check) === state,
+                ).length;
+                return count ? [t(`site.checks.${state}`, { count })] : [];
+            }),
+    ].join(', ');
     const title = site.identity.deleting
         ? t('site.deleting')
         : site.identity.state === 'paused'

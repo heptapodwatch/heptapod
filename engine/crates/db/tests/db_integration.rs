@@ -858,6 +858,19 @@ async fn record_run_at(
     at: chrono::DateTime<Utc>,
     outcome: CheckOutcome,
 ) {
+    let recorder = DbResultRecorder::with_defaults(pool.clone(), test_encrypter());
+    record_run_with(&recorder, pool, check_id, check_type, at, outcome).await;
+}
+
+/// [`record_run_at`] through the given recorder.
+async fn record_run_with(
+    recorder: &DbResultRecorder,
+    pool: &PgPool,
+    check_id: i64,
+    check_type: CheckKey,
+    at: chrono::DateTime<Utc>,
+    outcome: CheckOutcome,
+) {
     sqlx::query("UPDATE checks SET next_run_at = $2 WHERE id = $1")
         .bind(check_id)
         .bind(at - Duration::seconds(1))
@@ -878,7 +891,7 @@ async fn record_run_at(
         .await
         .unwrap()
         .expect("start_attempt should yield CheckContext");
-    let recorded = DbResultRecorder::with_defaults(pool.clone(), test_encrypter())
+    let recorded = recorder
         .record(
             &RecordableRun {
                 check_id,
@@ -1069,5 +1082,168 @@ async fn quietly_ends_an_incident_a_lighthouse_overrun_opened_before() {
         .unwrap();
     assert_eq!(latest, CheckResult::Errored.as_str());
 
+    fixture.cleanup(&pool).await;
+}
+
+fn uptime_outcome(result: RunResult) -> CheckOutcome {
+    let failed = result == RunResult::Failed;
+    CheckOutcome::new(
+        result,
+        if failed {
+            "uptime.status"
+        } else {
+            "uptime.succeeded"
+        },
+        BTreeMap::new(),
+        Some(json!({"status_code": if failed { 503 } else { 200 }, "total_time_in_seconds": 0.1})),
+    )
+}
+
+async fn set_deploys_toggle(pool: &PgPool, on: bool) {
+    sqlx::query(
+        r#"INSERT INTO settings ("group", name, locked, payload, created_at, updated_at)
+           VALUES ('features', 'deploys', false, $1, NOW(), NOW())
+           ON CONFLICT ("group", name) DO UPDATE SET payload = EXCLUDED.payload"#,
+    )
+    .bind(json!(on))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+type DeployEnd = (
+    Option<chrono::DateTime<Utc>>,
+    Option<String>,
+    chrono::DateTime<Utc>,
+);
+
+async fn deploy_end(pool: &PgPool, id: i64) -> DeployEnd {
+    sqlx::query_as("SELECT finished_at, end_source, grace_until FROM deploys WHERE id = $1")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// PHP `EndDeploysFromChecks` (DeploysTest "ends a start-only deploy at the first passing uptime run after a failed
+/// one"): only a recorder with deploys enabled, and only while the Owner toggle is on, ends a start-only deploy whose
+/// site failed since it started; a deploy that expects a finish keeps waiting for it.
+#[tokio::test]
+async fn a_passing_uptime_run_ends_the_start_only_deploys_that_failed_meanwhile() {
+    let _serial = serial().await;
+    let pool = test_pool()
+        .await
+        .expect("postgres heptapod_test unreachable");
+    let db_now = DbClaimService::db_now(&pool).await.unwrap();
+    let fixture = TestFixture::create(&pool).await;
+    let check_id = fixture
+        .add_check(&pool, CheckKey::Uptime, 60, 1, db_now)
+        .await;
+    let toggle: Option<serde_json::Value> = sqlx::query_scalar(
+        r#"SELECT payload::jsonb FROM settings WHERE "group" = 'features' AND name = 'deploys'"#,
+    )
+    .fetch_optional(&pool)
+    .await
+    .unwrap();
+    let mut deploys = Vec::new();
+    for expects_finish in [false, true] {
+        deploys.push(
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO deploys (site_id, started_at, grace_until, expects_finish) \
+                 VALUES ($1, $2, $2 + interval '30 minutes', $3) RETURNING id",
+            )
+            .bind(fixture.site_id)
+            .bind(db_now)
+            .bind(expects_finish)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        );
+    }
+    let (start_only, expects_finish) = (deploys[0], deploys[1]);
+    let minute = |n: i64| db_now + Duration::minutes(n);
+    let enabled =
+        DbResultRecorder::with_defaults(pool.clone(), test_encrypter()).with_deploys_enabled(true);
+    let disabled = DbResultRecorder::with_defaults(pool.clone(), test_encrypter());
+    let runs = |from: i64, results: Vec<RunResult>| {
+        results
+            .into_iter()
+            .enumerate()
+            .map(move |(i, result)| (minute(from + i as i64), result))
+    };
+
+    // Deploys off in the environment: a failure and a pass end nothing.
+    set_deploys_toggle(&pool, true).await;
+    for (at, result) in runs(1, vec![RunResult::Failed, RunResult::Succeeded]) {
+        record_run_with(
+            &disabled,
+            &pool,
+            check_id,
+            CheckKey::Uptime,
+            at,
+            uptime_outcome(result),
+        )
+        .await;
+    }
+    assert_eq!(deploy_end(&pool, start_only).await.0, None);
+    // The Owner toggle off: the same.
+    set_deploys_toggle(&pool, false).await;
+    for (at, result) in runs(3, vec![RunResult::Failed, RunResult::Succeeded]) {
+        record_run_with(
+            &enabled,
+            &pool,
+            check_id,
+            CheckKey::Uptime,
+            at,
+            uptime_outcome(result),
+        )
+        .await;
+    }
+    assert_eq!(deploy_end(&pool, start_only).await.0, None);
+    // Both on: the first pass after a failure ends it, and its hold a minute later.
+    set_deploys_toggle(&pool, true).await;
+    for (at, result) in runs(
+        5,
+        vec![
+            RunResult::Failed,
+            RunResult::Succeeded,
+            RunResult::Succeeded,
+        ],
+    ) {
+        record_run_with(
+            &enabled,
+            &pool,
+            check_id,
+            CheckKey::Uptime,
+            at,
+            uptime_outcome(result),
+        )
+        .await;
+    }
+    let passed_at = minute(6) + Duration::seconds(1);
+    assert_eq!(
+        deploy_end(&pool, start_only).await,
+        (
+            Some(passed_at),
+            Some("heuristic".to_owned()),
+            passed_at + Duration::minutes(1)
+        )
+    );
+    assert_eq!(deploy_end(&pool, expects_finish).await.0, None);
+
+    match toggle {
+        Some(payload) => set_deploys_toggle(&pool, payload == json!(true)).await,
+        None => {
+            sqlx::query(r#"DELETE FROM settings WHERE "group" = 'features' AND name = 'deploys'"#)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+    sqlx::query("DELETE FROM deploys WHERE site_id = $1")
+        .bind(fixture.site_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     fixture.cleanup(&pool).await;
 }
