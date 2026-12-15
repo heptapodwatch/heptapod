@@ -41,7 +41,7 @@ final readonly class ApproveNotificationDelivery
             return;
         }
         // A claim that changed meanwhile (an expired lease, a suppression) keeps its own state; this content is dropped.
-        DB::table('deliveries')->where('id', $id)->where('state', DeliveryState::Sending->value)->where('claim_token', $token)
+        DB::table('deliveries')->where('id', $id)->where('state', DeliveryState::Sending->value)->where('claim_token', $token)->where('suppressed', false)
             ->update(['send_payload' => Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR))]);
     }
 }

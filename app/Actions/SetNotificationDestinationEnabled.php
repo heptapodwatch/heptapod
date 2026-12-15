@@ -50,7 +50,8 @@ final readonly class SetNotificationDestinationEnabled
                 }
                 $pending->getQuery()->where(static function (Builder $rows) use ($at): void {
                     $rows->whereIn('state', [DeliveryState::Pending->value, DeliveryState::Failed->value])->orWhere(static function (Builder $expired) use ($at): void {
-                        $expired->where('state', DeliveryState::Sending->value)->where(static function (Builder $lease) use ($at): void {
+                        // A send the engine made waits for its completion, which records it, whatever its lease says.
+                        $expired->where('state', DeliveryState::Sending->value)->whereNull('send_outcome')->where(static function (Builder $lease) use ($at): void {
                             $lease->whereNull('lease_until')->orWhere('lease_until', '<=', $at->format('Y-m-d H:i:s.uP'));
                         });
                     });
@@ -60,7 +61,8 @@ final readonly class SetNotificationDestinationEnabled
                 foreach ($pending->lazyById(100) as $delivery) {
                     $rows = clone $pending;
                     $rows->whereKey($delivery->id);
-                    $discarded += $rows->update(['suppressed' => true, 'suppression_reason' => 'destination_disabled', 'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP')]);
+                    $discarded += $rows->update(['suppressed' => true, 'suppression_reason' => 'destination_disabled', 'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'),
+                        'send_payload' => null]);
                 }
                 $locked->pauseDiscardedCount = $discarded;
             }

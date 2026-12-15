@@ -47,7 +47,9 @@ final readonly class CompleteEngineOutcomes
         $at = CarbonImmutable::parse($outcome['at'])->utc();
         if ($row->claim_token === null || ! ($this->complete)($row->id, $row->claim_token, $result, $at)) {
             Log::warning('Engine send outcome dropped: its claim was released.', ['delivery_id' => $row->id, 'status' => $outcome['status']]);
-            DB::table('deliveries')->where('id', $row->id)->update(['send_outcome' => null]);
+            // Exactly the outcome read (its transport time is part of it): a newer claim's outcome, recorded since this run
+            // read the row, must survive, or that send would be reclaimed and sent again.
+            DB::table('deliveries')->where('id', $row->id)->whereRaw('send_outcome = ?::jsonb', [$row->send_outcome])->update(['send_outcome' => null]);
 
             return;
         }

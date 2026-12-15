@@ -28,6 +28,8 @@ use heptapod_notify::http::response::{Verdict, verdict};
 use heptapod_notify::http::{SendAttempt, request};
 use heptapod_notify::mail::{MailConfig, MailEnvelope, MailTransportError, compose, render};
 use heptapod_notify::payload::{ApprovedSend, HttpSend, MailSend};
+use redis::FromRedisValue;
+use redis::aio::MultiplexedConnection;
 use sqlx::PgPool;
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
@@ -55,6 +57,7 @@ pub async fn run_decide_loop(
     approved: Arc<Notify>,
     mut shutdown: watch::Receiver<bool>,
 ) {
+    let mut redis = CacheRedis::new(redis);
     let mut last_run: Option<Instant> = None;
     let mut poll = tokio::time::interval(WAKE_POLL);
     poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -69,7 +72,7 @@ pub async fn run_decide_loop(
             }
             _ = poll.tick() => {}
         }
-        match take_wake(&redis).await {
+        match redis.take_wake().await {
             Ok(true) => {}
             Ok(false) => continue,
             Err(err) => {
@@ -103,35 +106,60 @@ pub async fn run_decide_loop(
     }
 }
 
-/// Reads and clears the wake flag, unless the app is down for maintenance (an upgrade): then the flag waits.
-async fn take_wake(redis: &RedisConfig) -> Result<bool> {
-    let client = redis::Client::open(redis.cache_connection_info())?;
-    let mut conn = tokio::time::timeout(
-        Duration::from_secs(2),
-        client.get_multiplexed_async_connection(),
-    )
-    .await
-    .context("redis connect timeout")??;
-    let down: bool = tokio::time::timeout(
-        Duration::from_secs(2),
-        redis::cmd("EXISTS")
-            .arg(redis.cache_key(MAINTENANCE_CACHE_KEY))
-            .query_async(&mut conn),
-    )
-    .await
-    .context("redis read timeout")??;
-    if down {
-        return Ok(false);
+/// One loop's connection to the Redis cache store, kept across polls; a failed command drops it and the next poll
+/// connects again.
+struct CacheRedis {
+    config: RedisConfig,
+    conn: Option<MultiplexedConnection>,
+}
+
+impl CacheRedis {
+    fn new(config: RedisConfig) -> Self {
+        Self { config, conn: None }
     }
-    let woken: Option<String> = tokio::time::timeout(
-        Duration::from_secs(2),
-        redis::cmd("GETDEL")
-            .arg(redis.cache_key(NOTIFICATIONS_WAKE_KEY))
-            .query_async(&mut conn),
-    )
-    .await
-    .context("redis read timeout")??;
-    Ok(woken.is_some())
+
+    async fn query<T: FromRedisValue>(&mut self, command: &redis::Cmd) -> Result<T> {
+        let conn = match &mut self.conn {
+            Some(conn) => conn,
+            None => {
+                let client = redis::Client::open(self.config.cache_connection_info())?;
+                let conn = tokio::time::timeout(
+                    Duration::from_secs(2),
+                    client.get_multiplexed_async_connection(),
+                )
+                .await
+                .context("redis connect timeout")??;
+                self.conn.insert(conn)
+            }
+        };
+        match tokio::time::timeout(Duration::from_secs(2), command.query_async(conn)).await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(err)) => {
+                self.conn = None;
+                Err(err.into())
+            }
+            Err(_) => {
+                self.conn = None;
+                Err(anyhow!("redis read timeout"))
+            }
+        }
+    }
+
+    /// `php artisan down` (every upgrade): no decide run and no send while it is set.
+    async fn app_is_down(&mut self) -> Result<bool> {
+        let key = self.config.cache_key(MAINTENANCE_CACHE_KEY);
+        self.query(redis::cmd("EXISTS").arg(key)).await
+    }
+
+    /// Reads and clears the wake flag, unless the app is down for maintenance: then the flag waits.
+    async fn take_wake(&mut self) -> Result<bool> {
+        if self.app_is_down().await? {
+            return Ok(false);
+        }
+        let key = self.config.cache_key(NOTIFICATIONS_WAKE_KEY);
+        let woken: Option<String> = self.query(redis::cmd("GETDEL").arg(key)).await?;
+        Ok(woken.is_some())
+    }
 }
 
 pub struct DeliverySender {
@@ -167,6 +195,7 @@ pub async fn run_send_loop(
     approved: Arc<Notify>,
     mut shutdown: watch::Receiver<bool>,
 ) {
+    let mut redis = CacheRedis::new(redis);
     let permits = Arc::new(Semaphore::new(SEND_CONCURRENCY));
     loop {
         tokio::select! {
@@ -180,7 +209,7 @@ pub async fn run_send_loop(
             _ = approved.notified() => {}
             _ = tokio::time::sleep(SEND_POLL) => {}
         }
-        match app_is_down(&redis).await {
+        match redis.app_is_down().await {
             Ok(false) => {}
             Ok(true) => continue,
             Err(err) => {
@@ -225,24 +254,6 @@ pub async fn run_send_loop(
             }
         }
     }
-}
-
-async fn app_is_down(redis: &RedisConfig) -> Result<bool> {
-    let client = redis::Client::open(redis.cache_connection_info())?;
-    let mut conn = tokio::time::timeout(
-        Duration::from_secs(2),
-        client.get_multiplexed_async_connection(),
-    )
-    .await
-    .context("redis connect timeout")??;
-    Ok(tokio::time::timeout(
-        Duration::from_secs(2),
-        redis::cmd("EXISTS")
-            .arg(redis.cache_key(MAINTENANCE_CACHE_KEY))
-            .query_async(&mut conn),
-    )
-    .await
-    .context("redis read timeout")??)
 }
 
 fn outcome(

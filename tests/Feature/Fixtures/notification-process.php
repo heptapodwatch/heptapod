@@ -7,6 +7,9 @@ use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Testing\PhpDeliveryHandOff;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 require dirname(__DIR__, 3).'/vendor/autoload.php';
@@ -23,6 +26,17 @@ if ($mode === 'claim-kill') {
         throw new LogicException('Expected a claim before process death.');
     }
     posix_kill(getmypid(), SIGKILL);
+} elseif ($mode === 'decide-hold') {
+    // The decide command, stopped mid-pass (at its routing scan) until the test kills the process.
+    DB::listen(static function (QueryExecuted $query) use ($argv): void {
+        if (str_contains($query->sql, '"notification_routed_at" is null')) {
+            file_put_contents($argv[2], 'deciding');
+            while (true) {
+                usleep(10000);
+            }
+        }
+    });
+    Artisan::call('heptapod:dispatch-notifications', ['--once' => true]);
 } else {
     Http::preventStrayRequests();
     Http::fake(['https://receiver.test/alerts' => function () use ($argv, $mode) {

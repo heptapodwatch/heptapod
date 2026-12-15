@@ -19,6 +19,10 @@ return new class extends Migration
             $table->text('send_payload')->nullable();
             $table->jsonb('send_outcome')->nullable();
         });
+        // Approved content lives only on a live claim: every path that ends, suppresses or releases a delivery drops it.
+        // NOT VALID skips a scan of the whole table: the column was added empty just above.
+        DB::statement("ALTER TABLE deliveries ADD CONSTRAINT deliveries_send_payload_claimed
+            CHECK (send_payload IS NULL OR (state = 'sending' AND NOT suppressed AND claim_token IS NOT NULL)) NOT VALID");
         // Both sets are empty between passes; the partial indexes keep the engine's pickup and PHP's completion scan bounded.
         DB::statement('CREATE INDEX deliveries_send_payload_pickup ON deliveries (id) WHERE send_payload IS NOT NULL');
         DB::statement('CREATE INDEX deliveries_send_outcome_pending ON deliveries (id) WHERE send_outcome IS NOT NULL');

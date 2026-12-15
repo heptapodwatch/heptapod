@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\ArchiveNotificationChannel;
 use Heptapod\Actions\ClaimNotificationDelivery;
+use Heptapod\Actions\CompleteEngineOutcomes;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\DispatchNotifications;
+use Heptapod\Actions\SetNotificationDestinationEnabled;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
+use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Events\Notifications\EngineDeliveryHandOff;
@@ -15,6 +19,8 @@ use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\SystemIssue;
 use Heptapod\SystemHealth\SystemIssueKind;
 use Heptapod\SystemHealth\SystemIssueMailer;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -41,9 +47,9 @@ function engineDecide(): void
 }
 
 /** A due, routed delivery of a site alert to a webhook channel. */
-function engineDelivery(): Delivery
+function engineDelivery(?NotificationDestination $channel = null): Delivery
 {
-    $channel = notificationWebhook();
+    $channel ??= notificationWebhook();
     $event = notificationIncidentEvent(['notification_routed_at' => now()]);
 
     return Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
@@ -173,6 +179,75 @@ it('drops an outcome whose claim was released meanwhile instead of completing an
 
     $delivery->refresh();
     expect($delivery->send_outcome)->toBeNull()->and($delivery->state)->toBe(DeliveryState::Sending)->and($delivery->sent_at)->toBeNull();
+});
+
+it('keeps a newer claim\'s outcome when a stale completion finds its own claim gone', function (): void {
+    $delivery = engineDelivery();
+    engineDecide();
+    engineSends($delivery, 'failed', 'notifications.transport_failed', 'ConnectionException');
+    $interleaved = false;
+    DB::listen(static function (QueryExecuted $query) use (&$interleaved, $delivery): void {
+        if ($interleaved || ! str_contains($query->sql, '"deliveries"."send_outcome" is not null')) {
+            return;
+        }
+        $interleaved = true;
+        // Right after this run read the outcome, another run completes it, and the retry's claim records its own.
+        $token = DB::table('deliveries')->where('id', $delivery->id)->value('claim_token');
+        app(CompleteNotificationDelivery::class)($delivery->id, $token, new DeliveryResult(DeliveryState::Failed, 'notifications.transport_failed', diagnosis: 'ConnectionException'));
+        DB::table('deliveries')->where('id', $delivery->id)->update(['state' => DeliveryState::Sending->value, 'claim_token' => (string) Str::uuid(),
+            'lease_until' => now()->addSeconds(ClaimNotificationDelivery::LeaseSeconds), 'send_outcome' => json_encode(['status' => 'sent', 'reason' => null,
+                'diagnosis' => null, 'provider_message_id' => 'newer-claim', 'at' => now()->format('Y-m-d\TH:i:s.uP')], JSON_THROW_ON_ERROR)]);
+    });
+
+    app(CompleteEngineOutcomes::class)(DispatchNotifications::Batch, static fn (callable $step): mixed => $step());
+
+    expect(json_decode((string) DB::table('deliveries')->where('id', $delivery->id)->value('send_outcome'), true, flags: JSON_THROW_ON_ERROR))
+        ->toMatchArray(['status' => 'sent', 'provider_message_id' => 'newer-claim']);
+    engineDecide();
+    expect($delivery->refresh()->state)->toBe(DeliveryState::Sent)->and($delivery->provider_message_id)->toBe('newer-claim');
+});
+
+it('drops an expired approval\'s content when its channel is archived or paused, and leaves a send waiting for completion alone', function (string $action): void {
+    $channel = notificationWebhook();
+    $expired = engineDelivery($channel);
+    $waiting = engineDelivery($channel);
+    engineDecide();
+    $sentAt = engineSends($waiting, 'sent');
+    // Both leases ran out: the engine never took one approval, and the decide run has not completed the other's send yet.
+    DB::table('deliveries')->whereIn('id', [$expired->id, $waiting->id])->update(['lease_until' => now()->subDay()]);
+
+    $action === 'archive'
+        ? app(ArchiveNotificationChannel::class)($channel, ArchiveNotificationChannel::Archived, null)
+        : expect(app(SetNotificationDestinationEnabled::class)($channel, false))->toBe(1);
+
+    expect($expired->refresh()->suppressed)->toBeTrue()->and($expired->send_payload)->toBeNull()
+        ->and($waiting->refresh()->suppressed)->toBeFalse()->and($waiting->send_outcome)->not->toBeNull();
+    engineDecide();
+    expect($waiting->refresh()->state)->toBe(DeliveryState::Sent)->and($waiting->sent_at?->equalTo($sentAt))->toBeTrue();
+})->with(['archive', 'pause']);
+
+it('keeps approved content only on a live claim, whichever way a delivery ends', function (): void {
+    $completed = engineDelivery();
+    $released = engineDelivery();
+    $archived = engineDelivery();
+    $paused = engineDelivery();
+    engineDecide();
+    engineSends($completed, 'sent');
+    DB::table('deliveries')->whereIn('id', [$released->id, $archived->id, $paused->id])->update(['lease_until' => now()->subDay()]);
+    // A channel archived behind the plan's back: the next claim suppresses the approval it finds.
+    NotificationDestination::query()->whereKey($released->destination_id)->update(['removed_at' => now(), 'removed_reason' => 'archived']);
+    app(ArchiveNotificationChannel::class)(NotificationDestination::query()->findOrFail($archived->destination_id), ArchiveNotificationChannel::Archived, null);
+    app(SetNotificationDestinationEnabled::class)(NotificationDestination::query()->findOrFail($paused->destination_id), false);
+    engineDecide();
+
+    expect($completed->refresh()->state)->toBe(DeliveryState::Sent)
+        ->and($released->refresh()->suppression_reason)->toBe('destination_archived')
+        ->and($archived->refresh()->suppressed)->toBeTrue()->and($paused->refresh()->suppressed)->toBeTrue()
+        ->and(DB::table('deliveries')->whereNotNull('send_payload')
+            ->where(static fn ($rows) => $rows->where('state', '<>', DeliveryState::Sending->value)->orWhere('suppressed', true)->orWhereNull('claim_token'))->count())->toBe(0);
+    // The database refuses it outright, so a path that forgets fails loud.
+    expect(fn () => DB::transaction(static fn (): int => DB::table('deliveries')->where('id', $completed->id)->update(['send_payload' => 'stale'])))
+        ->toThrow(QueryException::class, 'deliveries_send_payload_claimed');
 });
 
 it('sends System alerts in PHP within the decide run, never through the engine', function (): void {

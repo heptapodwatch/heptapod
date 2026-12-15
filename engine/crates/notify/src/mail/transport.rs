@@ -282,29 +282,46 @@ impl SmtpFailure {
         let detail = std::error::Error::source(&self.error)
             .map(ToString::to_string)
             .unwrap_or_default();
-        let (prefix, reply) = match (self.error.status(), self.stage) {
-            (Some(code), SmtpStage::Config | SmtpStage::Rcpt | SmtpStage::Data) => {
-                let stage = match self.stage {
-                    SmtpStage::Rcpt => "RCPT",
-                    SmtpStage::Data => "DATA",
-                    _ => "config",
-                };
-                (format!("SMTP {code} {stage}"), format!("{code} {detail}"))
-            }
-            // Symfony reports a refused login as a TransportException of its authenticators.
-            (_, SmtpStage::Authentication) => (
-                "TransportException".to_owned(),
-                format!("Failed to authenticate on SMTP server: {}", self.error),
-            ),
-            (None, _) => ("TransportException".to_owned(), self.error.to_string()),
-        };
-        let credentials: Vec<&str> = [settings.username.as_deref(), settings.password.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|value| !value.is_empty())
-            .collect();
-        describe(&prefix, &reply, &credentials)
+        smtp_diagnosis(
+            self.error.status(),
+            self.stage,
+            &detail,
+            &self.error.to_string(),
+            settings,
+        )
     }
+}
+
+/// The stored diagnosis of a failed exchange: the server's reply code and message (`detail`), or lettre's error text.
+fn smtp_diagnosis(
+    status: Option<lettre::transport::smtp::response::Code>,
+    stage: SmtpStage,
+    detail: &str,
+    error: &str,
+    settings: &SmtpSettings,
+) -> String {
+    let (prefix, reply) = match (status, stage) {
+        (Some(code), SmtpStage::Config | SmtpStage::Rcpt | SmtpStage::Data) => {
+            let stage = match stage {
+                SmtpStage::Rcpt => "RCPT",
+                SmtpStage::Data => "DATA",
+                _ => "config",
+            };
+            (format!("SMTP {code} {stage}"), format!("{code} {detail}"))
+        }
+        // Symfony reports a refused login as a TransportException of its authenticators.
+        (_, SmtpStage::Authentication) => (
+            "TransportException".to_owned(),
+            format!("Failed to authenticate on SMTP server: {error}"),
+        ),
+        (None, _) => ("TransportException".to_owned(), error.to_owned()),
+    };
+    let credentials: Vec<&str> = [settings.username.as_deref(), settings.password.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|value| !value.is_empty())
+        .collect();
+    describe(&prefix, &reply, &credentials)
 }
 
 /// PHP `MailTransportDiagnosis::describe()`: the reply without credentials or address local parts, on one line, at most
@@ -566,4 +583,116 @@ pub fn redact_capabilities(message: &str) -> Result<String, MailTransportError> 
         );
     }
     Ok(redacted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lettre::transport::smtp::response::{Category, Code, Detail, Severity};
+
+    fn settings() -> SmtpSettings {
+        SmtpSettings {
+            implicit_tls: false,
+            host: "smtp.example.test".to_owned(),
+            port: 587,
+            username: Some("relay-user".to_owned()),
+            password: Some("Relay-Pass".to_owned()),
+            ehlo_domain: "monitor.example.test".to_owned(),
+        }
+    }
+
+    fn code(severity: Severity, category: Category, detail: Detail) -> Option<Code> {
+        Some(Code::new(severity, category, detail))
+    }
+
+    #[test]
+    fn names_the_refused_command_as_php_mail_transport_diagnosis_does() {
+        let unknown = code(
+            Severity::PermanentNegativeCompletion,
+            Category::MailSystem,
+            Detail::Zero,
+        );
+        // DeliveryResult::recipientRejected() reads exactly this shape: "SMTP 5xx RCPT|DATA — …".
+        assert_eq!(
+            smtp_diagnosis(
+                unknown,
+                SmtpStage::Rcpt,
+                "5.1.1 <jane.doe@client.example>: Recipient address rejected",
+                "",
+                &settings()
+            ),
+            "SMTP 550 RCPT — 550 5.1.1 <…@client.example>: Recipient address rejected"
+        );
+        assert_eq!(
+            smtp_diagnosis(
+                unknown,
+                SmtpStage::Data,
+                "5.7.1 Message rejected as spam",
+                "",
+                &settings()
+            ),
+            "SMTP 550 DATA — 550 5.7.1 Message rejected as spam"
+        );
+        let busy = code(
+            Severity::TransientNegativeCompletion,
+            Category::MailSystem,
+            Detail::One,
+        );
+        assert_eq!(
+            smtp_diagnosis(
+                busy,
+                SmtpStage::Config,
+                "4.3.1 Insufficient system storage",
+                "",
+                &settings()
+            ),
+            "SMTP 451 config — 451 4.3.1 Insufficient system storage"
+        );
+        // A refused login or a broken connection names no command; credentials never reach the stored text.
+        assert_eq!(
+            smtp_diagnosis(
+                None,
+                SmtpStage::Authentication,
+                "",
+                "invalid credentials for relay-user / RELAY-PASS",
+                &settings()
+            ),
+            "TransportException — Failed to authenticate on SMTP server: invalid credentials for [redacted] / [redacted]"
+        );
+        assert_eq!(
+            smtp_diagnosis(
+                None,
+                SmtpStage::Config,
+                "",
+                "Connection error: connection refused",
+                &settings()
+            ),
+            "TransportException — Connection error: connection refused"
+        );
+    }
+
+    #[test]
+    fn keeps_a_diagnosis_on_one_line_within_200_characters() {
+        assert_eq!(describe("SMTP 550 RCPT", "", &[]), "SMTP 550 RCPT");
+        assert_eq!(describe("X", "a\r\n  b\tc", &[]), "X — a b c");
+        let long = describe("SMTP 550 RCPT", &"x".repeat(400), &[]);
+        assert_eq!(long.chars().count(), 200);
+        assert!(long.ends_with('…'));
+    }
+
+    #[test]
+    fn reads_the_queue_id_as_symfony_smtp_transport_does() {
+        assert_eq!(
+            queued_id("250 2.0.0 Ok: queued as 4F2X9z").as_deref(),
+            Some("4F2X9z")
+        );
+        assert_eq!(queued_id("250 Ok id=1abc-02").as_deref(), Some("1abc-02"));
+        assert_eq!(
+            queued_id("250 OK 1vXyZ2-0004Ab-Cd").as_deref(),
+            Some("1vXyZ2-0004Ab-Cd")
+        );
+        // Without a prefix the id needs a digit, so a word like "queued" is not taken.
+        assert_eq!(queued_id("250 2.0.0 Ok: queued"), None);
+        assert_eq!(queued_id("354 End data with <CR><LF>.<CR><LF>"), None);
+    }
 }

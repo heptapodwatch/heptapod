@@ -12,6 +12,7 @@ use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Console\Commands\DispatchNotificationsCommand;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -47,6 +48,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mime\Email;
@@ -851,6 +853,32 @@ it('overlapping independent dispatchers plan one pair and send once while provid
             }
         }
     });
+});
+
+it('lets the next decide run start at once after a decide run is killed mid-pass', function (): void {
+    $signal = sys_get_temp_dir().'/decide-hold-'.Str::uuid();
+    $held = notificationProcess(['decide-hold', $signal]);
+    try {
+        $held->start();
+        $deadline = hrtime(true) + 15_000_000_000;
+        while (! file_exists($signal) && $held->isRunning() && hrtime(true) < $deadline) {
+            usleep(10000);
+        }
+        expect(file_exists($signal))->toBeTrue($held->getErrorOutput().$held->getOutput())
+            ->and(DB::scalar('SELECT pg_try_advisory_lock(?)', [DispatchNotificationsCommand::LockKey]))->toBeFalse();
+        // The engine's timeout or stop kills the whole process group: no finally block runs.
+        $held->signal(SIGKILL);
+        $held->wait();
+
+        $started = hrtime(true);
+        $this->artisan('heptapod:dispatch-notifications', ['--once' => true])->assertSuccessful();
+        expect((hrtime(true) - $started) / 1e9)->toBeLessThan(5.0);
+    } finally {
+        $held->stop(0, SIGKILL);
+        if (file_exists($signal)) {
+            unlink($signal);
+        }
+    }
 });
 
 it('recovers a SIGKILL after delivery claim commit and sends through the dispatcher after lease expiry', function (): void {
