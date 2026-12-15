@@ -8,20 +8,17 @@ use Heptapod\Addons\Servers\ServerIssue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 /*
  * Real contention between separate database connections: two PHP processes store a sample for the same server while
- * this connection holds its row, so both pass every unlocked step before either may evaluate. Not a Gate test: it uses
- * subprocesses and committed data (scripts/check-gate-tests.php).
+ * this connection holds its row, so both pass every unlocked step before either may evaluate.
  */
 
 /** Stores one sample through RecordServerReport in its own process and connection. */
 function serverRaceProcess(int $serverId, string $token, string $observedAt): Process
 {
-    $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    return RaceProcess::php(<<<'PHP'
         Illuminate\Support\Facades\Queue::fake();
         $observed = Carbon\CarbonImmutable::parse(getenv('RACE_OBSERVED'));
         $report = ['sample_id' => (string) Illuminate\Support\Str::uuid(),
@@ -32,13 +29,7 @@ function serverRaceProcess(int $serverId, string $token, string $observedAt): Pr
         $outcome = app(Heptapod\Addons\Servers\Actions\RecordServerReport::class)(Heptapod\Addons\Servers\ServerToken::parse(getenv('RACE_TOKEN')),
             (int) getenv('RACE_SERVER'), $report, $observed, Carbon\CarbonImmutable::now('UTC'));
         echo $outcome->name;
-        PHP;
-
-    return new Process([PHP_BINARY, '-r', $script], base_path(), [
-        'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-        'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'BROADCAST_CONNECTION' => 'null',
-        'RACE_SERVER' => (string) $serverId, 'RACE_TOKEN' => $token, 'RACE_OBSERVED' => $observedAt,
-    ], timeout: 30);
+        PHP, ['RACE_SERVER' => (string) $serverId, 'RACE_TOKEN' => $token, 'RACE_OBSERVED' => $observedAt]);
 }
 
 it('keeps one open issue when two samples complete the same streak at once', function (): void {
@@ -62,13 +53,7 @@ it('keeps one open issue when two samples complete the same streak at once', fun
         foreach ($processes as $process) {
             $process->start();
         }
-        $deadline = hrtime(true) + 20_000_000_000;
-        do {
-            DB::select('SELECT pg_stat_clear_snapshot()');
-            $waiting = (int) DB::scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'");
-            usleep(10000);
-        } while ($waiting < count($processes) && hrtime(true) < $deadline);
-        expect($waiting)->toBe(count($processes));
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() === count($processes), ...$processes))->toBeTrue(RaceProcess::output(...$processes));
         DB::commit();
         $locked = false;
         $outputs = [];
@@ -88,10 +73,5 @@ it('keeps one open issue when two samples complete the same streak at once', fun
         foreach ($processes as $process) {
             $process->stop(1);
         }
-        $issues = ServerIssue::query()->where('server_id', $server->id)->pluck('id');
-        DB::table('deliveries')->whereIn('event_id', DB::table('events')->select('id')->whereIn('server_issue_id', $issues))->delete();
-        DB::table('events')->whereIn('server_issue_id', $issues)->delete();
-        DB::table('server_issues')->whereIn('id', $issues)->delete();
-        $server->delete();
     }
 });

@@ -43,7 +43,7 @@ use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\OffsetDatabaseClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 
@@ -284,17 +284,13 @@ it('serializes catch-up against two independent schedulers', function (): void {
     maintenanceRule(maintenanceDestination(), 'site.down');
     DB::commit();
     $code = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse('2026-10-04T00:30:00Z'));
         app(Heptapod\Actions\EmitMaintenanceCatchUps::class)();
         PHP;
     $processes = [];
     try {
         for ($i = 0; $i < 2; $i++) {
-            $process = new Process([PHP_BINARY, '-r', $code], base_path(),
-                ['APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database')], timeout: 20);
+            $process = RaceProcess::php($code);
             $process->start();
             $processes[] = $process;
         }

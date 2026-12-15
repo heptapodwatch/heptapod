@@ -14,40 +14,24 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 /*
  * Revocations race requests that were authorized before them. The revocation runs in this connection and holds its
- * transaction open while a second process runs the request for the same account. Not a Gate test: a subprocess and
- * committed data (scripts/check-gate-tests.php).
+ * transaction open while a second process runs the request for the same account.
  */
 
 /** A PHP process booted against the test database that runs $script; RACE_USER and RACE_TOKEN are passed through. */
 function revocationRaceProcess(string $script, User $member, string $token = ''): Process
 {
-    $boot = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        PHP;
-
-    return new Process([PHP_BINARY, '-r', $boot.$script], base_path(), ['APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'),
-        'DB_URL' => '', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'BROADCAST_CONNECTION' => 'null',
-        'RACE_USER' => (string) $member->id, 'RACE_TOKEN' => $token], timeout: 30);
+    return RaceProcess::php($script, ['RACE_USER' => (string) $member->id, 'RACE_TOKEN' => $token]);
 }
 
 /** Starts $process inside this connection's open transaction, waits until it blocks on a lock (or ends), runs $finish, commits. */
 function commitWhileWaiting(Process $process, Closure $finish): void
 {
     $process->start();
-    $deadline = hrtime(true) + 20_000_000_000;
-    do {
-        DB::select('SELECT pg_stat_clear_snapshot()');
-        $waiting = (int) DB::scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'");
-        if ($waiting > 0 || ! $process->isRunning()) {
-            break;
-        }
-        usleep(10000);
-    } while (hrtime(true) < $deadline);
+    RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $process);
     $finish();
     DB::commit();
     $process->wait();

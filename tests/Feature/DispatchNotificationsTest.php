@@ -49,6 +49,7 @@ use Symfony\Component\Mime\Email;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\Process;
 use Tests\Support\QueryPlanWork;
+use Tests\Support\RaceProcess;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 
@@ -792,9 +793,7 @@ it('recovers only the component whose warning opening was accepted', function ()
 /** @param list<string> $arguments */
 function notificationProcess(array $arguments): Process
 {
-    return new Process([PHP_BINARY, __DIR__.'/Fixtures/notification-process.php', ...$arguments], base_path(), [
-        'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-    ], timeout: 20);
+    return new Process([PHP_BINARY, __DIR__.'/Fixtures/notification-process.php', ...$arguments], base_path(), RaceProcess::environment(), timeout: 20);
 }
 
 /** Commit only this test's rows so separate PostgreSQL sessions can see them. */
@@ -823,11 +822,7 @@ it('overlapping independent dispatchers plan one pair and send once while provid
         $first = notificationProcess(['dispatch-hold', $receipts, $signal, $release]);
         try {
             $first->start();
-            $deadline = hrtime(true) + 10_000_000_000;
-            while (! file_exists($signal) && $first->isRunning() && hrtime(true) < $deadline) {
-                usleep(10000);
-            }
-            expect(file_exists($signal))->toBeTrue($first->getErrorOutput().$first->getOutput());
+            expect(RaceProcess::await(fn (): bool => file_exists($signal), $first))->toBeTrue(RaceProcess::output($first));
             // The committed sending row is visible while the provider is still blocked.
             expect(Delivery::query()->where('event_id', $event->id)->sole()->state)->toBe(DeliveryState::Sending);
             notificationProcess(['dispatch', $receipts])->mustRun();
@@ -851,11 +846,7 @@ it('lets the next decide run start at once after a decide run is killed mid-pass
     $held = notificationProcess(['decide-hold', $signal]);
     try {
         $held->start();
-        $deadline = hrtime(true) + 15_000_000_000;
-        while (! file_exists($signal) && $held->isRunning() && hrtime(true) < $deadline) {
-            usleep(10000);
-        }
-        expect(file_exists($signal))->toBeTrue($held->getErrorOutput().$held->getOutput())
+        expect(RaceProcess::await(fn (): bool => file_exists($signal), $held))->toBeTrue(RaceProcess::output($held))
             ->and(DB::scalar('SELECT pg_try_advisory_lock(?)', [DispatchNotificationsCommand::LockKey]))->toBeFalse();
         // The engine's timeout or stop kills the whole process group: no finally block runs.
         $held->signal(SIGKILL);

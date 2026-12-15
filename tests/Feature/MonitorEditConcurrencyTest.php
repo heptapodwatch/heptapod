@@ -8,7 +8,7 @@ use Heptapod\Models\Check;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('serializes concurrent target edits with configuration edits or deletion without a deadlock', function (string $method): void {
     Queue::fake();
@@ -41,10 +41,7 @@ it('serializes concurrent target edits with configuration edits or deletion with
     $locked = true;
     $processes = [];
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
         $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
-        $kernel->bootstrap();
         Illuminate\Support\Facades\DB::statement("SET application_name = '".getenv('EDIT_CONNECTION')."'");
         $request = Illuminate\Http\Request::create('/api/monitors/'.getenv('EDIT_SITE'), getenv('EDIT_METHOD'), content: getenv('EDIT_BODY'));
         $request->headers->replace(['Authorization' => 'Bearer '.getenv('EDIT_TOKEN'), 'Accept' => 'application/json', 'Content-Type' => 'application/json']);
@@ -56,11 +53,7 @@ it('serializes concurrent target edits with configuration edits or deletion with
         $bodies = [['url' => 'https://edit-race.example/new'], ['friendly_name' => 'configuration-request', 'uptime_check_settings' => ['http_client_headers' => [['name' => 'Authorization', 'value' => 'replacement-secret']]]]];
         // DELETE starts first and pauses before its cascade. PUT can then expose the opposite lock order.
         foreach ($method === 'DELETE' ? array_reverse($bodies, true) : $bodies as $index => $body) {
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-                'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'EDIT_CONNECTION' => $name.'_'.$index,
-                'EDIT_METHOD' => $index === 0 ? 'PUT' : $method, 'EDIT_SITE' => (string) $site->id, 'EDIT_TOKEN' => $token, 'EDIT_BODY' => json_encode($body, JSON_THROW_ON_ERROR),
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['EDIT_CONNECTION' => $name.'_'.$index, 'EDIT_METHOD' => $index === 0 ? 'PUT' : $method, 'EDIT_SITE' => (string) $site->id, 'EDIT_TOKEN' => $token, 'EDIT_BODY' => json_encode($body, JSON_THROW_ON_ERROR)]);
             $process->start();
             $processes[$index] = $process;
             // While the deletion waits in its final DeleteSite, the site is already marked: an edit is refused at once.
@@ -69,15 +62,7 @@ it('serializes concurrent target edits with configuration edits or deletion with
 
                 continue;
             }
-            $deadline = hrtime(true) + 20_000_000_000;
-            do {
-                $wait = DB::scalar("SELECT wait_event FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'", [$name.'_'.$index]);
-                if ($wait !== null) {
-                    break;
-                }
-                usleep(10000);
-            } while (hrtime(true) < $deadline && $process->isRunning());
-            expect($wait)->not->toBeNull($process->getOutput().$process->getErrorOutput());
+            expect(RaceProcess::await(fn (): bool => RaceProcess::waitsOnLock($name.'_'.$index), $process))->toBeTrue(RaceProcess::output($process));
         }
         DB::select('SELECT pg_advisory_unlock(?), pg_advisory_unlock(?)', [$gate, $gate + 1]);
         $locked = false;

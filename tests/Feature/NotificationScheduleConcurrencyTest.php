@@ -7,7 +7,7 @@ use Heptapod\Models\NotificationSchedule;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('serializes concurrent first-time schedule saves across two independent database sessions', function (): void {
     $roleIds = Role::query()->pluck('id')->all();
@@ -24,9 +24,6 @@ it('serializes concurrent first-time schedule saves across two independent datab
     DB::commit();
 
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Illuminate\Support\Facades\DB::statement("SET application_name = '".getenv('RACE_CONN')."'");
         $actor = Heptapod\Models\User::query()->findOrFail((int) getenv('RACE_USER'));
         $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
@@ -50,28 +47,10 @@ it('serializes concurrent first-time schedule saves across two independent datab
     try {
         foreach ($payloads as $suffix => $body) {
             $conn = $name.'_'.$suffix;
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing',
-                'DB_DATABASE' => config('database.connections.pgsql.database'),
-                'DB_URL' => '',
-                'CACHE_STORE' => 'array',
-                'QUEUE_CONNECTION' => 'sync',
-                'RACE_CONN' => $conn,
-                'RACE_USER' => (string) $owner->id,
-                'RACE_CLIENT' => (string) $client->id,
-                'RACE_BODY' => $body,
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['RACE_CONN' => $conn, 'RACE_USER' => (string) $owner->id, 'RACE_CLIENT' => (string) $client->id, 'RACE_BODY' => $body]);
             $process->start();
             $processes[$conn] = $process;
-            $deadline = hrtime(true) + 20_000_000_000;
-            do {
-                $wait = DB::scalar("SELECT wait_event FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'", [$conn]);
-                if ($wait !== null) {
-                    break;
-                }
-                usleep(10000);
-            } while (hrtime(true) < $deadline && $process->isRunning());
-            expect($wait)->not->toBeNull($process->getOutput().$process->getErrorOutput());
+            expect(RaceProcess::await(fn (): bool => RaceProcess::waitsOnLock($conn), $process))->toBeTrue(RaceProcess::output($process));
         }
 
         DB::select('SELECT pg_advisory_unlock(?)', [$gate]);

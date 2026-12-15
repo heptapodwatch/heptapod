@@ -6,7 +6,7 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('returns a validated 422 when concurrent monitor inserts pass URL validation together', function (): void {
     $roleIds = Role::query()->pluck('id')->all();
@@ -23,8 +23,6 @@ it('returns a validated 422 when concurrent monitor inserts pass URL validation 
     $locked = true;
     DB::commit();
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
         $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
         $request = Illuminate\Http\Request::create('/api/monitors', 'POST', content: json_encode(['url' => getenv('RACE_URL'), 'team_id' => 1, 'type' => 'http', 'checks' => []], JSON_THROW_ON_ERROR));
         $request->headers->replace(['Authorization' => 'Bearer '.getenv('RACE_TOKEN'), 'Accept' => 'application/json', 'Content-Type' => 'application/json']);
@@ -36,22 +34,12 @@ it('returns a validated 422 when concurrent monitor inserts pass URL validation 
     $processes = [];
     try {
         for ($i = 0; $i < 2; $i++) {
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-                'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'RACE_URL' => $url, 'RACE_TOKEN' => $token,
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['RACE_URL' => $url, 'RACE_TOKEN' => $token]);
             $process->start();
             $processes[] = $process;
         }
-        $deadline = hrtime(true) + 20_000_000_000;
-        do {
-            $waiting = (int) DB::scalar("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = ? AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", [$key]);
-            if ($waiting === 2) {
-                break;
-            }
-            usleep(10000);
-        } while (hrtime(true) < $deadline && $processes[0]->isRunning() && $processes[1]->isRunning());
-        expect($waiting)->toBe(2, implode('\n', array_map(fn (Process $process): string => $process->getErrorOutput(), $processes)));
+        $bothWait = fn (): bool => (int) DB::scalar("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND objid = ? AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())", [$key]) === 2;
+        expect(RaceProcess::await($bothWait, ...$processes))->toBeTrue(RaceProcess::output(...$processes));
         DB::select('SELECT pg_advisory_unlock(?)', [$key]);
         $locked = false;
         $responses = [];

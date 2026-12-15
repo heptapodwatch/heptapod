@@ -11,7 +11,7 @@ use Heptapod\Models\Check;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\RecurringMaintenancePeriod;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('preserves a window activated while recurrence removal waits for its lock', function (string $action): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-01 12:00:00Z'));
@@ -22,10 +22,7 @@ it('preserves a window activated while recurrence removal waits for its lock', f
     // RefreshDatabase's transaction must be visible to the independent updater connection.
     DB::commit();
     $pid = DB::scalar('SELECT pg_backend_pid()');
-    $updater = new Process([PHP_BINARY, '-r', <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $updater = RaceProcess::php(<<<'PHP'
         Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse('2026-10-01 12:00:00Z'));
         $db = Illuminate\Support\Facades\DB::connection();
         $db->beginTransaction();
@@ -43,7 +40,7 @@ it('preserves a window activated while recurrence removal waits for its lock', f
             usleep(10000);
         } while (microtime(true) < $deadline);
         throw new RuntimeException('Recurrence action never waited for the window lock.');
-        PHP, (string) $window->id, (string) $pid], base_path(), ['APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database')], timeout: 20);
+        PHP, arguments: [(string) $window->id, (string) $pid]);
     try {
         $updater->start();
         $updater->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'locked'));
