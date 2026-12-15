@@ -1,13 +1,5 @@
-# Sourced by install.sh and upgrade.sh. The worker memory preflight and the release's engine defaults.
+# Sourced by install.sh and upgrade.sh. The worker memory preflight and the release's defaults.
 
-# The PHP pool profiles of installs before the engine default (HEPTAPOD_FAST_CONCURRENCY=2, HEPTAPOD_CRAWL_CONCURRENCY=1):
-# upgrade.sh moves an install that still holds one of them to the engine pools of .env.prod.example. Each pair must match
-# WorkerMemoryBudget::requiredMiB() for one crawl worker (tests/Feature/WorkerMemoryBudgetTest.php pins both):
-# default 768 MiB crawl limit -> 1640m, small 512 MiB -> 1320m.
-php_default_crawl_memory_limit_mb=768
-php_default_worker_memory_limit=1640m
-php_small_crawl_memory_limit_mb=512
-php_small_worker_memory_limit=1320m
 # RAM the host keeps outside all container caps, estimated from its parts: kernel, page tables and slab
 # (~150 MiB), dockerd plus containerd (~150 MiB), one containerd shim per container (~10 x 10 MiB), and
 # sshd/journald/cron (~50 MiB), rounded up to 512 MiB for page cache under load. An estimate, not a measurement.
@@ -23,7 +15,7 @@ host_memory_mib() {
     echo $((total_kib / 1024))
 }
 
-# A value of this release's .env.prod.example, the one definition of the engine default list and its PHP pools.
+# A value of this release's .env.prod.example, the one definition of the release defaults.
 release_default() {
     release_value=$(sed -n "s/^$1=//p" "${release_dir:-.}/.env.prod.example")
     [ -n "$release_value" ] || { echo "${release_dir:-.}/.env.prod.example defines no $1; the release files are incomplete." >&2; exit 1; }
@@ -42,7 +34,7 @@ require_worker_memory() {
     caps_mib=$(printf '%s\n' "$model" | awk '$1 == "mem_limit:" { value = $2; gsub(/"/, "", value); sum += value } END { printf "%d", sum / 1048576 }')
     available_mib=$((total_mib - host_memory_reserve_mib))
     if [ "$caps_mib" -gt "$available_mib" ]; then
-        echo "Memory preflight failed: the enabled services' caps total ${caps_mib} MiB, but this host has ${total_mib} MiB RAM minus a ${host_memory_reserve_mib} MiB host reserve (${available_mib} MiB). Let the Rust engine run the checks with the smallest PHP pools (HEPTAPOD_RUST_ENGINE_CHECK_TYPES=$(release_default HEPTAPOD_RUST_ENGINE_CHECK_TYPES), HEPTAPOD_FAST_CONCURRENCY=$(release_default HEPTAPOD_FAST_CONCURRENCY), HEPTAPOD_CRAWL_CONCURRENCY=$(release_default HEPTAPOD_CRAWL_CONCURRENCY), WORKER_MEMORY_LIMIT=$(release_default WORKER_MEMORY_LIMIT)), disable browser services (--without-browser), or add RAM. Sizes: https://heptapod.watch/docs/getting-started/install/#server-size" >&2
+        echo "Memory preflight failed: the enabled services' caps total ${caps_mib} MiB, but this host has ${total_mib} MiB RAM minus a ${host_memory_reserve_mib} MiB host reserve (${available_mib} MiB). Use the default worker cap (WORKER_MEMORY_LIMIT=$(release_default WORKER_MEMORY_LIMIT)), disable browser services (--without-browser), or add RAM. Sizes: https://heptapod.watch/docs/getting-started/install/#server-size" >&2
         exit 1
     fi
     services=$(docker compose --env-file .env.prod config --services) || exit 1

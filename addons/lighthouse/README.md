@@ -1,6 +1,6 @@
 # Lighthouse
 
-- Polls the site's URL every 24 hours on `checks-browser`. The check timeout is 170 seconds; the HTTP adapter caps service calls at 155 seconds. The browser worker has concurrency 1.
+- Polls the site's URL every 24 hours on `checks-browser`. The check timeout is 170 seconds; the HTTP adapter caps service calls at 155 seconds. The check engine runs one audit at a time.
 - `device_emulation` accepts `mobile` (default) or `desktop`. `cpu_slowdown_modifier` accepts null or 1–20; omission/null uses 4 for mobile and 1 for desktop.
 - `continent` is stored for compatibility. Measurements run from the instance location.
 - `notification_settings` is an open, nullable object. Known keys `performance`, `accessibility`, `best_practices`, and `seo` accept nullable integer thresholds from 0–100. Omission or null disables that threshold. Unknown settings are preserved but not used.

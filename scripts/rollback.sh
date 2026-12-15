@@ -78,6 +78,13 @@ browser=$(cat "$previous/browser")
 if [ "$browser" = true ]; then LIGHTHOUSE_IMAGE=$(cat "$previous/lighthouse-image"); export LIGHTHOUSE_IMAGE; fi
 export HEPTAPOD_APP_RUN_MIGRATIONS=0
 dc() { docker compose --project-directory "$PWD" --env-file "$previous/.env.prod" "$@"; }
+# The given services the recorded model defines: releases since the engine runs every check have no dispatcher.
+model_services() {
+    model_service_list=$(dc config --services) || return 1
+    for model_service in "$@"; do
+        if printf '%s\n' "$model_service_list" | grep -qx "$model_service"; then printf '%s\n' "$model_service"; fi
+    done
+}
 psql_db() { dc exec -T postgres sh -ec 'db=$1; shift; exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$db" "$@"' sh "$@"; }
 step=validation
 roles_stopped=false
@@ -104,7 +111,8 @@ rollback_exit() {
         exit "$status"
     fi
     if [ "$roles_stopped" = true ]; then
-        if ! dc stop app reverb worker scheduler dispatcher engine || ! stop_legacy_worker "$COMPOSE_PROJECT_NAME"; then echo 'WARNING: could not fence every app role; inspect the Docker error above.' >&2; fi
+        # shellcheck disable=SC2086 # one service name per word
+        if ! app_roles=$(model_services app reverb worker scheduler dispatcher engine) || ! dc stop $app_roles || ! stop_legacy_worker "$COMPOSE_PROJECT_NAME"; then echo 'WARNING: could not fence every app role; inspect the Docker error above.' >&2; fi
     fi
     echo "Rollback failed at $step." >&2
     if [ "$roles_stopped" = true ]; then echo 'Application roles are stopped; HTTP is unavailable until recovery completes.' >&2; fi
@@ -155,7 +163,9 @@ freeze_roles() {
         dc run --rm --no-deps -T -e RUN_MIGRATIONS=0 app php artisan down
     fi
     step=stop-roles
-    dc stop app reverb worker scheduler dispatcher engine
+    app_roles=$(model_services app reverb worker scheduler dispatcher engine)
+    # shellcheck disable=SC2086 # one service name per word
+    dc stop $app_roles
     # An upgrade that failed before its swap can leave the pre-rename horizon worker running.
     stop_legacy_worker "$COMPOSE_PROJECT_NAME"
     roles_stopped=true
@@ -326,7 +336,9 @@ if [ "$browser" = true ]; then
 else
     dc up -d --remove-orphans --wait --wait-timeout 300 --pull never app reverb postgres redis
 fi
-dc up -d --wait --wait-timeout 300 --pull never worker scheduler dispatcher
+writer_roles=$(model_services worker scheduler dispatcher)
+# shellcheck disable=SC2086 # one service name per word
+dc up -d --wait --wait-timeout 300 --pull never $writer_roles
 # The old app image runs the engine only if the old stack did; an image from before the engine has no engine role.
 if [ "$(cat "$previous/engine" 2>/dev/null)" = true ]; then
     dc up -d --wait --wait-timeout 300 --pull never engine

@@ -192,15 +192,15 @@ printf 'PASS: invalid public URLs rejected before creating the env file\n'
 docker pull alpine:3
 start_release_fixture "$fresh" alpine:3 alpine:3
 publish_fixture_release install-env
-# Every host size installs the release's default: the engine list and the smallest PHP pools of .env.prod.example. The
-# MemTotal file is faked, the real host is not read.
+# Every host size installs the release's default worker cap of .env.prod.example and no engine list: the engine runs every
+# check type. The MemTotal file is faked, the real host is not read.
 for memory in 3985000 8000000; do
     printf 'MemTotal:        %s kB\n' "$memory" > host.meminfo
     HEPTAPOD_HOST_MEMINFO="$PWD/host.meminfo" ./scripts/install.sh --domain monitor.example.com > profile.log 2>&1 || { cat profile.log >&2; exit 1; }
-    for key in HEPTAPOD_RUST_ENGINE_CHECK_TYPES HEPTAPOD_FAST_CONCURRENCY HEPTAPOD_CRAWL_CONCURRENCY HEPTAPOD_CRAWL_MEMORY_LIMIT_MB WORKER_MEMORY_LIMIT; do
-        [ "$(grep -c "^$key=" .env.prod)" = 1 ] && grep -qx "$(grep "^$key=" "$root/.env.prod.example")" .env.prod
-    done
-    grep -qx 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,performance,dns,domain,certificate_health,application_health,cron,sitemap,broken_links,mixed_content,mail_delivery,lighthouse' .env.prod
+    [ "$(grep -c '^WORKER_MEMORY_LIMIT=' .env.prod)" = 1 ] && grep -qx "$(grep '^WORKER_MEMORY_LIMIT=' "$root/.env.prod.example")" .env.prod
+    if grep -Eq '^(HEPTAPOD_RUST_ENGINE_CHECK_TYPES|HEPTAPOD_FAST_CONCURRENCY|HEPTAPOD_CRAWL_CONCURRENCY|HEPTAPOD_CRAWL_MEMORY_LIMIT_MB)=' .env.prod; then
+        echo 'The installer wrote a former engine or PHP pool key' >&2; exit 1
+    fi
     # A rerun on an existing configuration never rewrites these values.
     cp .env.prod profile-before.env
     printf 'MemTotal:        3985000 kB\n' > host.meminfo
@@ -208,7 +208,7 @@ for memory in 3985000 8000000; do
     cmp profile-before.env .env.prod
     dc --profile host-agent down -v
     rm .env.prod
-    printf 'PASS: a host with %s kB installs the engine default list and its PHP pools; rerun preserves them\n' "$memory"
+    printf 'PASS: a host with %s kB installs the default worker cap and no engine list; rerun preserves them\n' "$memory"
 done
 # One installation per host: a fresh install refuses when its Compose project already has a volume from elsewhere,
 # before creating .env.prod.

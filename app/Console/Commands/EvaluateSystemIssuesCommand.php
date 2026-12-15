@@ -14,14 +14,25 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Description('Open or resolve system issues (maintenance, backups, scheduler, mail) and mail Owners about changes')]
-#[Signature('heptapod:evaluate-system-issues')]
+#[Signature('heptapod:evaluate-system-issues
+    {--fallback : Run by the check engine while the scheduler is stale; does not count as the scheduler evaluation}')]
 final class EvaluateSystemIssuesCommand extends Command
 {
     public function handle(EvaluateSystemIssues $evaluate): int
     {
         $now = CarbonImmutable::now('UTC');
-        $evaluate($now);
-        $evaluate->recordCommandEvaluation($now);
+        if ($this->option('fallback') === true) {
+            // A fallback success must not hide a failing scheduled evaluation (scheduler_stale reads the command's own record),
+            // and a running evaluation already does the work.
+            if (! $evaluate($now, skipWhileRunning: true)) {
+                $this->line('Another system issue evaluation is running; skipped.');
+
+                return self::SUCCESS;
+            }
+        } else {
+            $evaluate($now);
+            $evaluate->recordCommandEvaluation($now);
+        }
         foreach (SystemIssue::open()->get() as $issue) {
             $this->line($issue->kind->value.' open since '.$issue->opened_at->toIso8601String());
         }

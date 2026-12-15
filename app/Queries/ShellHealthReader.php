@@ -29,9 +29,7 @@ final readonly class ShellHealthReader
 
     public function read(User $user): ShellHealthData
     {
-        $heartbeatQuery = DispatcherHeartbeat::query();
-        $heartbeatQuery->getQuery()->where('id', 'not like', 'rust-engine:%')->orderBy('last_seen_at', 'desc');
-        $heartbeat = $heartbeatQuery->first()?->last_seen_at;
+        $heartbeat = DispatcherHeartbeat::newestSeenAt();
         $siteIds = Capability::ViewInstance->allows($user) ? $this->sites->visibleSiteIds($user) : [];
         $siteCount = DB::table('sites')->whereIntegerInRaw('sites.id', $siteIds)->selectRaw('count(*)');
         $checks = Check::query();
@@ -80,7 +78,7 @@ final readonly class ShellHealthReader
         };
         $errors = (int) $stats->errors;
         $stale = (int) $stats->stale_count > 0;
-        $age = $heartbeat === null ? null : (int) $heartbeat->diffInSeconds(CarbonImmutable::now('UTC'));
+        $age = $heartbeat instanceof CarbonImmutable ? (int) $heartbeat->diffInSeconds(CarbonImmutable::now('UTC')) : null;
         // Separate from the status: a system issue does not make current check results doubtful.
         // Only Owners and Admins count them, because only they can open System health; Status lists them.
         // Known kinds only, as Status lists them: after a rollback a newer release's kind is neither listed nor counted.

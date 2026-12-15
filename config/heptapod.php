@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 use Heptapod\Checks\Execution\WorkerMemoryBudget;
-use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\Http\TargetHost;
 use Heptapod\Jobs\RunControlProbe;
 
@@ -117,23 +116,7 @@ if ($controlProbeWorstCaseSeconds > $controlProbeMaxSeconds) {
     throw new InvalidArgumentException("Control probe worst-case runtime ({$controlProbeWorstCaseSeconds}s) exceeds the {$controlProbeMaxSeconds}s budget inside the ".RunControlProbe::TimeoutSeconds.'s probe job timeout.');
 }
 
-$rustEngineCheckTypes = [];
-$rustEngineCheckTypesValue = env('HEPTAPOD_RUST_ENGINE_CHECK_TYPES', '');
-if (is_string($rustEngineCheckTypesValue) && trim($rustEngineCheckTypesValue) !== '') {
-    $rustEngineCheckTypes = array_values(array_unique(array_filter(
-        array_map(trim(...), explode(',', $rustEngineCheckTypesValue)),
-        static fn (string $type): bool => $type !== '',
-    )));
-    // The engine refuses the same list at its start; failing here too stops an upgrade before maintenance.
-    $rustEngineTypes = array_map(static fn (CheckKey $key): string => $key->value, CheckKey::cases());
-    $unknownRustEngineTypes = array_diff($rustEngineCheckTypes, $rustEngineTypes);
-    if ($unknownRustEngineTypes !== []) {
-        throw new InvalidArgumentException('HEPTAPOD_RUST_ENGINE_CHECK_TYPES lists unknown check types: '.implode(', ', $unknownRustEngineTypes).'. Use a comma list of: '.implode(', ', $rustEngineTypes).'.');
-    }
-}
-
 return [
-    'rust_engine_check_types' => $rustEngineCheckTypes,
     'freshness' => [
         'interval_multiplier' => (int) env('HEPTAPOD_FRESHNESS_INTERVAL_MULTIPLIER', 3),
         'queues' => [

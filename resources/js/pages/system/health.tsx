@@ -35,9 +35,6 @@ type Page = Heptapod.Data.Ui.SystemHealthPageData;
 const queueColumns = 'minmax(0,1fr) 5rem 12rem';
 /** Human names for the configured queues (`connection:queue` keys) and browser services; the technical name stays in the tooltip. */
 const queueLabels: Record<string, string> = {
-    'checks-fast': 'system.queue.checks_fast',
-    'checks-crawl': 'system.queue.checks_crawl',
-    'checks-browser': 'system.queue.checks_browser',
     notifications: 'system.queue.notifications',
     reports: 'system.queue.reports',
     icons: 'system.queue.icons',
@@ -45,9 +42,6 @@ const queueLabels: Record<string, string> = {
 };
 /** Human names for the worker pools of config/workers.php; the pool name stays in the tooltip. */
 const poolLabels: Record<string, string> = {
-    'checks-fast': 'system.pool.checks_fast',
-    'checks-heavy': 'system.pool.checks_heavy',
-    'checks-browser': 'system.pool.checks_browser',
     delivery: 'system.pool.delivery',
     'icons-reports': 'system.pool.icons_reports',
     broadcasts: 'system.pool.broadcasts',

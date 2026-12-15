@@ -36,21 +36,27 @@ final class DispatcherHeartbeat extends Model
         return ['last_seen_at' => 'immutable_datetime'];
     }
 
+    /** The check engine's last dispatcher tick: it beats every few seconds while it runs. */
+    public static function newestSeenAt(): ?CarbonImmutable
+    {
+        $query = self::query();
+        $query->getQuery()->orderByDesc('last_seen_at');
+
+        return $query->first()?->last_seen_at;
+    }
+
     /**
-     * Each dispatcher start adds a row (hostname:pid), the Rust engine one per owned type (rust-engine:type:host:pid).
-     * A running process refreshes its rows every few seconds, so a row older than an hour belongs to a stopped one. The
-     * newest row of each engine stays even when old: each measures its own downtime from it, and System health shows the
-     * PHP dispatcher's age. The hourly prune keeps the table at about one engine start per type and hour.
+     * Each engine start adds one row per check type (rust-engine:type:host:pid), refreshed every few seconds, so a row
+     * older than an hour belongs to a stopped one. The newest row stays even when old: System health measures the
+     * engine's downtime from it. The hourly prune keeps the table at about one engine start per type and hour.
      *
      * @return Builder<self>
      */
     public function prunable(): Builder
     {
-        $newest = static fn (string $operator) => DB::table('dispatcher_heartbeats')->select('id')
-            ->where('id', $operator, 'rust-engine:%')->orderByDesc('last_seen_at')->limit(1);
         $query = self::query();
         $query->getQuery()->where('last_seen_at', '<', now()->subHour())
-            ->whereNotIn('id', $newest('not like'))->whereNotIn('id', $newest('like'));
+            ->whereNotIn('id', DB::table('dispatcher_heartbeats')->select('id')->orderByDesc('last_seen_at')->limit(1));
 
         return $query;
     }

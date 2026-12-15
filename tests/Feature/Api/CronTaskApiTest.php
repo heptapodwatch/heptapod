@@ -220,11 +220,9 @@ it('discards a cron evaluation deleted between reading and staging or between st
     expect($check->incidents()->count())->toBe(0);
     expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(0);
     expect(Event::query()->where('check_id', $check->id)->count())->toBe(0);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(0);
     expect($check->next_run_at->getTimestamp())->toBeGreaterThan(now()->addMinute()->getTimestamp())
         ->toBeLessThanOrEqual(now()->addMinutes(2)->getTimestamp());
-    DB::table('checks')->where('id', $check->id)->update(['next_run_at' => now()]);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
     app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
     expect($check->refresh()->summary)->toBe('cron.no_tasks');
     expect($check->latest_run_result)->toBe(CheckResult::Succeeded);
@@ -252,9 +250,8 @@ it('resolves an existing incident on the next interval after a requested evaluat
     expect($check->claim_token)->toBeNull();
     expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(1);
     expect(Event::query()->where('check_id', $check->id)->where('type', 'incident.resolved')->count())->toBe(0);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(0);
-    DB::table('checks')->where('id', $check->id)->update(['next_run_at' => now()]);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
+    expect($check->next_run_at->isFuture())->toBeTrue();
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
     app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 30);
     expect($check->refresh()->summary)->toBe('cron.no_tasks');
     expect($incident->refresh()->resolved_at)->not->toBeNull();
@@ -282,7 +279,7 @@ it('publishes a failed ping despite continuous irrelevant sync', function (bool 
         expect($changes)->toBeGreaterThanOrEqual($attempt);
         expect($check->refresh()->claim_token)->toBeNull();
         expect($check->latest_run_result)->toBe(CheckResult::Failed);
-        expect(app(ClaimService::class)->dispatchDue())->toBe(0);
+        expect($check->next_run_at->isFuture())->toBeTrue();
     }
     expect(CheckRun::query()->where('check_id', $check->id)->count())->toBe(2);
     expect($check->incidents()->count())->toBe(1);

@@ -174,8 +174,8 @@ else
     # shellcheck source=scripts/check-disk.sh
     . "$release_dir/scripts/check-disk.sh"
     require_deployment_disk
-    # Shipped placeholders are not operator configuration. Start without managed keys. The example's engine list and
-    # PHP pools are the release default for every host size.
+    # Shipped placeholders are not operator configuration. Start without managed keys. The example's worker cap is the
+    # release default for every host size.
     grep -v -e APP_KEY -e DB_PASSWORD -e BACKUP_ARCHIVE_PASSWORD -e REVERB_APP_ID -e REVERB_APP_KEY -e REVERB_APP_SECRET -e APP_URL -e SERVER_NAME -e HTTP_PORT -e COMPOSE_PROFILES -e HEPTAPOD_BROWSER_ENABLED -e COMPOSE_FILE "$release_dir/.env.prod.example" > .env.prod
 fi
 

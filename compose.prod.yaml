@@ -89,22 +89,13 @@ services:
 
     worker:
         <<: *app
-        mem_limit: ${WORKER_MEMORY_LIMIT:-1640m}
-        memswap_limit: ${WORKER_MEMORY_LIMIT:-1640m}
+        mem_limit: ${WORKER_MEMORY_LIMIT:-400m}
+        memswap_limit: ${WORKER_MEMORY_LIMIT:-400m}
         environment:
             <<: *app-environment
             HEPTAPOD_ROLE: worker
         # Each queue worker drains for up to 1245 s (supervisord stopwaitsecs); supervisord itself needs the rest.
         stop_grace_period: 1275s
-
-    dispatcher:
-        <<: *app
-        mem_limit: 96m
-        memswap_limit: 96m
-        environment:
-            <<: *app-environment
-            HEPTAPOD_ROLE: dispatcher
-        stop_grace_period: 15s
 
     scheduler:
         <<: *app
@@ -115,8 +106,7 @@ services:
             HEPTAPOD_ROLE: scheduler
         stop_grace_period: 150s
 
-    # The Rust check engine (the app image, HEPTAPOD_ROLE=engine). It runs the check types listed in
-    # HEPTAPOD_RUST_ENGINE_CHECK_TYPES and idles with an empty list; PHP keeps every type without a fresh engine heartbeat.
+    # The Rust check engine (the app image, HEPTAPOD_ROLE=engine). It claims and runs every check type.
     engine:
         <<: *app
         # Idle it uses about 10 MiB; one crawl at a time stays below 128 MiB. The cap counts in the install and upgrade
@@ -126,11 +116,11 @@ services:
         environment:
             <<: *app-environment
             HEPTAPOD_ROLE: engine
-            # The engine's own concurrency: async checks cost little memory, and the PHP pool keys size PHP workers only.
+            # The engine's concurrency: async checks cost little memory.
             HEPTAPOD_FAST_CONCURRENCY: '16'
             HEPTAPOD_CRAWL_CONCURRENCY: '1'
             HEPTAPOD_BROWSER_CONCURRENCY: '1'
-        volumes: []
+        # The storage and backup volumes like the scheduler's: its fallback evaluation reads their free space.
         # In-flight checks drain on stop: the longest (a crawl) ends within its 1200 s deadline plus 15 s.
         stop_grace_period: 1275s
 

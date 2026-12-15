@@ -155,7 +155,8 @@ function acceptDnsObservation(Check $check, CheckRun $run): void
     $url = '/sites/'.$check->site_id.'/checks/'.$check->id;
     test()->actingAs(acceptDnsOwner())->post($url.'/accept-dns', ['accepted_run_id' => $run->id])
         ->assertRedirect($url)->assertSessionHasNoErrors();
-    Queue::assertPushed(RunCheck::class, 1);
+    // Accepting requests a recheck: a claim the engine runs.
+    expect($check->refresh()->claim_token)->not->toBeNull();
 }
 
 function acceptDnsPendingReason(Check $check): ?string
@@ -467,7 +468,7 @@ it('projects pending and completed accepted DNS states and flashes the requested
             ->where('schedule.run.phase', 'queued'));
         Queue::swap(Queue::getFacadeRoot()->queue);
         Bus::fake([RunCheck::class]);
-        expect(app(ClaimService::class)->dispatchDue())->toBe(1);
+        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
         expect($attempt->refresh()->note)->toBe('lease_replaced');
         // A replaced lease does not end the recheck; the replacing attempt's finish does.
         acceptDnsSiteState($check, 'pending');
@@ -674,7 +675,7 @@ it('keeps the recheck pending across a configuration revoke until the next run f
     expect($attempt->refresh()->note)->toBe('revoked');
     acceptDnsSiteState($check, 'pending');
     expect(acceptDnsPendingReason($check))->toBe('dns_accept_recheck');
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
     expect(acceptDnsQueuedRun($check)->result)->toBe(RunResult::Succeeded);
     expect(acceptDnsPendingReason($check))->toBeNull();
     acceptDnsSiteState($check, 'ok');

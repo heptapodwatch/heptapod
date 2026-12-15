@@ -26,7 +26,7 @@ enum SystemIssueKind: string
     case ChannelFailing = 'channel_failing';
     case MonitorOutage = 'monitor_outage';
     case SiteDeletionStuck = 'site_deletion_stuck';
-    /** The Rust engine has not run a listed check type for ten minutes; named when it covered only types without a PHP worker. */
+    /** The Rust check engine has not ticked for ten minutes, so due checks wait. */
     case ChecksWaitingForEngine = 'checks_waiting_for_engine';
     // Heptapod's own host (System → Server): its open server issues, mirrored (HostServer). Scope: the mount, else empty.
     case HostNoReport = 'host_no_report';
@@ -70,8 +70,8 @@ enum SystemIssueKind: string
             self::MaintenanceFailed => 'Rollups and retention stop until a run succeeds. Read the scheduler log for the maintain-check-data command.',
             self::BackupFailed => 'Check the backup disk and its credentials, then start a backup in System › Updates & backups.',
             self::BackupStale => 'Backups run daily at 02:30 UTC. Check that the scheduler runs and the backup disk is reachable.',
-            self::SchedulerStale => 'Checks, maintenance and backups do not run. Restart the scheduler and dispatcher services.',
-            self::ChecksNotRunning => 'Checks are due but no results arrive. Check that the worker service exists and is running.',
+            self::SchedulerStale => 'Checks, maintenance and backups do not run. Restart the scheduler and engine services.',
+            self::ChecksNotRunning => 'Checks are due but no results arrive. Check that the engine service exists and is running.',
             self::MailLogOnly => ($details['mode'] ?? 'local') === 'mixed' ? 'Remove log and array members from the mail transport to guarantee real delivery attempts.' : 'Set MAIL_MAILER to an SMTP or API transport. Until then no email leaves this instance.',
             self::MailTransportDead => 'No email reaches anyone. Check the SMTP host, port and credentials. A recovery email follows when sending works again.',
             self::NotificationsStalled => 'Alerts have waited more than ten minutes to be sent. Check that the worker service is running and read its log for errors.',
@@ -80,7 +80,7 @@ enum SystemIssueKind: string
                 ? 'system_issue.monitor_outage.dns.action'
                 : 'system_issue.monitor_outage.network.action',
             self::SiteDeletionStuck => 'A deleted site stays paused until its history is removed. Check that the worker service is running and read its log for PurgeDeletedSite.',
-            self::ChecksWaitingForEngine => 'PHP workers run its check types meanwhile, more slowly. With HEPTAPOD_CRAWL_CONCURRENCY=0, broken link, mixed content and sitemap checks wait instead. Start the engine service and read its log.',
+            self::ChecksWaitingForEngine => 'Due checks wait until it runs again. Start the engine service and read its log.',
             self::HostNoReport, self::HostDiskFull, self::HostMemoryLow, self::HostLoadHigh => 'system_issue.'.$this->value.'.action',
         };
     }

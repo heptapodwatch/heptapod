@@ -35,8 +35,6 @@ services:
         healthcheck: *fast-health
     worker:
         healthcheck: *fast-health
-    dispatcher:
-        healthcheck: *fast-health
     scheduler:
         healthcheck: *fast-health
     reverb:
@@ -62,7 +60,7 @@ cleanup() {
         cleanup_prepare=$(cat "$lifecycle_state/prepare-container")
         if docker ps --format '{{.Names}}' | grep -qxF "$cleanup_prepare"; then docker stop --time 1245 "$cleanup_prepare"; fi
     fi
-    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app worker dispatcher scheduler > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
+    if [ "$status" -ne 0 ] && [ -f .env.prod ]; then dc logs --tail=60 app worker scheduler engine > "$evidence/failure-containers.log" 2>&1 || echo 'WARNING: could not retain failure logs' >&2; fi
     if docker container inspect "$COMPOSE_PROJECT_NAME-retention-guard" >/dev/null 2>&1; then docker rm "$COMPOSE_PROJECT_NAME-retention-guard"; fi
     if [ -f "$lifecycle_state/rollback.env" ]; then
         cleanup_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
@@ -160,13 +158,10 @@ curl -fsS -D "$evidence/unpublished-up-after.headers" "http://localhost:$port/up
 dc exec -T app php -r 'require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if ($a->isDownForMaintenance()) { exit(1); }'
 printf 'container before=%s after=%s; backups before=%s after=%s\n' "$container_before" "$(dc ps -q app)" "$backup_before" "$(dc exec -T app sh -ec 'find /backups -type f -name "*.zip" | wc -l')" > "$evidence/unpublished-state.log"
 echo 'PASS case 1: unpublished release leaves HTTP 200 throughout, container and backup count unchanged, maintenance off'
-# A release before the engine default: no engine list, the PHP pools of its default profile. The failing upgrade of case
-# 2 writes the engine default after its snapshot; rollback.sh must bring these values back.
-sed -e '/^HEPTAPOD_RUST_ENGINE_CHECK_TYPES=/d' -e 's/^HEPTAPOD_FAST_CONCURRENCY=.*/HEPTAPOD_FAST_CONCURRENCY=2/' \
-    -e 's/^HEPTAPOD_CRAWL_CONCURRENCY=.*/HEPTAPOD_CRAWL_CONCURRENCY=1/' -e 's/^HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=.*/HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768/' \
-    -e 's/^WORKER_MEMORY_LIMIT=.*/WORKER_MEMORY_LIMIT=1640m/' .env.prod > php-pools.env
-cp php-pools.env .env.prod
-run_ok php-pools-start dc up -d --wait --wait-timeout 300
+# A release before the engine ran every check: its engine list. The failing upgrade of case 2 removes it after its
+# snapshot; rollback.sh must bring it back.
+printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' | cat .env.prod - > engine-list.env
+cp engine-list.env .env.prod
 # Original case 2: a transactional failure leaves the fingerprint unchanged, allowing Mode A.
 cat > release-layer/migrations/2099_01_01_000001_transactional_failure.php <<'PHP'
 <?php
@@ -196,16 +191,9 @@ run_ok image-only-rollback sh "$evidence/generated-image-recovery.sh"
 [ "$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")" = "$image_a" ]
 curl -fsS "http://localhost:$port/login" > /dev/null
 echo 'PASS original case 2: transactional failure is data-neutral; Mode A allowed with unchanged fingerprint'
-grep -q '^Rust check engine: set the PHP worker pools in .env.prod to ' "$evidence/transactional-upgrade.log"
-cmp php-pools.env .env.prod
-for attempt in $(seq 1 60); do
-    dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$evidence/rolled-back-workers.log" || true
-    if grep -q '^workers:checks-heavy-0  *RUNNING' "$evidence/rolled-back-workers.log" && grep -q '^workers:checks-fast-1  *RUNNING' "$evidence/rolled-back-workers.log"; then break; fi
-    sleep 1
-done
-cat "$evidence/rolled-back-workers.log"
-grep -q '^workers:checks-heavy-0  *RUNNING' "$evidence/rolled-back-workers.log" && grep -q '^workers:checks-fast-1  *RUNNING' "$evidence/rolled-back-workers.log"
-echo 'PASS: rollback.sh restores the pre-upgrade .env.prod without the engine list, and the PHP crawl and second fast worker run again'
+grep -qx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' "$evidence/transactional-upgrade.log"
+cmp engine-list.env .env.prod
+echo 'PASS: rollback.sh restores the pre-upgrade .env.prod with its engine list'
 rm release-layer/migrations/*.php
 # A completed migration changes the fingerprint before a nontransactional failure writes a probe table.
 cat > release-layer/migrations/2099_01_01_000001_completed.php <<'PHP'
@@ -259,7 +247,7 @@ SH
 chmod +x "$fresh/fail-extract-bin/docker"
 run_fail extracted-restore-failure env PATH="$fresh/fail-extract-bin:$PATH" ./scripts/rollback.sh --restore-backup "$current_backup"
 grep -q 'holds\|hold decrypted data' "$evidence/extracted-restore-failure.log"
-[ -z "$(dc ps -q app reverb worker scheduler dispatcher engine)" ]
+[ -z "$(dc ps -q app reverb worker scheduler engine)" ]
 temp_volume=$(sed -n 's/^EXTRACT_VOLUME=//p' "$lifecycle_state/rollback.env")
 docker volume ls --filter "name=$temp_volume" --format '{{.Name}}' > "$evidence/temporary-volume-after-failure.log"
 grep -qxF "$temp_volume" "$evidence/temporary-volume-after-failure.log"
@@ -318,6 +306,7 @@ docker create --name "$COMPOSE_PROJECT_NAME-retention-guard" --entrypoint true "
 # Releases up to v0.26.0 ran the queue workers as the Compose service horizon, read HORIZON_MEMORY_LIMIT and kept
 # Horizon's records in Redis. The stand-in drains for 20 seconds after SIGTERM, longer than the 10 seconds
 # up --remove-orphans would give it, and records how its stop ended before the swap removes the container.
+# Releases before the engine ran every check ran the PHP dispatcher as the Compose service dispatcher.
 cat > legacy-horizon.yaml <<'YAML'
 services:
     horizon:
@@ -325,8 +314,13 @@ services:
         entrypoint: ['sh', '-c', 'trap "sleep 20; exit 0" TERM; while :; do sleep 1; done']
         volumes: !reset []
         healthcheck: { disable: true }
+    dispatcher:
+        extends: { file: compose.prod.yaml, service: redis }
+        entrypoint: ['sh', '-c', 'trap "exit 0" TERM; while :; do sleep 1; done']
+        volumes: !reset []
+        healthcheck: { disable: true }
 YAML
-dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml up -d --no-deps horizon
+dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml up -d --no-deps horizon dispatcher
 legacy_horizon=$(dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml ps -q horizon)
 [ -n "$legacy_horizon" ]
 # Their default cap was 1990m, no profile value: the engine default leaves the pools of such an install as they are.
@@ -352,7 +346,7 @@ chmod +x "$fresh/legacy-stop-bin/docker"
 run_ok successful-upgrade env PATH="$fresh/legacy-stop-bin:$PATH" LEGACY_STOP_RECORD="$fresh/legacy-stop" ./scripts/upgrade.sh
 grep -qx "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=$legacy_cap" "$evidence/successful-upgrade.log"
 [ "$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || true)" = 0 ]
-grep -q '^Rust check engine: your PHP worker pool values in .env.prod stay.' "$evidence/successful-upgrade.log"
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=dispatcher)" ]
 grep -q '^Stopping the legacy horizon worker container' "$evidence/successful-upgrade.log"
 # A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
 grep -qx 'stop=0 exit=0' "$fresh/legacy-stop"
@@ -360,7 +354,7 @@ grep -qx 'stop=0 exit=0' "$fresh/legacy-stop"
 grep -qx 'Removed 4 Horizon Redis keys.' "$evidence/successful-upgrade.log"
 [ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 0 ]
 [ "$(docker inspect --format '{{.HostConfig.Memory}}' "$(dc ps -q worker)")" = "$((${legacy_cap%m} * 1024 * 1024))" ]
-echo "PASS case 3a: legacy horizon worker drained 20 s after SIGTERM and exited 0 before its removal; HORIZON_MEMORY_LIMIT=$legacy_cap renamed and applied to the worker; 4 Horizon Redis keys removed"
+echo "PASS case 3a: legacy horizon worker drained 20 s after SIGTERM and exited 0 before its removal; the legacy dispatcher container is gone; HORIZON_MEMORY_LIMIT=$legacy_cap renamed and applied to the worker; 4 Horizon Redis keys removed"
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' .env.prod
 [ "$(docker image inspect --format '{{.Id}}' "$rollback_repository/app:previous")" = "$image_a" ]
 for failed_image in "$transactional_image" "$failing_image"; do

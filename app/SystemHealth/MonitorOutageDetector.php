@@ -106,8 +106,9 @@ final readonly class MonitorOutageDetector implements MonitorOutageGuard
     }
 
     /**
-     * Current monitor outage details for EvaluateSystemIssues, or null when healthy or expired.
-     * Reads only the cached verdict published by RunControlProbe (no separate probing path).
+     * Current monitor outage details for EvaluateSystemIssues, or null when healthy or expired. Reads only the cached
+     * verdict: the engine's uptime checks refresh it while a burst lasts (RedisMonitorOutageGuard); without a refresh it
+     * expires after VerdictHardTtlSeconds.
      *
      * @param  array<string, int|string|null>|null  $openDetails
      * @return array<string, int|string|null>|null
@@ -121,10 +122,6 @@ final readonly class MonitorOutageDetector implements MonitorOutageGuard
         $verdict = $this->readVerdict($now);
         if ($verdict === null) {
             return null;
-        }
-
-        if ($openDetails !== null && $verdict['ageSeconds'] >= self::VerdictSoftAgeSeconds) {
-            $this->dispatchProbe();
         }
 
         $result = $verdict['result'];

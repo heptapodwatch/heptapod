@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Brings up this checkout's Compose stack, rebuilds its local database and seeds one demo scenario.
-# Non-stopped scenarios then run the real scheduler and dispatcher, so heartbeats stay current for a review.
-# The worker service never runs here: queued check jobs wait in Redis and no check runs over HTTP.
+# Non-stopped scenarios then run the real scheduler and the check engine, so heartbeats stay current for a review.
+# The engine runs with HEPTAPOD_ENGINE_DISPATCH=false: it beats but claims no check, so no check runs over HTTP and the
+# seeded fixture stays as seeded. The worker service never runs here. Engine work starts it with --profile rust-engine.
 # Every run resets the database and its configured queues, so re-running a scenario converges to the same state.
 # Host values (Docker context, ports) come from the environment and .env, never from this file.
 # Refuses when a dev-image service would run an image not built from the current dev inputs (scripts/dev-image-hash.sh).
@@ -62,18 +63,16 @@ if [ "$scenario" != stopped ]; then
         fail 'INSTANCE_HEARTBEAT_URL is set in .env; live scheduler refuses an external heartbeat endpoint; refusing'
     pin_update_checks_off
     require_live_worker_config scheduler
-    require_live_worker_config dispatcher
 else
     # Stopped workers still define queues to clear; their namespaces must agree before any mutation.
     require_live_worker_config scheduler targets
-    require_live_worker_config dispatcher targets
 fi
 # Entrypoint migrations and the attention notification command run only after the targets are proven local.
 docker compose up -d --wait --wait-timeout 300 app reverb mailpit
 require_checkout_source
 
 # Workers would claim checks or jobs while fixtures are being written.
-docker compose stop -t 30 worker dispatcher scheduler
+docker compose --profile rust-engine stop -t 30 worker scheduler engine
 
 # Scoped reset: queues are cleared before the database; caches are forgotten by their own keys only.
 clear_owned_queues
@@ -97,15 +96,16 @@ fi
 # Started containers are checked again. A failed step stops the workers this run started, then exits with the original failure.
 run_or_stop_workers() {
     if ! ( "$@" ); then
-        docker compose stop -t 30 scheduler dispatcher >/dev/null ||
-            fail 'post-start step failed, and stopping scheduler and dispatcher also failed; check docker compose ps before reuse (original failure above)'
-        fail 'post-start step failed; stopped the scheduler and dispatcher this run started (original failure above)'
+        docker compose --profile rust-engine stop -t 30 scheduler engine >/dev/null ||
+            fail 'post-start step failed, and stopping scheduler and engine also failed; check docker compose ps before reuse (original failure above)'
+        fail 'post-start step failed; stopped the scheduler and engine this run started (original failure above)'
     fi
 }
 if [ "$scenario" != stopped ]; then
-    run_or_stop_workers docker compose up -d --wait --wait-timeout 120 scheduler dispatcher
+    run_or_stop_workers docker compose up -d --wait --wait-timeout 120 scheduler
     run_or_stop_workers require_running_worker_config scheduler
-    run_or_stop_workers require_running_worker_config dispatcher
+    # The engine has no PHP to probe; it reads the same .env targets require_local_targets proved local.
+    run_or_stop_workers env HEPTAPOD_ENGINE_DISPATCH=false docker compose --profile rust-engine up -d --build engine
 fi
 
 state_json() {
@@ -127,7 +127,7 @@ heartbeat_line() {
     echo "heartbeat $label: seen $(date -u -d "@$seen_epoch" +%FT%TZ); ok until $(date -u -d "@$((seen_epoch + ok))" +%FT%TZ) (+${ok}s), warn until +${warn}s, then down"
 }
 
-# A live writer's first beat can lag the start: the dispatcher beats within seconds, the scheduler on its next minute tick.
+# A live writer's first beat can lag the start: the engine beats within seconds, the scheduler on its next minute tick.
 # Waits for both to be fresh; fails loud if they are not, rather than printing a stale window as current.
 wait_for_live_heartbeats() {
     local deadline=$(( $(date +%s) + 150 )) state dispatcher scheduler dispatcher_ok scheduler_ok now
@@ -167,8 +167,8 @@ echo "counts: $(jq -c .counts <<<"$state")"
 heartbeat_line dispatcher "$(jq -r .dispatcherSeenAt <<<"$state")" "$(jq -r .dispatcherOkSeconds <<<"$state")" "$(jq -r .dispatcherWarnSeconds <<<"$state")"
 heartbeat_line scheduler "$(jq -r .schedulerSeenAt <<<"$state")" "$(jq -r .schedulerOkSeconds <<<"$state")" "$(jq -r .schedulerWarnSeconds <<<"$state")"
 if [ "$scenario" = stopped ]; then
-    echo 'services: scheduler and dispatcher not started (stopped by design); heartbeats are stale fixture values; workers off'
+    echo 'services: scheduler and engine not started (stopped by design); heartbeats are stale fixture values; workers off'
 else
-    echo "services: scheduler and dispatcher running live; update check effectively off; no heartbeat URL; workers off"
+    echo "services: scheduler and engine (dispatch off) running live; update check effectively off; no heartbeat URL; workers off"
     echo "checks scheduled from $(jq -r .checkDueFrom <<<"$state"); fixture state stable until then; workers off"
 fi

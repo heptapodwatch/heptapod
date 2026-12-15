@@ -23,7 +23,6 @@ $clockOwners = [
     'app/Checks/Recording/TransactionalResultRecorder.php' => 'Result schedule ownership.',
     'app/Actions/UpdateCheckConfig.php' => 'Initial and changed check schedules.',
     'app/Console/Commands/RebalanceCheckScheduleCommand.php' => 'Schedule rebalancing.',
-    'app/Actions/RecordDispatcherHeartbeat.php' => 'Dispatcher heartbeat ownership.',
     'database/factories/CheckFactory.php' => 'Explicit check schedule fixtures.',
     'app/Providers/AppServiceProvider.php' => 'Production seam binding.',
     'app/Checks/PostgresDatabaseClock.php' => 'Production seam implementation.',

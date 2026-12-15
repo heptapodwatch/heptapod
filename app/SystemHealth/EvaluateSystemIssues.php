@@ -8,8 +8,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\SendNotificationDelivery;
-use Heptapod\Checks\Execution\WorkerPool;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -36,7 +34,7 @@ final readonly class EvaluateSystemIssues
 {
     public const string EvaluationKey = 'heptapod:system-issues:evaluation';
 
-    /** Last success of the heptapod:evaluate-system-issues command; dispatcher fallback evaluations do not write it. */
+    /** Last success of the scheduled heptapod:evaluate-system-issues command; the engine's --fallback runs do not write it. */
     public const string CommandEvaluationKey = 'heptapod:system-issues:command-evaluation';
 
     /** Maintenance runs hourly: two failed runs in a row, or no success for three hours (a hung run), is a real failure. */
@@ -56,8 +54,8 @@ final readonly class EvaluateSystemIssues
     public const int NotificationsStalledAfterSeconds = 600;
 
     /**
-     * The scheduler evaluates every 5 minutes; three missed evaluations mean it hangs or keeps failing: the dispatcher
-     * evaluates instead and opens scheduler_stale.
+     * The scheduler evaluates every 5 minutes; three missed evaluations mean it hangs or keeps failing: the check engine
+     * evaluates instead (--fallback) and opens scheduler_stale.
      */
     public const int EvaluationStaleAfterSeconds = 900;
 
@@ -65,24 +63,30 @@ final readonly class EvaluateSystemIssues
     public const int SiteDeletionStuckAfterSeconds = 3600;
 
     /**
-     * After a stop longer than the heartbeat window (an upgrade, a host reboot, a fresh install) the dispatcher evaluates
-     * on its first tick, possibly before the engine's first heartbeat: the engine must stay silent this long as well.
+     * After a stop longer than the heartbeat window (an upgrade, a host reboot, a fresh install) the scheduler or the
+     * engine's fallback evaluates soon after the start, possibly before the engine's first heartbeat: the engine must stay
+     * silent this long as well.
      */
     public const int EngineStartGraceSeconds = 120;
 
     private const string EngineSilentSinceKey = 'heptapod:system-issues:engine-silent-since';
 
-    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private CheckRegistry $registry) {}
+    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage) {}
 
-    public function __invoke(CarbonImmutable $now): void
+    /**
+     * @param  bool  $skipWhileRunning  the engine's fallback: return at once instead of waiting for a running evaluation
+     * @return bool false when skipped; nothing ran and nothing was recorded
+     */
+    public function __invoke(CarbonImmutable $now, bool $skipWhileRunning = false): bool
     {
         try {
             $locks = Cache::store('redis')->getStore();
             if (! $locks instanceof LockProvider) {
                 throw new \LogicException('The Redis cache store must provide locks.');
             }
-            // The scheduler and a dispatcher can evaluate at the same time; one evaluation at a time keeps mails single.
-            $locks->lock(self::EvaluationKey.':lock', 300)->block(60, function () use ($now): void {
+            // The scheduler and the engine's fallback can evaluate at the same time; one evaluation at a time keeps mails single.
+            $lock = $locks->lock(self::EvaluationKey.':lock', 300);
+            $evaluate = function () use ($now): bool {
                 $this->transport->seedFromDeliveries();
                 // A dead transport recovers only through one accepted real submission, never a handshake.
                 $dead = SystemIssue::open()->where('kind', SystemIssueKind::MailTransportDead->value)->first();
@@ -110,7 +114,16 @@ final readonly class EvaluateSystemIssues
                 $host = app()->bound(HostServer::class) && app(HostServer::class)->monitored() ? app(HostServer::class) : null;
                 $this->applyHostIssues($now, $host?->openIssues() ?? []);
                 $this->sendDue();
-            });
+
+                return true;
+            };
+            if ($skipWhileRunning) {
+                if ($lock->get($evaluate) !== true) {
+                    return false;
+                }
+            } else {
+                $lock->block(60, $evaluate);
+            }
         } catch (Throwable $exception) {
             // Fail loud: System health shows the last evaluation error until an evaluation succeeds.
             Cache::store('redis')->forever(self::EvaluationKey, ['evaluated_at' => $this->lastEvaluatedAt(), 'failed_at' => $now->toIso8601String(), 'error' => mb_strimwidth($exception->getMessage(), 0, 300, '…')]);
@@ -119,6 +132,8 @@ final readonly class EvaluateSystemIssues
             throw $exception;
         }
         Cache::store('redis')->forever(self::EvaluationKey, ['evaluated_at' => $now->toIso8601String(), 'failed_at' => null, 'error' => null]);
+
+        return true;
     }
 
     /**
@@ -301,24 +316,17 @@ final readonly class EvaluateSystemIssues
     }
 
     /**
-     * Listed check types without an engine heartbeat for ten minutes. PHP quietly runs those it has workers for, and the
-     * dispatcher leaves the others due, so no claim and no freshness episode would show either.
+     * The check engine has not ticked for ten minutes: no check is claimed, so due checks wait and no freshness episode
+     * would show it.
      *
      * @return array<string, string|null>|null
      */
     private function checksWaitingForEngine(CarbonImmutable $now, bool $open): ?array
     {
         $cache = Cache::store('redis');
-        /** @var list<string> $listed Validated in config/heptapod.php. */
-        $listed = config()->array('heptapod.rust_engine_check_types');
-        // Heartbeat ids are rust-engine:<type>:<host>:<pid>; the newest engine row survives pruning.
-        /** @var array<string, string> $seen */
-        $seen = $listed === [] ? [] : DB::table('dispatcher_heartbeats')->where('id', 'like', 'rust-engine:%')
-            ->selectRaw("split_part(id, ':', 2) AS type, max(last_seen_at) AS seen_at")->groupByRaw("split_part(id, ':', 2)")
-            ->pluck('seen_at', 'type')->all();
-        $cutoff = $now->subSeconds(self::HeartbeatStaleAfterSeconds);
-        $silent = array_values(array_filter($listed, static fn (string $type): bool => ! isset($seen[$type]) || CarbonImmutable::parse($seen[$type])->lessThan($cutoff)));
-        if ($silent === []) {
+        // The newest engine row survives pruning.
+        $seenAt = DispatcherHeartbeat::newestSeenAt();
+        if ($seenAt instanceof CarbonImmutable && $seenAt->greaterThanOrEqualTo($now->subSeconds(self::HeartbeatStaleAfterSeconds))) {
             $cache->forget(self::EngineSilentSinceKey);
 
             return null;
@@ -334,11 +342,8 @@ final readonly class EvaluateSystemIssues
                 return null;
             }
         }
-        sort($silent);
-        $waiting = array_values(array_intersect($silent, WorkerPool::checkTypesWithoutWorkers($this->registry)));
 
-        return ['check_types' => implode(', ', $silent), 'waiting_check_types' => $waiting === [] ? null : implode(', ', $waiting),
-            'engine_seen_at' => $seen === [] ? null : max(array_map(CarbonImmutable::parse(...), $seen))->toIso8601String()];
+        return ['engine_seen_at' => $seenAt?->toIso8601String()];
     }
 
     /** @return array<string, int|string|null>|null */
@@ -445,9 +450,7 @@ final readonly class EvaluateSystemIssues
         if ($scheduler !== null && ! is_string($scheduler)) {
             throw new \UnexpectedValueException('Scheduler heartbeat must be an ISO-8601 string.');
         }
-        $query = DispatcherHeartbeat::query();
-        $query->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
-        $dispatcher = $query->first()?->last_seen_at;
+        $dispatcher = DispatcherHeartbeat::newestSeenAt();
         $stale = static fn (?CarbonImmutable $at): bool => ! $at instanceof CarbonImmutable || $at->diffInSeconds($now) > self::HeartbeatStaleAfterSeconds;
         $schedulerAt = $scheduler === null ? null : CarbonImmutable::parse($scheduler);
         $commandEvaluation = Cache::store('redis')->get(self::CommandEvaluationKey);

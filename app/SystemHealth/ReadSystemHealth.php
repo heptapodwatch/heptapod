@@ -29,10 +29,6 @@ final readonly class ReadSystemHealth
                 $depth = Queue::connection($pool->connection)->size($queue);
                 $queues[$pool->connection.':'.$queue] = new HealthMetric($depth >= config()->integer('heptapod.health.queue_down_depth') ? HealthStatus::Down : ($depth >= config()->integer('heptapod.health.queue_warn_depth') ? HealthStatus::Warn : HealthStatus::Ok), $depth);
             }
-            if ($pool->processes === 0) {
-                // A pool of 0 processes starts no program (heptapod:worker-memory); checks_waiting_for_engine covers its types.
-                continue;
-            }
             $running = $live[$pool->name] ?? 0;
             $runningWorkers += $running;
             $workerPools[$pool->name] = new HealthMetric($running === 0 ? HealthStatus::Down : ($running < $pool->processes ? HealthStatus::Warn : HealthStatus::Ok), $running);
@@ -42,12 +38,7 @@ final readonly class ReadSystemHealth
         /** @var array<string, string|null> $urls */
         $urls = config()->array('heptapod.health.browser_urls');
         $browserServices = $this->browserHealth($urls);
-        $query = DispatcherHeartbeat::query();
-        $query->getQuery()->where('id', 'not like', 'rust-engine:%')->orderByDesc('last_seen_at');
-        $dispatcherAt = $query->first()?->getAttribute('last_seen_at');
-        if ($dispatcherAt !== null && ! $dispatcherAt instanceof CarbonImmutable) {
-            throw new \UnexpectedValueException('Dispatcher heartbeat must be a timestamp.');
-        }
+        $dispatcherAt = DispatcherHeartbeat::newestSeenAt();
         $schedulerAt = self::cachedTimestamp(config()->string('heptapod.health.scheduler_cache_key'));
         $recentFailed = DB::table('failed_jobs')->where('failed_at', '>=', CarbonImmutable::now()->subDay())->count();
         /** @var int $databaseBytes */

@@ -72,7 +72,7 @@ You can adjust four per-run reading limits in `.env.prod`. After changing them, 
 | Total sitemap XML read per run (uncompressed) | `100 MiB` | `HEPTAPOD_SITEMAP_MAX_TOTAL_XML_MB` | `1–4,096`     |
 | Total listed URL bytes read per run           | `16 MiB`  | `HEPTAPOD_SITEMAP_MAX_TOTAL_URL_MB` | `1–1,024`     |
 
-Higher limits increase crawl memory and run duration. A PHP crawl worker peaks at around 260 MiB on a 50 MB sitemap containing 50,000 URLs. If PHP runs sitemap checks, set `HEPTAPOD_CRAWL_MEMORY_LIMIT_MB=768`. See [Configuration](../deploy/configuration.md) for worker memory sizing.
+Higher limits increase crawl memory and run duration.
 
 When a run hits one of Heptapod's reading limits, it leaves the remaining files unread and records a coverage note (for example, `"Read 50,000 URLs from 9 of 14 known sitemap files; the rest was not read"`). The coverage note is not a site error. A sitemap with no other issues stays **OK**, real issues in read files still mark the run **Failed**, and earlier findings in unread files stay open.
 

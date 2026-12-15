@@ -36,7 +36,7 @@ Schedule::call(static function (): void {
 Schedule::command('heptapod:announce-maintenance-boundaries')->everyMinute();
 Schedule::call(app(ReconcileQueuedWork::class))->name('reconcile-queued-work')->everyMinute()->withoutOverlapping(10);
 Schedule::call(app(RecordSchedulerTick::class))->everyMinute();
-// The dispatcher also runs this evaluation while the scheduler heartbeat is stale (DispatchChecksCommand).
+// The check engine runs it with --fallback while the scheduler tick or this evaluation is stale (scheduler_watch.rs).
 Schedule::command('heptapod:evaluate-system-issues')->everyFiveMinutes()->withoutOverlapping(15);
 Schedule::command('backup:clean')->dailyAt('02:00')->withoutOverlapping(720);
 // In the background no schedule:run parent waits in memory beside the backup and the minute ticks (scheduler memory

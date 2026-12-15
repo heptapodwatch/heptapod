@@ -13,10 +13,8 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\HistoryReader;
 use Heptapod\Contracts\RunPhase;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRunAttempt;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 
 final class ClaimedRun
@@ -29,7 +27,6 @@ final class ClaimedRun
      */
     public static function start(Check $check, ?CarbonImmutable $at = null, ?int $runId = null, ?array $config = null, array $headers = [], ?HistoryReader $history = null): CheckContext
     {
-        Bus::fake([RunCheck::class]);
         if (! app(ClaimService::class)->runNow($check->id, RunOrigin::System) instanceof CheckRunAttempt) {
             throw new \LogicException('Test check must be eligible and unclaimed.');
         }

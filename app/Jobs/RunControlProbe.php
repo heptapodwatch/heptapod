@@ -16,6 +16,9 @@ use Illuminate\Queue\Attributes\UniqueFor;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 /**
+ * Parity reference for tests; not reachable in production: the PHP UptimeCheck dispatches it, and the engine runs its own
+ * probe (RedisMonitorOutageGuard::run_control_probe). Its constants bound the control probe configuration.
+ *
  * Runs the monitor's outside control probes off the check path and publishes one short-lived verdict.
  * ShouldBeUnique prevents duplicate queued dispatches; WithoutOverlapping ensures at most one execution runs at a time.
  * Incomplete batches are discarded rather than published as failing verdicts.

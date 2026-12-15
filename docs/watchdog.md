@@ -9,7 +9,7 @@ Heptapod cannot alert you when its own server goes down. A watchdog is a service
 
 Heptapod opens the system issue "No check has finished for more than ten minutes" when checks are due but no result arrives. Owners receive it, along with Admins who opted into system alerts (and any team channels subscribed to System alerts).
 
-- The scheduler evaluates system issues every five minutes and sends this email directly from your server. If the scheduler stops, the dispatcher evaluates system issues instead.
+- The scheduler evaluates system issues every five minutes and sends this email directly from your server. If the scheduler stops, the check engine evaluates system issues instead.
 - If the server, the database, or the mail connection is down, that email cannot leave the server.
 - A watchdog covers server and database outages, because it alerts when an expected signal stops arriving.
 - A watchdog cannot detect a broken mail connection: both the heartbeat and `/up` stay healthy.

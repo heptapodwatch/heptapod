@@ -55,11 +55,11 @@ Restore onto a fresh instance running the same Heptapod release with the same `A
 
 Run the steps below one at a time from `/opt/heptapod` (omit `sudo` on a Git checkout) and stop immediately if any command fails.
 
-1. Stop all writers (`worker`, `dispatcher`, `scheduler`, and `engine`), put the app into maintenance mode, and copy the archive into the `app` container:
+1. Stop all writers (`worker`, `scheduler`, and `engine`), put the app into maintenance mode, and copy the archive into the `app` container:
 
     ```sh
     cd /opt/heptapod
-    sudo docker compose --env-file .env.prod stop worker dispatcher scheduler engine
+    sudo docker compose --env-file .env.prod stop worker scheduler engine
     sudo docker compose --env-file .env.prod exec app php artisan down
     sudo docker compose --env-file .env.prod cp /srv/restore/backup.zip app:/tmp/restore.zip
     ```
@@ -90,7 +90,7 @@ Run the steps below one at a time from `/opt/heptapod` (omit `sudo` on a Git che
     ```sh
     sudo docker compose --env-file .env.prod exec app php artisan migrate --force --no-interaction
     sudo docker compose --env-file .env.prod exec app php artisan up
-    sudo docker compose --env-file .env.prod up -d worker dispatcher scheduler engine
+    sudo docker compose --env-file .env.prod up -d worker scheduler engine
     sudo docker compose --env-file .env.prod exec app php artisan heptapod:system-health
     ```
 

@@ -973,8 +973,10 @@ function crawlForIgnoredFindings(array $ignored = []): Check
 
 function evaluateDueCrawl(Check $check): void
 {
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
-    $token = $check->refresh()->claim_token ?? throw new LogicException('Dispatcher must claim the due check.');
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+    // The engine's scheduled claim of the due check.
+    $check->refresh()->update(['manual_run' => false]);
+    $token = $check->refresh()->claim_token ?? throw new LogicException('The claim must have a token.');
     app(CheckExecutor::class)->execute($check->id, $token, 300);
     $check->refresh();
 }
@@ -1323,7 +1325,8 @@ it('crawls again for the run that confirms a Failed alert instead of reusing the
     // The scheduled run 10 minutes later finds the cached crawl still fresh; only a confirming run crawls again.
     $this->travel(10)->minutes();
     DB::table('checks')->where('id', $check->id)->update(['next_run_at' => now()]);
-    expect(app(ClaimService::class)->dispatchDue())->toBe(1);
+    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
+    $check->refresh()->update(['manual_run' => false]);
     app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 300);
 
     $run = CheckRun::query()->where('check_id', $check->id)->orderByDesc('id')->firstOrFail();

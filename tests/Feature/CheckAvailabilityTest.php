@@ -40,7 +40,7 @@ it('excludes unavailable checks without changing observations and presents the c
     config(['heptapod.browser.enabled' => false]);
 
     $claims = app(ClaimService::class);
-    expect($claims->dispatchDue())->toBe(0)->and($claims->dispatchDue())->toBe(0)->and($claims->runNow($check->id, RunOrigin::System))->toBeNull();
+    expect($claims->runNow($check->id, RunOrigin::System))->toBeNull();
     Queue::assertNothingPushed();
     Notification::assertNothingSent();
     expect(array_map(static fn (string $table): int => DB::table($table)->count(), ['check_runs', 'incidents', 'events']))->toBe($counts);

@@ -54,7 +54,7 @@ SH
     git -C "$fixture_root" config user.name 'Deployment fixture'
     printf '*\n' > "$fixture_root/.gitignore"
     mkdir -p "$fixture_root/release-layer/migrations"
-    cp "$fixture_source/app/Console/Commands/DispatchChecksCommand.php" "$fixture_root/release-layer/DispatchChecksCommand.php"
+    cp "$fixture_source/app/Console/Commands/EvaluateSystemIssuesCommand.php" "$fixture_root/release-layer/EvaluateSystemIssuesCommand.php"
     : > "$fixture_root/fixture.refs"
     unset APP_IMAGE LIGHTHOUSE_IMAGE
 }
@@ -70,7 +70,7 @@ ARG BASE=scratch
 FROM ${BASE}
 ARG REVISION
 LABEL org.opencontainers.image.revision=$REVISION
-COPY --chown=33:33 DispatchChecksCommand.php /app/app/Console/Commands/DispatchChecksCommand.php
+COPY --chown=33:33 EvaluateSystemIssuesCommand.php /app/app/Console/Commands/EvaluateSystemIssuesCommand.php
 COPY --chown=33:33 migrations/ /app/database/migrations/
 DOCKERFILE
     fixture_app_repository=$(sh "$fixture_source/scripts/image-reference.sh" app)

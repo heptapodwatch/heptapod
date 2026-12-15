@@ -61,11 +61,6 @@ services:
             AWS_USE_PATH_STYLE_ENDPOINT: 'true'
             XDG_DATA_HOME: /tmp/heptapod/data
             XDG_CONFIG_HOME: /tmp/heptapod/config
-            # Without env_file, the engine default the upgrade writes into .env.prod reaches the roles only from here.
-            HEPTAPOD_RUST_ENGINE_CHECK_TYPES: ${HEPTAPOD_RUST_ENGINE_CHECK_TYPES:-}
-            HEPTAPOD_FAST_CONCURRENCY: ${HEPTAPOD_FAST_CONCURRENCY:-2}
-            HEPTAPOD_CRAWL_CONCURRENCY: ${HEPTAPOD_CRAWL_CONCURRENCY:-1}
-            HEPTAPOD_CRAWL_MEMORY_LIMIT_MB: ${HEPTAPOD_CRAWL_MEMORY_LIMIT_MB:-768}
         depends_on:
             postgres:
                 condition: service_healthy
@@ -99,19 +94,6 @@ services:
             <<: *url-environment
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: worker
-    dispatcher:
-        healthcheck: *image-health
-        env_file: !reset []
-        image: ${APP_IMAGE}
-        build: !reset null
-        pull_policy: never
-        read_only: true
-        tmpfs: ['/tmp:mode=1777']
-        volumes: !reset []
-        environment:
-            <<: *url-environment
-            RUN_MIGRATIONS: '0'
-            HEPTAPOD_ROLE: dispatcher
     scheduler:
         healthcheck: *image-health
         env_file: !reset []
@@ -151,7 +133,7 @@ services:
             <<: *url-environment
             RUN_MIGRATIONS: '0'
             HEPTAPOD_ROLE: engine
-            # compose.prod.yaml's own engine concurrency, over the PHP pool keys above.
+            # compose.prod.yaml's own engine concurrency.
             HEPTAPOD_FAST_CONCURRENCY: '16'
             HEPTAPOD_CRAWL_CONCURRENCY: '1'
             # The engine reads the split connection keys, not DB_URL or REDIS_URL.
@@ -170,8 +152,8 @@ services:
         networks: [backend, browser]
         cap_drop: [ALL]
         security_opt: [no-new-privileges:true]
-        mem_limit: 1800m
-        memswap_limit: 1800m
+        mem_limit: 480m
+        memswap_limit: 480m
         # compose.prod.yaml's json-file logging does not reach a service defined here. Podman's journald default
         # drops lines when journald rate-limits, and the FATAL proof reads them back.
         logging:
