@@ -6,8 +6,6 @@ namespace Heptapod\Contracts;
 
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
-use Illuminate\Queue\TimeoutExceededException;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Catalog of the fixed English messages that Heptapod engines raise as exception messages. New runs record the catalog
@@ -69,25 +67,14 @@ final class EngineMessage
         'Lighthouse war ausgelastet; das Audit wurde nicht ausgeführt' => 'lighthouse.busy',
     ];
 
-    /** Exception class => catalog key, for exceptions whose message is framework text (field paths, rule wording) that must never be shown as a cause. */
-    public const array Classes = [
+    /** Run error code (CheckError::codeOf) => catalog key, for errors whose message is framework text (field paths, rule wording) that must never be shown as a cause. */
+    public const array ErrorCodes = [
         // A check result that fails its persistence validation is an engine bug, not a site problem.
-        ValidationException::class => 'causes.engine.result_invalid',
-        TimeoutExceededException::class => 'causes.engine.job_timed_out',
+        'validation_failed' => 'causes.engine.result_invalid',
     ];
 
     /** Catalog key for a check configuration that fails its schema validation at run time. */
     public const string ConfigInvalid = 'causes.engine.config_invalid';
-
-    /**
-     * Catalog cause for a recorded run error: its class when the message is framework text, otherwise its engine message.
-     *
-     * @return array{key: string, params: array<string, int>}|null
-     */
-    public static function forError(string $class, string $message): ?array
-    {
-        return isset(self::Classes[$class]) ? ['key' => self::Classes[$class], 'params' => []] : self::summary($message);
-    }
 
     /**
      * Catalog cause for a retained summary that holds engine text: as the `causes.error` message, or (older rows) as

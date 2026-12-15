@@ -445,8 +445,8 @@ async fn maps_endpoint_transport_redirect_json_payload_and_unknown_status_errors
     assert_eq!(out_conn.result, RunResult::Errored);
     assert_eq!(out_conn.summary, "application_health.unreachable");
     assert_eq!(
-        out_conn.error.as_ref().unwrap().exception_class,
-        RECLASSIFIED_CHECK_ERROR_CLASS
+        out_conn.error.as_ref().unwrap().code,
+        RunErrorCode::ReclassifiedCheckError
     );
     assert_eq!(
         out_conn.evidence.unwrap(),
@@ -581,8 +581,8 @@ async fn maps_endpoint_transport_redirect_json_payload_and_unknown_status_errors
         Some(&json!("Disk Space"))
     );
     assert_eq!(
-        out_unk.error.as_ref().unwrap().exception_class,
-        UNEXPECTED_VALUE_EXCEPTION_CLASS
+        out_unk.error.as_ref().unwrap().code,
+        RunErrorCode::UnexpectedValue
     );
     assert_eq!(
         out_unk.metrics.unwrap()["finished_at"],

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use heptapod_core::{
     AddonEvent, AvailabilityFailure, CheckContext, CheckError, CheckOutcome, NoResultReason,
-    RunResult, SecretRedactor,
+    RunErrorCode, RunResult, SecretRedactor,
 };
 use heptapod_db::{DbError, RunOutcome};
 use serde_json::{Map, Value, json};
@@ -18,12 +18,6 @@ use crate::crawl::types::{
     MixedContentFinding, NotCrawlableReason, PresentationPart, php_json_encode, sha256_hex,
 };
 use crate::crawl::url_hygiene::{BrowserUrl, CrawlWhitelist};
-
-const ARTIFACT_TOO_LARGE_CLASS: &str = "Heptapod\\Addons\\Crawl\\CrawlArtifactTooLarge";
-const START_REDIRECT_OFF_SITE_CLASS: &str = "Heptapod\\Addons\\Crawl\\CrawlStartRedirectOffSite";
-const START_REDIRECT_ORIGIN_CLASS: &str =
-    "Heptapod\\Addons\\Crawl\\CrawlStartRedirectOriginChanged";
-const TARGET_UNAVAILABLE_CLASS: &str = "Heptapod\\Addons\\Crawl\\CrawlTargetUnavailable";
 
 #[derive(Debug, thiserror::Error)]
 pub enum CrawlError {
@@ -97,7 +91,7 @@ impl<'a> CrawlEvaluation<'a> {
                     None,
                 );
                 outcome.error = Some(CheckError::new(
-                    START_REDIRECT_OFF_SITE_CLASS,
+                    RunErrorCode::CrawlStartRedirectOffSite,
                     "Crawl start URL redirects off-site.",
                 ));
                 return Ok(RunOutcome::Completed(Box::new(outcome)));
@@ -120,7 +114,7 @@ impl<'a> CrawlEvaluation<'a> {
                     None,
                 );
                 outcome.error = Some(CheckError::new(
-                    START_REDIRECT_ORIGIN_CLASS,
+                    RunErrorCode::CrawlStartRedirectOriginChanged,
                     "Crawl start redirect changes the crawler credentials origin.",
                 ));
                 return Ok(RunOutcome::Completed(Box::new(outcome)));
@@ -139,13 +133,19 @@ impl<'a> CrawlEvaluation<'a> {
                         params,
                         None,
                     );
-                    outcome.error = Some(CheckError::new(TARGET_UNAVAILABLE_CLASS, detail));
+                    outcome.error = Some(CheckError::new(
+                        RunErrorCode::CrawlTargetUnavailable,
+                        detail,
+                    ));
                     return Ok(RunOutcome::Completed(Box::new(outcome)));
                 }
                 if failure.is_policy_refusal() {
                     let (key, params) = failure.policy_summary();
                     let mut outcome = CheckOutcome::new(RunResult::Errored, key, params, None);
-                    outcome.error = Some(CheckError::new(TARGET_UNAVAILABLE_CLASS, detail));
+                    outcome.error = Some(CheckError::new(
+                        RunErrorCode::CrawlTargetUnavailable,
+                        detail,
+                    ));
                     return Ok(RunOutcome::Completed(Box::new(outcome)));
                 }
                 let mut params = BTreeMap::new();
@@ -158,7 +158,10 @@ impl<'a> CrawlEvaluation<'a> {
                     params,
                     None,
                 );
-                outcome.error = Some(CheckError::new(TARGET_UNAVAILABLE_CLASS, detail));
+                outcome.error = Some(CheckError::new(
+                    RunErrorCode::CrawlTargetUnavailable,
+                    detail,
+                ));
                 outcome.availability_failure = AvailabilityFailure::from_status(failure.status)
                     .or_else(|| AvailabilityFailure::from_failure_kind(failure.kind));
                 return Ok(RunOutcome::Completed(Box::new(outcome)));
@@ -859,7 +862,7 @@ fn storage_limit_outcome(mixed: bool, bytes: usize, page_cap: usize) -> CheckOut
     let mut outcome = CheckOutcome::new(RunResult::Errored, summary, BTreeMap::new(), None);
     outcome.evidence = Some(evidence.to_value());
     outcome.error = Some(CheckError::new(
-        ARTIFACT_TOO_LARGE_CLASS,
+        RunErrorCode::CrawlArtifactTooLarge,
         format!(
             "Crawl artifact exceeds the maximum byte limit ({bytes} > {}).",
             crate::crawl::types::MAX_ARTIFACT_BYTES

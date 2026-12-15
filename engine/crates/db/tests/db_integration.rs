@@ -799,7 +799,7 @@ async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
         None,
     );
     outcome.error = Some(heptapod_core::CheckError::new(
-        "RuntimeException",
+        heptapod_core::RunErrorCode::RuntimeError,
         "Resolver timed out",
     ));
     let recorded = recorder
@@ -895,7 +895,7 @@ fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
         None,
     );
     outcome.error = Some(heptapod_core::CheckError::new(
-        "Heptapod\\Addons\\Lighthouse\\LighthouseAuditFailed",
+        heptapod_core::RunErrorCode::LighthouseAuditFailed,
         "Lighthouse audit did not complete.",
     ));
     outcome.monitor_outage = code == "audit_budget_exceeded";

@@ -17,6 +17,6 @@ pub use redactor::{RedactionContext, SecretRedactor};
 pub use schedule::CheckSchedule;
 pub use types::{
     AddonEvent, CheckContext, CheckError, CheckKey, CheckOutcome, CheckResult, ExecutionMode,
-    HeaderPair, NoResultReason, PreviousResult, RunOrigin, RunReference, RunResult,
+    HeaderPair, NoResultReason, PreviousResult, RunErrorCode, RunOrigin, RunReference, RunResult,
     SuppressionComponent, SuppressionSubject,
 };

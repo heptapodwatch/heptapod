@@ -10,7 +10,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use heptapod_core::{
     AddonEvent, CheckContext, CheckError, CheckOutcome, Clock, FetchFailure, FetchFailureKind,
-    RunResult,
+    RunErrorCode, RunResult,
 };
 use heptapod_db::{DbError, PersistenceFinalizer, RedisConfig, RunOutcome};
 use heptapod_http::{BoundedWhoisClient, GuardedHttpClient};
@@ -40,12 +40,6 @@ pub use persistence::{
     private_suffix_snapshot, validate_domain_snapshot,
 };
 pub use psl::{PublicSuffixList, ResolvedDomain};
-
-const FETCH_EXCEPTION_CLASS: &str = "Heptapod\\Contracts\\Http\\FetchException";
-const HTTP_WHOIS_UNSUPPORTED_CLASS: &str = "Heptapod\\Addons\\Domain\\HttpWhoisUnsupported";
-const EXTERNAL_TIMEOUT_CLASS: &str = "Heptapod\\Contracts\\ExternalTimeoutException";
-const EXTERNAL_NETWORK_CLASS: &str = "Heptapod\\Contracts\\ExternalNetworkException";
-const UNEXPECTED_VALUE_CLASS: &str = "UnexpectedValueException";
 
 #[derive(Debug, Error)]
 pub enum DomainError {
@@ -100,24 +94,24 @@ impl DomainCheck {
 
         let Some(resolved) = suffixes.resolve_icann(raw_host) else {
             let trimmed = raw_host.trim_matches(['[', ']']);
-            let (class, msg) = match trimmed.parse::<std::net::IpAddr>() {
+            let (code, msg) = match trimmed.parse::<std::net::IpAddr>() {
                 Ok(std::net::IpAddr::V4(_)) => (
-                    "Pdp\\SyntaxError",
+                    RunErrorCode::DomainHostIsIp,
                     format!("The domain `{trimmed}` is invalid: this is an IPv4 host."),
                 ),
                 Ok(std::net::IpAddr::V6(_)) => (
-                    "Pdp\\SyntaxError",
+                    RunErrorCode::DomainHostIsIp,
                     format!("The domain `{trimmed}` is invalid: this is an IPv6 host."),
                 ),
                 Err(_) => (
-                    "Pdp\\UnableToResolveDomain",
+                    RunErrorCode::DomainWithoutIcannSuffix,
                     format!("The domain \"{raw_host}\" does not contain a \"ICANN\" TLD."),
                 ),
             };
             let mut params = BTreeMap::new();
             params.insert("message".to_owned(), Value::String(msg.clone()));
             let mut outcome = CheckOutcome::new(RunResult::Errored, "causes.error", params, None);
-            outcome.error = Some(CheckError::new(class, msg));
+            outcome.error = Some(CheckError::new(code, msg));
             return Ok(outcome);
         };
         let domain = resolved.registrable;
@@ -146,7 +140,7 @@ impl DomainCheck {
                     "whois",
                     "",
                     None,
-                    Some(CheckError::new(HTTP_WHOIS_UNSUPPORTED_CLASS, msg)),
+                    Some(CheckError::new(RunErrorCode::HttpWhoisUnsupported, msg)),
                     None,
                     None,
                 ));
@@ -160,7 +154,7 @@ impl DomainCheck {
                     "rdap",
                     "",
                     None,
-                    Some(CheckError::new(FETCH_EXCEPTION_CLASS, detail)),
+                    Some(CheckError::new(RunErrorCode::FetchFailed, detail)),
                     Some(kind),
                     Some(&failure),
                 ));
@@ -168,7 +162,7 @@ impl DomainCheck {
             Err(DomainLookupError::Timeout(msg)) => {
                 return Ok(engine_error_outcome(
                     "causes.engine.whois_timeout",
-                    EXTERNAL_TIMEOUT_CLASS,
+                    RunErrorCode::ExternalTimeout,
                     msg,
                 ));
             }
@@ -185,7 +179,11 @@ impl DomainCheck {
                     "WHOIS registry connection failed." => "causes.engine.whois_connection_failed",
                     _ => "causes.engine.whois_failed",
                 };
-                return Ok(engine_error_outcome(summary, EXTERNAL_NETWORK_CLASS, msg));
+                return Ok(engine_error_outcome(
+                    summary,
+                    RunErrorCode::ExternalNetwork,
+                    msg,
+                ));
             }
             Err(DomainLookupError::InvalidArgument(msg)) => {
                 return Err(DomainError::InvalidConfig(msg));
@@ -214,7 +212,7 @@ impl DomainCheck {
                 Err(msg) => {
                     return Ok(engine_error_outcome(
                         "checks.engine.errored",
-                        UNEXPECTED_VALUE_CLASS,
+                        RunErrorCode::UnexpectedValue,
                         msg,
                     ));
                 }
@@ -607,19 +605,26 @@ fn unavailable_outcome(
     let mut outcome = CheckOutcome::new(RunResult::Errored, summary_key, summary_params, None);
     outcome.evidence = Some(snap.to_evidence_value());
     outcome.error = Some(error.unwrap_or_else(|| {
-        CheckError::new(UNEXPECTED_VALUE_CLASS, "Domain expiry lookup unavailable.")
+        CheckError::new(
+            RunErrorCode::UnexpectedValue,
+            "Domain expiry lookup unavailable.",
+        )
     }));
     outcome
 }
 
-fn engine_error_outcome(summary: &str, class: &str, message: String) -> CheckOutcome {
+fn engine_error_outcome(summary: &str, code: RunErrorCode, message: String) -> CheckOutcome {
     let mut outcome = CheckOutcome::new(RunResult::Errored, summary, BTreeMap::new(), None);
-    outcome.error = Some(CheckError::new(class, message));
+    outcome.error = Some(CheckError::new(code, message));
     outcome
 }
 
 fn secret_leak_outcome(message: String) -> CheckOutcome {
-    engine_error_outcome("checks.engine.errored", UNEXPECTED_VALUE_CLASS, message)
+    engine_error_outcome(
+        "checks.engine.errored",
+        RunErrorCode::UnexpectedValue,
+        message,
+    )
 }
 
 #[cfg(test)]
@@ -1438,10 +1443,7 @@ mod tests {
             .unwrap();
         assert_eq!(out.result, RunResult::Errored);
         assert_eq!(out.summary, "domain.lookup_unavailable");
-        assert_eq!(
-            out.error.as_ref().unwrap().exception_class,
-            FETCH_EXCEPTION_CLASS
-        );
+        assert_eq!(out.error.as_ref().unwrap().code, RunErrorCode::FetchFailed);
         assert_eq!(
             out.error.as_ref().unwrap().message,
             "Outbound HTTP failed: invalid_request."

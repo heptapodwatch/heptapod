@@ -154,7 +154,7 @@ foreach ($exceptions as $exception) {
     }
 }
 
-$keys = [...array_values(EngineMessage::Fixed), ...array_values(EngineMessage::Classes), EngineMessage::ConfigInvalid];
+$keys = [...array_values(EngineMessage::Fixed), ...array_values(EngineMessage::ErrorCodes), EngineMessage::ConfigInvalid];
 foreach (FetchFailureKind::cases() as $kind) {
     $keys[] = 'causes.outbound.'.$kind->value;
 }

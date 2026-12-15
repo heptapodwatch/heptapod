@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use heptapod_core::{
     AddonEvent, CheckContext, CheckError, CheckOutcome, CheckResult, Clock, FetchFailureKind,
-    HeaderPair, RunResult, SecretRedactor, SuppressionComponent, SuppressionSubject,
+    HeaderPair, RunErrorCode, RunResult, SecretRedactor, SuppressionComponent, SuppressionSubject,
 };
 use heptapod_db::{BoxFuture, DbError, PersistenceFinalizer, RunOutcome};
 use heptapod_http::{
@@ -40,9 +40,6 @@ pub const DEFAULT_CLOCK_SKEW_SECONDS: i64 = 60;
 pub const DEFAULT_MAX_COMPONENTS: usize = 1000;
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 pub const DEFAULT_TIMEOUT_SECONDS: f64 = 30.0;
-
-pub const RECLASSIFIED_CHECK_ERROR_CLASS: &str = "Heptapod\\Contracts\\ReclassifiedCheckError";
-pub const UNEXPECTED_VALUE_EXCEPTION_CLASS: &str = "UnexpectedValueException";
 
 #[derive(Debug, Error)]
 pub enum ApplicationHealthError {
@@ -483,7 +480,7 @@ impl ApplicationHealthCheck {
                     );
                     outcome.evidence = Some(serde_json::to_value(&evidence)?);
                     outcome.error = Some(CheckError::new(
-                        UNEXPECTED_VALUE_EXCEPTION_CLASS,
+                        RunErrorCode::UnexpectedValue,
                         "Application health reported an unknown component status.",
                     ));
                     return Ok(outcome);
@@ -797,7 +794,7 @@ fn failure_outcome(
     );
     outcome.evidence = Some(serde_json::to_value(&evidence)?);
     outcome.error = Some(CheckError::new(
-        RECLASSIFIED_CHECK_ERROR_CLASS,
+        RunErrorCode::ReclassifiedCheckError,
         format!("Application health result unavailable: {reason}"),
     ));
     Ok(outcome)
