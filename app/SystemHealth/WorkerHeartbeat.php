@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\SystemHealth;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\WorkerPool;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
@@ -38,7 +37,7 @@ final class WorkerHeartbeat
     {
         $pool = $this->poolOf($event->connectionName, $event->job->getQueue());
         if ($pool instanceof WorkerPool) {
-            $this->beat($pool->name, ($event->job->timeout() ?? $pool->timeout) + ExecutionBudget::Grace);
+            $this->beat($pool->name, ($event->job->timeout() ?? $pool->timeout) + WorkerPool::Grace);
         }
     }
 

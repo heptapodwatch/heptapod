@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Enums\ImportRunStatus;
 use Heptapod\Events\LiveSignal;
 use Illuminate\Database\Query\Builder;
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 final readonly class ReconcileQueuedWork
 {
     /** Hard worker kill limit + Redis retry_after + grace margin: no earlier worker can still be alive once reconciliation expires a row. */
-    public const int StaleTimeout = ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter + ExecutionBudget::Grace;
+    public const int StaleTimeout = WorkerPool::LongJobTimeout + WorkerPool::RetryAfter + WorkerPool::Grace;
 
     public function __construct(private FailRequestedBackup $failRequestedBackup) {}
 

@@ -9,6 +9,19 @@ use InvalidArgumentException;
 /** One queue worker pool of config/workers.php: `processes` identical `php artisan queue:work` processes. */
 final readonly class WorkerPool
 {
+    /** The queue:work --timeout of the pool running backups, Oh Dear imports and site purges, and their job timeout. */
+    public const int LongJobTimeout = 1230;
+
+    public const int Grace = 30;
+
+    public const int RetryAfter = self::LongJobTimeout + self::Grace;
+
+    /** Drain time supervisord gives each queue worker after SIGTERM (stopwaitsecs). */
+    public const int StopGrace = self::LongJobTimeout + 15;
+
+    /** Container stop grace of the worker service: the workers' drain plus supervisord's own shutdown. */
+    public const int ContainerStopGrace = self::StopGrace + self::Grace;
+
     /**
      * @param  non-empty-list<string>  $queues  in priority order
      * @param  list<int>  $backoff

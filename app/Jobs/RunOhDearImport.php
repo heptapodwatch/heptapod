@@ -7,7 +7,7 @@ namespace Heptapod\Jobs;
 use Heptapod\Actions\CreateClient;
 use Heptapod\Actions\ImportOhDearAccount;
 use Heptapod\Actions\ReconcileQueuedWork;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Data\Import\ImportChannelRowData;
@@ -35,7 +35,7 @@ use Illuminate\Support\Traits\Localizable;
 use Throwable;
 
 /** Imports one Oh Dear account for a queued import run. The payload carries only the run id, never the token. */
-#[Timeout(ExecutionBudget::WorkerTimeout)]
+#[Timeout(WorkerPool::LongJobTimeout)]
 #[Tries(1)]
 final class RunOhDearImport implements ShouldQueue
 {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Queries;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Data\Ui\RunningBackupData;
 use Heptapod\Data\Ui\RunningCheckRunData;
@@ -124,7 +124,7 @@ final readonly class RunningNowReader
     private function backup(User $user, string $since): ?RunningBackupData
     {
         // A running backup past the retry window is stale; RequestBackup fails it on the next request, so it is not shown.
-        $stale = CarbonImmutable::now('UTC')->subSeconds(ExecutionBudget::RetryAfter)->format('Y-m-d H:i:s.uP');
+        $stale = CarbonImmutable::now('UTC')->subSeconds(WorkerPool::RetryAfter)->format('Y-m-d H:i:s.uP');
         $iso = static fn (?string $at): ?string => $at === null ? null : CarbonImmutable::parse($at)->toIso8601String();
 
         return DB::table('backup_runs')->where(static fn (QueryBuilder $query): QueryBuilder => $query->where('state', 'queued')

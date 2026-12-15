@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Jobs;
 
 use Heptapod\Actions\DeleteSite;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\RunPersistence;
@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Log;
  * pending deletion every five minutes, so a lost or failed slice resumes; a lost queued slice frees its uniqueness after
  * UniqueFor, shorter than that sweep.
  */
-#[Timeout(ExecutionBudget::WorkerTimeout)]
+#[Timeout(WorkerPool::LongJobTimeout)]
 #[Tries(1)]
 #[UniqueFor(240)]
 final class PurgeDeletedSite implements ShouldBeUniqueUntilProcessing, ShouldQueue

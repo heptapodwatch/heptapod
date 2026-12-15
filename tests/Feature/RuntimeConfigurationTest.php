@@ -30,10 +30,10 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
     expect(config('queue.connections.redis.retry_after'))->toBe(1260);
     foreach (['compose.yaml', 'compose.prod.yaml'] as $file) {
         $compose = Yaml::parseFile(base_path($file));
-        expect($compose['services']['worker']['stop_grace_period'])->toBe(ExecutionBudget::ContainerStopGrace.'s');
+        expect($compose['services']['worker']['stop_grace_period'])->toBe(WorkerPool::ContainerStopGrace.'s');
     }
-    expect(ExecutionBudget::StopGrace)->toBe(1245)->toBeGreaterThan(ExecutionBudget::WorkerTimeout)
-        ->and(ExecutionBudget::ContainerStopGrace)->toBe(1275);
+    expect(WorkerPool::StopGrace)->toBe(1245)->toBeGreaterThan(WorkerPool::LongJobTimeout)
+        ->and(WorkerPool::ContainerStopGrace)->toBe(1275);
     $pools = WorkerPool::all();
     foreach ($pools as $name => $pool) {
         expect($pool->timeout)->toBe($name === 'broadcasts' ? 45 : 1230)->toBeLessThan(config('queue.connections.'.$pool->connection.'.retry_after'));

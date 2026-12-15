@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 
 return [
 
@@ -72,7 +72,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => ExecutionBudget::RetryAfter,
+            'retry_after' => WorkerPool::RetryAfter,
             'block_for' => null,
             'after_commit' => false,
         ],
