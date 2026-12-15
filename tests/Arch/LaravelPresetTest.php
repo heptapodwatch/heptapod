@@ -2,6 +2,8 @@
 
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\DeployEndSource;
+use Heptapod\Contracts\DeployStatus;
 use Heptapod\Contracts\DomainRegistrationSource;
 use Heptapod\Contracts\Export\ColumnType;
 use Heptapod\Contracts\ExternalNetworkException;
@@ -48,7 +50,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
     // Addons need these wire/schema enums in Contracts, not the core-only Enums namespace.
     expect('Heptapod')
         ->not->toBeEnums()
-        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, DomainRegistrationSource::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsView::class, InstanceFeature::class]),
+        ->ignoring([...ArchDrift::EnumsOutsideEnums, 'Heptapod\Enums', CheckKey::class, CheckResult::class, RunResult::class, RunPhase::class, ColumnType::class, FieldType::class, FilterKind::class, FilterSlot::class, DomainRegistrationSource::class, SuppressionComponent::class, AlertSeverity::class, DeliveryState::class, FetchFailureKind::class, AutomatedCheckBlockReason::class, RedirectPolicy::class, FindingsView::class, InstanceFeature::class, DeployStatus::class, DeployEndSource::class]),
 
     expect('Heptapod\Enums')
         ->toBeEnums()

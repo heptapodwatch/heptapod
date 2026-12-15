@@ -214,6 +214,7 @@ function sites(
             tiles={{ ...tiles, sites: inventory }}
             advisory_packages={[]}
             more_advisory_packages={false}
+            site_deploys={[]}
         />,
     );
 }

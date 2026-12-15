@@ -778,8 +778,11 @@ it('removes every server alert and the Servers category on the way down, and res
     alertsMinutes($this, $token, 11, ['memory' => 95]);
     $migration = require __DIR__.'/../../database/migrations/2026_11_28_100000_create_server_issues.php';
     $backfill = require __DIR__.'/../../database/migrations/2026_11_28_100002_backfill_servers_notification_cells.php';
+    // The later Deploys category rewrites the same category checks, so it goes down first and up last.
+    $deployAlerts = require __DIR__.'/../../../../database/migrations/2026_12_15_140000_add_deploy_alerts.php';
     expect(DB::table('events')->whereNotNull('server_issue_id')->count())->toBe(1);
 
+    $deployAlerts->down();
     $backfill->down();
     $migration->down();
 
@@ -793,6 +796,7 @@ it('removes every server alert and the Servers category on the way down, and res
 
     $migration->up();
     $backfill->up();
+    $deployAlerts->up();
 
     expect(Schema::hasColumn('events', 'server_issue_id'))->toBeTrue()
         ->and(DB::table('notification_preferences')->where('category', 'servers')->where('destination_id', $channel)->value('mode'))->toBe('immediate');

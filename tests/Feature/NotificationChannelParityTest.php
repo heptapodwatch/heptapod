@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
+use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\Notifications\AlertMessage;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\AlertSeverity;
@@ -90,6 +91,11 @@ function parityMessages(): array
             'summaryParams' => [], 'siteId' => null, 'siteLabel' => 'Heptapod', 'siteUrl' => 'https://heptapod.example', 'checkType' => null, 'cause' => null,
             'link' => 'https://heptapod.example/system/health', 'systemFacts' => ['db-1 stopped reporting.'], 'server' => ['id' => 3, 'name' => 'db-1', 'url' => null]]),
             'en', 'UTC', 'Heptapod'],
+        // An outage that started during a deploy names it; a failed deploy has no check and links its site.
+        'attributed to a deploy' => [$alert(['deploy' => new DeployAttributionData(5, 'a1b2c3', 3)]), 'de', 'Europe/Berlin', 'Heptapod'],
+        'deploy failed' => [$alert(['titleKey' => 'deploys.alert.failed_title', 'titleParams' => ['site' => 'example.com', 'ref' => 'a1b2c3'],
+            'summaryKey' => 'deploys.alert.failed_summary', 'summaryParams' => ['ref' => 'a1b2c3'], 'checkType' => null,
+            'link' => 'https://heptapod.example/sites/7']), 'en', 'UTC', 'Heptapod'],
     ];
 }
 

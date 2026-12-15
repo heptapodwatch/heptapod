@@ -15,7 +15,7 @@ import {
 } from '@/components/monitoring';
 import { Sparkline } from '@/components/sparkline';
 import { siteStateLabel, statusLabels } from '@/lib/status';
-import { attentionChecks } from '@/lib/attention';
+import { attentionChecks, deployAttention } from '@/lib/attention';
 import { EntityLink } from '@/components/entity-link';
 import {
     ListTable,
@@ -48,6 +48,15 @@ export function useSiteSortColumns() {
         state: { header: t('Status'), sort: { key: 'status' } },
         name: { header: t('Site'), sort: { key: 'name' } },
         client_id: { header: t('Client'), sort: { key: 'client' } },
+        // The inventory only (Sites): a list of sites that need attention keeps its fixed order choices.
+        uptime: {
+            header: t('Uptime 30d'),
+            sort: { key: 'uptime', firstDirection: 'ascending' },
+        },
+        deploys: {
+            header: t('deploys.cadence_column'),
+            sort: { key: 'deploys', firstDirection: 'descending' },
+        },
     } satisfies Record<string, { header: string; sort: ListSort }>;
 }
 
@@ -210,6 +219,7 @@ const columnClass: Record<string, string> = {
     list_scores: 'hidden @[1000px]/table:table-cell @[1000px]/table:w-[104px]',
     response: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[108px]',
     uptime: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[128px] @[1100px]/table:max-w-[128px]',
+    deploys: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[104px]',
     checked_at: 'w-[118px]',
 };
 
@@ -229,9 +239,15 @@ export function SitesTable({
     empty,
     count,
     pagination,
+    deploys,
     ref,
 }: {
     sites: SiteDto[];
+    /**
+     * Deploys started in the last 30 days by site id (InstanceFeature::Deploys), only for sites that have any: the column
+     * shows only when a listed site is in it, and a site without deploys shows nothing.
+     */
+    deploys?: ReadonlyMap<number, number>;
     clients: Heptapod.Data.Ui.ClientData[];
     showClient?: boolean;
     /** The fixed columns of a list of sites that need attention (Status, a client): Status, Site, Client, Why, Uptime. */
@@ -256,6 +272,8 @@ export function SitesTable({
     // squeeze Site, Client and Why on every row.
     const scoresByDefault =
         sites.filter(hasListScoreCheck).length * 2 >= sites.length;
+    const deployCount = (site: SiteDto) => deploys?.get(site.id);
+    const showsDeploys = sites.some((site) => deployCount(site) !== undefined);
     const shows = (column: HideableSiteColumn) =>
         attention
             ? ['client_id', 'why', 'uptime'].includes(column)
@@ -272,6 +290,7 @@ export function SitesTable({
         ...(showsScores ? (['list_scores'] as const) : []),
         'response',
         'uptime',
+        ...(showsDeploys ? (['deploys'] as const) : []),
         'checked_at',
     ];
     const hasUptimeCheck = (site: SiteDto) =>
@@ -290,6 +309,12 @@ export function SitesTable({
         if (site.state === 'ok' || site.state === 'pending') return null;
         if (['maintenance', 'paused', 'disabled'].includes(site.state))
             return t(siteStateLabel(site));
+        // A failed or unfinished deploy heads the site page's Needs attention.
+        const deploy = deployAttention(site);
+        if (deploy)
+            return [t(`deploys.status.${deploy.status}`), deploy.ref]
+                .filter(Boolean)
+                .join(' · ');
         const check = attentionChecks(site, site.checks)[0];
         if (!check) return t('No reason recorded');
         return [
@@ -390,6 +415,7 @@ export function SitesTable({
             id: 'uptime',
             header: t('Uptime 30d'),
             title: t('30-day uptime'),
+            ...(attention ? {} : { sort: sortColumns.uptime.sort }),
             align: 'end',
             cell: (site) => (
                 <span
@@ -404,6 +430,21 @@ export function SitesTable({
                     {percentage(site)}
                 </span>
             ),
+        },
+        {
+            id: 'deploys',
+            header: t('deploys.cadence_column'),
+            title: t('deploys.cadence_column_title'),
+            sort: sortColumns.deploys.sort,
+            align: 'end',
+            cell: (site) => {
+                const count = deployCount(site);
+                return count === undefined ? null : (
+                    <span className="font-mono text-xs tabular-nums">
+                        {format.number(count)}
+                    </span>
+                );
+            },
         },
         {
             id: 'checked_at',
@@ -491,6 +532,14 @@ export function SitesTable({
                     {percentage(site)}
                 </span>
             </span>
+            {shows('deploys') && deployCount(site) !== undefined && (
+                <span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+                    {t('deploys.cadence', {
+                        count: deployCount(site),
+                        formattedCount: format.number(deployCount(site) ?? 0),
+                    })}
+                </span>
+            )}
             {shows('list_scores') && hasListScoreCheck(site) && (
                 <span className="flex w-full items-center justify-between gap-2 text-xs">
                     <span className="text-muted-foreground">

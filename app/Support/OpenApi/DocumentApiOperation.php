@@ -31,6 +31,9 @@ use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
  */
 final class DocumentApiOperation implements OperationTransformer
 {
+    /** A requestBodies() key marking a body the client may leave out; it is dropped from the served schema. */
+    public const string OptionalBody = 'x-optional-body';
+
     /** @var array<string, true> leaf resolutions, component overrides and per-operation declarations applied in this process */
     public static array $applied = [];
 
@@ -99,7 +102,13 @@ final class DocumentApiOperation implements OperationTransformer
         $body = ApiContract::requestBodies()[$name] ?? null;
         if ($body !== null) {
             self::$applied['requestBodies:'.$name] = true;
-            $operation->requestBodyObject = RequestBodyObject::make()->setContent('application/json', RawSchema::schema($body))->required();
+            // A body marked optional may be left out entirely (a deploy finish defaults to succeeded); the mark is not schema.
+            $optional = ($body[self::OptionalBody] ?? false) === true;
+            unset($body[self::OptionalBody]);
+            $operation->requestBodyObject = RequestBodyObject::make()->setContent('application/json', RawSchema::schema($body));
+            if (! $optional) {
+                $operation->requestBodyObject->required();
+            }
         }
 
         $errorCodes = [];

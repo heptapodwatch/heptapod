@@ -98,6 +98,8 @@ pub struct DbResultRecorder {
     raw_retention_days: i64,
     live: LiveSignalPublisher,
     availability: CheckTypeAvailability,
+    /// `HEPTAPOD_DEPLOYS_ENABLED`: below the Owner toggle (`settings` features.deploys), as `InstanceFeature::Deploys`.
+    deploys_enabled: bool,
 }
 
 impl std::fmt::Debug for DbResultRecorder {
@@ -122,7 +124,15 @@ impl DbResultRecorder {
             raw_retention_days: raw_retention_days.max(1),
             live,
             availability,
+            deploys_enabled: false,
         }
+    }
+
+    /// Lets a passing uptime run end the site's start-only deploys ([`end_deploys_from_checks`]).
+    #[must_use]
+    pub fn with_deploys_enabled(mut self, enabled: bool) -> Self {
+        self.deploys_enabled = enabled;
+        self
     }
 
     pub fn with_defaults(pool: PgPool, encrypter: LaravelEncrypter) -> Self {
@@ -994,6 +1004,14 @@ impl DbResultRecorder {
             }
         }
 
+        // 8b. A passing uptime run ends the site's start-only deploys that failed meanwhile (`EndDeploysFromChecks`).
+        if self.deploys_enabled
+            && check_key == CheckKey::Uptime
+            && outcome.result == RunResult::Succeeded
+        {
+            end_deploys_from_checks(&mut tx, site.id, check.id, run.ended_at).await?;
+        }
+
         // 9. Clear slot + fast confirming rerun for hourly/daily checks.
         let mut next_run_at = compute_cleared_next_run_at(&check, db_now, run.ended_at);
         let rerun_after = if check.interval_seconds >= 3600 {
@@ -1139,6 +1157,40 @@ impl DbResultRecorder {
 /// Post-commit equivalent of `WakeUptimeRecoveries::__invoke()`: flips pending recovery-waiting
 /// deliveries to `recovery_checks_ready` with `next_attempt_at = LEAST(next_attempt_at, now)`
 /// so the notification dispatcher picks them up immediately.
+/// PHP `EndDeploysFromChecks`: a passing uptime run ends each open start-only deploy of the site (`expects_finish`
+/// false, no end yet, grace maximum not passed) whose uptime check failed since the deploy started. Its grace ends a
+/// minute later, never later than it already does (`LEAST` against the row, so a finish committed meanwhile is never
+/// lengthened). Nothing while the Owner toggle `features.deploys` is off. Inside the recording transaction.
+pub async fn end_deploys_from_checks(
+    tx: &mut Transaction<'_, Postgres>,
+    site_id: i64,
+    uptime_check_id: i64,
+    passed_at: DateTime<Utc>,
+) -> Result<u64, DbError> {
+    let ended = sqlx::query(
+        r#"
+        UPDATE deploys d
+        SET finished_at = $3, end_source = 'heuristic', grace_until = LEAST(d.grace_until, $3 + interval '1 minute')
+        WHERE d.site_id = $1
+          AND d.grace_until >= $3
+          AND d.started_at <= $3
+          AND d.expects_finish = false
+          AND d.finished_at IS NULL
+          AND EXISTS (SELECT 1 FROM settings WHERE "group" = 'features' AND name = 'deploys' AND payload::jsonb = 'true'::jsonb)
+          AND EXISTS (
+              SELECT 1 FROM check_runs r
+              WHERE r.check_id = $2 AND r.result = 'failed' AND r.ended_at >= d.started_at AND r.ended_at < $3
+          )
+        "#,
+    )
+    .bind(site_id)
+    .bind(uptime_check_id)
+    .bind(passed_at)
+    .execute(&mut **tx)
+    .await?;
+    Ok(ended.rows_affected())
+}
+
 pub async fn wake_uptime_recoveries(
     pool: &PgPool,
     check_id: i64,

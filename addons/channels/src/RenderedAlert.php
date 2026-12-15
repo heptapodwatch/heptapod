@@ -9,6 +9,7 @@ use Heptapod\Contracts\CheckHeadline;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
+use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\Notifications\AlertMessage;
 use Heptapod\Contracts\SummaryParameters;
 use Illuminate\Notifications\Notification;
@@ -148,6 +149,10 @@ final class RenderedAlert extends Notification
         $lines = [$this->message->cause === 'errored' && str_starts_with($this->message->summaryKey, 'notifications.')
             ? $this->translate('notifications.check_error')
             : $this->translate($this->message->summaryKey, $params, $markdown)];
+        $deploy = $this->deployLine($markdown);
+        if ($deploy !== null) {
+            $lines[] = $deploy;
+        }
         if ($this->message->recoveredAt instanceof CarbonImmutable) {
             $lines[] = $this->translate('notifications.late_fold_context', [], $markdown);
         }
@@ -168,6 +173,18 @@ final class RenderedAlert extends Notification
         }
 
         return $lines;
+    }
+
+    /** "Started 3 min after deploy a1b2c3 began.": the deploy the incident started during or shortly after, as a fact. */
+    public function deployLine(bool $markdown = false): ?string
+    {
+        $deploy = $this->message->deploy;
+        if (! $deploy instanceof DeployAttributionData) {
+            return null;
+        }
+
+        return $deploy->ref === null ? $this->translate('deploys.attribution_unnamed', ['minutes' => $deploy->minutes], $markdown)
+            : $this->translate('deploys.attribution', ['minutes' => $deploy->minutes, 'ref' => $deploy->ref], $markdown);
     }
 
     private function durationLine(): string

@@ -18,6 +18,8 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
+use Heptapod\Contracts\DeployMarkerData;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\ListScore;
@@ -50,6 +52,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder as QueryBuilderBase;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -65,13 +68,13 @@ use Spatie\Tags\Tag;
  * @phpstan-type CheckRunProjection array{check_id: int, phase: value-of<RunPhase>, attempt_id: int|null, queue: string|null, queue_position: int|null, progress_n: int|null, progress_total: int|null, phase_label: string|null, started_at: string|null, actor: string|null, due_at: string|null, can_cancel: bool, requested_at: string|null, actor_id?: int|null, origin?: string|null}
  * @phpstan-type CheckStripProjection array{pending_recheck: bool, freshness_suppressed_by: value-of<FreshnessSuppression>|null, freshness_suppression_label_key: string|null, dependency_headline_key: string|null, not_fresh: bool, state: value-of<SiteStatus>, id: int, key: value-of<CheckKey>, label_key: string, enabled: bool, result: value-of<CheckResult>, open_incident_id: int|null, open_incident_started_at: string|null, summary: string|null, summary_params: array<string, string|int|float|bool|null>, checked_at: string|null, snoozed_until: string|null, unavailable_reason: string|null, run: CheckRunProjection|null, open_incident_requires_complete_recovery: bool, uptime_parent_incident_id: int|null, affected_checks: list<string>, held_after_recovery: bool, next_run_at: string|null, presentation: array<array-key, mixed>|null}
  * @phpstan-type SiteHistoryProjection array{site_id: int, uptime: float|null, response: array{start: string, step_seconds: int, values: list<int|null>, marks: list<array{slot: int, failure_count: int, error_count: int, warning_count: int, failure_status: value-of<BucketStatus>|null}>}}
- * @phpstan-type SiteRowProjection array{id: int, name: string, url: string, client_id: int, tags: list<string>, state: value-of<SiteStatus>, uptime: float|null, response: list<ResponsePointProjection>, checks: list<CheckStripProjection>, checked_at: string|null, identity: SiteIdentityProjection, list_scores: list<array{label_key: string, score: int}>}
+ * @phpstan-type SiteRowProjection array{id: int, name: string, url: string, client_id: int, tags: list<string>, state: value-of<SiteStatus>, uptime: float|null, response: list<ResponsePointProjection>, checks: list<CheckStripProjection>, checked_at: string|null, identity: SiteIdentityProjection, list_scores: list<array{label_key: string, score: int}>, deploy_attention: array<array-key, mixed>|null}
  */
 final readonly class SitesReader
 {
     private const int AdvisoryPackageLimit = 100;
 
-    public function __construct(private SitePolicy $policy, private SiteState $states, private ListResponseReader $history, private UptimeReader $uptime, private CauseSummary $summaries, private CheckRegistry $registry, private CheckRunsReader $checkRuns, private CheckRunPresentations $presentations, private CheckFreshness $freshness, private NoResultFreshness $noResultFreshness, private ListPaging $paging) {}
+    public function __construct(private SitePolicy $policy, private SiteState $states, private ListResponseReader $history, private UptimeReader $uptime, private CauseSummary $summaries, private CheckRegistry $registry, private CheckRunsReader $checkRuns, private CheckRunPresentations $presentations, private CheckFreshness $freshness, private NoResultFreshness $noResultFreshness, private ListPaging $paging, private DeployReader $deploys) {}
 
     /** @return Builder<Site> */
     public function projected(User $user, bool $includeArchived = false): Builder
@@ -185,6 +188,39 @@ final readonly class SitesReader
     /** The orders a sites list offers; a leading minus reverses one. */
     public const array Sorts = ['status', 'name', 'client', 'url'];
 
+    /** The site states whose 30-day uptime is no value to sort by: the list shows the state word there. */
+    private const array UptimeStatesWithoutRank = [SiteStatus::Disabled, SiteStatus::Paused, SiteStatus::Maintenance, SiteStatus::Pending];
+
+    /**
+     * By the 30-day uptime the list shows (UptimeReader::siteUptimeSql) over every filtered site, then the name. A site
+     * without one (no uptime check or result, Off, Paused, Maintenance, Pending) comes last in both directions.
+     *
+     * @param  Builder<Site>  $query
+     */
+    private function orderByUptime(Builder $query, bool $descending): void
+    {
+        $until = CarbonImmutable::now('UTC');
+        [$uptime, $bindings] = UptimeReader::siteUptimeSql('sites.id', $until->subDays(30), $until);
+        $states = implode(', ', array_fill(0, count(self::UptimeStatesWithoutRank), '?'));
+        $query->getQuery()->orderByRaw("CASE WHEN state IN ({$states}) THEN NULL ELSE {$uptime} END ".($descending ? 'DESC' : 'ASC').' NULLS LAST',
+            [...array_map(static fn (SiteStatus $status): string => $status->value, self::UptimeStatesWithoutRank), ...$bindings]);
+        $this->orderByName($query, false);
+    }
+
+    /**
+     * By the deploys started in the last DeployReader::CadenceDays (most first), then the name; a site without one comes last in both
+     * directions. An index-only (site_id, started_at) range per filtered site.
+     *
+     * @param  Builder<Site>  $query
+     */
+    private function orderByDeploys(Builder $query, bool $reversed): void
+    {
+        // `deploys` lists the most deploys first, as its column header first sorts (ListSort firstDirection); `-deploys` reverses.
+        $query->getQuery()->orderByRaw('(SELECT nullif(count(*), 0) FROM deploys d WHERE d.site_id = sites.id AND d.started_at > ?::timestamptz) '
+            .($reversed ? 'ASC' : 'DESC').' NULLS LAST', [CarbonImmutable::now('UTC')->subDays(DeployReader::CadenceDays)->format('Y-m-d H:i:s.uP')]);
+        $this->orderByName($query, false);
+    }
+
     /**
      * One page of the sites that need attention, as Status lists them: the Sites list's rows, order and page size, and
      * no filter but that one.
@@ -218,6 +254,11 @@ final readonly class SitesReader
      */
     public function page(User $user, ListFilters $filters): array
     {
+        // The Deploys 30d order exists only while its column does: deploys on, and some filtered site deployed lately.
+        $sort = $filters->parameter('sort');
+        if (is_string($sort) && ltrim($sort, '-') === 'deploys' && ! $this->anyRecentDeploys($user, $filters)) {
+            $filters = $filters->withParameter('sort', null);
+        }
         $read = fn (ListFilters $filters): LengthAwarePaginator => $this->paging->paginate($this->pageQuery($this->projected($user), $filters)->getEloquentBuilder(), 'sites', 'page');
         $page = $read($filters);
         $similar = $page->total() === 0 ? $filters->similar() : null;
@@ -232,6 +273,19 @@ final readonly class SitesReader
         return ['page' => $page, 'filters' => $filters];
     }
 
+    /** Whether a site the filters list started a deploy in the last DeployReader::CadenceDays; never while deploys are off. */
+    private function anyRecentDeploys(User $user, ListFilters $filters): bool
+    {
+        if (! InstanceFeature::Deploys->enabled()) {
+            return false;
+        }
+        $listed = $filters->query($this->projected($user))->getEloquentBuilder()->getQuery();
+        $listed->whereExists(static fn (QueryBuilderBase $deploys) => $deploys->selectRaw('1')->from('deploys')->whereColumn('deploys.site_id', 'sites.id')
+            ->where('deploys.started_at', '>', CarbonImmutable::now('UTC')->subDays(DeployReader::CadenceDays)->format('Y-m-d H:i:s.uP')));
+
+        return $listed->exists();
+    }
+
     /** @param Builder<Site> $query
      * @return QueryBuilder<Site>
      */
@@ -241,7 +295,8 @@ final readonly class SitesReader
         $sortStatus = $this->orderByStatus(...);
         $sortClient = $this->orderByClient(...);
         $builder = $filters->query($query)
-            ->allowedSorts(AllowedSort::callback('status', $sortStatus), AllowedSort::callback('name', $sortName), AllowedSort::callback('client', $sortClient), 'url')
+            ->allowedSorts(AllowedSort::callback('status', $sortStatus), AllowedSort::callback('name', $sortName), AllowedSort::callback('client', $sortClient), 'url',
+                AllowedSort::callback('uptime', $this->orderByUptime(...)), AllowedSort::callback('deploys', $this->orderByDeploys(...)))
             ->defaultSort(AllowedSort::callback('status', $sortStatus));
         $builder->getEloquentBuilder()->getQuery()->orderBy('sites.id');
 
@@ -343,6 +398,7 @@ final readonly class SitesReader
             $identity['icon_backing'] = SiteIconBacking::from($identity['icon_backing']);
             $row['identity'] = new SiteIdentityData(...$identity);
             $row['list_scores'] = array_map(static fn (array $score): ListScore => new ListScore(...$score), $row['list_scores']);
+            $row['deploy_attention'] = $row['deploy_attention'] === null ? null : DeployMarkerData::from($row['deploy_attention']);
 
             return new SiteRowData(...$row);
         }, $this->payloads($sites, $includeHistory, $includePresentations));
@@ -396,6 +452,7 @@ final readonly class SitesReader
     private function projectRows(EloquentCollection $sites, bool $includeHistory, bool $presentAll, FreshnessSnapshot $freshness, array $notFreshIds): array
     {
         $at = $freshness->at;
+        $deployAttention = $this->deploys->attention(array_values($sites->modelKeys()), $at);
         $incidentIds = [];
         foreach ($sites as $site) {
             foreach ($site->checks as $check) {
@@ -550,6 +607,7 @@ final readonly class SitesReader
                 'response' => $response, 'checks' => $strip, 'checked_at' => $this->timestamp($checkedAt),
                 'identity' => $fields['identity'],
                 'list_scores' => $listScores,
+                'deploy_attention' => isset($deployAttention[$site->id]) ? DeployReader::marker($deployAttention[$site->id], $fields['name'], $at)->toArray() : null,
             ];
         }
 

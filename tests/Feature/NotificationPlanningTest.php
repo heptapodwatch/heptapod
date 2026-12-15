@@ -346,7 +346,7 @@ it('gives invited Admins and Members the outage, failure and recovery defaults a
     $channel = NotificationDestination::query()->where('user_id', $user->id)->sole();
     expect($channel->account_mail)->toBeTrue()->and($channel->recipient_kind)->toBe(RecipientKind::User);
     expect(DB::table('notification_preferences')->where('destination_id', $channel->id)->orderBy('category')->pluck('mode', 'category')->all())
-        ->toBe(['changes' => 'off', 'check_error' => 'digest', 'expiring' => 'off', 'failure' => 'immediate', 'outage' => 'immediate',
+        ->toBe(['changes' => 'off', 'check_error' => 'digest', 'deploys' => 'immediate', 'expiring' => 'off', 'failure' => 'immediate', 'outage' => 'immediate',
             'recovery' => 'immediate', 'servers' => $servers, 'system' => $system, 'warning' => 'off']);
     expect(Invitation::query()->exists())->toBeFalse();
 })->with(['Admin' => ['Admin', 'off', 'immediate'], 'Member' => ['Member', 'off', 'off']]);

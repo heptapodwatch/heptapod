@@ -25,6 +25,8 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\DailyMetricHistoryProvider;
+use Heptapod\Contracts\DeployAttributionData;
+use Heptapod\Contracts\DeployMarkerData;
 use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\LatestRunEvidence;
@@ -264,6 +266,11 @@ final readonly class SiteDetailReader
             resume_at: Lazy::closure(static fn (): ?string => $storedSite->resume_at?->toIso8601String()),
             repositories: Lazy::closure(static fn (): array => SiteRepositoryData::forSite($siteId)),
             server: Lazy::closure(fn (): ?Data => $this->siteServers($user)?->ofSite($siteId)),
+            last_deploy: Lazy::closure(static function () use ($storedSite): ?DeployMarkerData {
+                $latest = app(DeployReader::class)->latest([$storedSite->id])[$storedSite->id] ?? null;
+
+                return $latest === null ? null : DeployReader::marker($latest, $storedSite->displayName(), CarbonImmutable::now('UTC'));
+            }),
         );
     }
 
@@ -445,6 +452,7 @@ final readonly class SiteDetailReader
                 && $getCheck()->latest_run_result === CheckResult::Failed && $getCheck()->isActive() && config('notifications.renotify_intervals_seconds') !== null
                 && Gate::forUser($user)->allows('snooze', $getCheck())),
             can_unsnooze: Lazy::closure(static fn (): bool => $isOpen() && $getIncident()->snoozed_until?->isFuture() === true && Gate::forUser($user)->allows('snooze', $getCheck())),
+            deploy_attribution: Lazy::closure(static fn (): ?DeployAttributionData => app(DeployReader::class)->attribution($getIncident()->site_id, $getIncident()->first_failure_at)),
         );
     }
 

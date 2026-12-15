@@ -50,12 +50,12 @@ final readonly class DispatchNotifications
     }
 
     public function handle(PlanNotificationEvent $plan, EmitIncidentReminders $reminders, EmitNotificationDigests $digests,
-        EmitMaintenanceCatchUps $catchUps, CompleteEngineOutcomes $outcomes, DeliveryHandOff $handOff): void
+        EmitMaintenanceCatchUps $catchUps, CompleteEngineOutcomes $outcomes, DeliveryHandOff $handOff, RecordDeployAlerts $deployAlerts): void
     {
         $started = hrtime(true);
         $continuation = $this->continuation;
         // A full batch or bounded housekeeping backlog continues at once; continuation passes resume only active sweeps.
-        while ($this->pass($plan, $reminders, $digests, $catchUps, $outcomes, $handOff, $continuation)) {
+        while ($this->pass($plan, $reminders, $digests, $catchUps, $outcomes, $handOff, $deployAlerts, $continuation)) {
             $continuation = true;
             if ((hrtime(true) - $started) / 1e9 >= self::PassBudgetSeconds) {
                 $handOff->wake();
@@ -67,7 +67,7 @@ final readonly class DispatchNotifications
 
     /** @return bool whether a batch was full or a sweep has more */
     private function pass(PlanNotificationEvent $plan, EmitIncidentReminders $reminders, EmitNotificationDigests $digests,
-        EmitMaintenanceCatchUps $catchUps, CompleteEngineOutcomes $outcomes, DeliveryHandOff $handOff, bool $continuation): bool
+        EmitMaintenanceCatchUps $catchUps, CompleteEngineOutcomes $outcomes, DeliveryHandOff $handOff, RecordDeployAlerts $deployAlerts, bool $continuation): bool
     {
         $failure = null;
         $isolated = static function (callable $step) use (&$failure): mixed {
@@ -116,6 +116,9 @@ final readonly class DispatchNotifications
         }
         $catchUpsMore = $isolated($catchUps) === true;
         $remindersMore = $isolated(fn (): bool => $reminders($continuation)) === true;
+        // A failed deploy that a deploy without a finish cleared (an end the engine found, a grace that passed) recovers
+        // here, before routing, so its recovery is routed in this pass.
+        $isolated(fn (): int => $deployAlerts->sweep());
         $events = Event::query();
         $events->getQuery()->whereNull('notification_routed_at')->orderBy('id')->limit(self::Batch);
         $unrouted = $events->get(['id']);

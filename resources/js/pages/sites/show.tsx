@@ -108,6 +108,7 @@ export default function SiteShow(page: SitePage) {
                   'repositories',
                   'can_manage',
                   'can_move',
+                  'last_deploy',
               ],
         (signal) =>
             signal.ids.site === page.header.id ||
@@ -365,6 +366,7 @@ export default function SiteShow(page: SitePage) {
                             runAllChecks={page.run_all_checks}
                             resumeAt={page.resume_at}
                             maintenance={page.maintenance}
+                            lastDeploy={page.last_deploy}
                             settingsHref={
                                 canManage || page.can_move
                                     ? siteSettings.url(site.id)

@@ -20,6 +20,7 @@ export const hideableSiteColumns = [
     ['list_scores', 'checks.lighthouse.label'],
     ['response', '24h response'],
     ['uptime', '30-day uptime'],
+    ['deploys', 'deploys.cadence_column_title'],
     ['checked_at', 'Last checked'],
 ] as const;
 export type HideableSiteColumn = (typeof hideableSiteColumns)[number][0];

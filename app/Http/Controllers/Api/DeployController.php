@@ -39,7 +39,7 @@ final class DeployController extends Controller
 
     public function store(#[CurrentUser] User $user, Request $request, DeployApi $api, StartDeploy $start, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
     {
-        /** @var array{site: int|string, ref?: string|null, version?: string|null, message?: string|null, grace_minutes?: int|null} $data */
+        /** @var array{site: int|string, ref?: string|null, version?: string|null, message?: string|null, grace_minutes?: int|null, expects_finish?: bool} $data */
         $data = Validator::make($request->all(), [
             'site' => ['required', 'max:255', static function (string $attribute, mixed $value, \Closure $fail): void {
                 if (! is_string($value) && ! is_int($value)) {
@@ -49,6 +49,7 @@ final class DeployController extends Controller
             'ref' => ['sometimes', 'nullable', 'string', 'max:255'], 'version' => ['sometimes', 'nullable', 'string', 'max:255'],
             'message' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'grace_minutes' => ['sometimes', 'nullable', 'integer', 'between:0,'.StartDeploy::MaxGraceMinutes],
+            'expects_finish' => ['sometimes', 'boolean:strict'],
         ])->validate();
         $site = $api->site($user, (string) $data['site']);
         Gate::authorize('update', $site);
@@ -57,10 +58,11 @@ final class DeployController extends Controller
         if ($ref !== null && $version !== null && $ref !== $version) {
             throw ValidationException::withMessages(['version' => __('api.conflicting_aliases')]);
         }
-        $effective = ['ref' => $ref ?? $version, 'message' => $data['message'] ?? null, 'grace_minutes' => $data['grace_minutes'] ?? null];
+        $effective = ['ref' => $ref ?? $version, 'message' => $data['message'] ?? null, 'grace_minutes' => $data['grace_minutes'] ?? null,
+            'expects_finish' => $data['expects_finish'] ?? false];
         $tokenId = $user->currentAccessToken()->id;
 
         return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'deploys.start', 'site:'.$site->id, $effective,
-            static fn (): JsonResponse => response()->json(DeployApi::body($start($site, $effective['ref'], $effective['message'], $effective['grace_minutes'], $tokenId)), 201)), $site);
+            static fn (): JsonResponse => response()->json(DeployApi::body($start($site, $effective['ref'], $effective['message'], $effective['grace_minutes'], $tokenId, $effective['expects_finish'])), 201)), $site);
     }
 }

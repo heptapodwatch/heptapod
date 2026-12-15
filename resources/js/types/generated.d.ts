@@ -855,6 +855,12 @@ readonly untrusted: Record<string, string>,
 readonly trusted: string[],
 readonly lists: Record<string, string[]>,
 };
+export type DeployAttributionData = {
+readonly deploy_id: number,
+readonly ref: string | null,
+readonly minutes: number,
+};
+export type DeployEndSource = 'finish' | 'heuristic';
 export type DeployMarkerData = {
 readonly id: number,
 readonly site_id: number,
@@ -863,7 +869,10 @@ readonly started_at: string,
 readonly finished_at: string | null,
 readonly ref: string | null,
 readonly message: string | null,
+readonly status: Heptapod.Contracts.DeployStatus | null,
+readonly end_source: Heptapod.Contracts.DeployEndSource | null,
 };
+export type DeployStatus = 'succeeded' | 'failed' | 'not_finished';
 export type DirectorySiteData = {
 readonly id: number,
 readonly name: string,
@@ -1662,6 +1671,7 @@ readonly timeline: Heptapod.Data.Ui.IncidentTimelineEntryData[],
 readonly expanded_notifications: Heptapod.Data.Ui.IncidentNotificationPageData | null,
 readonly can_snooze: boolean,
 readonly can_unsnooze: boolean,
+readonly deploy_attribution: Heptapod.Contracts.DeployAttributionData | null,
 };
 export type IncidentBriefData = {
 readonly id: number,
@@ -2290,6 +2300,7 @@ readonly can_move: boolean,
 readonly resume_at: string | null,
 readonly repositories: Heptapod.Data.Ui.SiteRepositoryData[],
 readonly server: Heptapod.Addons.Servers.Data.ServerRowData | null,
+readonly last_deploy: Heptapod.Contracts.DeployMarkerData | null,
 };
 export type SiteProbeData = {
 readonly final_url: string | null,
@@ -2326,6 +2337,7 @@ readonly checks: Heptapod.Data.Ui.CheckStripData[],
 readonly checked_at: string | null,
 readonly identity: Heptapod.Data.Ui.SiteIdentityData,
 readonly list_scores: Heptapod.Contracts.ListScore[],
+readonly deploy_attention: Heptapod.Contracts.DeployMarkerData | null,
 };
 export type SiteSettingsPageData = {
 readonly site: Heptapod.Data.Ui.SiteRowData,
@@ -2369,6 +2381,10 @@ readonly can_create: boolean,
 readonly tiles: Heptapod.Data.Ui.DashboardTilesData,
 readonly advisory_packages: Heptapod.Contracts.SecurityAdvisoryPackageData[],
 readonly more_advisory_packages: boolean,
+readonly site_deploys: {
+site_id: number,
+count: number,
+}[],
 };
 export type StatusPageData = {
 readonly sites: Heptapod.Data.Ui.SiteRowData[],
@@ -2509,7 +2525,7 @@ export type ImportSection = 'sites' | 'maintenance' | 'cron' | 'channels';
 export type IncidentCause = 'failed' | 'errored';
 export type IncidentResolutionReason = 'check_disabled' | 'site_paused' | 'site_deleted' | 'moved_to_client';
 export type IncidentType = 'site' | 'server' | 'system';
-export type NotificationCategory = 'outage' | 'failure' | 'check_error' | 'warning' | 'expiring' | 'recovery' | 'changes' | 'system' | 'servers' | 'report';
+export type NotificationCategory = 'outage' | 'failure' | 'check_error' | 'warning' | 'expiring' | 'recovery' | 'changes' | 'system' | 'servers' | 'deploys' | 'report';
 export type NotificationMode = 'immediate' | 'digest' | 'off';
 export type RecipientKind = 'team' | 'user' | 'client';
 export type ResponseTimeRange = '24h' | '7d' | '30d' | '90d' | '1y' | 'all';

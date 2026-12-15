@@ -42,6 +42,7 @@ export default function SitesIndex({
     tiles,
     advisory_packages,
     more_advisory_packages,
+    site_deploys,
 }: Heptapod.Data.Ui.SitesIndexPageData) {
     useLiveReload(
         ['state.changed'],
@@ -55,6 +56,7 @@ export default function SitesIndex({
             'tiles',
             'advisory_packages',
             'more_advisory_packages',
+            'site_deploys',
         ],
     );
     const { t } = useTranslation();
@@ -100,6 +102,7 @@ export default function SitesIndex({
                 only: [
                     'sites',
                     'sites_history',
+                    'site_deploys',
                     'sites_pagination',
                     'filters',
                     'sort',
@@ -182,7 +185,12 @@ export default function SitesIndex({
                             }
                             sort={
                                 <ListSortSelect
-                                    columns={Object.values(sortColumns)}
+                                    // Deploys 30d sorts only while its column shows: a listed site deployed lately.
+                                    columns={Object.values(sortColumns).filter(
+                                        (column) =>
+                                            column.sort.key !== 'deploys' ||
+                                            site_deploys.length > 0,
+                                    )}
                                     sort={currentSort}
                                     onSort={(sort) => visit({}, sort)}
                                 />
@@ -193,6 +201,7 @@ export default function SitesIndex({
                 <SitesList
                     sites={sites}
                     history={sites_history}
+                    deploys={site_deploys}
                     clients={clients}
                     pagination={sites_pagination}
                     hasFilters={hasFilters}
@@ -208,6 +217,7 @@ export default function SitesIndex({
 function SitesList({
     sites,
     history,
+    deploys,
     clients,
     pagination: latestPagination,
     hasFilters,
@@ -217,6 +227,7 @@ function SitesList({
 }: {
     sites: Heptapod.Data.Ui.SiteRowData[];
     history: Heptapod.Data.Ui.SiteHistoryData[];
+    deploys: Heptapod.Data.Ui.SitesIndexPageData['site_deploys'];
     clients: Heptapod.Data.Ui.ClientData[];
     pagination: Heptapod.Contracts.PaginationData;
     hasFilters: boolean;
@@ -226,20 +237,24 @@ function SitesList({
 }) {
     const { t } = useTranslation();
     const format = useFormat();
-    // Merged before buffering, so a held row keeps the history it was shown with.
+    // Merged before buffering, so a held row keeps the history and deploy count it was shown with.
     const rows = useMemo(() => {
         const byId = new Map(history.map((entry) => [entry.site_id, entry]));
+        const deployCount = new Map(
+            deploys.map((entry) => [entry.site_id, entry.count]),
+        );
         return sites.map((site) => {
             const entry = byId.get(site.id);
-            return entry
-                ? {
-                      ...site,
-                      uptime: entry.uptime,
-                      response: listResponsePoints(entry.response),
-                  }
-                : site;
+            return {
+                ...site,
+                ...(entry && {
+                    uptime: entry.uptime,
+                    response: listResponsePoints(entry.response),
+                }),
+                deployCount: deployCount.get(site.id),
+            };
         });
-    }, [sites, history]);
+    }, [sites, history, deploys]);
     const buffered = useBufferedPage(
         rows,
         latestPagination,
@@ -249,6 +264,18 @@ function SitesList({
         },
     );
     const pagination = buffered.pagination;
+    // From the buffered rows, so a held row keeps the count it was shown with.
+    const deployCounts = useMemo(
+        () =>
+            new Map(
+                buffered.rows.flatMap((site) =>
+                    site.deployCount === undefined
+                        ? []
+                        : [[site.id, site.deployCount] as const],
+                ),
+            ),
+        [buffered.rows],
+    );
     // Reorders, additions and removals wait behind "N new changes"; applying them moves the rows by FLIP.
     const { ref: rowsRef, flip } = useFlip<HTMLDivElement>();
     return (
@@ -260,6 +287,7 @@ function SitesList({
             <SitesTable
                 ref={rowsRef}
                 sites={buffered.rows}
+                deploys={deployCounts}
                 clients={clients}
                 // Status lists what needs attention with its reason; this list is the inventory with every other column.
                 whyByDefault={false}

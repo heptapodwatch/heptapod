@@ -46,6 +46,15 @@ pub struct AlertMailMessage {
     pub site_label: String,
     pub client_name: Option<String>,
     pub link: Option<String>,
+    /// `DeployAttributionData`: the deploy the incident started during or shortly after.
+    #[serde(default)]
+    pub deploy: Option<DeployAttribution>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DeployAttribution {
+    pub r#ref: Option<String>,
+    pub minutes: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -223,6 +232,24 @@ pub fn build_alert_mail(
             "emails.down_state",
             &params_of(&[("since", &since), ("id", &id)]),
         )?
+    };
+    // `RenderedAlert::deployLine()`, after the state as `AlertMailBuilder` appends it.
+    let state = match &message.deploy {
+        Some(deploy) => {
+            let minutes = deploy.minutes.to_string();
+            let line = match &deploy.r#ref {
+                Some(reference) => translate(
+                    "deploys.attribution",
+                    &params_of(&[("minutes", &minutes), ("ref", reference)]),
+                )?,
+                None => translate(
+                    "deploys.attribution_unnamed",
+                    &params_of(&[("minutes", &minutes)]),
+                )?,
+            };
+            format!("{state} · {line}")
+        }
+        None => state,
     };
     let none = Params::new();
     let preheader = if reminder {

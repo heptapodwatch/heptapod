@@ -378,6 +378,7 @@ $mailBuilders = [
     'addons/channels/src/AlertMailBuilder.php',
     'app/Actions/BuildAlertMailContext.php',
     'app/Contracts/Mail/AlertMailContext.php',
+    'app/Events/Notifications/DeployAlertMail.php',
     'app/Events/Notifications/CatchUpMail.php',
     'app/Events/Notifications/DigestMail.php',
     'app/Events/Notifications/MailRouting.php',

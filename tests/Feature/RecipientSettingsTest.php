@@ -157,10 +157,10 @@ it('creates team, own and client channels with the design defaults and refuses a
         ->and(NotificationDestination::query()->findOrFail($own)->user_id)->toBe($member->id);
     // Design 1.3: team hears everything except Changes, System and Servers; clients nothing; a Member's channel outages, failures and recoveries.
     // Check errors go to the daily digest on team and personal channels.
-    expect(recipientGrid($team))->toBe(['changes' => 'off', 'check_error' => 'digest', 'expiring' => 'immediate', 'failure' => 'immediate',
+    expect(recipientGrid($team))->toBe(['changes' => 'off', 'check_error' => 'digest', 'deploys' => 'immediate', 'expiring' => 'immediate', 'failure' => 'immediate',
         'outage' => 'immediate', 'recovery' => 'immediate', 'servers' => 'off', 'system' => 'off', 'warning' => 'immediate']);
     expect(array_unique(recipientGrid($clientChannel)))->toBe(['changes' => 'off']);
-    expect(recipientGrid($own))->toBe(['changes' => 'off', 'check_error' => 'digest', 'expiring' => 'off', 'failure' => 'immediate',
+    expect(recipientGrid($own))->toBe(['changes' => 'off', 'check_error' => 'digest', 'deploys' => 'immediate', 'expiring' => 'off', 'failure' => 'immediate',
         'outage' => 'immediate', 'recovery' => 'immediate', 'servers' => 'off', 'system' => 'off', 'warning' => 'off']);
 });
 

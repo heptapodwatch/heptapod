@@ -56,6 +56,10 @@ final class AlertMailBuilder
         $state = $recovered
             ? $alert->translate('emails.recovered_state', ['since' => $since, 'until' => $context->eventAt->setTimezone($context->timezone)->format('H:i T'), 'id' => $incidentId])
             : $alert->translate('emails.down_state', ['since' => $since, 'id' => $incidentId]);
+        $deploy = $alert->deployLine();
+        if ($deploy !== null) {
+            $state .= ' · '.$deploy;
+        }
 
         return new MailModel(
             locale: $alert->destinationLocale,
@@ -114,6 +118,10 @@ final class AlertMailBuilder
         }
         if ([...$presentation->changes, ...$presentation->details] !== []) {
             $meta .= ' · '.implode(' · ', array_map(fn (CheckRunPresentationPartData $part): string => $this->partText($part, $locale), [...$presentation->changes, ...$presentation->details]));
+        }
+        $deploy = $alert->deployLine();
+        if ($deploy !== null) {
+            $meta .= ' · '.$deploy;
         }
         $headline = $reason;
         if ($context->tone === MailTone::CheckError) {

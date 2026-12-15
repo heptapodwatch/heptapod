@@ -240,6 +240,19 @@ final readonly class ListFilters
         return $options;
     }
 
+    /** The same filters with one paging or sorting parameter replaced; null removes it (a list falls back to its default). */
+    public function withParameter(string $key, mixed $value): self
+    {
+        $validated = $this->validated;
+        if ($value === null) {
+            unset($validated[$key]);
+        } else {
+            $validated[$key] = $value;
+        }
+
+        return new self($this->definition, $validated, $this->similar, $this->searches);
+    }
+
     /** Paging and sorting are not rendered by the filter bar. */
     public function parameter(string $key): mixed
     {

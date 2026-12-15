@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Checks\Recording;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\EndDeploysFromChecks;
 use Heptapod\Actions\WakeUptimeRecoveries;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckPending;
@@ -282,6 +283,9 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
             LiveSignal::forSite($site, ['check' => $check->id]);
             if ($check->type === CheckKey::Uptime) {
                 DB::afterCommit(static fn () => app(WakeUptimeRecoveries::class)($check->id));
+                if ($outcome->result === RunResult::Succeeded) {
+                    app(EndDeploysFromChecks::class)($site->id, $check->id, $run->endedAt);
+                }
             }
 
             return new RecordedRun(true, $stored->id);

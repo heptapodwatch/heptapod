@@ -54,6 +54,17 @@ export function isSilenced(site: { state: SiteState }): boolean {
 }
 
 /**
+ * The deploy a site needs attention for (a failed one, or one that never finished), which heads its Needs attention and
+ * names its Why; none on a silenced site, or while deploys are off.
+ */
+export function deployAttention(site: {
+    state: SiteState;
+    deploy_attention: Heptapod.Contracts.DeployMarkerData | null;
+}): Heptapod.Contracts.DeployMarkerData | null {
+    return isSilenced(site) ? null : site.deploy_attention;
+}
+
+/**
  * What needs attention on a site, worst first: the one definition behind the site rail's group, the site page's Needs
  * attention and a site's Why on Status, Sites and a client.
  */

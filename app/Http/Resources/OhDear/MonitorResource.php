@@ -9,13 +9,17 @@ use Heptapod\Checks\FreshnessSnapshot;
 use Heptapod\Checks\History\RollupReader;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\ServersAccess;
 use Heptapod\Contracts\SiteServers;
 use Heptapod\Events\Notifications\EffectiveAlertSensitivity;
+use Heptapod\Http\DeployApi;
 use Heptapod\Models\Check;
+use Heptapod\Models\Deploy;
 use Heptapod\Models\Site;
 use Heptapod\Models\SiteRepository;
 use Heptapod\Models\User;
+use Heptapod\Queries\DeployReader;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -31,11 +35,30 @@ final class MonitorResource extends JsonResource
     /**
      * @param  array<int, float|null>|null  $responseTimes
      * @param  array<int, array{id: int, name: string}>|null  $servers  of servers(), for a page of monitors
+     * @param  array{latest: array<int, Deploy>, counts: array<int, int>}|array{}|null  $deploys  of deploys(), for a page of monitors
      */
     public function __construct(mixed $resource, private readonly ?array $responseTimes = null, private readonly ?FreshnessSnapshot $freshness = null,
-        private readonly ?array $servers = null)
+        private readonly ?array $servers = null, private readonly ?array $deploys = null)
     {
         parent::__construct($resource);
+    }
+
+    /**
+     * The newest deploy and the 30-day count by site id, for tokens with `deploys:read` while deploys are on; empty otherwise.
+     *
+     * @param  Collection<int, Site>  $sites
+     * @return array{latest: array<int, Deploy>, counts: array<int, int>}|array{}
+     */
+    public static function deploys(Request $request, Collection $sites): array
+    {
+        $user = $request->user();
+        if (! $user instanceof User || ! InstanceFeature::Deploys->enabled() || ! $user->tokenCan('deploys:read')) {
+            return [];
+        }
+        $ids = array_values($sites->map(static fn (Site $site): int => $site->id)->all());
+        $reader = app(DeployReader::class);
+
+        return ['latest' => $reader->latest($ids), 'counts' => $reader->recentCounts($ids, CarbonImmutable::now('UTC'))];
     }
 
     /**
@@ -125,6 +148,12 @@ final class MonitorResource extends JsonResource
         $server = ($this->servers ?? self::servers($request, collect([$site])))[$site->id] ?? null;
         if ($server !== null) {
             $data['server'] = $server;
+        }
+        $deploys = $this->deploys ?? self::deploys($request, collect([$site]));
+        if ($deploys !== []) {
+            $latest = $deploys['latest'][$site->id] ?? null;
+            $data['last_deploy'] = $latest === null ? null : DeployApi::body($latest);
+            $data['deploys_30d'] = $deploys['counts'][$site->id] ?? 0;
         }
         foreach ($checks as $check) {
             if (! in_array($check->type, [CheckKey::MixedContent, CheckKey::Cron], true)) {

@@ -1299,6 +1299,192 @@
                     "field_duration": "Total downtime"
                 }
             }
+        },
+        "attributed to a deploy": {
+            "human": {
+                "event_id": 42,
+                "severity": "down",
+                "cause": "failed",
+                "site_id": 7,
+                "site_label": "example.com",
+                "site_url": "https://example.com",
+                "check_type": "uptime",
+                "since": "2026-10-01T12:30:00+00:00",
+                "downtime_seconds": null,
+                "link": "https://heptapod.example/incidents/42",
+                "is_test": false,
+                "also_affected": [],
+                "rechecking": [],
+                "repositories": [],
+                "server": null,
+                "system": false,
+                "instance_name": "Heptapod",
+                "title": "example.com ist ausgefallen",
+                "title_markdown": "example.com ist ausgefallen",
+                "details": "Prüfung für example.com fehlgeschlagen.\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\nPrüfung: Erreichbarkeit\nWebsite: https://example.com\nSeit: 1. Okt 2026 14:30 CEST",
+                "details_markdown": "Prüfung für example.com fehlgeschlagen.\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\nPrüfung: Erreichbarkeit\nWebsite: https://example.com\nSeit: 1. Okt 2026 14:30 CEST",
+                "narrative": [
+                    "Prüfung für example.com fehlgeschlagen.",
+                    "Begann 3 Min. nach dem Start von Deployment a1b2c3."
+                ],
+                "headline": "Erreichbarkeit: Prüfung für example.com fehlgeschlagen.",
+                "changes": [],
+                "presentation_details": [],
+                "check_name": "Erreichbarkeit",
+                "check_line": "Prüfung: Erreichbarkeit",
+                "since_text": "1. Okt 2026 14:30 CEST",
+                "since_line": "Seit: 1. Okt 2026 14:30 CEST",
+                "duration": null,
+                "duration_line": null,
+                "labels": {
+                    "truncated": "… (gekürzt; vollständige Details ansehen)",
+                    "view": "Details ansehen",
+                    "open_incident": "Störung öffnen",
+                    "open_site": "Website öffnen",
+                    "field_check": "Prüfung",
+                    "field_site": "Website",
+                    "field_since": "Seit",
+                    "field_duration": "Gesamte Ausfallzeit"
+                }
+            },
+            "machine": {
+                "event_id": 42,
+                "severity": "down",
+                "cause": "failed",
+                "site_id": 7,
+                "site_label": "example.com",
+                "site_url": "https://example.com",
+                "check_type": "uptime",
+                "since": "2026-10-01T12:30:00+00:00",
+                "downtime_seconds": null,
+                "link": "https://heptapod.example/incidents/42",
+                "is_test": false,
+                "also_affected": [],
+                "rechecking": [],
+                "repositories": [],
+                "server": null,
+                "system": false,
+                "instance_name": "Heptapod",
+                "title": "example.com ist ausgefallen",
+                "title_markdown": "example.com ist ausgefallen",
+                "details": "Prüfung für example.com fehlgeschlagen.\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\nPrüfung: uptime\nWebsite: https://example.com\nSeit: 2026-10-01T12:30:00+00:00",
+                "details_markdown": "Prüfung für example.com fehlgeschlagen.\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\nPrüfung: uptime\nWebsite: https://example.com\nSeit: 2026-10-01T12:30:00+00:00",
+                "narrative": [
+                    "Prüfung für example.com fehlgeschlagen.",
+                    "Begann 3 Min. nach dem Start von Deployment a1b2c3."
+                ],
+                "headline": "Erreichbarkeit: Prüfung für example.com fehlgeschlagen.",
+                "changes": [],
+                "presentation_details": [],
+                "check_name": "uptime",
+                "check_line": "Prüfung: uptime",
+                "since_text": "1. Okt 2026 14:30 CEST",
+                "since_line": "Seit: 1. Okt 2026 14:30 CEST",
+                "duration": null,
+                "duration_line": null,
+                "labels": {
+                    "truncated": "… (gekürzt; vollständige Details ansehen)",
+                    "view": "Details ansehen",
+                    "open_incident": "Störung öffnen",
+                    "open_site": "Website öffnen",
+                    "field_check": "Prüfung",
+                    "field_site": "Website",
+                    "field_since": "Seit",
+                    "field_duration": "Gesamte Ausfallzeit"
+                }
+            }
+        },
+        "deploy failed": {
+            "human": {
+                "event_id": 42,
+                "severity": "down",
+                "cause": "failed",
+                "site_id": 7,
+                "site_label": "example.com",
+                "site_url": "https://example.com",
+                "check_type": null,
+                "since": "2026-10-01T12:30:00+00:00",
+                "downtime_seconds": null,
+                "link": "https://heptapod.example/sites/7",
+                "is_test": false,
+                "also_affected": [],
+                "rechecking": [],
+                "repositories": [],
+                "server": null,
+                "system": false,
+                "instance_name": "Heptapod",
+                "title": "example.com: deploy a1b2c3 failed",
+                "title_markdown": "example.com: deploy a1b2c3 failed",
+                "details": "Deploy a1b2c3 failed.\nSite: https://example.com\nSince: Oct 1, 2026 12:30 PM UTC",
+                "details_markdown": "Deploy a1b2c3 failed.\nSite: https://example.com\nSince: Oct 1, 2026 12:30 PM UTC",
+                "narrative": [
+                    "Deploy a1b2c3 failed."
+                ],
+                "headline": "Deploy a1b2c3 failed.",
+                "changes": [],
+                "presentation_details": [],
+                "check_name": "Check",
+                "check_line": null,
+                "since_text": "Oct 1, 2026 12:30 PM UTC",
+                "since_line": "Since: Oct 1, 2026 12:30 PM UTC",
+                "duration": null,
+                "duration_line": null,
+                "labels": {
+                    "truncated": "… (shortened; view full details)",
+                    "view": "View details",
+                    "open_incident": "Open incident",
+                    "open_site": "Open site",
+                    "field_check": "Check",
+                    "field_site": "Site",
+                    "field_since": "Since",
+                    "field_duration": "Total downtime"
+                }
+            },
+            "machine": {
+                "event_id": 42,
+                "severity": "down",
+                "cause": "failed",
+                "site_id": 7,
+                "site_label": "example.com",
+                "site_url": "https://example.com",
+                "check_type": null,
+                "since": "2026-10-01T12:30:00+00:00",
+                "downtime_seconds": null,
+                "link": "https://heptapod.example/sites/7",
+                "is_test": false,
+                "also_affected": [],
+                "rechecking": [],
+                "repositories": [],
+                "server": null,
+                "system": false,
+                "instance_name": "Heptapod",
+                "title": "example.com: deploy a1b2c3 failed",
+                "title_markdown": "example.com: deploy a1b2c3 failed",
+                "details": "Deploy a1b2c3 failed.\nSite: https://example.com\nSince: 2026-10-01T12:30:00+00:00",
+                "details_markdown": "Deploy a1b2c3 failed.\nSite: https://example.com\nSince: 2026-10-01T12:30:00+00:00",
+                "narrative": [
+                    "Deploy a1b2c3 failed."
+                ],
+                "headline": "Deploy a1b2c3 failed.",
+                "changes": [],
+                "presentation_details": [],
+                "check_name": "Check",
+                "check_line": null,
+                "since_text": "Oct 1, 2026 12:30 PM UTC",
+                "since_line": "Since: Oct 1, 2026 12:30 PM UTC",
+                "duration": null,
+                "duration_line": null,
+                "labels": {
+                    "truncated": "… (shortened; view full details)",
+                    "view": "View details",
+                    "open_incident": "Open incident",
+                    "open_site": "Open site",
+                    "field_check": "Check",
+                    "field_site": "Site",
+                    "field_since": "Since",
+                    "field_duration": "Total downtime"
+                }
+            }
         }
     },
     "requests": [
@@ -1543,6 +1729,46 @@
             }
         },
         {
+            "channel": "slack",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://slack.com/api/chat.postMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer xoxb-parity-token"
+                    ]
+                ],
+                "body": "{\"channel\":\"C123\",\"text\":\"example.com ist ausgefallen\\nPr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: Erreichbarkeit\\nWebsite: <https:\\/\\/example.com|example.com>\\nSeit: 1. Okt 2026 14:30 CEST\\n<https:\\/\\/heptapod.example\\/incidents\\/42|St\\u00f6rung \\u00f6ffnen>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"example.com ist ausgefallen\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Pr\\u00fcfung*\\nErreichbarkeit\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Website*\\n<https:\\/\\/example.com|example.com>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Seit*\\n1. Okt 2026 14:30 CEST\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/heptapod.example\\/incidents\\/42|St\\u00f6rung \\u00f6ffnen>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Heptapod\"}]}],\"unfurl_links\":false,\"unfurl_media\":false,\"parse\":\"none\"}"
+            }
+        },
+        {
+            "channel": "slack",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://slack.com/api/chat.postMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer xoxb-parity-token"
+                    ]
+                ],
+                "body": "{\"channel\":\"C123\",\"text\":\"example.com: deploy a1b2c3 failed\\nDeploy a1b2c3 failed.\\nSite: <https:\\/\\/example.com|example.com>\\nSince: Oct 1, 2026 12:30 PM UTC\\n<https:\\/\\/heptapod.example\\/sites\\/7|View details>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"example.com: deploy a1b2c3 failed\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Deploy a1b2c3 failed.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Site*\\n<https:\\/\\/example.com|example.com>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Since*\\nOct 1, 2026 12:30 PM UTC\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/heptapod.example\\/sites\\/7|View details>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Heptapod\"}]}],\"unfurl_links\":false,\"unfurl_media\":false,\"parse\":\"none\"}"
+            }
+        },
+        {
             "channel": "slackWebhook",
             "alert": "failed",
             "idempotency_key": "42:9",
@@ -1732,6 +1958,38 @@
                     ]
                 ],
                 "body": "{\"text\":\"[System] Server db-1 is unreachable\\ndb-1 stopped reporting.\\n<https:\\/\\/heptapod.example\\/system\\/health|View details>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"[System] Server db-1 is unreachable\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"db-1 stopped reporting.\",\"verbatim\":true}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/heptapod.example\\/system\\/health|View details>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Heptapod\"}]}],\"unfurl_links\":false,\"unfurl_media\":false}"
+            }
+        },
+        {
+            "channel": "slackWebhook",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://hooks.slack.example/services/T0/B0/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"text\":\"example.com ist ausgefallen\\nPr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: Erreichbarkeit\\nWebsite: <https:\\/\\/example.com|example.com>\\nSeit: 1. Okt 2026 14:30 CEST\\n<https:\\/\\/heptapod.example\\/incidents\\/42|St\\u00f6rung \\u00f6ffnen>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"example.com ist ausgefallen\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Pr\\u00fcfung*\\nErreichbarkeit\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Website*\\n<https:\\/\\/example.com|example.com>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Seit*\\n1. Okt 2026 14:30 CEST\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/heptapod.example\\/incidents\\/42|St\\u00f6rung \\u00f6ffnen>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Heptapod\"}]}],\"unfurl_links\":false,\"unfurl_media\":false}"
+            }
+        },
+        {
+            "channel": "slackWebhook",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://hooks.slack.example/services/T0/B0/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"text\":\"example.com: deploy a1b2c3 failed\\nDeploy a1b2c3 failed.\\nSite: <https:\\/\\/example.com|example.com>\\nSince: Oct 1, 2026 12:30 PM UTC\\n<https:\\/\\/heptapod.example\\/sites\\/7|View details>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"example.com: deploy a1b2c3 failed\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"Deploy a1b2c3 failed.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Site*\\n<https:\\/\\/example.com|example.com>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Since*\\nOct 1, 2026 12:30 PM UTC\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<https:\\/\\/heptapod.example\\/sites\\/7|View details>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Heptapod\"}]}],\"unfurl_links\":false,\"unfurl_media\":false}"
             }
         },
         {
@@ -1975,6 +2233,46 @@
             }
         },
         {
+            "channel": "discord",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/channels/123/messages",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bot parity-bot-token"
+                    ]
+                ],
+                "body": "{\"content\":\"\",\"embeds\":[{\"title\":\"example.com ist ausgefallen\",\"description\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: Erreichbarkeit\\nWebsite: https:\\/\\/example.com\\nSeit: 1. Okt 2026 14:30 CEST\",\"url\":\"https:\\/\\/heptapod.example\\/incidents\\/42\",\"timestamp\":\"2026-10-01T12:30:00+00:00\"}],\"nonce\":\"79f30f0a5a10defb733d6603\",\"enforce_nonce\":true,\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
+            "channel": "discord",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/channels/123/messages",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bot parity-bot-token"
+                    ]
+                ],
+                "body": "{\"content\":\"\",\"embeds\":[{\"title\":\"example.com: deploy a1b2c3 failed\",\"description\":\"Deploy a1b2c3 failed.\\nSite: https:\\/\\/example.com\\nSince: Oct 1, 2026 12:30 PM UTC\",\"url\":\"https:\\/\\/heptapod.example\\/sites\\/7\",\"timestamp\":\"2026-10-01T12:30:00+00:00\"}],\"nonce\":\"79f30f0a5a10defb733d6603\",\"enforce_nonce\":true,\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
             "channel": "discordWebhook",
             "alert": "failed",
             "idempotency_key": "42:9",
@@ -2164,6 +2462,38 @@
                     ]
                 ],
                 "body": "{\"embeds\":[{\"title\":\"[System] Server db-1 is unreachable\",\"description\":\"db-1 stopped reporting.\",\"url\":\"https:\\/\\/heptapod.example\\/system\\/health\",\"timestamp\":\"2026-10-01T12:30:00+00:00\"}],\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
+            "channel": "discordWebhook",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/webhooks/123456789/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"embeds\":[{\"title\":\"example.com ist ausgefallen\",\"description\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: Erreichbarkeit\\nWebsite: https:\\/\\/example.com\\nSeit: 1. Okt 2026 14:30 CEST\",\"url\":\"https:\\/\\/heptapod.example\\/incidents\\/42\",\"timestamp\":\"2026-10-01T12:30:00+00:00\"}],\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
+            "channel": "discordWebhook",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/webhooks/123456789/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"embeds\":[{\"title\":\"example.com: deploy a1b2c3 failed\",\"description\":\"Deploy a1b2c3 failed.\\nSite: https:\\/\\/example.com\\nSince: Oct 1, 2026 12:30 PM UTC\",\"url\":\"https:\\/\\/heptapod.example\\/sites\\/7\",\"timestamp\":\"2026-10-01T12:30:00+00:00\"}],\"allowed_mentions\":{\"parse\":[]}}"
             }
         },
         {
@@ -2359,6 +2689,38 @@
             }
         },
         {
+            "channel": "googleChat",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://chat.googleapis.com/v1/spaces/AAA/messages?key=parity-key&token=parity-token",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"cardsV2\":[{\"cardId\":\"heptapod-alert\",\"card\":{\"header\":{\"title\":\"example.com ist ausgefallen\"},\"sections\":[{\"widgets\":[{\"textParagraph\":{\"text\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.<br>\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.<br>\\nPr\\u00fcfung: Erreichbarkeit<br>\\nWebsite: https:\\/\\/example.com<br>\\nSeit: 1. Okt 2026 14:30 CEST\"}},{\"buttonList\":{\"buttons\":[{\"text\":\"Details ansehen\",\"onClick\":{\"openLink\":{\"url\":\"https:\\/\\/heptapod.example\\/incidents\\/42\"}}}]}}]}]}}]}"
+            }
+        },
+        {
+            "channel": "googleChat",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://chat.googleapis.com/v1/spaces/AAA/messages?key=parity-key&token=parity-token",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"cardsV2\":[{\"cardId\":\"heptapod-alert\",\"card\":{\"header\":{\"title\":\"example.com: deploy a1b2c3 failed\"},\"sections\":[{\"widgets\":[{\"textParagraph\":{\"text\":\"Deploy a1b2c3 failed.<br>\\nSite: https:\\/\\/example.com<br>\\nSince: Oct 1, 2026 12:30 PM UTC\"}},{\"buttonList\":{\"buttons\":[{\"text\":\"View details\",\"onClick\":{\"openLink\":{\"url\":\"https:\\/\\/heptapod.example\\/sites\\/7\"}}}]}}]}]}}]}"
+            }
+        },
+        {
             "channel": "microsoftTeams",
             "alert": "failed",
             "idempotency_key": "42:9",
@@ -2548,6 +2910,38 @@
                     ]
                 ],
                 "body": "{\"type\":\"message\",\"attachments\":[{\"contentType\":\"application\\/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{\"$schema\":\"http:\\/\\/adaptivecards.io\\/schemas\\/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.5\",\"body\":[{\"type\":\"TextBlock\",\"wrap\":true,\"style\":\"heading\",\"text\":\"[System] Server db-1 is unreachable\",\"weight\":\"bolder\",\"size\":\"large\"},{\"type\":\"TextBlock\",\"wrap\":true,\"text\":\"db-1 stopped reporting.\"}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"View details\",\"url\":\"https:\\/\\/heptapod.example\\/system\\/health\"}]}}]}"
+            }
+        },
+        {
+            "channel": "microsoftTeams",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://teams.example/workflows/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"type\":\"message\",\"attachments\":[{\"contentType\":\"application\\/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{\"$schema\":\"http:\\/\\/adaptivecards.io\\/schemas\\/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.5\",\"body\":[{\"type\":\"TextBlock\",\"wrap\":true,\"style\":\"heading\",\"text\":\"example.com ist ausgefallen\",\"weight\":\"bolder\",\"size\":\"large\"},{\"type\":\"TextBlock\",\"wrap\":true,\"text\":\"Prüfung für example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPrüfung: Erreichbarkeit\\nWebsite: https:\\/\\/example.com\\nSeit: 1. Okt 2026 14:30 CEST\"}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"Details ansehen\",\"url\":\"https:\\/\\/heptapod.example\\/incidents\\/42\"}]}}]}"
+            }
+        },
+        {
+            "channel": "microsoftTeams",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://teams.example/workflows/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"type\":\"message\",\"attachments\":[{\"contentType\":\"application\\/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{\"$schema\":\"http:\\/\\/adaptivecards.io\\/schemas\\/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.5\",\"body\":[{\"type\":\"TextBlock\",\"wrap\":true,\"style\":\"heading\",\"text\":\"example.com: deploy a1b2c3 failed\",\"weight\":\"bolder\",\"size\":\"large\"},{\"type\":\"TextBlock\",\"wrap\":true,\"text\":\"Deploy a1b2c3 failed.\\nSite: https:\\/\\/example.com\\nSince: Oct 1, 2026 12:30 PM UTC\"}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"View details\",\"url\":\"https:\\/\\/heptapod.example\\/sites\\/7\"}]}}]}"
             }
         },
         {
@@ -2791,6 +3185,46 @@
             }
         },
         {
+            "channel": "ntfy",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://ntfy.example",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer tk_parity"
+                    ]
+                ],
+                "body": "{\"topic\":\"parity-topic\",\"title\":\"example.com ist ausgefallen\",\"message\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: Erreichbarkeit\\nWebsite: https:\\/\\/example.com\\nSeit: 1. Okt 2026 14:30 CEST\",\"click\":\"https:\\/\\/heptapod.example\\/incidents\\/42\"}"
+            }
+        },
+        {
+            "channel": "ntfy",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://ntfy.example",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer tk_parity"
+                    ]
+                ],
+                "body": "{\"topic\":\"parity-topic\",\"title\":\"example.com: deploy a1b2c3 failed\",\"message\":\"Deploy a1b2c3 failed.\\nSite: https:\\/\\/example.com\\nSince: Oct 1, 2026 12:30 PM UTC\",\"click\":\"https:\\/\\/heptapod.example\\/sites\\/7\"}"
+            }
+        },
+        {
             "channel": "pushover",
             "alert": "failed",
             "idempotency_key": "42:9",
@@ -2983,6 +3417,38 @@
             }
         },
         {
+            "channel": "pushover",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://api.pushover.net/1/messages.json",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "multipart/form-data; boundary=heptapod-parity-boundary"
+                    ]
+                ],
+                "body": "--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"token\"\r\nContent-Length: 16\r\n\r\nparity-app-token\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"user\"\r\nContent-Length: 30\r\n\r\nuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"title\"\r\nContent-Length: 27\r\n\r\nexample.com ist ausgefallen\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\nContent-Length: 176\r\n\r\nPrüfung für example.com fehlgeschlagen.\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\nPrüfung: Erreichbarkeit\nWebsite: https://example.com\nSeit: 1. Okt 2026 14:30 CEST\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"url\"\r\nContent-Length: 37\r\n\r\nhttps://heptapod.example/incidents/42\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"url_title\"\r\nContent-Length: 15\r\n\r\nDetails ansehen\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"html\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"monospace\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-parity-boundary--\r\n"
+            }
+        },
+        {
+            "channel": "pushover",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://api.pushover.net/1/messages.json",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "multipart/form-data; boundary=heptapod-parity-boundary"
+                    ]
+                ],
+                "body": "--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"token\"\r\nContent-Length: 16\r\n\r\nparity-app-token\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"user\"\r\nContent-Length: 30\r\n\r\nuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"title\"\r\nContent-Length: 33\r\n\r\nexample.com: deploy a1b2c3 failed\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\nContent-Length: 79\r\n\r\nDeploy a1b2c3 failed.\nSite: https://example.com\nSince: Oct 1, 2026 12:30 PM UTC\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"url\"\r\nContent-Length: 32\r\n\r\nhttps://heptapod.example/sites/7\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"url_title\"\r\nContent-Length: 12\r\n\r\nView details\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"html\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-parity-boundary\r\nContent-Disposition: form-data; name=\"monospace\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-parity-boundary--\r\n"
+            }
+        },
+        {
             "channel": "telegram",
             "alert": "failed",
             "idempotency_key": "42:9",
@@ -3172,6 +3638,38 @@
                     ]
                 ],
                 "body": "text=%5BSystem%5D+Server+db-1+is+unreachable%0Adb-1+stopped+reporting.%0Ahttps%3A%2F%2Fheptapod.example%2Fsystem%2Fhealth&chat_id=-100123"
+            }
+        },
+        {
+            "channel": "telegram",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://api.telegram.org/bot123:parity-bot/sendMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/x-www-form-urlencoded"
+                    ]
+                ],
+                "body": "text=example.com+ist+ausgefallen%0APr%C3%BCfung+f%C3%BCr+example.com+fehlgeschlagen.%0ABegann+3+Min.+nach+dem+Start+von+Deployment+a1b2c3.%0APr%C3%BCfung%3A+Erreichbarkeit%0AWebsite%3A+https%3A%2F%2Fexample.com%0ASeit%3A+1.+Okt+2026+14%3A30+CEST%0Ahttps%3A%2F%2Fheptapod.example%2Fincidents%2F42&chat_id=-100123"
+            }
+        },
+        {
+            "channel": "telegram",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://api.telegram.org/bot123:parity-bot/sendMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/x-www-form-urlencoded"
+                    ]
+                ],
+                "body": "text=example.com%3A+deploy+a1b2c3+failed%0ADeploy+a1b2c3+failed.%0ASite%3A+https%3A%2F%2Fexample.com%0ASince%3A+Oct+1%2C+2026+12%3A30+PM+UTC%0Ahttps%3A%2F%2Fheptapod.example%2Fsites%2F7&chat_id=-100123"
             }
         },
         {
@@ -3692,6 +4190,86 @@
                     ]
                 ],
                 "body": "{\"event_id\":42,\"destination_id\":9,\"severity\":\"down\",\"cause\":null,\"title\":\"[System] Server db-1 is unreachable\",\"summary\":\"db-1 stopped reporting.\",\"headline\":\"db-1 stopped reporting.\",\"changes\":[],\"details\":[],\"site_id\":null,\"site_label\":null,\"site_url\":null,\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-01T12:30:00+00:00\",\"downtime_seconds\":null,\"link\":\"https:\\/\\/heptapod.example\\/system\\/health\",\"is_test\":false,\"repositories\":[],\"server\":{\"id\":3,\"name\":\"db-1\",\"url\":null}}"
+            }
+        },
+        {
+            "channel": "webhook",
+            "alert": "attributed to a deploy",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://receiver.example/hook?source=heptapod",
+                "headers": [
+                    [
+                        "X-Receiver-Token",
+                        "receiver-parity-value"
+                    ],
+                    [
+                        "Authorization",
+                        "Basic cGFyaXR5"
+                    ],
+                    [
+                        "X-Heptapod-Timestamp",
+                        "1793351700"
+                    ],
+                    [
+                        "Signature",
+                        "98d7bb746898cf9bd81752e7a303d61a187c1c19f7814f82b23c9f0c3186a00a"
+                    ],
+                    [
+                        "X-Heptapod-Delivery",
+                        "42:9"
+                    ],
+                    [
+                        "Idempotency-Key",
+                        "42:9"
+                    ],
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"event_id\":42,\"destination_id\":9,\"severity\":\"down\",\"cause\":\"failed\",\"title\":\"example.com ist ausgefallen\",\"summary\":\"Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\\nBegann 3 Min. nach dem Start von Deployment a1b2c3.\\nPr\\u00fcfung: uptime\\nWebsite: https:\\/\\/example.com\\nSeit: 2026-10-01T12:30:00+00:00\",\"headline\":\"Erreichbarkeit: Pr\\u00fcfung f\\u00fcr example.com fehlgeschlagen.\",\"changes\":[],\"details\":[],\"site_id\":7,\"site_label\":\"example.com\",\"site_url\":\"https:\\/\\/example.com\",\"check_type\":\"uptime\",\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-01T12:30:00+00:00\",\"downtime_seconds\":null,\"link\":\"https:\\/\\/heptapod.example\\/incidents\\/42\",\"is_test\":false,\"repositories\":[]}"
+            }
+        },
+        {
+            "channel": "webhook",
+            "alert": "deploy failed",
+            "idempotency_key": "42:9",
+            "request": {
+                "method": "POST",
+                "url": "https://receiver.example/hook?source=heptapod",
+                "headers": [
+                    [
+                        "X-Receiver-Token",
+                        "receiver-parity-value"
+                    ],
+                    [
+                        "Authorization",
+                        "Basic cGFyaXR5"
+                    ],
+                    [
+                        "X-Heptapod-Timestamp",
+                        "1793351700"
+                    ],
+                    [
+                        "Signature",
+                        "00ea770d671d4b85a42d686d33987a9472dcd2f940986474a881641d743feaa5"
+                    ],
+                    [
+                        "X-Heptapod-Delivery",
+                        "42:9"
+                    ],
+                    [
+                        "Idempotency-Key",
+                        "42:9"
+                    ],
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"event_id\":42,\"destination_id\":9,\"severity\":\"down\",\"cause\":\"failed\",\"title\":\"example.com: deploy a1b2c3 failed\",\"summary\":\"Deploy a1b2c3 failed.\\nSite: https:\\/\\/example.com\\nSince: 2026-10-01T12:30:00+00:00\",\"headline\":\"Deploy a1b2c3 failed.\",\"changes\":[],\"details\":[],\"site_id\":7,\"site_label\":\"example.com\",\"site_url\":\"https:\\/\\/example.com\",\"check_type\":null,\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-01T12:30:00+00:00\",\"downtime_seconds\":null,\"link\":\"https:\\/\\/heptapod.example\\/sites\\/7\",\"is_test\":false,\"repositories\":[]}"
             }
         }
     ]

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Data\Ui;
 
+use Heptapod\Contracts\DeployMarkerData;
 use Heptapod\Contracts\ListScore;
 use Heptapod\Enums\SiteStatus;
 use Spatie\LaravelData\Data;
@@ -32,5 +33,7 @@ final class SiteRowData extends Data
         public readonly SiteIdentityData $identity,
         /** Scores of an enabled check that lists them (ListScoresProvider: Lighthouse); empty without a scored latest run. */
         public readonly array $list_scores = [],
+        /** The deploy the site needs attention for (InstanceFeature::Deploys): failed, or not finished; null otherwise and while off. */
+        public readonly ?DeployMarkerData $deploy_attention = null,
     ) {}
 }

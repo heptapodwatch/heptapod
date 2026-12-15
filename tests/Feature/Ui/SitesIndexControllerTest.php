@@ -375,3 +375,42 @@ it('sorts sites by client display name, then site name, in both directions', fun
     expect($names('client'))->toBe(['Alpha / Äpfel AG', 'Beta / Äpfel AG', 'Gamma / Ohne Kunde', 'Alpha / Zebra GmbH'])
         ->and($names('-client'))->toBe(['Alpha / Zebra GmbH', 'Gamma / Ohne Kunde', 'Alpha / Äpfel AG', 'Beta / Äpfel AG']);
 });
+
+it('sorts every listed site by its 30-day uptime as the list shows it, sites without one last in both directions', function (): void {
+    $owner = User::factory()->owner()->create();
+    $uptimeSite = static function (string $name, array $site = [], bool $result = true): Check {
+        $site = Site::factory()->create(['friendly_name' => $name, 'created_at' => now()->subDays(60), ...$site]);
+
+        return Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'latest_run_result' => CheckResult::Succeeded,
+            'created_at' => now()->subDays(60), 'first_result_at' => $result ? now()->subDays(20) : null]);
+    };
+    $down = static fn (Check $check, int $daysAgo, int $minutes) => Incident::factory()->for($check)->create(['site_id' => $check->site_id,
+        'first_failure_at' => now()->subDays($daysAgo), 'opened_at' => now()->subDays($daysAgo), 'resolved_at' => now()->subDays($daysAgo)->addMinutes($minutes)]);
+    // Beta is down longest; Alpha's longer outage half overlaps a pause, which is not monitored time; Gamma never fails.
+    $alpha = $uptimeSite('Alpha');
+    $down($alpha, 5, 120);
+    DB::table('unmonitored_periods')->insert(['site_id' => $alpha->site_id, 'started_at' => now()->subDays(5)->addHour(), 'ended_at' => now()->subDays(5)->addHours(3)]);
+    $beta = $uptimeSite('Beta');
+    $down($beta, 3, 90);
+    $down($beta, 2, 30);
+    $uptimeSite('Gamma');
+    // No value: an uptime check without a result, a paused site with a result, a site without an uptime check.
+    $uptimeSite('Delta', result: false);
+    $uptimeSite('Epsilon', ['paused_at' => now()->subDay()]);
+    Check::factory()->for(Site::factory()->create(['friendly_name' => 'Zeta']))->create(['type' => CheckKey::Dns, 'latest_run_result' => CheckResult::Succeeded]);
+    $this->actingAs($owner);
+    $list = function (string $sort): array {
+        $props = $this->get('/sites?sort='.$sort)->assertOk()->inertiaProps();
+        $uptime = collect($props['sites_history'])->pluck('uptime', 'site_id');
+
+        return array_map(static fn (array $site): array => [$site['name'], $uptime[$site['id']] === null ? null : round($uptime[$site['id']], 4)], $props['sites']);
+    };
+
+    $ascending = $list('uptime');
+    expect(array_column($ascending, 0))->toBe(['Beta', 'Alpha', 'Gamma', 'Delta', 'Epsilon', 'Zeta'])
+        ->and(array_column($list('-uptime'), 0))->toBe(['Gamma', 'Alpha', 'Beta', 'Delta', 'Epsilon', 'Zeta']);
+    // The order follows the values the list shows (UptimeReader in PHP): Beta 2 h down of 20 days; Alpha 1 h of 20 days less
+    // its 2 h pause; Gamma 100 %.
+    expect(array_column(array_slice($ascending, 0, 3), 1))->toBe([round(100 * (1 - 7200 / 1728000), 4), round(100 * (1 - 3600 / 1720800), 4), 100.0])
+        ->and($this->get('/sites?sort=uptime')->inertiaProps('sort'))->toBe('uptime');
+});

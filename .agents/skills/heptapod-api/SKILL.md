@@ -110,11 +110,12 @@ Where deploys are switched on, an Owner or Admin token with `deploys:write` repo
 ```sh
 key="deploy-$(git rev-parse --short HEAD)"   # once per deploy; reuse on retries
 api -X POST -H "Idempotency-Key: $key" -H 'Content-Type: application/json' "$HEPTAPOD_URL/api/deploys" \
-    -d '{"site": "example.com", "ref": "a1b2c3", "message": "Release 2.4"}'
-api -X POST "$HEPTAPOD_URL/api/deploys/latest/finish?site=example.com"   # or /api/deploys/<id>/finish
+    -d '{"site": "example.com", "ref": "a1b2c3", "message": "Release 2.4", "expects_finish": true}'
+api -X POST -H 'Content-Type: application/json' "$HEPTAPOD_URL/api/deploys/latest/finish?site=example.com" \
+    -d '{"status": "succeeded"}'   # or "failed"; or /api/deploys/<id>/finish
 ```
 
-`site` is a monitor ID or a host name; a host name that matches several sites answers 422, then send the monitor ID. Finishing again changes nothing. `GET /api/deploys?site=…` (`deploys:read`) lists a site's deploys, newest first.
+`site` is a monitor ID or a host name; a host name that matches several sites answers 422, then send the monitor ID. Send `expects_finish: true` only when the script also finishes: without a finish by the grace end, the deploy shows as not finished. Finishing again changes nothing. `GET /api/deploys?site=…` (`deploys:read`) lists a site's deploys, newest first, with `status` and `end_source`; with `deploys:read`, monitors carry `last_deploy` and `deploys_30d`.
 
 ## Servers
 

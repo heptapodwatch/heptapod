@@ -6,6 +6,7 @@ namespace Heptapod\Contracts\Notifications;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckRunPresentationData;
+use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\Mail\AlertMailContext;
 use Heptapod\Contracts\Mail\MailModel;
 use Spatie\LaravelData\Attributes\Hidden;
@@ -61,6 +62,9 @@ final class AlertMessage extends Data
         public readonly ?CarbonImmutable $recoveredAt = null,
         #[Hidden, TypeScriptHidden]
         public readonly ?array $server = null,
+        /** The deploy the alert's incident started during or shortly after: a fact line, never a cause. */
+        #[Hidden, TypeScriptHidden]
+        public readonly ?DeployAttributionData $deploy = null,
     ) {
         if (! in_array($cause, ['failed', 'errored', null], true)) {
             throw new \InvalidArgumentException('Invalid alert cause.');

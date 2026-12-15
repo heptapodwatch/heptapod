@@ -168,6 +168,7 @@ export const sites: SiteDto[] = names.map((name, index) => {
         tags: [state === 'paused' ? 'staging' : 'production'],
         state,
         list_scores: [],
+        deploy_attention: null,
         identity: {
             icon_url: null,
             icon_backing: 'none',
@@ -1048,6 +1049,7 @@ export function sitesPageFixture(
         },
         advisory_packages: [],
         more_advisory_packages: false,
+        site_deploys: [],
     };
 }
 function schemaField(
@@ -1224,6 +1226,7 @@ export function incidentBlockFixture(
             can_unsnooze: false,
             alert_preview_available: false,
             opened_during_maintenance: false,
+            deploy_attribution: null,
         },
     };
 }

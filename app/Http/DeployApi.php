@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Heptapod\Http;
 
+use Carbon\CarbonImmutable;
+use Heptapod\Contracts\DeployStatus;
 use Heptapod\Models\Deploy;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /** What the deploy API controllers share: the site a request names, and a deploy as they return it. */
@@ -39,11 +44,21 @@ final readonly class DeployApi
         return $matches->firstOrFail();
     }
 
+    /** A finish's `status`: succeeded unless the deploy script says it failed. */
+    public static function finishStatus(Request $request): DeployStatus
+    {
+        /** @var array{status?: string} $data */
+        $data = Validator::make($request->all(), ['status' => ['sometimes', 'string', Rule::in([DeployStatus::Succeeded->value, DeployStatus::Failed->value])]])->validate();
+
+        return DeployStatus::from($data['status'] ?? DeployStatus::Succeeded->value);
+    }
+
     /** @return array<string, mixed> the Deploy component of DeploysApiDocument */
     public static function body(Deploy $deploy): array
     {
         return ['id' => $deploy->id, 'monitor_id' => $deploy->site_id, 'started_at' => $deploy->started_at->utc()->toIso8601String(),
             'finished_at' => $deploy->finished_at?->utc()->toIso8601String(), 'grace_until' => $deploy->grace_until->utc()->toIso8601String(),
-            'grace_minutes' => max(0, (int) ceil($deploy->started_at->diffInSeconds($deploy->grace_until) / 60)), 'ref' => $deploy->ref, 'message' => $deploy->message];
+            'grace_minutes' => max(0, (int) ceil($deploy->started_at->diffInSeconds($deploy->grace_until) / 60)), 'ref' => $deploy->ref, 'message' => $deploy->message,
+            'expects_finish' => $deploy->expects_finish, 'status' => $deploy->outcome(CarbonImmutable::now('UTC'))?->value, 'end_source' => $deploy->end_source?->value];
     }
 }

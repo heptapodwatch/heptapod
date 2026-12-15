@@ -52,25 +52,27 @@ Every channel has a grid of categories. Each category can be set to **Immediate*
 | Changes     | New broken links, DNS or certificate changes, lower scores, or faster responses. | Yes            |
 | System      | Heptapod itself needs attention: backups, mail delivery, or the scheduler.       | No             |
 | Servers     | A monitored [server](./servers.md) has a disk, memory, load, or reporting issue. | Yes            |
+| Deploys     | A reported [deploy](./deploys.md) failed, or a later deploy succeeded again.     | No             |
 
 Category availability depends on the channel scope and role:
 
 - **System** is available only on Owner and Admin account emails and on team channels. It is never offered on extra personal channels, client channels, or to Members.
 - Every Owner account email always receives **System** alerts, including during quiet hours or while paused. That row is locked on.
 - **Servers** is available only on Owner and Admin personal channels and on team channels set to **All sites**. It is never offered to clients, Members, or single-client team channels.
+- **Deploys** appears only while the experimental [deploys](./deploys.md) are on.
 
 ## Defaults
 
 New channels start with role-based defaults so urgent failures reach your team without flooding clients or inboxes with low-priority noise.
 
-| Channel                     | Immediate                                                     | Daily digest | Off                                |
-| --------------------------- | ------------------------------------------------------------- | ------------ | ---------------------------------- |
-| Team channel                | Outage, Failure, Warning, Expiring, Recovery                  | Check error  | Changes, System, Servers           |
-| First Owner's account email | Outage, Failure, Warning, Expiring, Recovery, System, Servers | Check error  | Changes                            |
-| Other Owners' account email | Outage, Failure, Recovery, System, Servers                    | Check error  | Warning, Expiring, Changes         |
-| Admin's account email       | Outage, Failure, Recovery, Servers                            | Check error  | Warning, Expiring, Changes, System |
-| Member's account email      | Outage, Failure, Recovery                                     | Check error  | Warning, Expiring, Changes         |
-| Client channel              | None                                                          | None         | All categories                     |
+| Channel                     | Immediate                                                              | Daily digest | Off                                |
+| --------------------------- | ---------------------------------------------------------------------- | ------------ | ---------------------------------- |
+| Team channel                | Outage, Failure, Warning, Expiring, Recovery, Deploys                  | Check error  | Changes, System, Servers           |
+| First Owner's account email | Outage, Failure, Warning, Expiring, Recovery, Deploys, System, Servers | Check error  | Changes                            |
+| Other Owners' account email | Outage, Failure, Recovery, Deploys, System, Servers                    | Check error  | Warning, Expiring, Changes         |
+| Admin's account email       | Outage, Failure, Recovery, Deploys, Servers                            | Check error  | Warning, Expiring, Changes, System |
+| Member's account email      | Outage, Failure, Recovery, Deploys                                     | Check error  | Warning, Expiring, Changes         |
+| Client channel              | None                                                                   | None         | All categories                     |
 
 Extra personal channels use the same starting defaults as your role, without the **System** category. Client channels never send automatic alerts until you turn a category on.
 

@@ -54,7 +54,8 @@ final class MonitorController extends Controller
         $times = MonitorResource::responseTimes($paginator->getCollection());
         $freshness = $noResultFreshness->snapshot($checks, CarbonImmutable::now('UTC'));
         $servers = MonitorResource::servers($request, $paginator->getCollection());
-        $paginator->setCollection($paginator->getCollection()->map(fn (Site $site): MonitorResource => new MonitorResource($site, $times, $freshness, $servers)));
+        $deploys = MonitorResource::deploys($request, $paginator->getCollection());
+        $paginator->setCollection($paginator->getCollection()->map(fn (Site $site): MonitorResource => new MonitorResource($site, $times, $freshness, $servers, $deploys)));
 
         return new PaginatedCollection($paginator, MonitorResource::class)->response($request);
     }
