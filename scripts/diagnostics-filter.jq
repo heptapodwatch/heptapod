@@ -12,7 +12,7 @@ def base: {timestamp: $at, container: $id, service: $service, stream: $mode};
 def job_class:
     if IN("Heptapod\\Jobs\\BroadcastLiveSignal", "Heptapod\\Jobs\\DispatchNotifications", "Heptapod\\Jobs\\RunBackupNow", "Heptapod\\Jobs\\RunCheck", "Heptapod\\Jobs\\SendNotification", "Heptapod\\Jobs\\TerminateLiveConnections") then . else null end;
 def job_uuid: if type == "string" and test("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$") then . else null end;
-def queue_name: if IN("checks-fast", "checks-crawl", "checks-browser", "notifications", "icons", "reports", "broadcasts") then . else null end;
+def queue_name: if IN("checks-fast", "checks-crawl", "checks-browser", "notifications", "mail", "icons", "reports", "broadcasts") then . else null end;
 def message_key:
     if type != "string" then null
     elif test("^Allowed memory size of [0-9]+ bytes exhausted \\(tried to allocate [0-9]+ bytes\\)$") then "php.memory_exhausted"
