@@ -14,7 +14,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Mail\EvidenceBlock;
 use Heptapod\Contracts\Mail\FactsBlock;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SummaryParameters;
 use Heptapod\Enums\NotificationCategory;
@@ -134,8 +133,7 @@ it('says in the warning mail that responses were slow', function (): void {
     $this->travel(1)->minutes();
     recordPerformanceRun($check, RunResult::Warning, 'performance.slow_responses', ['average' => 1325, 'slow_count' => 3, 'sample_count' => 20, 'slow_limit' => 5000]);
     $warning = Event::query()->where('check_id', $check->id)->where('to_result', CheckResult::Warning)->sole();
-    $mail = NotificationDestination::factory()->create(['channel' => 'mail', 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@performance.example'])]);
+    $mail = NotificationDestination::factory()->channel('mail', ['email' => 'ops@performance.example'])->create(['locale' => 'en']);
     $delivery = Delivery::query()->create(['event_id' => $warning->id, 'destination_id' => $mail->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
     app(SendNotificationDelivery::class)($delivery->id);

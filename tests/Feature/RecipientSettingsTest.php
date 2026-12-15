@@ -11,7 +11,6 @@ use Heptapod\Addons\Channels\CommunityChannel;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\ChannelType;
 use Heptapod\Contracts\Schema\Schema as ChannelSchema;
 use Heptapod\Enums\ClientScope;
@@ -395,8 +394,7 @@ it('refuses a client channel mute on another client and a mute on a site the act
     $clientChannel = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client->id, 'locale' => null]);
     $foreign = Site::factory()->create();
     $member = recipientUser('Member', ['client_scope' => ClientScope::Restricted]);
-    $memberHook = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::User, 'user_id' => $member->id, 'locale' => null,
-        'channel' => 'webhook', 'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(recipientWebhook()['config'])]);
+    $memberHook = NotificationDestination::factory()->channel('webhook', recipientWebhook()['config'])->create(['recipient_kind' => RecipientKind::User, 'user_id' => $member->id, 'locale' => null]);
 
     $this->actingAs($admin)->putJson(route('notification-channels.site-mutes.store', [$clientChannel, $foreign]))->assertUnprocessable();
     $this->actingAs($member)->putJson(route('notification-channels.site-mutes.store', [$memberHook, $foreign]))->assertNotFound();
@@ -524,8 +522,7 @@ it('counts every channel type in the incident timeline and lists repairs only to
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
     }
     $broken = notificationWebhook();
-    $own = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::User, 'user_id' => $member->id, 'locale' => null,
-        'channel' => 'webhook', 'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(recipientWebhook()['config'])]);
+    $own = NotificationDestination::factory()->channel('webhook', recipientWebhook()['config'])->create(['recipient_kind' => RecipientKind::User, 'user_id' => $member->id, 'locale' => null]);
     DB::table('notification_destinations')->whereIn('id', [$broken->id, $own->id])->update(['needs_attention' => true, 'enabled' => false,
         'attention_reason' => 'notifications.secret_too_short']);
 
@@ -718,13 +715,10 @@ it('commits preferences and site mutes atomically and rolls both back on refusal
     expect(DB::table('notification_site_mutes')->where('destination_id', $clientChannel->id)->count())->toBe(0);
 
     $member = recipientUser('Member', ['client_scope' => ClientScope::Restricted]);
-    $memberChannel = NotificationDestination::factory()->create([
+    $memberChannel = NotificationDestination::factory()->channel('webhook', recipientWebhook()['config'])->create([
         'recipient_kind' => RecipientKind::User,
         'user_id' => $member->id,
-        'locale' => null,
-        'channel' => 'webhook',
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(recipientWebhook()['config']),
-    ]);
+        'locale' => null]);
     $memberBefore = recipientGrid($memberChannel->id);
     $this->actingAs($member)->patchJson(route('notification-channels.update', $memberChannel), [
         'preferences' => ['warning' => 'digest'],

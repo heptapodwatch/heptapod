@@ -483,8 +483,7 @@ it('renders only actual incident mail for operators using the mail renderer', fu
     $settings = app(InstanceSettings::class);
     $settings->timezone = 'Europe/Berlin';
     $settings->save();
-    $destination = NotificationDestination::factory()->create(['label' => 'Berlin desk', 'locale' => 'de',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => $address])]);
+    $destination = NotificationDestination::factory()->channel('mail', ['email' => $address])->create(['label' => 'Berlin desk', 'locale' => 'de']);
     $second = NotificationDestination::factory()->create(['locale' => 'en']);
     $this->actingAs($owner)->get('/incidents/'.$incident->id.'/alerts/'.$event->id)->assertNotFound();
     Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $destination->id, 'state' => 'sent',

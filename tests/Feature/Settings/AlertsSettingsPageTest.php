@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\User;
 use Inertia\Testing\AssertableInertia;
 
 function alertsPageTeamChannel(): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['label' => 'Ops mailbox',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@agency.example'])]);
+    return NotificationDestination::factory()->channel('mail', ['email' => 'ops@agency.example'])->create(['label' => 'Ops mailbox']);
 }
 
 it('shows Owners and Admins the team channels beside their own and the team alert sensitivity', function (string $role): void {

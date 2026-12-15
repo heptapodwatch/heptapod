@@ -148,8 +148,7 @@ it('pauses saved plain-HTTP ntfy and Teams channels until an HTTPS address or a 
 
     // The Owner lists the host instead: saving the unchanged settings resumes the channel; a save before did not.
     config(['heptapod.outbound.delivery_private_hosts' => ['ntfy.lan', 'ntfy.office']]);
-    $office = NotificationDestination::factory()->create(['channel' => 'ntfy',
-        'config' => app(ChannelRegistry::class)->get('ntfy')->configSchema()->validateConfig(['server' => 'http://ntfy.office', 'topic' => 'alerts'])]);
+    $office = NotificationDestination::factory()->channel('ntfy', ['server' => 'http://ntfy.office', 'topic' => 'alerts'])->create();
     config(['heptapod.outbound.delivery_private_hosts' => ['ntfy.lan']]);
     $office->forceFill(['enabled' => false, 'needs_attention' => true, 'attention_reason' => 'notifications.needs_https'])->save();
     $this->patchJson(route('notification-channels.update', $office), ['label' => 'Office'])->assertOk();

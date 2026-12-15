@@ -13,7 +13,6 @@ use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Enums\RecipientKind;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
@@ -21,7 +20,6 @@ use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
-use Heptapod\Models\NotificationPreference;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
@@ -61,12 +59,7 @@ function clientMessageUser(string $role, array $attributes = []): User
 
 function clientMessageChannel(Client $client, string $address, array $attributes = []): NotificationDestination
 {
-    $channel = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client->id, 'user_id' => null,
-        'channel' => 'mail', 'label' => 'Office', 'locale' => null, 'enabled' => true, ...$attributes,
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => $address])]);
-    NotificationPreference::writeInitialGrid($channel->id, NotificationPreference::defaults(RecipientKind::Client));
-
-    return $channel;
+    return NotificationDestination::factory()->forClient($client, $address)->create($attributes);
 }
 
 /** A broken-links check with $count current findings on the client's site. */

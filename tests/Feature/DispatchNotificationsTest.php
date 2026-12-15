@@ -16,7 +16,6 @@ use Heptapod\Console\Commands\DispatchNotificationsCommand;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -512,8 +511,7 @@ it('renders the opened reminder recovered and digest email copy without internal
     $settings->save();
     $transport = new ArrayTransport;
     Mail::mailer()->setSymfonyTransport($transport);
-    $destination = NotificationDestination::factory()->create(['locale' => $locale, 'label' => 'Ops',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@example.test'])]);
+    $destination = NotificationDestination::factory()->channel('mail', ['email' => 'ops@example.test'])->create(['locale' => $locale, 'label' => 'Ops']);
     foreach (['site.down', 'site.recovered', 'check.warning'] as $type) {
         notificationRule($destination, $type, $type === 'check.warning' ? NotificationMode::Digest : NotificationMode::Immediate);
     }
@@ -568,9 +566,7 @@ it('renders failed check incidents separately from site outages through dispatch
     Mail::mailer()->setSymfonyTransport($transport);
     $destination = NotificationDestination::factory()->create(['locale' => $locale]);
     $webhook = notificationWebhook($locale);
-    $chat = NotificationDestination::factory()->create(['channel' => 'discord', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('discord')->configSchema()->validateConfig(['channel' => 'recovery-review', 'token' => 'private-discord-review-token']),
-    ]);
+    $chat = NotificationDestination::factory()->channel('discord', ['channel' => 'recovery-review', 'token' => 'private-discord-review-token'])->create(['locale' => $locale]);
     foreach (['site.down', 'site.recovered', 'check.failing', 'check.recovered'] as $key) {
         foreach ([$destination, $webhook, $chat] as $recipient) {
             notificationRule($recipient, $key);
@@ -887,8 +883,7 @@ it('sends one bounded digest for 120 long site labels with its full count omissi
     $this->travelTo(CarbonImmutable::parse('2026-10-01T07:00:00Z'));
     Http::preventStrayRequests();
     Http::fake(['https://api.telegram.org/botdigest-token/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
-    $destination = NotificationDestination::factory()->create(['channel' => 'telegram', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('telegram')->configSchema()->validateConfig(['chat_id' => '123', 'token' => 'digest-token'])]);
+    $destination = NotificationDestination::factory()->channel('telegram', ['chat_id' => '123', 'token' => 'digest-token'])->create(['locale' => $locale]);
     notificationRule($destination, 'check.warning', NotificationMode::Digest);
     for ($site = 0; $site < 120; $site++) {
         $check = Check::factory()->for(Site::factory()->state(['friendly_name' => 'Site '.$site.' '.str_repeat('Ä', 200)]))

@@ -85,8 +85,7 @@ beforeEach(function (): void {
 
 function channelOutcomeMailChannel(string $locale): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['label' => 'Golden inbox', 'channel' => 'mail', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@golden.example'])]);
+    return NotificationDestination::factory()->channel('mail', ['email' => 'ops@golden.example'])->create(['label' => 'Golden inbox', 'locale' => $locale]);
 }
 
 function channelOutcomeSite(string $path): Site
@@ -180,8 +179,7 @@ it('renders alert, catch-up, digest and test mail unchanged through the real sen
 /** @param array<string, mixed> $values */
 function channelOutcomeChannel(string $channel, array $values, string $locale = 'en'): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['label' => 'Outcome '.$channel, 'channel' => $channel, 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get($channel)->configSchema()->validateConfig($values)]);
+    return NotificationDestination::factory()->channel($channel, $values)->create(['label' => 'Outcome '.$channel, 'locale' => $locale]);
 }
 
 /** One real warning delivery on the channel, sent through the delivery job. */
@@ -395,8 +393,7 @@ it('links "Change notifications" to the settings page of the channel owner', fun
         'locale' => null, 'label' => 'Account', 'config' => new ValidatedConfig([], [])]);
     $site = channelOutcomeSite('link');
     $client = $site->client;
-    $office = NotificationDestination::factory()->create(['recipient_kind' => 'client', 'client_id' => $client->id, 'locale' => null, 'label' => 'Office',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'office@golden.example'])]);
+    $office = NotificationDestination::factory()->channel('mail', ['email' => 'office@golden.example'])->create(['recipient_kind' => 'client', 'client_id' => $client->id, 'locale' => null, 'label' => 'Office']);
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Performance]);
     foreach ([$account, $office, channelOutcomeMailChannel('en')] as $channel) {
         $event = Event::factory()->create(['check_id' => $check->id,

@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Events\Notifications\EngineDeliveryHandOff;
 use Heptapod\Models\Check;
@@ -58,8 +57,7 @@ function engineParityChannels(): array
 /** @param array<string, mixed> $values */
 function engineParityDestination(int $id, string $channel, array $values): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['id' => $id, 'label' => 'Parity '.$channel, 'channel' => $channel, 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get($channel)->configSchema()->validateConfig($values)]);
+    return NotificationDestination::factory()->channel($channel, $values)->create(['id' => $id, 'label' => 'Parity '.$channel, 'locale' => 'en']);
 }
 
 /** Approves the delivery as the engine receives it, then gives the row back so the PHP send can claim it the same way. */

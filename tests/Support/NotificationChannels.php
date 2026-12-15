@@ -27,9 +27,7 @@ use Illuminate\Support\Facades\Schema;
 /** Routing setup for notification tests: channels with a category grid, the shape production writes. */
 function notificationWebhook(string $locale = 'en'): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['channel' => 'webhook', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(['url' => 'https://receiver.test/alerts', 'secret' => 'private-webhook-secret']),
-    ]);
+    return NotificationDestination::factory()->channel('webhook', ['url' => 'https://receiver.test/alerts', 'secret' => 'private-webhook-secret'])->create(['locale' => $locale]);
 }
 
 /**

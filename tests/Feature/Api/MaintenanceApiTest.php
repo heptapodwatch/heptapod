@@ -8,7 +8,6 @@ use Heptapod\Actions\CreateMaintenanceWindow;
 use Heptapod\Actions\EmitMaintenanceCatchUps;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\SiteStatus;
@@ -114,10 +113,9 @@ it('catches up a still-failing monitor immediately when it leaves a shared windo
         'starts_local' => '2026-10-04 00:00', 'ends_local' => '2026-10-04 01:00',
         'timezone' => 'UTC', 'recurrence_type' => 'once',
     ]);
-    $destination = NotificationDestination::factory()->create(['channel' => 'webhook',
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig([
-            'url' => 'https://receiver.test/maintenance', 'secret' => 'maintenance-route-secret',
-        ])]);
+    $destination = NotificationDestination::factory()->channel('webhook', [
+        'url' => 'https://receiver.test/maintenance', 'secret' => 'maintenance-route-secret',
+    ])->create();
     DB::table('notification_preferences')->where('destination_id', $destination->id)->where('category', 'outage')->update(['mode' => 'immediate']);
     $at = CarbonImmutable::now('UTC');
     $claim = ClaimedRun::start($check, $at->subSecond());

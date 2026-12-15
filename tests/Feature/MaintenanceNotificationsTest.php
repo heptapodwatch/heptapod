@@ -17,7 +17,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryInbox;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -60,10 +59,9 @@ beforeEach(function (): void {
 
 function maintenanceDestination(): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['channel' => 'webhook',
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig([
-            'url' => 'https://receiver.test/maintenance', 'secret' => 'secret-for-maintenance',
-        ])]);
+    return NotificationDestination::factory()->channel('webhook', [
+        'url' => 'https://receiver.test/maintenance', 'secret' => 'secret-for-maintenance',
+    ])->create();
 }
 
 function maintenanceRule(NotificationDestination $destination, string $type): void
