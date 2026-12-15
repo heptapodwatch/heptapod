@@ -58,13 +58,9 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
 });
 
 it('queues every job and notification on a queue that exactly one worker pool consumes', function (): void {
-    // Parity references only tests queue; the Rust engine does their work in production (see their class comments).
-    // SendNotification needs no entry: it names no queue.
-    $parityReferences = ['app/Jobs/RunCheck.php', 'app/Jobs/RunControlProbe.php'];
     $consumed = array_count_values(array_merge(...array_values(array_map(static fn (WorkerPool $pool): array => $pool->queues, WorkerPool::all()))));
     $root = base_path();
     $used = [];
-    $skipped = [];
     foreach (['app', ...array_map(static fn (string $path): string => substr($path, strlen($root) + 1), glob($root.'/addons/*/src', GLOB_ONLYDIR) ?: [])] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory)) as $file) {
             if ($file->getExtension() !== 'php') {
@@ -81,19 +77,13 @@ it('queues every job and notification on a queue that exactly one worker pool co
             if ($names === []) {
                 continue;
             }
-            if (in_array($path, $parityReferences, true)) {
-                $skipped[] = $path;
-
-                continue;
-            }
             foreach ($names as $name) {
                 expect($name)->toMatch('/^\'[a-z0-9-]+\'$/', "{$path} names a queue that is not a literal: {$name}");
                 $used[trim($name, "'")][] = $path;
             }
         }
     }
-    sort($skipped);
-    expect($skipped)->toBe($parityReferences)->and($used)->not->toBeEmpty();
+    expect($used)->not->toBeEmpty();
     foreach ($used as $queue => $paths) {
         expect($consumed[$queue] ?? 0)->toBe(1, "Queue {$queue} (".implode(', ', $paths).') must belong to exactly one worker pool.');
     }
