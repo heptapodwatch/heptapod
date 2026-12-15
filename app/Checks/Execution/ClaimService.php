@@ -94,7 +94,7 @@ final readonly class ClaimService
             $query = Check::query()->whereKey($check->id);
             $query->getQuery()->lockForUpdate();
             $current = $query->firstOrFail();
-            if ($current->active_run_id !== null && $current->claim_token !== null && in_array($current->type, $this->registry->keys(), true)) {
+            if ($current->active_run_id !== null && $current->claim_token !== null) {
                 $this->registry->get($current->type)->persistence()?->discard($current->active_run_id, $current->claim_token);
             }
             $attempt = CheckRunAttempt::query()->with('actor')->where('claim_token', $current->claim_token)->first();
