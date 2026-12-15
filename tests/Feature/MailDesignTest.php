@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\AlertMailContext;
 use Heptapod\Contracts\Mail\EvidenceBlock;
 use Heptapod\Contracts\Mail\MailBranding;
@@ -141,7 +142,8 @@ function mailDesignAlertInput(AlertMessage $message, DestinationConfig $destinat
 
     return mailDesignJson(['locale' => $destination->locale, 'instanceName' => $destination->instanceName, 'instanceUrl' => $destination->instanceUrl,
         'message' => ['since' => $message->since, 'downtimeSeconds' => $message->downtimeSeconds, 'siteLabel' => $message->siteLabel, 'clientName' => $message->clientName,
-            'link' => $message->link, 'checkType' => $message->checkType, 'presentation' => $message->presentation],
+            'link' => $message->link, 'checkType' => $message->checkType, 'presentation' => $message->presentation,
+            'deploy' => $message->deploy === null ? null : ['ref' => $message->deploy->ref, 'minutes' => $message->deploy->minutes]],
         'context' => [...array_diff_key(get_object_vars($context), ['eventFacts' => true]), 'incidentId' => $context->incidentId === null ? null : 1,
             'eventFacts' => ['type' => $facts->type, 'componentType' => $facts->componentType, 'payload' => $payload === [] ? new stdClass : $payload]]]);
 }
@@ -307,6 +309,11 @@ it('renders every alert, system and client mail kind in the Plain design through
             'evidence' => [], 'metrics' => null, 'error' => null, 'run_ended_at' => now()->subMinutes(4)->format('Y-m-d\TH:i:s.uP')]]);
     $openedEvent = Event::factory()->create(['site_id' => $opened->site_id, 'check_id' => $opened->id, 'incident_id' => $incident->id,
         'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => CheckResult::Failed]);
+    // The outage started 2 minutes into a finished deploy: its alerts name it.
+    config(['heptapod.features.deploys' => true]);
+    InstanceFeature::Deploys->turn(true);
+    DB::table('deploys')->insert(['site_id' => $opened->site_id, 'ref' => 'a1b2c3', 'started_at' => now()->subMinutes(7), 'finished_at' => now()->subMinutes(6),
+        'grace_until' => now()->subMinutes(5), 'status' => 'succeeded', 'end_source' => 'finish']);
     $golden['alert opened'] = mailDesignGolden(mailDesignSend($channel, $openedEvent, $transport));
 
     // A recovery only goes to channels whose opening was sent; the opening above was.

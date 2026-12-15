@@ -5,6 +5,8 @@ import { PageHeaderAction } from '@/components/page-header-actions';
 import { router } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import { TextLink } from '@/components/text-link';
+import { TruncatedText } from '@/components/truncated-text';
+import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MonitoringTime, StatusBadge } from '@/components/monitoring';
@@ -129,6 +131,52 @@ function SitePauseAction({
     );
 }
 
+/** "Last deploy 2 h ago · a1b2c3 · Failed": the site's newest deploy (InstanceFeature::Deploys), only once it reported one. */
+function LastDeploy({
+    deploy,
+}: {
+    deploy: Heptapod.Contracts.DeployMarkerData;
+}) {
+    const { t } = useTranslation();
+    return (
+        <span
+            className="inline-flex max-w-full flex-wrap items-baseline gap-x-1 text-xs text-foreground-faint"
+            data-last-deploy
+        >
+            <span className="whitespace-nowrap">
+                {t('deploys.last')}{' '}
+                <MonitoringTime
+                    value={deploy.started_at}
+                    className="font-mono text-xs tabular-nums"
+                />
+            </span>
+            {deploy.ref && (
+                <span className="inline-flex min-w-0 items-baseline gap-x-1">
+                    ·
+                    <TruncatedText
+                        label={t('deploys.last')}
+                        content={deploy.ref}
+                    >
+                        <span className="max-w-28 truncate font-mono">
+                            {deploy.ref}
+                        </span>
+                    </TruncatedText>
+                </span>
+            )}
+            {deploy.status && (
+                <span
+                    className={cn(
+                        'whitespace-nowrap',
+                        deploy.status === 'failed' && 'text-status-down',
+                    )}
+                >
+                    · {t(`deploys.status.${deploy.status}`)}
+                </span>
+            )}
+        </span>
+    );
+}
+
 /**
  * The site page header, the one home of the site-wide actions: the site state as h1, Run all checks… as primary,
  * Maintenance and Pause site / Resume site in More actions, the freshness warning as its notice.
@@ -140,7 +188,10 @@ export function SiteOverviewHeader({
     resumeAt,
     maintenance,
     settingsHref,
+    lastDeploy = null,
 }: {
+    /** The site's newest deploy; null while deploys are off or it never reported one, and then nothing shows. */
+    lastDeploy?: Heptapod.Contracts.DeployMarkerData | null;
     /** The site's settings page, for those who may open it: the gear beside the primary action. */
     settingsHref?: string;
     site: Site;
@@ -249,6 +300,7 @@ export function SiteOverviewHeader({
                             {tag}
                         </Badge>
                     ))}
+                    {lastDeploy && <LastDeploy deploy={lastDeploy} />}
                 </div>
             }
             notices={

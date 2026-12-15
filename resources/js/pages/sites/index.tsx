@@ -42,6 +42,7 @@ export default function SitesIndex({
     tiles,
     advisory_packages,
     more_advisory_packages,
+    site_deploys,
 }: Heptapod.Data.Ui.SitesIndexPageData) {
     useLiveReload(
         ['state.changed'],
@@ -55,6 +56,7 @@ export default function SitesIndex({
             'tiles',
             'advisory_packages',
             'more_advisory_packages',
+            'site_deploys',
         ],
     );
     const { t } = useTranslation();
@@ -100,6 +102,7 @@ export default function SitesIndex({
                 only: [
                     'sites',
                     'sites_history',
+                    'site_deploys',
                     'sites_pagination',
                     'filters',
                     'sort',
@@ -193,6 +196,7 @@ export default function SitesIndex({
                 <SitesList
                     sites={sites}
                     history={sites_history}
+                    deploys={site_deploys}
                     clients={clients}
                     pagination={sites_pagination}
                     hasFilters={hasFilters}
@@ -208,6 +212,7 @@ export default function SitesIndex({
 function SitesList({
     sites,
     history,
+    deploys,
     clients,
     pagination: latestPagination,
     hasFilters,
@@ -217,6 +222,7 @@ function SitesList({
 }: {
     sites: Heptapod.Data.Ui.SiteRowData[];
     history: Heptapod.Data.Ui.SiteHistoryData[];
+    deploys: Heptapod.Data.Ui.SitesIndexPageData['site_deploys'];
     clients: Heptapod.Data.Ui.ClientData[];
     pagination: Heptapod.Contracts.PaginationData;
     hasFilters: boolean;
@@ -240,6 +246,10 @@ function SitesList({
                 : site;
         });
     }, [sites, history]);
+    const deployCounts = useMemo(
+        () => new Map(deploys.map((entry) => [entry.site_id, entry.count])),
+        [deploys],
+    );
     const buffered = useBufferedPage(
         rows,
         latestPagination,
@@ -260,6 +270,7 @@ function SitesList({
             <SitesTable
                 ref={rowsRef}
                 sites={buffered.rows}
+                deploys={deployCounts}
                 clients={clients}
                 // Status lists what needs attention with its reason; this list is the inventory with every other column.
                 whyByDefault={false}

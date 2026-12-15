@@ -100,6 +100,7 @@ const BoundedPageLists = [
     'Heptapod\Data\Ui\SitesIndexPageData::$advisory_packages' => 'the picker\'s most severe packages; more_advisory_packages says others exist',
     'Heptapod\Data\Ui\SitesIndexPageData::$clients' => RowClients,
     'Heptapod\Data\Ui\SitesIndexPageData::$sites_history' => 'one history entry per row of the paged sites',
+    'Heptapod\Data\Ui\SitesIndexPageData::$site_deploys' => 'at most one deploy count per row of the paged sites',
     'Heptapod\Data\Ui\SitesIndexPageData::$tags' => SelectChoices,
 ];
 

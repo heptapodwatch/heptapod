@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Data\Ui;
 
 use Heptapod\Contracts\CheckHistoryData;
+use Heptapod\Contracts\DeployMarkerData;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\Lazy\ClosureLazy;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
@@ -45,5 +46,7 @@ final class SiteOverviewPageData extends Data
         /** The server the site runs on (the servers addon, SiteServers), only for those who may see servers; null while unlinked. */
         #[LiteralTypeScriptType('Heptapod.Addons.Servers.Data.ServerRowData | null')]
         public readonly ClosureLazy|Data|null $server = null,
+        /** The site's newest deploy (InstanceFeature::Deploys); null while deploys are off or the site never reported one. */
+        public readonly ClosureLazy|DeployMarkerData|null $last_deploy = null,
     ) {}
 }

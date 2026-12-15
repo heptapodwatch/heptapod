@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
-* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @see app/Http/Controllers/Api/FinishDeployController.php:22
 * @route '/api/deploys/{deploy}/finish'
 */
 const FinishDeployController = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ FinishDeployController.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
-* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @see app/Http/Controllers/Api/FinishDeployController.php:22
 * @route '/api/deploys/{deploy}/finish'
 */
 FinishDeployController.url = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ FinishDeployController.url = (args: { deploy: number | { id: number } } | [deplo
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
-* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @see app/Http/Controllers/Api/FinishDeployController.php:22
 * @route '/api/deploys/{deploy}/finish'
 */
 FinishDeployController.post = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ FinishDeployController.post = (args: { deploy: number | { id: number } } | [depl
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
-* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @see app/Http/Controllers/Api/FinishDeployController.php:22
 * @route '/api/deploys/{deploy}/finish'
 */
 const FinishDeployControllerForm = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -69,7 +69,7 @@ const FinishDeployControllerForm = (args: { deploy: number | { id: number } } | 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FinishDeployController::__invoke
-* @see app/Http/Controllers/Api/FinishDeployController.php:21
+* @see app/Http/Controllers/Api/FinishDeployController.php:22
 * @route '/api/deploys/{deploy}/finish'
 */
 FinishDeployControllerForm.post = (args: { deploy: number | { id: number } } | [deploy: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

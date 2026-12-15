@@ -24,18 +24,19 @@ final readonly class StartDeploy
     public const int MaxGraceMinutes = 240;
 
     /** Called inside the caller's site write (AuthorizeSiteWrite). */
-    public function __invoke(Site $site, ?string $ref, ?string $message, ?int $graceMinutes, ?int $tokenId): Deploy
+    public function __invoke(Site $site, ?string $ref, ?string $message, ?int $graceMinutes, ?int $tokenId, bool $expectsFinish = false): Deploy
     {
         $at = CarbonImmutable::now('UTC');
 
-        return Deploy::query()->create(['site_id' => $site->id, 'started_at' => $at, 'ref' => $ref, 'message' => $message,
+        return Deploy::query()->create(['site_id' => $site->id, 'started_at' => $at, 'ref' => $ref, 'message' => $message, 'expects_finish' => $expectsFinish,
             'grace_until' => $at->addMinutes($graceMinutes ?? $this->measuredMinutes($site->id) ?? $site->deploy_grace_minutes),
             'created_by_token_id' => $tokenId]);
     }
 
     /**
      * The 90th percentile (nearest rank) of the latest measured durations, whole minutes rounded up and at most
-     * MaxGraceMinutes, so one deploy finished hours late cannot hold the site's alerts for hours; null with too few.
+     * MaxGraceMinutes, so one deploy finished hours late cannot hold the site's alerts for hours; null with too few. The end
+     * the checks found for a start-only deploy counts like a finish.
      */
     public function measuredMinutes(int $siteId): ?int
     {

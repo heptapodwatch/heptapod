@@ -13,6 +13,21 @@ type Deploy = Heptapod.Contracts.DeployMarkerData;
 type AxisValue = string | number;
 
 const ink = 'var(--muted-foreground)';
+const failedInk = 'var(--status-down)';
+
+/**
+ * A mark's look by outcome: a failed deploy in the failure colour; a not-finished one a long-dashed neutral line of its own;
+ * an end found by the checks an approximate band with a dashed edge; otherwise the plain band, or the short-dashed line
+ * of a deploy whose end is not known (yet).
+ */
+function markStyle(deploy: Deploy) {
+    return {
+        stroke: deploy.status === 'failed' ? failedInk : ink,
+        dash: deploy.status === 'not_finished' ? '6 3' : '2 2',
+        bandDash: deploy.end_source === 'heuristic' ? '3 2' : undefined,
+        fillOpacity: deploy.status === 'failed' ? 0.18 : 0.12,
+    };
+}
 
 function DeployTooltip({
     deploy,
@@ -41,8 +56,8 @@ function DeployTooltip({
 }
 
 /**
- * Deploys on a chart (InstanceFeature::Deploys): a thin band from start to finish, a line while unfinished or within one
- * point. `at` places a time on the chart's x axis (a bucket key or a timestamp); deploys outside the axis are left out.
+ * Deploys on a chart (InstanceFeature::Deploys): a thin band from start to end, a line while the end is unknown or within
+ * one point, styled by outcome (markStyle). `at` places a time on the chart's x axis (a bucket key or a timestamp); deploys outside the axis are left out.
  * With `showSite` (a server's charts) the tooltip names the site. One mark is in the tab order; arrow keys move between
  * them, as between the sample marks.
  */
@@ -100,16 +115,17 @@ export function DeployMarks({
                 )
             ]?.focus();
         },
-        'data-deploy-mark': true,
-        stroke: ink,
+        'data-deploy-mark': deploy.status ?? deploy.end_source ?? 'open',
+        stroke: markStyle(deploy).stroke,
     });
-    return placed.map(({ deploy, from, to }, index) =>
-        to === undefined || to === from ? (
+    return placed.map(({ deploy, from, to }, index) => {
+        const style = markStyle(deploy);
+        return to === undefined || to === from ? (
             <ReferenceLine
                 key={deploy.id}
                 x={from}
-                stroke={ink}
-                strokeDasharray="2 2"
+                stroke={style.stroke}
+                strokeDasharray={style.dash}
                 shape={({ x1, y1, x2, y2 }) => (
                     <DeployTooltip deploy={deploy} showSite={showSite}>
                         <line
@@ -119,7 +135,7 @@ export function DeployMarks({
                             x2={x2}
                             y2={y2}
                             strokeWidth={1.5}
-                            strokeDasharray="2 2"
+                            strokeDasharray={style.dash}
                         />
                     </DeployTooltip>
                 )}
@@ -138,13 +154,14 @@ export function DeployMarks({
                             y={y}
                             width={Math.max(Number(width), 2)}
                             height={height}
-                            fill={ink}
-                            fillOpacity={0.12}
+                            fill={style.stroke}
+                            fillOpacity={style.fillOpacity}
                             strokeOpacity={0.5}
+                            strokeDasharray={style.bandDash}
                         />
                     </DeployTooltip>
                 )}
             />
-        ),
-    );
+        );
+    });
 }

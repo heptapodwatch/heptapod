@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Http\Controllers;
 
+use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\FilterKind;
 use Heptapod\Contracts\FilterSlot;
@@ -17,6 +18,7 @@ use Heptapod\Enums\SiteStatus;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\DashboardSummaryReader;
+use Heptapod\Queries\DeployReader;
 use Heptapod\Queries\SiteSearch;
 use Heptapod\Queries\SitesReader;
 use Heptapod\Queries\TagsReader;
@@ -31,7 +33,7 @@ use Spatie\QueryBuilder\AllowedFilter;
 
 final class SitesIndexController extends Controller
 {
-    public function __invoke(#[CurrentUser] User $user, Request $request, SitesReader $reader, DashboardSummaryReader $summaries, TagsReader $tags): Response
+    public function __invoke(#[CurrentUser] User $user, Request $request, SitesReader $reader, DashboardSummaryReader $summaries, TagsReader $tags, DeployReader $deploys): Response
     {
         abort_unless(Capability::ViewInstance->allows($user), 403);
         $filters = ListFilters::read($request, [
@@ -117,6 +119,11 @@ final class SitesIndexController extends Controller
             tiles: Lazy::closure(static fn (): DashboardTilesData => $summaries->read($user, siteStates: $indexShared ? $readIndex()['states'] : null)[0]),
             advisory_packages: Lazy::closure(static fn (): array => $readPackages()['packages']),
             more_advisory_packages: Lazy::closure(static fn (): bool => $readPackages()['more']),
+            site_deploys: Lazy::closure(static function () use ($read, $deploys): array {
+                $counts = $deploys->recentCounts(array_values($read()['page']->getCollection()->modelKeys()), CarbonImmutable::now('UTC'));
+
+                return array_map(static fn (int $siteId, int $count): array => ['site_id' => $siteId, 'count' => $count], array_keys($counts), $counts);
+            }),
         ));
     }
 }

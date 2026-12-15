@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Data\Ui;
 
 use Heptapod\Contracts\CheckRunPresentationData;
+use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\PaginationData;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\Lazy\ClosureLazy;
@@ -38,5 +39,7 @@ final class IncidentBlockData extends Data
         public readonly ClosureLazy|IncidentNotificationPageData|null $expanded_notifications,
         public readonly ClosureLazy|bool $can_snooze,
         public readonly ClosureLazy|bool $can_unsnooze,
+        /** The deploy the incident started during or shortly after (InstanceFeature::Deploys); null without one or while off. */
+        public readonly ClosureLazy|DeployAttributionData|null $deploy_attribution = null,
     ) {}
 }

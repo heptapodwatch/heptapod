@@ -210,6 +210,7 @@ const columnClass: Record<string, string> = {
     list_scores: 'hidden @[1000px]/table:table-cell @[1000px]/table:w-[104px]',
     response: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[108px]',
     uptime: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[128px] @[1100px]/table:max-w-[128px]',
+    deploys: 'hidden @[1100px]/table:table-cell @[1100px]/table:w-[104px]',
     checked_at: 'w-[118px]',
 };
 
@@ -229,9 +230,15 @@ export function SitesTable({
     empty,
     count,
     pagination,
+    deploys,
     ref,
 }: {
     sites: SiteDto[];
+    /**
+     * Deploys started in the last 30 days by site id (InstanceFeature::Deploys), only for sites that have any: the column
+     * shows only when a listed site is in it, and a site without deploys shows nothing.
+     */
+    deploys?: ReadonlyMap<number, number>;
     clients: Heptapod.Data.Ui.ClientData[];
     showClient?: boolean;
     /** The fixed columns of a list of sites that need attention (Status, a client): Status, Site, Client, Why, Uptime. */
@@ -256,6 +263,8 @@ export function SitesTable({
     // squeeze Site, Client and Why on every row.
     const scoresByDefault =
         sites.filter(hasListScoreCheck).length * 2 >= sites.length;
+    const deployCount = (site: SiteDto) => deploys?.get(site.id);
+    const showsDeploys = sites.some((site) => deployCount(site) !== undefined);
     const shows = (column: HideableSiteColumn) =>
         attention
             ? ['client_id', 'why', 'uptime'].includes(column)
@@ -272,6 +281,7 @@ export function SitesTable({
         ...(showsScores ? (['list_scores'] as const) : []),
         'response',
         'uptime',
+        ...(showsDeploys ? (['deploys'] as const) : []),
         'checked_at',
     ];
     const hasUptimeCheck = (site: SiteDto) =>
@@ -406,6 +416,20 @@ export function SitesTable({
             ),
         },
         {
+            id: 'deploys',
+            header: t('deploys.cadence_column'),
+            title: t('deploys.cadence_column_title'),
+            align: 'end',
+            cell: (site) => {
+                const count = deployCount(site);
+                return count === undefined ? null : (
+                    <span className="font-mono text-xs tabular-nums">
+                        {format.number(count)}
+                    </span>
+                );
+            },
+        },
+        {
             id: 'checked_at',
             header: t('Checked'),
             title: t('Last checked'),
@@ -491,6 +515,14 @@ export function SitesTable({
                     {percentage(site)}
                 </span>
             </span>
+            {shows('deploys') && deployCount(site) !== undefined && (
+                <span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground">
+                    {t('deploys.cadence', {
+                        count: deployCount(site),
+                        formattedCount: format.number(deployCount(site) ?? 0),
+                    })}
+                </span>
+            )}
             {shows('list_scores') && hasListScoreCheck(site) && (
                 <span className="flex w-full items-center justify-between gap-2 text-xs">
                     <span className="text-muted-foreground">

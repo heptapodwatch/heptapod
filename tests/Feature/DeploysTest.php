@@ -361,3 +361,106 @@ it('answers 404 and holds, shows and offers nothing while deploys are off', func
     expect($this->get("/sites/{$check->site_id}/checks/{$check->id}")->assertOk()->inertiaProps('response_time.deploys'))->toBe([])
         ->and($this->getJson('/settings/api-tokens/data')->assertOk()->json('abilities'))->not->toContain('deploys:write');
 });
+
+it('records how a deploy ended: the finish\'s status, or not finished once a deploy that expects a finish passed its grace without one', function (): void {
+    deploysUptime();
+    $token = deploysToken();
+    $start = static fn (array $body): array => deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 5, ...$body])->assertCreated()->json();
+    $failed = $start(['expects_finish' => true]);
+    expect($failed)->toMatchArray(['expects_finish' => true, 'status' => null, 'end_source' => null]);
+    $this->travel(1)->minutes();
+
+    deploysApi('POST', "/api/deploys/{$failed['id']}/finish", $token, ['status' => 'failed'])->assertOk()->assertJson(['status' => 'failed', 'end_source' => 'finish']);
+    // The first finish counts; a repeat with another status changes nothing, an unknown one is refused.
+    deploysApi('POST', "/api/deploys/{$failed['id']}/finish", $token, ['status' => 'succeeded'])->assertOk()->assertJson(['status' => 'failed']);
+    deploysApi('POST', '/api/deploys/latest/finish?site=shop.example.test', $token, ['status' => 'broken'])->assertUnprocessable()->assertJsonValidationErrors('status');
+    $unfinished = $start(['expects_finish' => true]);
+    $startOnly = $start([]);
+    $statuses = static fn (): array => collect(deploysApi('GET', '/api/deploys?site=shop.example.test', $token)->assertOk()->json('data'))->pluck('status', 'id')->all();
+
+    $this->travel(4)->minutes();
+    expect($statuses())->toBe([$startOnly['id'] => null, $unfinished['id'] => null, $failed['id'] => 'failed']);
+    $this->travel(2)->minutes();
+    expect($statuses())->toBe([$startOnly['id'] => null, $unfinished['id'] => 'not_finished', $failed['id'] => 'failed']);
+});
+
+it('ends a start-only deploy at the first passing uptime run after a failed one, and leaves the end unknown when the site never failed', function (): void {
+    $check = deploysUptime();
+    $token = deploysToken();
+    $deploy = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 10])->assertCreated()->json();
+    $at = static fn (int $minute): CarbonImmutable => CarbonImmutable::parse('2026-12-14T10:00:00Z')->addMinutes($minute);
+    foreach ([1 => RunResult::Succeeded, 2 => RunResult::Failed, 3 => RunResult::Failed, 4 => RunResult::Succeeded, 5 => RunResult::Succeeded] as $minute => $result) {
+        $this->travelTo($at($minute));
+        deploysRun($check, $result);
+    }
+    $read = static fn (int $id): array => collect(deploysApi('GET', '/api/deploys?site=shop.example.test', $token)->assertOk()->json('data'))->firstWhere('id', $id);
+
+    // Ended by the run at 10:04: the hold ends a minute later, as after a finish; a start-only deploy has no status.
+    expect($read($deploy['id']))->toMatchArray(['finished_at' => '2026-12-14T10:04:00+00:00', 'end_source' => 'heuristic', 'status' => null,
+        'grace_until' => '2026-12-14T10:05:00+00:00']);
+    // A finish replaces the end the checks found, but never extends the hold that end shortened.
+    $this->travelTo($at(6));
+    deploysApi('POST', "/api/deploys/{$deploy['id']}/finish", $token)->assertOk()->assertJson(['finished_at' => '2026-12-14T10:06:00+00:00',
+        'end_source' => 'finish', 'status' => 'succeeded', 'grace_until' => '2026-12-14T10:05:00+00:00']);
+
+    $quiet = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'grace_minutes' => 5])->assertCreated()->json();
+    foreach ([7, 9, 20] as $minute) {
+        $this->travelTo($at($minute));
+        deploysRun($check, RunResult::Succeeded);
+    }
+    expect($read($quiet['id']))->toMatchArray(['finished_at' => null, 'end_source' => null, 'status' => null]);
+});
+
+it('names the deploy an incident started during or shortly after, in the incident and in its alerts', function (): void {
+    $check = deploysUptime();
+    $other = deploysUptime('https://blog.example.test');
+    deploysApi('POST', '/api/deploys', deploysToken(), ['site' => 'shop.example.test', 'ref' => 'a1b2c3', 'grace_minutes' => 1])->assertCreated();
+    $this->travel(3)->minutes();
+    deploysRun($check, RunResult::Failed);
+    deploysRun($other, RunResult::Failed);
+
+    $alerts = collect(deploysAlerts())->keyBy('site_id');
+    expect($alerts[$check->site_id]['summary'])->toContain('Started 3 min after deploy a1b2c3 began.')
+        ->and($alerts[$other->site_id]['summary'])->not->toContain('deploy');
+    $owner = User::factory()->owner()->create();
+    $this->travel(30)->seconds();
+    $block = fn (Check $check): mixed => $this->actingAs($owner)->get("/sites/{$check->site_id}/checks/{$check->id}")->assertOk()->inertiaProps('incident_block.deploy_attribution');
+    expect($block($check))->toMatchArray(['ref' => 'a1b2c3', 'minutes' => 3])
+        ->and($block($other))->toBeNull();
+
+    // More than 15 minutes after the deploy ended, a new incident is not attributed.
+    $this->travel(1)->minutes();
+    deploysRun($check, RunResult::Succeeded);
+    $this->travel(16)->minutes();
+    deploysRun($check, RunResult::Failed);
+    $this->travel(30)->seconds();
+    expect($block($check))->toBeNull();
+});
+
+it('shows the last deploy and the 30-day cadence only for sites that report deploys, and nothing while deploys are off', function (): void {
+    $shop = deploysUptime()->site;
+    $blog = deploysUptime('https://blog.example.test')->site;
+    DB::table('deploys')->insert(['site_id' => $shop->id, 'started_at' => now()->subDays(40), 'grace_until' => now()->subDays(40)->addMinutes(5)]);
+    $token = deploysToken();
+    $deploy = deploysApi('POST', '/api/deploys', $token, ['site' => 'shop.example.test', 'ref' => 'a1b2c3', 'expects_finish' => true])->assertCreated()->json();
+    $this->travel(2)->minutes();
+    deploysApi('POST', "/api/deploys/{$deploy['id']}/finish", $token, ['status' => 'failed'])->assertOk();
+    $owner = User::factory()->owner()->create();
+    $this->actingAs($owner);
+
+    expect($this->get("/sites/{$shop->id}")->assertOk()->inertiaProps('last_deploy'))->toMatchArray(['ref' => 'a1b2c3', 'status' => 'failed', 'end_source' => 'finish'])
+        ->and($this->get("/sites/{$blog->id}")->assertOk()->inertiaProps('last_deploy'))->toBeNull()
+        ->and($this->get('/sites')->assertOk()->inertiaProps('site_deploys'))->toBe([['site_id' => $shop->id, 'count' => 1]]);
+    // The drift gate (scripts/check-openapi.php) holds these fields to the MonitorResource schema.
+    $monitor = static fn (array $abilities): array => deploysApi('GET', "/api/monitors/{$shop->id}", deploysToken($owner, ['monitors:read', ...$abilities]), validate: false)->assertOk()->json();
+    expect($monitor(['deploys:read']))->toMatchArray(['deploys_30d' => 1])->and($monitor(['deploys:read'])['last_deploy'])->toMatchArray(['id' => $deploy['id'], 'status' => 'failed'])
+        ->and($monitor([]))->not->toHaveKeys(['last_deploy', 'deploys_30d'])
+        ->and(deploysApi('GET', "/api/monitors/{$blog->id}", deploysToken($owner, ['monitors:read', 'deploys:read']), validate: false)->assertOk()->json())
+        ->toMatchArray(['last_deploy' => null, 'deploys_30d' => 0]);
+
+    deploysSwitch(false);
+    $this->actingAs($owner);
+    expect($this->get("/sites/{$shop->id}")->assertOk()->inertiaProps('last_deploy'))->toBeNull()
+        ->and($this->get('/sites')->assertOk()->inertiaProps('site_deploys'))->toBe([])
+        ->and(deploysApi('GET', "/api/monitors/{$shop->id}", deploysToken($owner, ['monitors:read']), validate: false)->assertOk()->json())->not->toHaveKeys(['last_deploy', 'deploys_30d']);
+});

@@ -808,6 +808,22 @@
             "Deploy": {
                 "additionalProperties": false,
                 "properties": {
+                    "end_source": {
+                        "description": "How `finished_at` was found: `finish`, or for a start-only deploy `heuristic`, the first passing uptime check after a failed one within the grace period. Null while unknown.",
+                        "enum": [
+                            "finish",
+                            "heuristic",
+                            null
+                        ],
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "expects_finish": {
+                        "description": "As sent at the start: whether a finish is expected.",
+                        "type": "boolean"
+                    },
                     "finished_at": {
                         "description": "Null until finished.",
                         "format": "date-time",
@@ -850,6 +866,19 @@
                     "started_at": {
                         "format": "date-time",
                         "type": "string"
+                    },
+                    "status": {
+                        "description": "`succeeded` or `failed` as the finish sent it; `not_finished` once the grace period of a deploy started with `expects_finish` ended without a finish; null otherwise. A start-only deploy has no status.",
+                        "enum": [
+                            "succeeded",
+                            "failed",
+                            "not_finished",
+                            null
+                        ],
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -860,7 +889,10 @@
                     "grace_until",
                     "grace_minutes",
                     "ref",
-                    "message"
+                    "message",
+                    "expects_finish",
+                    "status",
+                    "end_source"
                 ],
                 "title": "Deploy",
                 "type": "object"
@@ -2356,6 +2388,11 @@
                             "null"
                         ]
                     },
+                    "deploys_30d": {
+                        "description": "How many deploys of the site started in the last 30 days. Present only for tokens with `deploys:read`.",
+                        "minimum": 0,
+                        "type": "integer"
+                    },
                     "description": {
                         "type": [
                             "string",
@@ -2382,6 +2419,17 @@
                     },
                     "label": {
                         "type": "string"
+                    },
+                    "last_deploy": {
+                        "description": "The site's newest deploy. Present only for tokens with `deploys:read`.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/Deploy"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
                     },
                     "latest_run_date": {
                         "description": "UTC, Y-m-d H:i:s.",
@@ -7286,6 +7334,8 @@
                                 "example": {
                                     "data": [
                                         {
+                                            "end_source": "finish",
+                                            "expects_finish": true,
                                             "finished_at": "2026-10-01T08:02:30+00:00",
                                             "grace_minutes": 4,
                                             "grace_until": "2026-10-01T08:03:30+00:00",
@@ -7293,7 +7343,8 @@
                                             "message": "Release 2.4",
                                             "monitor_id": 1,
                                             "ref": "a1b2c3",
-                                            "started_at": "2026-10-01T08:00:00+00:00"
+                                            "started_at": "2026-10-01T08:00:00+00:00",
+                                            "status": "succeeded"
                                         }
                                     ],
                                     "links": {
@@ -7434,12 +7485,18 @@
                     "content": {
                         "application/json": {
                             "example": {
+                                "expects_finish": true,
                                 "message": "Release 2.4",
                                 "ref": "a1b2c3",
                                 "site": "example.com"
                             },
                             "schema": {
                                 "properties": {
+                                    "expects_finish": {
+                                        "default": false,
+                                        "description": "Send true when the script will call finish: without a finish by the end of the grace period the deploy shows as not finished. Without it the deploy is start-only: its end comes from the site's uptime checks, and it never shows as not finished or failed.",
+                                        "type": "boolean"
+                                    },
                                     "grace_minutes": {
                                         "description": "The longest the site's alerts may wait. Without it: the 90th percentile of the site's last 20 finished deploys (with at least 2), else the site's \"Deploy grace\" (default 5).",
                                         "maximum": 240,
@@ -7494,6 +7551,8 @@
                         "content": {
                             "application/json": {
                                 "example": {
+                                    "end_source": null,
+                                    "expects_finish": true,
                                     "finished_at": null,
                                     "grace_minutes": 5,
                                     "grace_until": "2026-10-01T08:05:00+00:00",
@@ -7501,7 +7560,8 @@
                                     "message": "Release 2.4",
                                     "monitor_id": 1,
                                     "ref": "a1b2c3",
-                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                    "started_at": "2026-10-01T08:00:00+00:00",
+                                    "status": null
                                 },
                                 "schema": {
                                     "$ref": "#/components/schemas/Deploy"
@@ -7601,7 +7661,7 @@
         },
         "/deploys/latest/finish": {
             "post": {
-                "description": "Finishes the site's newest deploy, for scripts that do not keep the deploy ID. Repeats are harmless.\n\nToken abilities: `deploys:write`.",
+                "description": "Finishes the site's newest deploy, for scripts that do not keep the deploy ID. Repeats are harmless: the first finish counts.\n\nToken abilities: `deploys:write`.",
                 "operationId": "finishLatestDeploy",
                 "parameters": [
                     {
@@ -7614,11 +7674,37 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "example": {
+                                "status": "failed"
+                            },
+                            "schema": {
+                                "properties": {
+                                    "status": {
+                                        "default": "succeeded",
+                                        "description": "How the deploy ended.",
+                                        "enum": [
+                                            "succeeded",
+                                            "failed"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "example": {
+                                    "end_source": "finish",
+                                    "expects_finish": true,
                                     "finished_at": "2026-10-01T08:02:30+00:00",
                                     "grace_minutes": 4,
                                     "grace_until": "2026-10-01T08:03:30+00:00",
@@ -7626,7 +7712,8 @@
                                     "message": "Release 2.4",
                                     "monitor_id": 1,
                                     "ref": "a1b2c3",
-                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                    "started_at": "2026-10-01T08:00:00+00:00",
+                                    "status": "failed"
                                 },
                                 "schema": {
                                     "$ref": "#/components/schemas/Deploy"
@@ -7757,7 +7844,7 @@
         },
         "/deploys/{deploy}/finish": {
             "post": {
-                "description": "Reports that the deploy finished now: its grace period ends one minute later, never later than at the start. Repeats are harmless.\n\nToken abilities: `deploys:write`.",
+                "description": "Reports that the deploy finished now, `succeeded` unless `status` says `failed`: its grace period ends one minute later, never later than at the start. Repeats are harmless: the first finish counts.\n\nToken abilities: `deploys:write`.",
                 "operationId": "finishDeploy",
                 "parameters": [
                     {
@@ -7770,11 +7857,37 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "example": {
+                                "status": "succeeded"
+                            },
+                            "schema": {
+                                "properties": {
+                                    "status": {
+                                        "default": "succeeded",
+                                        "description": "How the deploy ended.",
+                                        "enum": [
+                                            "succeeded",
+                                            "failed"
+                                        ],
+                                        "type": "string"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "required": true
+                },
                 "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "example": {
+                                    "end_source": "finish",
+                                    "expects_finish": true,
                                     "finished_at": "2026-10-01T08:02:30+00:00",
                                     "grace_minutes": 4,
                                     "grace_until": "2026-10-01T08:03:30+00:00",
@@ -7782,7 +7895,8 @@
                                     "message": "Release 2.4",
                                     "monitor_id": 1,
                                     "ref": "a1b2c3",
-                                    "started_at": "2026-10-01T08:00:00+00:00"
+                                    "started_at": "2026-10-01T08:00:00+00:00",
+                                    "status": "succeeded"
                                 },
                                 "schema": {
                                     "$ref": "#/components/schemas/Deploy"

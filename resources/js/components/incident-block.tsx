@@ -259,6 +259,26 @@ export function IncidentBlock({
                 )}
             </p>
         ),
+        block.deploy_attribution && (
+            <p
+                key="deploy"
+                className="text-sm break-words text-muted-foreground"
+                data-deploy-attribution
+            >
+                {block.deploy_attribution.ref
+                    ? t('deploys.attribution', {
+                          minutes: format.number(
+                              block.deploy_attribution.minutes,
+                          ),
+                          ref: block.deploy_attribution.ref,
+                      })
+                    : t('deploys.attribution_unnamed', {
+                          minutes: format.number(
+                              block.deploy_attribution.minutes,
+                          ),
+                      })}
+            </p>
+        ),
         block.opened_during_maintenance && (
             <p key="maintenance" className="text-sm text-muted-foreground">
                 {t('Opened during maintenance (alerts muted)')}

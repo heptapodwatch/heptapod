@@ -23,11 +23,12 @@ use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\SiteRepository;
+use Heptapod\Queries\DeployReader;
 use Heptapod\Support\RedactionContext;
 
 final readonly class NotificationMessage
 {
-    public function __construct(private NotificationEventTypes $types, private UptimeDependencies $dependencies, private BuildAlertMailContext $mailContexts, private CheckRunPresentations $presentations, private DigestMail $digests, private CatchUpMail $catchUps, private RetainedEventMail $retainedMails, private CheckRegistry $registry) {}
+    public function __construct(private NotificationEventTypes $types, private UptimeDependencies $dependencies, private BuildAlertMailContext $mailContexts, private CheckRunPresentations $presentations, private DigestMail $digests, private CatchUpMail $catchUps, private RetainedEventMail $retainedMails, private CheckRegistry $registry, private DeployReader $deploys) {}
 
     /** Alerts whose live mail evidence cannot be shown honestly get the retained-facts mail; null means the add-on evidence mail. */
     private function retainedAlert(Event $event, AlertSeverity $severity): ?RetainedAlert
@@ -195,6 +196,7 @@ final readonly class NotificationMessage
             presentation: $this->presentations->forEvent($event),
             maintenanceEnded: ($event->payload['uptime_episode'] ?? false) === true || ($event->payload['maintenance_first_alert'] ?? false) === true,
             repositories: $this->repositories($site, $destination),
-            recoveredAt: $lateFold ? $recovered->utc() : null);
+            recoveredAt: $lateFold ? $recovered->utc() : null,
+            deploy: $event->incident === null ? null : $this->deploys->attribution($site->id, $event->incident->first_failure_at));
     }
 }

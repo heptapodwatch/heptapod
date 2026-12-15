@@ -32,10 +32,11 @@ final class FinishLatestDeployController extends Controller
         }
         $site = $api->site($user, $query);
         Gate::authorize('update', $site);
+        $status = DeployApi::finishStatus($request);
         $latest = Deploy::query()->where('site_id', $site->id);
         $latest->getQuery()->orderByDesc('started_at')->orderByDesc('id');
         $deploy = $latest->firstOrFail();
 
-        return $authorize($user, 'update', static fn (): JsonResponse => response()->json(DeployApi::body($finish($deploy))), $site);
+        return $authorize($user, 'update', static fn (): JsonResponse => response()->json(DeployApi::body($finish($deploy, $status))), $site);
     }
 }
