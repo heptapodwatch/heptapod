@@ -1041,7 +1041,7 @@ impl DbResultRecorder {
         tx.commit().await?;
 
         if recorded_outbox {
-            self.live.wake_notification_dispatcher_background();
+            self.live.wake_notifications_background();
         }
 
         // Ensure current_latest_result stays used cleanly in recorded signal.
@@ -1222,6 +1222,8 @@ pub async fn wake_uptime_recoveries(
             live.publish(&LiveSignal::for_coalesced_clients(client_ids, now))
                 .await;
         }
+        // PHP `WakeUptimeRecoveries`: the woken recoveries are due now.
+        live.wake_notifications_background();
     }
 
     Ok(count)

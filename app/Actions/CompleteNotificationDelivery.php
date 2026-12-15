@@ -23,9 +23,10 @@ final class CompleteNotificationDelivery
 
     public const int GiveUpAfterSeconds = 24 * 3600;
 
-    public function __invoke(int $deliveryId, string $claimToken, DeliveryResult $result): bool
+    /** @param ?CarbonImmutable $at when the transport answered (an engine outcome); now when null */
+    public function __invoke(int $deliveryId, string $claimToken, DeliveryResult $result, ?CarbonImmutable $at = null): bool
     {
-        return DB::transaction(function () use ($deliveryId, $claimToken, $result): bool {
+        return DB::transaction(function () use ($deliveryId, $claimToken, $result, $at): bool {
             $eventId = DB::table('deliveries')->where('id', $deliveryId)->value('event_id');
             if ($eventId === null) {
                 return false;
@@ -74,7 +75,7 @@ final class CompleteNotificationDelivery
             if ($delivery === null) {
                 return false;
             }
-            $at = CarbonImmutable::now('UTC');
+            $at ??= CarbonImmutable::now('UTC');
             $sent = $result->status === DeliveryState::Sent;
             $destination = $delivery->destination()->getQuery()->firstOrFail();
             $rejected = $destination->channel === 'mail' && $result->recipientRejected();
@@ -82,7 +83,7 @@ final class CompleteNotificationDelivery
             $firstFailedAt = $failed ? ($delivery->first_failed_at ?? $at) : $delivery->first_failed_at;
             $givenUp = $failed && ! $rejected && $delivery->category !== NotificationCategory::System
                 && $firstFailedAt->diffInSeconds($at) >= self::GiveUpAfterSeconds;
-            $delivery->update(['state' => $result->status, 'claim_token' => null, 'lease_until' => null, 'first_failed_at' => $firstFailedAt,
+            $delivery->update(['state' => $result->status, 'claim_token' => null, 'lease_until' => null, 'send_outcome' => null, 'first_failed_at' => $firstFailedAt,
                 'suppressed' => $rejected || $givenUp, 'suppression_reason' => $rejected ? 'smtp_recipient_rejected' : ($givenUp ? self::GivenUpReason : null),
                 'suppression_evaluated_at' => $at,
                 'sent_at' => $sent ? $at : null, 'last_reason' => $result->reason, 'last_diagnosis' => $result->diagnosis,

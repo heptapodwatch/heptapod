@@ -62,4 +62,16 @@ final readonly class ChannelRegistry
 
         return $this->withLocale($recipient->preferredLocale(), static fn (): DeliveryResult => $driver->send($recipient, $notification));
     }
+
+    /**
+     * The engine's payload of one notification, rendered in the recipient's locale like send() (ChannelType::enginePayload()).
+     *
+     * @return array<string, mixed>|DeliveryResult|null
+     */
+    public function enginePayload(string $key, ChannelRecipient $recipient, Notification $notification): array|DeliveryResult|null
+    {
+        $channel = $this->get($key);
+
+        return $this->withLocale($recipient->preferredLocale(), static fn (): array|DeliveryResult|null => $channel->enginePayload($recipient, $notification));
+    }
 }

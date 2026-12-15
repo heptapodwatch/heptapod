@@ -1,6 +1,7 @@
 pub mod availability;
 pub mod claim;
 pub mod config;
+pub mod deliveries;
 pub mod error;
 pub mod history;
 mod incidents;

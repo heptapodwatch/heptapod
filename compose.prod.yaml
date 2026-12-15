@@ -89,8 +89,8 @@ services:
 
     worker:
         <<: *app
-        mem_limit: ${WORKER_MEMORY_LIMIT:-400m}
-        memswap_limit: ${WORKER_MEMORY_LIMIT:-400m}
+        mem_limit: ${WORKER_MEMORY_LIMIT:-320m}
+        memswap_limit: ${WORKER_MEMORY_LIMIT:-320m}
         environment:
             <<: *app-environment
             HEPTAPOD_ROLE: worker

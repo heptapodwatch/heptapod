@@ -19,8 +19,33 @@ final readonly class SendNotificationDelivery
 {
     public function __construct(private ClaimNotificationDelivery $claim, private CompleteNotificationDelivery $complete, private ChannelRegistry $channels, private DeliveryPlan $plan) {}
 
-    /** The transport outcome, or null when the claim did not hand out the delivery or the plan at the send stopped it. */
+    /**
+     * Sends in PHP: System alerts (never through the engine), channels without an engine payload, and the tests' parity
+     * reference. The transport outcome, or null when the claim did not hand out the delivery or the plan at the send stopped it.
+     */
     public function __invoke(int $deliveryId): ?DeliveryResult
+    {
+        $claim = $this->claimSend($deliveryId);
+        if ($claim === null) {
+            return null;
+        }
+        [$id, $token, $send] = $claim;
+        // Never hold a transaction during provider I/O. A crash leaves a reclaimable lease.
+        // At-least-once duplicate window: provider acceptance before the fenced ack
+        // commits (including an expired lease). Providers without idempotency can resend.
+        $result = $this->transmit($send);
+        ($this->complete)($id, $token, $result);
+
+        return $result;
+    }
+
+    /**
+     * The claim and the plan right before transmitting: the claimed delivery's id, its fencing token and the Send decision,
+     * or null when nothing goes out now.
+     *
+     * @return array{int, string, DeliveryDecision}|null
+     */
+    public function claimSend(int $deliveryId): ?array
     {
         $claimed = ($this->claim)($deliveryId);
         if (! $claimed instanceof Delivery) {
@@ -28,18 +53,16 @@ final readonly class SendNotificationDelivery
         }
         $token = $claimed->claim_token ?? throw new \LogicException('Delivery claim has no token.');
         $send = $this->decideAgain($claimed->id, $token);
-        if (! $send instanceof DeliveryDecision) {
-            return null;
-        }
-        $destination = $send->destination ?? throw new \LogicException('A Send decision names its channel.');
-        // Never hold a transaction during provider I/O. A crash leaves a reclaimable lease.
-        // At-least-once duplicate window: provider acceptance before the fenced ack
-        // commits (including an expired lease). Providers without idempotency can resend.
-        $result = $this->channels->send($destination->channel, $send->recipient ?? throw new \LogicException('A Send decision names its recipient.'),
-            $send->notification ?? throw new \LogicException('A Send decision carries its payload.'));
-        ($this->complete)($claimed->id, $token, $result);
 
-        return $result;
+        return $send instanceof DeliveryDecision ? [$claimed->id, $token, $send] : null;
+    }
+
+    public function transmit(DeliveryDecision $send): DeliveryResult
+    {
+        $destination = $send->destination ?? throw new \LogicException('A Send decision names its channel.');
+
+        return $this->channels->send($destination->channel, $send->recipient ?? throw new \LogicException('A Send decision names its recipient.'),
+            $send->notification ?? throw new \LogicException('A Send decision carries its payload.'));
     }
 
     /**

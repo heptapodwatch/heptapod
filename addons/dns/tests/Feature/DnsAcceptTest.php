@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\BuildAlertMailContext;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Dns\DnsMetrics;
 use Heptapod\Addons\Dns\DnsPersistence;
@@ -30,7 +31,6 @@ use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\NotificationEventTypes;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\PurgeDeletedSite;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Jobs\SendNotification;

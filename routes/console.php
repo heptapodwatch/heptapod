@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Heptapod\Actions\ReconcileQueuedWork;
 use Heptapod\Actions\RecordScheduledBackupExit;
 use Heptapod\Actions\RecordSchedulerTick;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\PurgeDeletedSite;
 use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\Site;
@@ -54,4 +53,4 @@ if (config('instance.heartbeat_url') !== null && config('instance.heartbeat_url'
     Schedule::command('instance:heartbeat')->everyMinute()->withoutOverlapping(10);
 }
 
-Schedule::job(new DispatchNotifications)->everyMinute()->withoutOverlapping(10);
+Schedule::command('heptapod:dispatch-notifications --once')->everyMinute()->withoutOverlapping(10);

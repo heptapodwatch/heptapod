@@ -5,6 +5,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\ReviewStatesSeeder;
 use Database\Seeders\Support\RecordsReviewRuns;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\FetchSiteIcon;
 use Heptapod\Actions\UpdateCheckConfig;
 use Heptapod\Actions\UpdateSite;
@@ -24,12 +25,14 @@ use Heptapod\Events\Notifications\NotificationMessage;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Outbound\NativeTargetResolver;
 use Heptapod\Jobs\RunCheck;
+use Heptapod\Jobs\SendNotification;
 use Heptapod\Providers\LocalFixtureServiceProvider;
 use Heptapod\Queries\SiteDetailReader;
 use Heptapod\Queries\SitesReader;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Support\RedactionContext;
 use Heptapod\Support\SecretMerge;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -418,14 +421,24 @@ arch('nothing outside the tests dispatches RunCheck')
 arch('only RunCheck resolves the CheckExecutor parity reference')
     ->expect(CheckExecutor::class)->toOnlyBeUsedIn(['Tests', RunCheck::class]);
 
+// The engine sends what PHP approves, and System alerts go out through SendNotificationDelivery itself. The queued
+// SendNotification stays only as the parity reference the tests' stand-in for the engine queues; no worker runs it.
+arch('nothing outside the tests queues SendNotification')
+    ->expect(SendNotification::class)->toOnlyBeUsedIn(['Tests', 'Heptapod\\Testing']);
+
+arch('the decide run is a command, never a queued job')
+    ->expect(DispatchNotifications::class)->not->toImplement(ShouldQueue::class);
+
 // Pest's toOnlyBeUsedIn sees only the PSR-4 roots of composer.json; addons and routes are scanned as files.
-arch('addons and routes never reach the PHP check execution reference', function (): void {
+arch('addons and routes never reach the PHP check execution or send reference', function (): void {
     $root = dirname(__DIR__, 2);
     foreach ([$root.'/routes', ...glob($root.'/addons/*/src', GLOB_ONLYDIR)] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
             if ($file->getExtension() === 'php') {
                 expect(preg_match('/\b(?:RunCheck|CheckExecutor)\b/', (string) file_get_contents($file->getPathname())))
                     ->toBe(0, $file->getPathname().' reaches the PHP check execution reference; the Rust engine runs every check.');
+                expect(preg_match('/\bSendNotification\b/', (string) file_get_contents($file->getPathname())))
+                    ->toBe(0, $file->getPathname().' queues the PHP send; the engine sends what PHP approves.');
             }
         }
     }

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +42,7 @@ final class WakeUptimeRecoveries
                 ->update(['last_reason' => UptimeAlertEpisode::ReadyReason, 'next_attempt_at' => min($delivery->next_attempt_at, $now)]);
             if ($changed === 1) {
                 Delivery::announceEvents([$delivery->event_id]);
-                SendNotification::dispatch($delivery->id);
+                app(DeliveryHandOff::class)->wake();
             }
         }
     }

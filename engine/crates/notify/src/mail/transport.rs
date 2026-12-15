@@ -9,12 +9,13 @@
 
 use std::time::Duration;
 
+use lettre::Message;
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
-use lettre::transport::smtp::authentication::Credentials;
-use lettre::transport::smtp::client::{Tls, TlsParameters};
-use lettre::transport::smtp::extension::ClientId;
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
+use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
+use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
+use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
 
 use super::render::RenderedMail;
 
@@ -27,6 +28,8 @@ pub enum MailTransportError {
     Config(String),
     #[error("mail message: {0}")]
     Message(String),
+    /// The stored diagnosis of PHP `MailTransportDiagnosis::describe()`: `SMTP <code> <RCPT|DATA|config> — <reply>` for
+    /// a refused command, else the failure, with credentials and address local parts removed.
     #[error("mail transport failed: {0}")]
     Transport(String),
 }
@@ -145,6 +148,8 @@ pub struct MailEnvelope {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentMail {
+    /// The id the server's final reply names (`250 Ok: queued as …`, as Symfony's `SmtpTransport` reads it), else the
+    /// Message-ID header's.
     pub message_id: String,
     /// The `log` mailer kept the mail local: a delivery records it as Logged, not Sent.
     pub logged: bool,
@@ -241,38 +246,183 @@ pub async fn send(
             })
         }
         MailTransport::Smtp(settings) => {
-            smtp(settings)?
-                .send(message)
+            let reply = smtp(settings, &message)
                 .await
-                .map_err(|error| MailTransportError::Transport(error.to_string()))?;
+                .map_err(|failure| MailTransportError::Transport(failure.diagnosis(settings)))?;
             Ok(SentMail {
-                message_id,
+                message_id: queued_id(&reply).unwrap_or(message_id),
                 logged: false,
             })
         }
     }
 }
 
-fn smtp(settings: &SmtpSettings) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailTransportError> {
-    let tls_parameters = TlsParameters::new(settings.host.clone())
-        .map_err(|error| MailTransportError::Config(error.to_string()))?;
-    let mut builder =
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(settings.host.clone())
-            .port(settings.port)
-            .tls(if settings.implicit_tls {
-                Tls::Wrapper(tls_parameters)
-            } else {
-                Tls::Opportunistic(tls_parameters)
-            })
-            .hello_name(ClientId::Domain(settings.ehlo_domain.clone()))
-            .timeout(Some(SMTP_TIMEOUT));
+/// Where an SMTP exchange stopped, as `MailTransportDiagnosis` names the last command: a refused recipient or message
+/// is the recipient's problem (`DeliveryResult::recipientRejected()`), anything before it the server configuration's.
+#[derive(Debug, Clone, Copy)]
+enum SmtpStage {
+    Config,
+    Authentication,
+    Rcpt,
+    Data,
+}
+
+struct SmtpFailure {
+    stage: SmtpStage,
+    error: lettre::transport::smtp::Error,
+}
+
+impl SmtpFailure {
+    fn at(stage: SmtpStage) -> impl FnOnce(lettre::transport::smtp::Error) -> Self {
+        move |error| Self { stage, error }
+    }
+
+    fn diagnosis(&self, settings: &SmtpSettings) -> String {
+        let detail = std::error::Error::source(&self.error)
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        let (prefix, reply) = match (self.error.status(), self.stage) {
+            (Some(code), SmtpStage::Config | SmtpStage::Rcpt | SmtpStage::Data) => {
+                let stage = match self.stage {
+                    SmtpStage::Rcpt => "RCPT",
+                    SmtpStage::Data => "DATA",
+                    _ => "config",
+                };
+                (format!("SMTP {code} {stage}"), format!("{code} {detail}"))
+            }
+            // Symfony reports a refused login as a TransportException of its authenticators.
+            (_, SmtpStage::Authentication) => (
+                "TransportException".to_owned(),
+                format!("Failed to authenticate on SMTP server: {}", self.error),
+            ),
+            (None, _) => ("TransportException".to_owned(), self.error.to_string()),
+        };
+        let credentials: Vec<&str> = [settings.username.as_deref(), settings.password.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|value| !value.is_empty())
+            .collect();
+        describe(&prefix, &reply, &credentials)
+    }
+}
+
+/// PHP `MailTransportDiagnosis::describe()`: the reply without credentials or address local parts, on one line, at most
+/// 200 characters.
+fn describe(prefix: &str, reply: &str, credentials: &[&str]) -> String {
+    let mut reply = reply.to_owned();
+    for credential in credentials {
+        reply = regex::RegexBuilder::new(&regex::escape(credential))
+            .case_insensitive(true)
+            .build()
+            .map(|pattern| pattern.replace_all(&reply, "[redacted]").into_owned())
+            .unwrap_or(reply);
+    }
+    // Local parts may be quoted ("Jane Doe"@example.com) or plain; only the domain stays.
+    let local_parts =
+        regex::Regex::new(r#"(?:"(?:[^"\\\r\n]|\\.)*"|[^\s<>"'@:;,]+)@([A-Za-z0-9.-]+)"#);
+    if let Ok(pattern) = local_parts {
+        reply = pattern.replace_all(&reply, "…@$1").into_owned();
+    }
+    let reply = reply.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = if reply.is_empty() {
+        prefix.to_owned()
+    } else {
+        format!("{prefix} — {reply}")
+    };
+    if text.chars().count() <= 200 {
+        return text;
+    }
+    text.chars().take(199).chain(['…']).collect()
+}
+
+/// Symfony `SmtpTransport::parseMessageId()`.
+fn queued_id(reply: &str) -> Option<String> {
+    let pattern =
+        regex::Regex::new(r"(?im)^250 (?:\S+ )?Ok:? (queued as |ids?=)?([A-Z0-9._-]+)").ok()?;
+    pattern.captures_iter(reply).find_map(|captures| {
+        let id = captures.get(2)?.as_str();
+        // An id without a prefix must contain a digit, so that a word like "queued" is not taken as the id.
+        (captures.get(1).is_some() || id.chars().any(|c| c.is_ascii_digit())).then(|| id.to_owned())
+    })
+}
+
+/// One SMTP exchange like lettre's transport and Symfony's `EsmtpTransport`: implicit TLS or opportunistic STARTTLS, the
+/// login, MAIL, RCPT, DATA, then the message. Returns the server's final reply.
+async fn smtp(settings: &SmtpSettings, message: &Message) -> Result<String, SmtpFailure> {
+    let tls =
+        TlsParameters::new(settings.host.clone()).map_err(SmtpFailure::at(SmtpStage::Config))?;
+    let hello = ClientId::Domain(settings.ehlo_domain.clone());
+    let mut conn = AsyncSmtpConnection::connect_tokio1(
+        (settings.host.as_str(), settings.port),
+        Some(SMTP_TIMEOUT),
+        &hello,
+        settings.implicit_tls.then(|| tls.clone()),
+        None,
+    )
+    .await
+    .map_err(SmtpFailure::at(SmtpStage::Config))?;
+    if !settings.implicit_tls && conn.can_starttls() {
+        conn.starttls(tls, &hello)
+            .await
+            .map_err(SmtpFailure::at(SmtpStage::Config))?;
+    }
     if let Some(username) = &settings.username {
-        builder = builder.credentials(Credentials::new(
+        let credentials = Credentials::new(
             username.clone(),
             settings.password.clone().unwrap_or_default(),
-        ));
+        );
+        conn.auth(DEFAULT_MECHANISMS, &credentials)
+            .await
+            .map_err(SmtpFailure::at(SmtpStage::Authentication))?;
     }
-    Ok(builder.build())
+    let reply = exchange(&mut conn, message).await;
+    if reply.is_err() {
+        conn.abort().await;
+    } else {
+        // The message is accepted; a failed goodbye changes nothing.
+        let _ = conn.quit().await;
+    }
+    reply
+}
+
+async fn exchange(
+    conn: &mut AsyncSmtpConnection,
+    message: &Message,
+) -> Result<String, SmtpFailure> {
+    let envelope = message.envelope();
+    let email = message.formatted();
+    let mut options = Vec::new();
+    let non_ascii_address = envelope
+        .from()
+        .into_iter()
+        .chain(envelope.to())
+        .any(|address| !AsRef::<str>::as_ref(address).is_ascii());
+    if non_ascii_address && conn.server_info().supports_feature(Extension::SmtpUtfEight) {
+        options.push(MailParameter::SmtpUtfEight);
+    }
+    if !email.is_ascii() && conn.server_info().supports_feature(Extension::EightBitMime) {
+        options.push(MailParameter::Body(MailBodyParameter::EightBitMime));
+    }
+    conn.command(Mail::new(envelope.from().cloned(), options))
+        .await
+        .map_err(SmtpFailure::at(SmtpStage::Config))?;
+    for to in envelope.to() {
+        conn.command(Rcpt::new(to.clone(), Vec::new()))
+            .await
+            .map_err(SmtpFailure::at(SmtpStage::Rcpt))?;
+    }
+    conn.command(Data)
+        .await
+        .map_err(SmtpFailure::at(SmtpStage::Data))?;
+    let reply = conn
+        .message(&email)
+        .await
+        .map_err(SmtpFailure::at(SmtpStage::Data))?;
+    Ok(format!(
+        "{} {}",
+        reply.code(),
+        reply.message().collect::<Vec<_>>().join("\n")
+    ))
 }
 
 /// What the log transport writes: the message with its text parts decoded (Laravel's

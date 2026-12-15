@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\EmitMaintenanceCatchUps;
 use Heptapod\Addons\Channels\RenderedAlert;
 use Heptapod\Addons\Dns\DnsMetrics;
@@ -27,7 +28,6 @@ use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationMessage;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;

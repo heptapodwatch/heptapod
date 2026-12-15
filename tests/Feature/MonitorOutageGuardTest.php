@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
@@ -21,7 +22,6 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Jobs\BroadcastLiveSignal;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Jobs\RunControlProbe;
 use Heptapod\Models\Check;

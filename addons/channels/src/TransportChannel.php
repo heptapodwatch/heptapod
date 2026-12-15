@@ -44,26 +44,14 @@ abstract class TransportChannel implements ChannelType
 
     final public function send(ChannelRecipient $recipient, Notification $notification): DeliveryResult
     {
-        if (! $notification instanceof AlertNotification && ! $notification instanceof SystemIssueNotification) {
-            throw new \LogicException('Transport channels render alert and system issue notifications only.');
-        }
+        $notification = self::alert($notification);
         $destination = $recipient->destination;
         $message = $notification->message;
         $idempotencyKey = $notification->idempotencyKey;
-        // Validate again at the transport boundary, including configurations reconstructed from storage.
-        $schema = $this->configSchema();
-        $secrets = (array) new Field(FieldType::Object, properties: $schema->fields)->split($destination->values())[1];
-        if (array_any(Arr::flatten($secrets), SecretMinimum::tooShort(...))) {
-            return new DeliveryResult(DeliveryState::Failed, 'notifications.secret_too_short', diagnosis: __('notifications.secret_too_short', locale: $destination->locale));
+        $refusal = $this->refusal($destination);
+        if ($refusal instanceof DeliveryResult) {
+            return $refusal;
         }
-        foreach ($schema->fields as $name => $field) {
-            $url = $destination->values()[$name] ?? null;
-            // A stored plain-HTTP URL whose host the Owner no longer lists is refused here instead of failing validation.
-            if (in_array('delivery_https', $field->rules, true) && is_string($url) && ! DeliveryPrivateHosts::allowsScheme($url)) {
-                return new DeliveryResult(DeliveryState::Failed, 'notifications.needs_https', diagnosis: __('notifications.needs_https', locale: $destination->locale));
-            }
-        }
-        $schema->validateConfig($schema->knownValues($destination->values()));
         try {
             return $this->deliver(new RenderedAlert($message, $destination->locale, $destination->timezone, $destination->instanceName, $destination->instanceUrl, $this->key() === 'webhook'), $destination, $idempotencyKey);
         } catch (FetchException|GuzzleException|ConnectionException|RequestException|TelegramFailure $exception) {
@@ -100,6 +88,63 @@ abstract class TransportChannel implements ChannelType
         }
     }
 
+    /**
+     * The engine's request inputs (engine/crates/notify/src/http): the channel and its stored configuration, the rendered
+     * alert as RenderedAlert::export(), the delivery guard's settings and the texts of its refusals in the channel's locale.
+     *
+     * @return array<string, mixed>|DeliveryResult
+     */
+    final public function enginePayload(ChannelRecipient $recipient, Notification $notification): array|DeliveryResult
+    {
+        $notification = self::alert($notification);
+        $destination = $recipient->destination;
+        $refusal = $this->refusal($destination);
+        if ($refusal instanceof DeliveryResult) {
+            return $refusal;
+        }
+        $config = $this->configSchema()->validateConfig($this->configSchema()->knownValues($destination->values()));
+        $locale = $destination->locale;
+
+        return ['transport' => 'http', 'channel' => $this->key(), 'config' => $destination->values(), 'destination_id' => $destination->destinationId,
+            'idempotency_key' => $notification->idempotencyKey,
+            'alert' => new RenderedAlert($notification->message, $locale, $destination->timezone, $destination->instanceName, $destination->instanceUrl, $this->key() === 'webhook')->export(),
+            'private_hosts' => config()->array('heptapod.outbound.delivery_private_hosts'), 'plain_http_private_only' => $this->plainHttpPrivateOnly(),
+            'secrets' => array_values(array_filter(Arr::flatten($config->secrets()), static fn (mixed $secret): bool => is_string($secret) && $secret !== '')),
+            'diagnoses' => ['dns_failed' => __('notifications.destination_dns_failed', locale: $locale), 'needs_https' => __('notifications.needs_https', locale: $locale),
+                'destination_refused' => __('notifications.destination_refused', locale: $locale),
+                // The engine fills in :address.
+                'destination_refused_address' => __('notifications.destination_refused_address', locale: $locale)]];
+    }
+
+    private static function alert(Notification $notification): AlertNotification|SystemIssueNotification
+    {
+        if (! $notification instanceof AlertNotification && ! $notification instanceof SystemIssueNotification) {
+            throw new \LogicException('Transport channels render alert and system issue notifications only.');
+        }
+
+        return $notification;
+    }
+
+    /** Validate again at the transport boundary, including configurations reconstructed from storage. */
+    private function refusal(DestinationConfig $destination): ?DeliveryResult
+    {
+        $schema = $this->configSchema();
+        $secrets = (array) new Field(FieldType::Object, properties: $schema->fields)->split($destination->values())[1];
+        if (array_any(Arr::flatten($secrets), SecretMinimum::tooShort(...))) {
+            return new DeliveryResult(DeliveryState::Failed, 'notifications.secret_too_short', diagnosis: __('notifications.secret_too_short', locale: $destination->locale));
+        }
+        foreach ($schema->fields as $name => $field) {
+            $url = $destination->values()[$name] ?? null;
+            // A stored plain-HTTP URL whose host the Owner no longer lists is refused here instead of failing validation.
+            if (in_array('delivery_https', $field->rules, true) && is_string($url) && ! DeliveryPrivateHosts::allowsScheme($url)) {
+                return new DeliveryResult(DeliveryState::Failed, 'notifications.needs_https', diagnosis: __('notifications.needs_https', locale: $destination->locale));
+            }
+        }
+        $schema->validateConfig($schema->knownValues($destination->values()));
+
+        return null;
+    }
+
     abstract protected function deliver(RenderedAlert $alert, DestinationConfig $destination, string $idempotencyKey): DeliveryResult;
 
     public function supportsIdempotencyKey(): bool
@@ -126,9 +171,12 @@ abstract class TransportChannel implements ChannelType
     /** Channels with a delivery_https URL (ntfy, Teams) may send plain HTTP only to private addresses; a webhook keeps allow_insecure_http. */
     private function deliveryHandler(string $destinationUrl): callable
     {
-        $plainHttpPrivateOnly = array_any($this->configSchema()->fields, static fn (Field $field): bool => in_array('delivery_https', $field->rules, true));
+        return $this->deliveryHttp->handler($destinationUrl, plainHttpPrivateOnly: $this->plainHttpPrivateOnly());
+    }
 
-        return $this->deliveryHttp->handler($destinationUrl, plainHttpPrivateOnly: $plainHttpPrivateOnly);
+    private function plainHttpPrivateOnly(): bool
+    {
+        return array_any($this->configSchema()->fields, static fn (Field $field): bool => in_array('delivery_https', $field->rules, true));
     }
 
     protected function failure(DestinationConfig $destination, ?Response $response = null, ?Throwable $exception = null): DeliveryResult
