@@ -157,6 +157,19 @@ impl RedisConfig {
         self.connection_info(self.cache_db)
     }
 
+    /// A connection to the cache database; the dial gives up after two seconds.
+    pub async fn connect_cache(
+        &self,
+    ) -> Result<redis::aio::MultiplexedConnection, redis::RedisError> {
+        let client = redis::Client::open(self.cache_connection_info())?;
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            client.get_multiplexed_async_connection(),
+        )
+        .await
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))?
+    }
+
     pub fn cache_key(&self, key: &str) -> String {
         format!("{}{}{}", self.redis_prefix, self.cache_prefix, key)
     }
@@ -246,9 +259,6 @@ pub struct EngineEnv {
     pub mail_delivery_enabled: bool,
     /// config/heptapod.php `features.deploys`: a hard off below the Owner toggle.
     pub deploys_enabled: bool,
-    pub lighthouse_url: Option<String>,
-    pub lighthouse_proxy_control_url: Option<String>,
-    pub crawl_timeout_seconds: Option<i64>,
 }
 
 impl std::fmt::Debug for EngineEnv {
@@ -374,28 +384,6 @@ impl EngineEnv {
             lookup("HEPTAPOD_DEPLOYS_ENABLED"),
             false,
         )?;
-        let lighthouse_url = if browser_enabled {
-            Some(
-                nullable_env(lookup("HEPTAPOD_LIGHTHOUSE_URL"))
-                    .or_else(|| nullable_env(lookup("LIGHTHOUSE_URL")))
-                    .unwrap_or_else(|| "http://lighthouse:3000".to_owned()),
-            )
-        } else {
-            None
-        };
-        let lighthouse_proxy_control_url =
-            nullable_env(lookup("HEPTAPOD_LIGHTHOUSE_PROXY_CONTROL_URL"));
-        let crawl_timeout_seconds = match nullable_env(lookup("HEPTAPOD_CRAWL_TIMEOUT_SECONDS")) {
-            Some(raw) => {
-                let parsed = raw.parse::<i64>().map_err(|_| {
-                    DbError::Config(format!(
-                        "invalid HEPTAPOD_CRAWL_TIMEOUT_SECONDS value: {raw}"
-                    ))
-                })?;
-                Some(parsed.clamp(1, 1200))
-            }
-            None => None,
-        };
 
         Ok(Self {
             db,
@@ -416,9 +404,6 @@ impl EngineEnv {
             browser_enabled,
             mail_delivery_enabled,
             deploys_enabled,
-            lighthouse_url,
-            lighthouse_proxy_control_url,
-            crawl_timeout_seconds,
         })
     }
 

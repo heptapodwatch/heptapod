@@ -62,13 +62,7 @@ pub async fn run_scheduler_watch(redis: RedisConfig, mut shutdown_rx: watch::Rec
 }
 
 async fn needs_fallback(redis: &RedisConfig) -> Result<bool> {
-    let client = redis::Client::open(redis.cache_connection_info())?;
-    let mut conn = tokio::time::timeout(
-        StdDuration::from_secs(2),
-        client.get_multiplexed_async_connection(),
-    )
-    .await
-    .context("redis connect timeout")??;
+    let mut conn = redis.connect_cache().await?;
     let (down, tick, evaluation): (bool, Option<String>, Option<String>) = tokio::time::timeout(
         StdDuration::from_secs(2),
         redis::pipe()

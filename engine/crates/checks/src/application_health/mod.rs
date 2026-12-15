@@ -8,7 +8,6 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
 use heptapod_core::{
     AddonEvent, CheckContext, CheckError, CheckOutcome, CheckResult, Clock, FetchFailureKind,
     HeaderPair, RunResult, SecretRedactor, SuppressionComponent, SuppressionSubject,
@@ -297,25 +296,6 @@ impl ApplicationHealthCheck {
             RunOutcome::Completed(Box::new(outcome)),
             Box::new(ApplicationHealthPersistenceFinalizer),
         ))
-    }
-
-    pub fn probe_component_count(&self, body: &[u8], now: DateTime<Utc>) -> Option<usize> {
-        let payload = parse_bounded_json(body)?;
-        let validated = validate_payload(&payload, self.limits.max_components)?;
-        let now_ts = now.timestamp();
-        if validated.finished_at > now_ts + self.limits.clock_skew_seconds
-            || validated.finished_at < now_ts - self.limits.stale_after_seconds
-        {
-            return None;
-        }
-        let mut meta_entries = 0usize;
-        let mut meta_bytes = 0usize;
-        for item in &validated.check_results {
-            if check_meta_bounds(&item.meta, &mut meta_entries, &mut meta_bytes).is_some() {
-                return None;
-            }
-        }
-        Some(validated.check_results.len())
     }
 
     pub async fn execute_with<F, S>(

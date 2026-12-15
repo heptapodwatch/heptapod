@@ -128,12 +128,6 @@ impl RdapWhoisLookup {
         }
     }
 
-    pub fn clear_memory_cache(&self) {
-        if let Ok(mut guard) = self.memory_cache.lock() {
-            *guard = None;
-        }
-    }
-
     async fn fetch_json(
         &self,
         url: &str,

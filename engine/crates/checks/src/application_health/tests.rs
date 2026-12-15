@@ -869,11 +869,4 @@ fn security_advisory_parser_rejects_malformed_packages_dates_urls_and_excess_ent
         }]
     });
     assert!(SecurityAdvisoryData::parse_spatie_meta(&invalid_url).is_empty());
-
-    let probe = ApplicationHealthCheck::default();
-    let now = ts("2026-10-05T12:00:00Z");
-    let good = serde_json::to_vec(&sample_payload(now.timestamp(), "ok", "")).unwrap();
-    assert_eq!(probe.probe_component_count(&good, now), Some(1));
-    let stale = serde_json::to_vec(&sample_payload(now.timestamp() - 301, "ok", "")).unwrap();
-    assert_eq!(probe.probe_component_count(&stale, now), None);
 }

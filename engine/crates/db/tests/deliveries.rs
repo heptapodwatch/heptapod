@@ -2,29 +2,14 @@
 //! is taken once, an expired approval stays PHP's, and an outcome lands only on the claim that was taken.
 
 use chrono::{DateTime, Duration, SubsecRound, Utc};
-use heptapod_db::DbConfig;
 use heptapod_db::deliveries::{
     DELIVERY_LEASE_SECONDS, SendOutcome, record_send_outcome, take_approved_sends,
 };
 use sqlx::PgPool;
 use uuid::Uuid;
 
-async fn test_pool() -> Option<PgPool> {
-    let cfg = DbConfig {
-        host: std::env::var("TEST_DB_HOST").unwrap_or_else(|_| "postgres".to_owned()),
-        port: std::env::var("TEST_DB_PORT")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(5432),
-        database: std::env::var("TEST_DB_DATABASE").unwrap_or_else(|_| "heptapod_test".to_owned()),
-        username: std::env::var("TEST_DB_USERNAME").unwrap_or_else(|_| "heptapod".to_owned()),
-        password: std::env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "secret".to_owned()),
-        sslmode: "disable".to_owned(),
-        statement_timeout: "30s".to_owned(),
-        pool_max_connections: 4,
-    };
-    cfg.connect_pool().await.ok()
-}
+mod common;
+use common::test_pool;
 
 /// The tests share one database, and a take reads every approval in it: the first test's take (its clock a century ahead)
 /// would take the second test's approval, whose lease runs a day later. Each test holds this lock for its whole run.
@@ -122,9 +107,7 @@ fn sent_at(at: DateTime<Utc>) -> SendOutcome {
 #[tokio::test]
 async fn takes_an_approval_once_and_records_its_outcome_only_on_the_taken_claim() {
     let _serial = SERIAL.lock().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     // Far in the future, so the other approvals of a shared test database never come first.
     let now = (Utc::now() + Duration::days(36500)).trunc_subsecs(6);
     let approval = Approval::create(&pool, now, now + Duration::seconds(60)).await;
@@ -194,9 +177,7 @@ async fn takes_an_approval_once_and_records_its_outcome_only_on_the_taken_claim(
 #[tokio::test]
 async fn leaves_an_approval_whose_lease_ran_out_to_php() {
     let _serial = SERIAL.lock().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let now = (Utc::now() + Duration::days(36501)).trunc_subsecs(6);
     let approval = Approval::create(&pool, now, now).await;
 

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use heptapod_core::RunReference;
 use heptapod_db::{BoxFuture, DbError, PersistenceFinalizer};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use sqlx::{PgPool, Postgres, QueryBuilder, Row, Transaction};
 use uuid::Uuid;
 
@@ -637,8 +637,4 @@ impl PersistenceFinalizer for CrawlPersistenceFinalizer {
 
 pub fn format_iso_utc(ts: DateTime<Utc>) -> String {
     ts.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
-}
-
-pub fn json_map_from_value(val: &Value) -> Map<String, Value> {
-    val.as_object().cloned().unwrap_or_default()
 }

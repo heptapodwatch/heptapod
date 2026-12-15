@@ -92,14 +92,7 @@ impl MaintenanceFlag {
     async fn is_down(&self) -> Result<bool> {
         let mut guard = self.conn.lock().await;
         if guard.is_none() {
-            let client = redis::Client::open(self.redis.cache_connection_info())?;
-            let conn = tokio::time::timeout(
-                StdDuration::from_secs(2),
-                client.get_multiplexed_async_connection(),
-            )
-            .await
-            .context("redis connect timeout")??;
-            *guard = Some(conn);
+            *guard = Some(self.redis.connect_cache().await?);
         }
         let Some(conn) = guard.as_mut() else {
             bail!("redis connection unavailable");

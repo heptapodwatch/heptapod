@@ -68,7 +68,6 @@ pub struct HickoryDnsResolver {
     targets: Arc<dyn TargetResolver>,
     policy: Arc<TargetAddressPolicy>,
     configured_resolver: Option<String>,
-    authoritative_port: u16,
     pinned: Mutex<HashMap<String, SocketAddr>>,
 }
 
@@ -85,7 +84,6 @@ impl HickoryDnsResolver {
             targets,
             policy,
             configured_resolver,
-            authoritative_port: DEFAULT_DNS_PORT,
             pinned: Mutex::new(HashMap::new()),
         }
     }
@@ -93,11 +91,6 @@ impl HickoryDnsResolver {
     pub fn from_env(targets: Arc<dyn TargetResolver>, policy: Arc<TargetAddressPolicy>) -> Self {
         let resolver = std::env::var("DNS_RESOLVER").ok();
         Self::new(targets, policy, resolver)
-    }
-
-    pub fn with_authoritative_port(mut self, port: u16) -> Self {
-        self.authoritative_port = port;
-        self
     }
 
     async fn resolve_server_addr(
@@ -183,7 +176,7 @@ impl HickoryDnsResolver {
 
         let ip = pick_preferred_ip(&resolution.addresses)
             .ok_or_else(|| DnsResolveError::Network("Target DNS lookup failed.".to_owned()))?;
-        let pinned_addr = SocketAddr::new(ip, self.authoritative_port);
+        let pinned_addr = SocketAddr::new(ip, DEFAULT_DNS_PORT);
 
         if let Ok(mut guard) = self.pinned.lock() {
             guard.insert(nameserver.to_owned(), pinned_addr);

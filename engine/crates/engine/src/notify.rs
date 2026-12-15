@@ -121,16 +121,7 @@ impl CacheRedis {
     async fn query<T: FromRedisValue>(&mut self, command: &redis::Cmd) -> Result<T> {
         let conn = match &mut self.conn {
             Some(conn) => conn,
-            None => {
-                let client = redis::Client::open(self.config.cache_connection_info())?;
-                let conn = tokio::time::timeout(
-                    Duration::from_secs(2),
-                    client.get_multiplexed_async_connection(),
-                )
-                .await
-                .context("redis connect timeout")??;
-                self.conn.insert(conn)
-            }
+            None => self.conn.insert(self.config.connect_cache().await?),
         };
         match tokio::time::timeout(Duration::from_secs(2), command.query_async(conn)).await {
             Ok(Ok(value)) => Ok(value),

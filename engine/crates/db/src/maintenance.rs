@@ -1328,18 +1328,6 @@ struct StoredMaintenanceOutcome {
     consecutive_failures: i64,
 }
 
-async fn open_redis_cache(
-    redis_cfg: &RedisConfig,
-) -> Result<redis::aio::MultiplexedConnection, redis::RedisError> {
-    let client = redis::Client::open(redis_cfg.cache_connection_info())?;
-    tokio::time::timeout(
-        StdDuration::from_secs(2),
-        client.get_multiplexed_async_connection(),
-    )
-    .await
-    .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))?
-}
-
 async fn read_outcome(
     conn: &mut redis::aio::MultiplexedConnection,
     key: &str,
@@ -1358,7 +1346,7 @@ async fn record_outcome_success(
     started_at: DateTime<Utc>,
     duration_seconds: f64,
 ) -> Result<(), redis::RedisError> {
-    let mut conn = open_redis_cache(redis_cfg).await?;
+    let mut conn = redis_cfg.connect_cache().await?;
     let key = redis_cfg.cache_key(OUTCOME_CACHE_KEY);
     let mut stored = read_outcome(&mut conn, &key).await?;
     stored.last_success_at = Some(format_iso8601_utc(started_at));
@@ -1378,7 +1366,7 @@ async fn record_outcome_failure(
     redis_cfg: &RedisConfig,
     started_at: DateTime<Utc>,
 ) -> Result<i64, redis::RedisError> {
-    let mut conn = open_redis_cache(redis_cfg).await?;
+    let mut conn = redis_cfg.connect_cache().await?;
     let key = redis_cfg.cache_key(OUTCOME_CACHE_KEY);
     let mut stored = read_outcome(&mut conn, &key).await?;
     stored.last_failure_at = Some(format_iso8601_utc(started_at));

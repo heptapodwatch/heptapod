@@ -262,13 +262,7 @@ impl LiveSignalPublisher {
         if let Some(conn) = guard.as_ref() {
             return Ok(conn.clone());
         }
-        let client = redis::Client::open(redis_cfg.cache_connection_info())?;
-        let conn = tokio::time::timeout(
-            Duration::from_secs(2),
-            client.get_multiplexed_async_connection(),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
+        let conn = redis_cfg.connect_cache().await?;
         *guard = Some(conn.clone());
         Ok(conn)
     }

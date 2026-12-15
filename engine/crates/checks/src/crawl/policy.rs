@@ -288,8 +288,6 @@ impl LinkClassificationPolicy {
 pub struct HtmlPage;
 
 impl HtmlPage {
-    pub const MAX_HTML_BYTES: usize = 2_097_152;
-
     pub fn unavailable_reason(
         status: Option<u16>,
         content_type: &str,

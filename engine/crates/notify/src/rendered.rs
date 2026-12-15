@@ -181,12 +181,6 @@ impl RenderedAlert {
     pub fn site_label(&self) -> Result<String, RenderError> {
         bounded(&self.site_label, TITLE_LIMIT, ELLIPSIS)
     }
-
-    pub fn is_non_uptime_check(&self) -> bool {
-        self.check_type
-            .as_deref()
-            .is_some_and(|check| check != "uptime")
-    }
 }
 
 /// Byte-bounds `text`, appending `suffix` when it is cut. Byte limits are conservative for character-based APIs;
