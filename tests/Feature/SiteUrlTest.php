@@ -25,10 +25,10 @@ afterEach(function (): void {
     MockClient::destroyGlobal();
 });
 
-it('refuses canonical duplicates at every write entry point without changing sites', function (string $entry, string $input, bool $keyed): void {
+it('refuses canonical duplicates at every write entry point without changing sites', function (string $entry, string $input): void {
     $owner = User::factory()->owner()->create();
     $client = Client::query()->where('is_internal', true)->firstOrFail();
-    $existing = Site::factory()->for($client)->create(['url' => 'https://xn--bcher-kva.example', 'url_key' => $keyed ? hash('sha256', 'xn--bcher-kva.example') : null, 'friendly_name' => 'Library']);
+    $existing = Site::factory()->for($client)->create(['url' => 'https://xn--bcher-kva.example', 'friendly_name' => 'Library']);
     $other = Site::factory()->for($client)->create(['url' => 'https://other.example']);
     $before = DB::table('sites')->orderBy('id')->get()->all();
     $this->actingAs($owner);
@@ -57,7 +57,7 @@ it('refuses canonical duplicates at every write entry point without changing sit
     'slash' => 'https://xn--bcher-kva.example/',
     'case and default port' => 'HTTPS://XN--BCHER-KVA.EXAMPLE:443/#discard',
     'IDN' => 'bücher.example/',
-])->with(['indexed key' => true, 'legacy NULL key' => false]);
+]);
 
 it('persists canonical addresses and accepts distinct paths and www addresses', function (string $input, string $expected): void {
     $owner = User::factory()->owner()->create();
@@ -87,19 +87,6 @@ it('returns a clear 422 for unsupported schemes, empty hosts and URL credentials
     ['https://../', 'sites.url_invalid'],
     ['https://user:password@example.com', 'api.url_credentials_unsupported'],
 ]);
-
-it('keeps byte-identical legacy collision URLs valid for other field saves but refuses a changed colliding value', function (): void {
-    $owner = User::factory()->owner()->create();
-    Site::factory()->create(['url' => 'https://legacy.example']);
-    $legacy = Site::factory()->create(['url' => 'http://LEGACY.example/', 'url_key' => null]);
-
-    $this->actingAs($owner)->patchJson('/sites/'.$legacy->id, ['url' => $legacy->url, 'friendly_name' => 'Updated name'])->assertRedirect();
-    expect($legacy->refresh()->url)->toBe('http://LEGACY.example/')->and($legacy->getAttribute('url_key'))->toBeNull()->and($legacy->friendly_name)->toBe('Updated name');
-    $this->patchJson('/sites/'.$legacy->id, ['url' => 'https://legacy.example/'])->assertUnprocessable()->assertJsonValidationErrors('url');
-    expect($legacy->refresh()->url)->toBe('http://LEGACY.example/');
-    $this->patchJson('/sites/'.$legacy->id, ['url' => 'new-legacy.example/'])->assertRedirect();
-    expect($legacy->refresh()->url)->toBe('https://new-legacy.example')->and($legacy->getAttribute('url_key'))->toBe(hash('sha256', 'new-legacy.example'));
-});
 
 it('reports visible duplicates with links and warns only for visible same-host or www variants', function (string $url, bool $blocked, bool $warned): void {
     $owner = User::factory()->owner()->create();

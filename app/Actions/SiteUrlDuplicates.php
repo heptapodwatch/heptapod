@@ -16,26 +16,7 @@ final readonly class SiteUrlDuplicates
 
     public function find(string $url, ?int $exceptId = null): ?Site
     {
-        $key = $this->normalise->key($url);
-        $query = Site::query()->where('id', '!=', $exceptId ?? 0);
-        $match = (clone $query)->where('url_key', $key)->first();
-        if ($match !== null) {
-            return $match;
-        }
-        // Rollback-era writes and retained collisions have no key; they still count as monitored.
-        $query->getQuery()->whereNull('url_key');
-        foreach ($query->lazyById(500) as $site) {
-            try {
-                if ($this->normalise->key($site->url) === $key) {
-                    return $site;
-                }
-            } catch (ValidationException) {
-                // Legacy invalid addresses are preserved, but cannot collide with a valid address.
-                continue;
-            }
-        }
-
-        return null;
+        return Site::query()->where('id', '!=', $exceptId ?? 0)->where('url_key', $this->normalise->key($url))->first();
     }
 
     public function visible(Site $site): bool

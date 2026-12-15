@@ -595,7 +595,7 @@ it('exports a stable incident snapshot without skipping or duplicating rows when
     $base = CarbonImmutable::parse('2026-10-05T12:00:00Z');
     $siteRows = [];
     for ($index = 0; $index < 505; $index++) {
-        $siteRows[] = ['client_id' => $client->id, 'url' => "https://export-snap-{$index}.example.test", 'friendly_name' => "Snap {$index}",
+        $siteRows[] = ['client_id' => $client->id, 'url' => "https://export-snap-{$index}.example.test", 'url_key' => hash('sha256', "export-snap-{$index}.example.test"), 'friendly_name' => "Snap {$index}",
             'badge_id' => (string) Str::uuid(), 'created_at' => $base, 'updated_at' => $base];
     }
     DB::table('sites')->insert($siteRows);

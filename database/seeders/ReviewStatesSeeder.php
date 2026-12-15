@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\Support\RecordsReviewRuns;
 use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\DisableCheck;
+use Heptapod\Actions\NormaliseSiteUrl;
 use Heptapod\Actions\PauseSite;
 use Heptapod\Addons\Cron\CronCheck;
 use Heptapod\Addons\Cron\CronDefinitions;
@@ -50,7 +51,7 @@ final class ReviewStatesSeeder extends Seeder
                     continue;
                 }
                 $site = Site::query()->create(['client_id' => $client->id, 'friendly_name' => 'Review '.$state,
-                    'url' => 'https://review-'.$state.'.example', 'badge_id' => (string) Str::uuid()]);
+                    'url' => 'https://review-'.$state.'.example', 'url_key' => app(NormaliseSiteUrl::class)->key('https://review-'.$state.'.example'), 'badge_id' => (string) Str::uuid()]);
                 $definition = $registry->get($key)->definition();
                 $check = Check::query()->create(['site_id' => $site->id, 'type' => $key, 'enabled' => $state === 'disabled',
                     'config' => $definition->configSchema->validateConfig([]), 'interval_seconds' => $definition->defaultInterval,

@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\Support\RecordsReviewRuns;
 use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\EnsureAccountChannel;
+use Heptapod\Actions\NormaliseSiteUrl;
 use Heptapod\Addons\Cron\CronCheck;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Checks\CheckEnablement;
@@ -88,7 +89,7 @@ final class AgencyDemoSeeder extends Seeder
                 foreach ($hosts as $friendlyName => $host) {
                     // No observer may enqueue a favicon fetch for these reserved fixture hosts.
                     $site = Site::withoutEvents(fn (): Site => Site::query()->create([
-                        'client_id' => $client->id, 'friendly_name' => $friendlyName, 'url' => 'https://'.$host,
+                        'client_id' => $client->id, 'friendly_name' => $friendlyName, 'url' => 'https://'.$host, 'url_key' => app(NormaliseSiteUrl::class)->key('https://'.$host),
                         'badge_id' => (string) Str::uuid(), 'icon_attempted_at' => $now, 'created_at' => $now->subDays(30),
                     ]));
                     $this->icon($site, $shortName, $color, $now);

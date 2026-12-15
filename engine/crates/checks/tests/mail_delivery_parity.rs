@@ -70,8 +70,8 @@ async fn create_check(pool: &PgPool, check_type: CheckKey) -> (i64, i64, i64) {
     .await
     .unwrap();
     let site_id: i64 = sqlx::query_scalar(
-        "INSERT INTO sites (client_id, url, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
-         VALUES ($1, $2, $3, '', $4, 'none', NOW(), NOW()) RETURNING id",
+        "INSERT INTO sites (client_id, url, url_key, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
+         VALUES ($1, $2::text, encode(sha256(convert_to($2::text, 'UTF8')), 'hex'), $3, '', $4, 'none', NOW(), NOW()) RETURNING id",
     )
     .bind(client_id)
     .bind(format!("https://mail-parity-{suffix}.example.test"))

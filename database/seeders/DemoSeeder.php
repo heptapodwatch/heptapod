@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Support\RecordsReviewRuns;
 use Database\Seeders\Support\ReviewOutcomes;
+use Heptapod\Actions\NormaliseSiteUrl;
 use Heptapod\Actions\Notifications\SaveNotificationChannel;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Checks\CheckEnablement;
@@ -81,6 +82,7 @@ final class DemoSeeder extends Seeder
                 $site = Site::query()->create([
                     'client_id' => $clients[($index - 1) % 24]->id,
                     'url' => sprintf('https://demo-%02d.example', $index),
+                    'url_key' => app(NormaliseSiteUrl::class)->key(sprintf('https://demo-%02d.example', $index)),
                     'friendly_name' => match ($index) {
                         1 => 'Shop', 2 => 'Backup', 3 => 'API', 4 => 'Cinema', default => sprintf('Site %02d', $index),
                     },

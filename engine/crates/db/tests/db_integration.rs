@@ -56,8 +56,8 @@ impl TestFixture {
 
         let site_id: i64 = sqlx::query_scalar(
             r#"
-            INSERT INTO sites (client_id, url, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
-            VALUES ($1, $2, $3, '', $4, 'none', NOW(), NOW())
+            INSERT INTO sites (client_id, url, url_key, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
+            VALUES ($1, $2::text, encode(sha256(convert_to($2::text, 'UTF8')), 'hex'), $3, '', $4, 'none', NOW(), NOW())
             RETURNING id
             "#,
         )
