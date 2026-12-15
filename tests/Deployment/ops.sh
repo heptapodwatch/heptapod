@@ -378,7 +378,7 @@ SH
 # The entrypoint still renders /tmp/heptapod/workers.conf; this supervisord.conf includes the fixture programs instead.
 sed 's|^files=/tmp/heptapod/workers.conf$|files=/tmp/fixture-workers.conf|' "$upgrade_root/supervisord.conf" > "$upgrade_root/fixture-supervisord.conf"
 grep -qx 'files=/tmp/fixture-workers.conf' "$upgrade_root/fixture-supervisord.conf"
-sed -e 's|^command=php /app/artisan queue:work redis --name=delivery .*|command=sh /tmp/delayed-drain.sh|' -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
+sed -e 's|^command=php /app/artisan queue:work redis-broadcasts --name=broadcasts .*|command=sh /tmp/delayed-drain.sh|' -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
 [ "$(grep -c '^command=sh /tmp/delayed-drain.sh$' "$upgrade_root/delayed.conf")" = 2 ]
 sed '/^\[group:workers\]/,$d' "$upgrade_root/delayed.conf" > "$upgrade_root/sequential.conf"
 fixture_programs() {

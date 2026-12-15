@@ -44,7 +44,7 @@ abstract class TransportChannel implements ChannelType
 
     final public function send(ChannelRecipient $recipient, Notification $notification): DeliveryResult
     {
-        $notification = self::alert($notification);
+        $notification = $this->alert($notification);
         $destination = $recipient->destination;
         $message = $notification->message;
         $idempotencyKey = $notification->idempotencyKey;
@@ -96,7 +96,7 @@ abstract class TransportChannel implements ChannelType
      */
     final public function enginePayload(ChannelRecipient $recipient, Notification $notification): array|DeliveryResult
     {
-        $notification = self::alert($notification);
+        $notification = $this->alert($notification);
         $destination = $recipient->destination;
         $refusal = $this->refusal($destination);
         if ($refusal instanceof DeliveryResult) {
@@ -116,7 +116,7 @@ abstract class TransportChannel implements ChannelType
                 'destination_refused_address' => __('notifications.destination_refused_address', locale: $locale)]];
     }
 
-    private static function alert(Notification $notification): AlertNotification|SystemIssueNotification
+    private function alert(Notification $notification): AlertNotification|SystemIssueNotification
     {
         if (! $notification instanceof AlertNotification && ! $notification instanceof SystemIssueNotification) {
             throw new \LogicException('Transport channels render alert and system issue notifications only.');

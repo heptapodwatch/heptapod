@@ -36,12 +36,12 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
     expect(ExecutionBudget::StopGrace)->toBe(1245)->toBeGreaterThan(ExecutionBudget::WorkerTimeout)
         ->and(ExecutionBudget::ContainerStopGrace)->toBe(1275);
     $pools = WorkerPool::all();
-    // A long backup or import must never occupy the only alert worker.
-    expect($pools['delivery']->queues)->toBe(['notifications']);
     foreach ($pools as $name => $pool) {
         expect($pool->timeout)->toBe($name === 'broadcasts' ? 45 : 1230)->toBeLessThan(config('queue.connections.'.$pool->connection.'.retry_after'));
     }
     $queues = array_merge(...array_values(array_map(static fn (WorkerPool $pool): array => $pool->queues, $pools)));
+    // No queue worker sends alerts, so a long backup or import can never hold one up: the engine sends them.
+    expect($queues)->not->toContain('notifications');
     // Each queue belongs to exactly one pool: worker liveness maps a job's queue back to its pool.
     expect($queues)->toHaveCount(count(array_unique($queues)));
     foreach (app(CheckRegistry::class)->keys() as $key) {

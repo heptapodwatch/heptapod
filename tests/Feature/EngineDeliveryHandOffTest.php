@@ -18,6 +18,7 @@ use Heptapod\SystemHealth\SystemIssueMailer;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /*
  * The production hand-off (EngineDeliveryHandOff) through the decide command: PHP claims, decides and stores the content
@@ -130,6 +131,21 @@ it('approves again without counting an attempt when the engine never took the ap
     $delivery->refresh();
     expect($delivery->state)->toBe(DeliveryState::Sending)->and($delivery->attempts)->toBe(1)
         ->and($delivery->claim_token)->not->toBe($firstClaim)
+        ->and(enginePayload($delivery)['alert']['event_id'])->toBe($delivery->event_id);
+});
+
+it('approves a delivery an older release left Sending under its worker\'s lease once that lease runs out', function (): void {
+    // The upgrade stopped the former delivery worker mid-send: a claim with a lease and no payload.
+    $delivery = engineDelivery();
+    $delivery->update(['state' => DeliveryState::Sending, 'claim_token' => (string) Str::uuid(), 'lease_until' => now()->addSeconds(30), 'attempts' => 1]);
+    engineDecide();
+    expect(DB::table('deliveries')->where('id', $delivery->id)->value('send_payload'))->toBeNull();
+
+    $this->travel(31)->seconds();
+    engineDecide();
+
+    $delivery->refresh();
+    expect($delivery->state)->toBe(DeliveryState::Sending)->and($delivery->attempts)->toBe(2)
         ->and(enginePayload($delivery)['alert']['event_id'])->toBe($delivery->event_id);
 });
 

@@ -143,7 +143,7 @@ final readonly class MailChannel implements ChannelType
         return $route;
     }
 
-    /** A mail model value as the engine's serde shape reads it: public properties, enums by value, block types named. */
+    /** A mail model value in the shape the engine reads: public properties, enums by value, block types named. */
     private static function json(mixed $value, ?string $key = null): mixed
     {
         return match (true) {

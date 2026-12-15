@@ -20,14 +20,14 @@ use Throwable;
  * deliveries dedupe overlapping runs. Each item and step runs on its own: one that throws is reported and cannot hold back
  * the others; the run fails afterwards, and notifications_stalled tells the Owner if work stays stuck.
  */
-final class DispatchNotifications
+final readonly class DispatchNotifications
 {
     public const int Batch = 100;
 
     /** No pass starts after this; a wake carries the rest into the next run, inside the process's own timeout. */
     public const int PassBudgetSeconds = 45;
 
-    public function __construct(public readonly bool $continuation = false) {}
+    public function __construct(public bool $continuation = false) {}
 
     /**
      * Deliveries the dispatcher hands off when due at $at, oldest due first so retries of a dead channel cannot crowd out

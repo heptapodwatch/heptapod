@@ -794,7 +794,8 @@ What to watch:
 Memory: the engine's container is capped at 256 MiB, which the install and upgrade memory preflight counts. It used
 8.5 MiB on average (11.6 MiB peak) running uptime, performance and DNS for 12 checks every minute, and its crawl
 benchmark (2,000 pages, 20,000 assets) runs within a hard 128 MiB cap. It runs up to 16 fast checks, one crawl and one
-Lighthouse audit at a time.
+Lighthouse audit at a time. Its PHP subprocesses run one at a time: a decide run peaked at 95 MiB RSS on a development
+stack (2026-12-15, OPcache off), so a crawl and a decide run together stay below the cap.
 
 ## Running on a PaaS: roles, env, storage
 

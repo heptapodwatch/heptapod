@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 
 /*
  * The parity fixture of engine/crates/notify/tests/approved_payload_parity.rs: one alert approved for the engine through
@@ -139,7 +140,7 @@ it('approves for the engine exactly what the PHP send transmits, on every channe
     /** @var Email $sent */
     $mail = ['payload' => $mailPayload, 'subject' => $sent->getSubject(), 'to' => $sent->getTo()[0]->getAddress(),
         'from' => $sent->getFrom()[0]->toString(), 'text' => $sent->getTextBody(), 'html' => $sent->getHtmlBody(),
-        'inline' => array_map(static fn ($part): string => $part->getContentId(), array_values(array_filter($sent->getAttachments(), static fn ($part): bool => $part->hasContentId())))];
+        'inline' => array_map(static fn (DataPart $part): string => $part->getContentId(), array_values(array_filter($sent->getAttachments(), static fn (DataPart $part): bool => $part->hasContentId())))];
 
     $fixture = ['timestamp' => now()->getTimestamp(), 'multipart_boundary' => ENGINE_PARITY_BOUNDARY, 'requests' => $requests, 'mail' => $mail];
     expect(json_encode($fixture, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n")->toMatchSnapshot();
