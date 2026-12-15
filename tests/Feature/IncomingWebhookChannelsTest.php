@@ -237,7 +237,7 @@ it('bounds oversized Slack webhook content within Block Kit limits without break
 it('keeps 2048-byte site URLs and URLs with Markdown delimiters clickable in both Block Kit and Mattermost fallback', function (string $siteUrl, string $expectedEncodedUrl, bool $overflowsField): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-20T12:00:00Z'));
     $client = Client::factory()->create(['locale' => 'en']);
-    $site = Site::factory()->for($client)->create(['friendly_name' => 'edge.example.test', 'url' => $siteUrl]);
+    $site = Site::factory()->for($client)->create(['friendly_name' => 'edge.example.test', 'url' => $siteUrl, 'url_key' => hash('sha256', $siteUrl)]);
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
     $incident = Incident::factory()->for($check)->create([
         'site_id' => $site->id, 'opened_at' => now(), 'first_failure_at' => now(),
