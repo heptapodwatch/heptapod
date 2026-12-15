@@ -54,6 +54,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useBufferedPage } from '@/hooks/use-buffered-changes';
 import { useFormat } from '@/hooks/use-format';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { useLiveReload } from '@/hooks/use-live';
 import { useViewerTimezone } from '@/hooks/use-viewer-timezone';
 import {
@@ -207,6 +208,10 @@ export default function MaintenanceIndex({
     window_clients,
 }: Heptapod.Data.Ui.MaintenanceIndexPageData) {
     const values = filterValues(filters);
+    const list = useListFilters(filters, {
+        url: maintenanceIndex.url(),
+        nested: false,
+    });
     const site_id = values.site_id ?? null;
     const client_id = values.client_id ?? null;
     const state = values.state;
@@ -653,25 +658,15 @@ export default function MaintenanceIndex({
                 }
             />
             <ListFilterBar
-                filters={filters}
+                filters={list.filters}
                 sources={{
                     clients: {
                         kind: 'clients',
                         scope: { archived: true, browse: true },
                     },
                 }}
-                onChange={(changes) =>
-                    router.get(
-                        maintenanceIndex.url(),
-                        Object.fromEntries(
-                            Object.entries({ ...values, ...changes }).filter(
-                                ([, value]) => value !== null,
-                            ),
-                        ),
-                        { preserveState: true, preserveScroll: true },
-                    )
-                }
-                onClearFilters={() => router.get(maintenanceIndex.url())}
+                onChange={list.change}
+                onClearFilters={list.clear}
             />
             <PendingChanges
                 count={buffered.pendingCount}

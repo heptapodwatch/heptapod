@@ -3,12 +3,10 @@ import { AbsoluteTime } from '@/components/absolute-time';
 import { SectionHeading } from '@/components/section-heading';
 import { SiteAvatar } from '@/components/site-avatar';
 import { RotateCw } from 'lucide-react';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useRef } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import {
-    filterDefaults,
     filterValues,
     filtersActive,
     HistoryFilters,
@@ -26,6 +24,7 @@ import {
 import { ResultSummary } from '@/components/result-summary';
 import { Button } from '@/components/ui/button';
 import { useFormat } from '@/hooks/use-format';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { checkTypes } from '@/lib/check-types';
 import { index as runsIndex } from '@/routes/system/runs';
 import { show as checkShow } from '@/routes/sites/checks';
@@ -50,30 +49,11 @@ export default function Runs({
 }: Heptapod.Data.Ui.RunsIndexPageData) {
     const { t } = useTranslation();
     const format = useFormat();
-    // Merge consecutive live changes before the preceding response arrives.
     const values = filterValues(filters);
-    const pendingFilters = useRef(values);
-    useEffect(() => {
-        pendingFilters.current = filterValues(filters);
-    }, [filters]);
-    const visitFilters = (
-        changes: Record<string, string | null>,
-        historyOnly = false,
-    ) => {
-        const next = { ...pendingFilters.current, ...changes };
-        pendingFilters.current = next;
-        router.get(
-            runsIndex.url(),
-            Object.fromEntries(
-                Object.entries(next).filter(([, value]) => value !== null),
-            ),
-            {
-                preserveState: true,
-                preserveScroll: true,
-                ...(historyOnly ? { only: historyProps } : {}),
-            },
-        );
-    };
+    const list = useListFilters(filters, {
+        url: runsIndex.url(),
+        nested: false,
+    });
     const check = filters.check;
     const checkScoped = check != null && check.value !== null;
     const active = filtersActive(filters);
@@ -86,7 +66,7 @@ export default function Runs({
             />
             <div data-run-filters>
                 <ListFilterBar
-                    filters={filters}
+                    filters={list.filters}
                     sources={{
                         clients: { kind: 'clients', scope: { browse: true } },
                     }}
@@ -98,8 +78,8 @@ export default function Runs({
                               }
                             : undefined
                     }
-                    onChange={visitFilters}
-                    onClearFilters={() => visitFilters(filterDefaults(filters))}
+                    onChange={list.change}
+                    onClearFilters={list.clear}
                 />
             </div>
             <RunBoard
@@ -124,7 +104,9 @@ export default function Runs({
                 <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
                     <HistoryFilters
                         filters={filters}
-                        onChange={(changes) => visitFilters(changes, true)}
+                        onChange={(changes) =>
+                            list.visit(changes, { only: historyProps })
+                        }
                     />
                     <p className="basis-full text-xs text-muted-foreground">
                         {t('runs.history.attemptRetention', {
@@ -267,7 +249,12 @@ export default function Runs({
                                 before !== null && (
                                     <Button
                                         variant="outline"
-                                        onClick={() => visitFilters({}, true)}
+                                        onClick={() =>
+                                            list.visit(
+                                                {},
+                                                { only: historyProps },
+                                            )
+                                        }
                                     >
                                         {t('runs.board.newestRuns')}
                                     </Button>

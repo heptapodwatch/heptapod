@@ -140,7 +140,10 @@ it('binds every declared key to a predicate and passes the complete definition t
 
         $view = (string) file_get_contents("$root/resources/js/pages/$page.tsx");
         expect($view)->not->toMatch('/<Filter(?:Bar|Chip|Combobox|SelectTrigger)\b/');
-        expect($view)->toMatch('/<ListFilterBar\b\s+filters=\{(?:filters|draftFilters|withFilterValues\(filters, draft\))\}/');
+        // One hook builds every list's filter URL (resources/js/hooks/use-list-filters.ts); a page never visits its own.
+        expect($view)->toMatch('/\buseListFilters\(filters,/')
+            ->toMatch('/<ListFilterBar\b\s+filters=\{list\.filters\}.*?\bonChange=\{list\.change\}\s+onClearFilters=\{list\.clear\}/s')
+            ->not->toMatch('/\brouter\.get\(|\buseLiveSearch\(/');
         if ($controller === RunsController::class) {
             expect($view)->toMatch('/<HistoryFilters\b\s+filters=\{filters\}/');
         }
@@ -160,7 +163,7 @@ it('inventories pages with list filters, including controls outside FilterBar', 
             continue;
         }
         $source = (string) file_get_contents($path);
-        $filterControl = preg_match('/<(?:ListFilterBar|FilterBar|FilterChip|FilterCombobox|FilterSelectTrigger)\b|\buseLiveSearch\s*\(|\btype=[\'"]search[\'"]/', $source) === 1;
+        $filterControl = preg_match('/<(?:ListFilterBar|FilterBar|FilterChip|FilterCombobox|FilterSelectTrigger)\b|\buse(?:LiveSearch|ListFilters)\s*\(|\btype=[\'"]search[\'"]/', $source) === 1;
         $listWithQueryControl = preg_match('/<(?:ListFooter|InfiniteScroll|DataTable)\b/', $source) === 1
             && preg_match('/<SegmentedControl\b|\b(?:filter|filters):\s*\{|mergeQuery\s*:/', $source) === 1;
         if ($filterControl || $listWithQueryControl) {

@@ -1,11 +1,5 @@
-import {
-    filterDefaults,
-    filterValues,
-    filtersActive,
-    ListFilterBar,
-    withFilterValues,
-} from '@/components/list-filter-bar';
-import { Head, router, useForm, usePoll } from '@inertiajs/react';
+import { filtersActive, ListFilterBar } from '@/components/list-filter-bar';
+import { Head, useForm, usePoll } from '@inertiajs/react';
 import { Plus, Server } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,10 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet } from '@/components/ui/sheet';
 import { useBufferedPage } from '@/hooks/use-buffered-changes';
 import { useFormat } from '@/hooks/use-format';
-import {
-    useLiveSearch,
-    type LiveSearchVisitOptions,
-} from '@/hooks/use-live-search';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { index, show, store } from '@/routes/servers';
 import 'virtual:page-catalog/servers';
 
@@ -112,39 +103,12 @@ export default function ServersIndex({
     const format = useFormat();
     const serverSize = useServerSize();
     const [adding, setAdding] = useState(false);
-    const visit = (
-        changes: Record<string, string | null>,
-        nextSort = sort,
-        searchOptions: LiveSearchVisitOptions = {},
-    ) => {
-        cancelPendingSearch();
-        const next = { ...filterValues(draftFilters), ...changes };
-        router.get(
-            index.url(),
-            {
-                filter: Object.fromEntries(
-                    Object.entries(next).filter(([, value]) => value),
-                ),
-                sort: nextSort,
-            },
-            {
-                ...searchOptions,
-                only: [
-                    'servers',
-                    'servers_pagination',
-                    'metrics',
-                    'filters',
-                    'sort',
-                ],
-                preserveState: true,
-                preserveScroll: true,
-            },
-        );
-    };
-    const { search, changeSearch, cancelPendingSearch } = useLiveSearch(
-        filters.search?.value ?? '',
-        (search, options) => visit({ search }, sort, options),
-    );
+    const list = useListFilters(filters, {
+        url: index.url(),
+        nested: true,
+        sort,
+        only: ['servers', 'servers_pagination', 'metrics', 'filters', 'sort'],
+    });
     // New reports arrive every minute: values and metrics refresh in place, together; servers another tab added or
     // removed, and rows a new value moves in the sort, wait behind "N new changes" with the metrics they were shown
     // with. A sort or filter of this tab changes the URL and shows at once.
@@ -164,8 +128,7 @@ export default function ServersIndex({
         (server) => server.id,
     );
     const servers_pagination = buffered.pagination;
-    const draftFilters = withFilterValues(filters, { search: search || null });
-    const hasFilters = filtersActive(draftFilters);
+    const hasFilters = filtersActive(list.filters);
     // Once the reboot is the Warning, the state badge names it.
     const reboot = (server: ServerRow) =>
         server.values?.reboot_required === true &&
@@ -295,18 +258,16 @@ export default function ServersIndex({
                 />
                 {(servers_pagination.total > 0 || hasFilters) && (
                     <ListFilterBar
-                        filters={draftFilters}
-                        onChange={(changes) =>
-                            Object.hasOwn(changes, 'search')
-                                ? changeSearch(changes.search ?? '')
-                                : visit(changes)
-                        }
-                        onClearFilters={() => visit(filterDefaults(filters))}
+                        filters={list.filters}
+                        onChange={list.change}
+                        onClearFilters={list.clear}
                         sort={
                             <ListSortSelect
                                 columns={columns}
                                 sort={sort}
-                                onSort={(next) => visit({}, next)}
+                                onSort={(next) =>
+                                    list.visit({}, { sort: next })
+                                }
                                 breakpoint="xl"
                             />
                         }
@@ -328,7 +289,7 @@ export default function ServersIndex({
                     breakpoint="xl"
                     rowHref={(server) => show.url(server.id)}
                     sort={sort}
-                    onSort={(next) => visit({}, next)}
+                    onSort={(next) => list.visit({}, { sort: next })}
                     columns={columns}
                     card={(server) => (
                         <>
