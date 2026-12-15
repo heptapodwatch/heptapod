@@ -30,7 +30,6 @@
     "notifications.needs_https": "Verwenden Sie eine HTTPS-Adresse. Unverschlüsseltes HTTP ist nur für Hosts möglich, die in HEPTAPOD_DELIVERY_PRIVATE_HOSTS eingetragen sind.",
     "Channels": "Kanäle",
     "Channels need attention": "Kanäle prüfen",
-    "Email alert": "E-Mail-Alarm",
     "Email alerts": "E-Mail-Alarme",
     "No monitored check has an alert route.": "Keine überwachte Prüfung hat einen Alarmweg.",
     "No alert route": "Kein Alarmweg",

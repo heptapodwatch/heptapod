@@ -30,7 +30,6 @@
     "notifications.needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
     "Channels": "Channels",
     "Channels need attention": "Channels need attention",
-    "Email alert": "Email alert",
     "Email alerts": "Email alerts",
     "No monitored check has an alert route.": "No monitored check has an alert route.",
     "No alert route": "No alert route",

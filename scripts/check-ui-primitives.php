@@ -43,7 +43,6 @@ $disabledOpacityExceptions = [
 $disabledOpacityExceptionCounts = [];
 /** Raw headings that are not section titles: exact element markers and expected counts. */
 $sectionHeadingExceptions = [
-    'resources/js/pages/dev/components.tsx' => ['text-headline', 1, 'StateSentence: the Sites health headline (headline token), not a section title.'],
     'resources/js/components/incident-block.tsx' => ['pt-2 pb-3', 1, 'Compact timeline calendar-day divider.'],
 ];
 $sectionHeadingExceptionCounts = [];
@@ -90,7 +89,6 @@ $sheetContentOwners = [
     // Its own Sheet, not the sidebar's: a second SidebarProvider would shadow the app sidebar and register a second ⌘B.
     'resources/js/components/rail.tsx' => 'The rail drawer in a narrow content area: navigation, not a form.',
     'resources/js/components/filter-bar.tsx' => 'The Filters menu on the phone: live list filters, not a record form.',
-    'resources/js/pages/dev/components.tsx' => 'Design-preview sheet on /dev/components, not routed.',
 ];
 /** Raw <button> elements outside components/ui/: each is a shared primitive or a row target that draws the shared ring itself. Every other button is Button. */
 $rawButtonOwners = [

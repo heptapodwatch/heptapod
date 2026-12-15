@@ -1,5 +1,4 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Link } from '@/components/link';
 import {
     Activity,
     Bell,
@@ -25,7 +24,7 @@ import { CardToolbarActions } from '@/components/card-toolbar-actions';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SitesTable } from '@/components/sites-table';
 import { EmptyState as SharedEmptyState } from '@/components/empty-state';
-import { EntityLink, rowTargetClass } from '@/components/entity-link';
+import { EntityLink } from '@/components/entity-link';
 import { EvidenceBlock } from '@/components/evidence-block';
 import {
     FilterBar,
@@ -47,7 +46,6 @@ import {
     ContentState,
     StatusBadge,
     StatusDot,
-    statusColor,
     UptimeBar,
 } from '@/components/monitoring';
 import { PageContainer } from '@/components/page-container';
@@ -156,14 +154,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-} from '@/components/ui/sheet';
+import { Sheet, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
@@ -192,7 +183,6 @@ import {
     clients,
     galleryChecks,
     gallerySites,
-    snapshotNow,
     states,
 } from '@/fixtures/design';
 import { useAppearance, type ResolvedAppearance } from '@/hooks/use-appearance';
@@ -2245,7 +2235,6 @@ function FeedbackSection() {
                                         <Skeleton className="h-3 w-24" />
                                     </div>
                                 </div>
-                                <GallerySkeleton />
                             </div>
                         </Spec>
                     </div>
@@ -2513,17 +2502,6 @@ function OverlaysSection() {
 
                 <Spec label="Sheet & SheetForm">
                     <div className="flex flex-wrap gap-2">
-                        <PeekSheet
-                            title={sampleSite.name}
-                            description={t('Site details')}
-                            trigger={
-                                <Button variant="outline">
-                                    {t('Open peek')}
-                                </Button>
-                            }
-                        >
-                            <StatusBadge state="down" />
-                        </PeekSheet>
                         <Sheet
                             open={sheetFormOpen}
                             onOpenChange={setSheetFormOpen}
@@ -3332,23 +3310,6 @@ function MonitoringSection() {
             <div className="grid gap-4 @2xl/content:grid-cols-2">
                 <Card>
                     <CardHeader>
-                        <CardTitle>{t('States')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        {states.map((state) => (
-                            <StateSentence
-                                key={state}
-                                state={state}
-                                sentence={t('State: {{state}}', {
-                                    state: t(statusLabels[state]),
-                                })}
-                                detail={t('On 4 of 64 sites')}
-                            />
-                        ))}
-                    </CardContent>
-                </Card>
-                <Card>
-                    <CardHeader>
                         <CardTitle>{t('CheckStrip')}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -3360,51 +3321,6 @@ function MonitoringSection() {
                                 checks={sampleChecks}
                                 runningCheckIds={[sampleChecks[0]!.id]}
                             />
-                        </Spec>
-                        <Spec label="GalleryClientMark">
-                            <GalleryClientMark
-                                name={sampleClient.name}
-                                initials="AC"
-                                color="#7c5e10"
-                            />
-                        </Spec>
-                        <Spec label="Freshness (live · reconnecting · offline)">
-                            <div className="flex flex-wrap gap-2">
-                                <Freshness state="live" />
-                                <Freshness
-                                    state="reconnecting"
-                                    lastUpdated="09:26"
-                                />
-                                <Freshness state="offline" />
-                            </div>
-                        </Spec>
-                        <Spec label="HealthIndicator (ok · warning · check-error)">
-                            <div className="space-y-2">
-                                <HealthIndicator
-                                    state="ok"
-                                    label={t('Monitoring healthy')}
-                                    updatedAt="4 s"
-                                    updatedAtDateTime={new Date(
-                                        snapshotNow - 4000,
-                                    ).toISOString()}
-                                />
-                                <HealthIndicator
-                                    state="warning"
-                                    label={t('Monitoring degraded')}
-                                    updatedAt="4 h"
-                                    updatedAtDateTime={new Date(
-                                        snapshotNow - 4 * 3600000,
-                                    ).toISOString()}
-                                />
-                                <HealthIndicator
-                                    state="check-error"
-                                    label={t('Monitoring stopped')}
-                                    updatedAt="8 h"
-                                    updatedAtDateTime={new Date(
-                                        snapshotNow - 8 * 3600000,
-                                    ).toISOString()}
-                                />
-                            </div>
                         </Spec>
                     </CardContent>
                 </Card>
@@ -3458,24 +3374,8 @@ function MonitoringSection() {
                 </Spec>
             </div>
 
-            <Spec label="ExpiryRow">
-                <ExpiryRow
-                    label="shop.acme.example"
-                    daysLeft={6}
-                    windowDays={90}
-                    state="warning"
-                />
-            </Spec>
-
             <div className="grid gap-5 @2xl/content:grid-cols-2">
                 <div className="space-y-3">
-                    <Spec label="ScheduleCard">
-                        <ScheduleCard
-                            next="09:27:01"
-                            last="09:26:01"
-                            duration="180–420 ms"
-                        />
-                    </Spec>
                     <Spec label="EvidenceBlock">
                         <EvidenceBlock
                             title={t('Latest result')}
@@ -3484,31 +3384,6 @@ function MonitoringSection() {
                                 { label: t('Time'), value: '09:13' },
                             ]}
                         />
-                    </Spec>
-                    <Spec label="DiffBlock">
-                        <DiffBlock before="192.0.2.1" after="192.0.2.2" />
-                    </Spec>
-                    <Spec label="AttentionRow">
-                        <AttentionRow
-                            site={sampleSite}
-                            summary="HTTP 503"
-                            state="down"
-                            href="/sites"
-                        />
-                    </Spec>
-                    <Spec label="RuleRow">
-                        <div>
-                            <RuleRow
-                                name={t('Email alert')}
-                                detail={t('Immediately')}
-                                enabled
-                            />
-                            <RuleRow
-                                name={t('Email alert')}
-                                detail={t('Paused')}
-                                enabled={false}
-                            />
-                        </div>
                     </Spec>
                     <Spec label="ShownOnceSecret">
                         <ShownOnceSecret
@@ -3614,311 +3489,5 @@ export default function Components() {
                 <MonitoringSection />
             </div>
         </PageContainer>
-    );
-}
-
-function StateSentence({
-    state,
-    sentence,
-    detail,
-    action,
-    suffix,
-}: {
-    state: Heptapod.Enums.SiteStatus;
-    sentence: ReactNode;
-    detail?: ReactNode;
-    action?: ReactNode;
-    suffix?: ReactNode;
-}) {
-    return (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-                <h2 className="flex flex-wrap items-center gap-3 text-headline">
-                    <StatusBadge state={state} />
-                    {sentence}
-                    {suffix}
-                </h2>
-                {detail && (
-                    <p className="text-sm text-muted-foreground">{detail}</p>
-                )}
-            </div>
-            {action}
-        </div>
-    );
-}
-
-function GalleryClientMark({
-    name,
-    initials,
-    color,
-    size = 'md',
-}: {
-    name: string;
-    initials: string;
-    color: string;
-    size?: 'sm' | 'md';
-}) {
-    return (
-        <span
-            role="img"
-            aria-label={name}
-            className={`inline-flex shrink-0 items-center justify-center rounded-md font-mono font-semibold text-white ${size === 'sm' ? 'size-4 text-mark' : 'size-7 text-xs'}`}
-            style={{ backgroundColor: color }}
-        >
-            {initials}
-        </span>
-    );
-}
-
-function HealthIndicator({
-    state,
-    label,
-    updatedAt,
-    updatedAtDateTime,
-}: {
-    state: 'ok' | 'warning' | 'check-error';
-    label: string;
-    updatedAt: string;
-    updatedAtDateTime: string;
-}) {
-    return (
-        <div className="flex min-h-8 items-center gap-2 rounded-md border border-border-soft px-2 text-xs text-muted-foreground">
-            <StatusDot state={state} label={label} />
-            <TruncatedText content={label}>
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-            </TruncatedText>
-            <time
-                dateTime={updatedAtDateTime}
-                className="font-mono tabular-nums"
-            >
-                {updatedAt}
-            </time>
-        </div>
-    );
-}
-
-function Freshness({
-    state,
-    lastUpdated,
-}: {
-    state: 'live' | 'reconnecting' | 'offline';
-    lastUpdated?: string;
-}) {
-    const { t } = useTranslation();
-    return (
-        <StatusBadge
-            state={state === 'live' ? 'ok' : 'warning'}
-            label={
-                state === 'live'
-                    ? t('Live')
-                    : state === 'reconnecting'
-                      ? t('Reconnecting · data from {{time}}', {
-                            time: lastUpdated ?? '—',
-                        })
-                      : t('Offline')
-            }
-        />
-    );
-}
-
-function PeekSheet({
-    title,
-    description,
-    trigger,
-    children,
-    open,
-    onOpenChange,
-}: {
-    title: string;
-    description: string;
-    trigger?: ReactNode;
-    children: ReactNode;
-    open?: boolean;
-    onOpenChange?: (open: boolean) => void;
-}) {
-    return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
-            {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
-            <SheetContent className="w-full overflow-y-auto sm:max-w-[520px]">
-                <SheetHeader>
-                    <SheetTitle>{title}</SheetTitle>
-                    <SheetDescription>{description}</SheetDescription>
-                </SheetHeader>
-                <div className="p-4">{children}</div>
-            </SheetContent>
-        </Sheet>
-    );
-}
-
-function DiffBlock({ before, after }: { before: string; after: string }) {
-    const { t } = useTranslation();
-    return (
-        <div className="grid gap-2 @lg/content:grid-cols-2">
-            <EvidenceBlock
-                title={t('Before')}
-                rows={[{ label: t('Value'), value: before }]}
-            />
-            <EvidenceBlock
-                title={t('After')}
-                rows={[{ label: t('Value'), value: after }]}
-            />
-        </div>
-    );
-}
-
-function ExpiryRow({
-    label,
-    daysLeft,
-    windowDays,
-    state,
-}: {
-    label: string;
-    daysLeft: number;
-    windowDays: number;
-    state: Heptapod.Enums.SiteStatus;
-}) {
-    const { t } = useTranslation();
-    return (
-        <div className="flex items-center gap-3 text-sm">
-            <StatusDot state={state} />
-            <TruncatedText content={label}>
-                <span className="min-w-0 flex-1 truncate">{label}</span>
-            </TruncatedText>
-            <div className="h-1 w-28 overflow-hidden rounded-full bg-muted">
-                <div
-                    className="h-full"
-                    style={{
-                        backgroundColor: statusColor[state],
-                        width: `${Math.min(100, Math.max(0, (daysLeft / windowDays) * 100))}%`,
-                    }}
-                />
-            </div>
-            <span className="font-mono text-xs tabular-nums">
-                {t('{{count}} d', { count: daysLeft })}
-            </span>
-        </div>
-    );
-}
-
-function ScheduleCard({
-    next,
-    last,
-    duration,
-    interval,
-    showRunsLink = true,
-}: {
-    next: ReactNode;
-    last: ReactNode;
-    duration: string;
-    interval?: string;
-    showRunsLink?: boolean;
-}) {
-    const { t } = useTranslation();
-    return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('Schedule')}</CardTitle>
-                {showRunsLink && (
-                    <CardAction>
-                        <Button variant="ghost" disabled>
-                            {t('Runs')} <ChevronRight className="size-4" />
-                        </Button>
-                    </CardAction>
-                )}
-            </CardHeader>
-            <CardContent className="space-y-2">
-                <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-xs">
-                    {interval && (
-                        <>
-                            <dt className="text-muted-foreground">
-                                {t('Every')}
-                            </dt>
-                            <dd className="font-mono tabular-nums">
-                                {interval}
-                            </dd>
-                        </>
-                    )}
-                    <dt className="text-muted-foreground">{t('Next run')}</dt>
-                    <dd className="font-mono tabular-nums">{next}</dd>
-                    <dt className="text-muted-foreground">{t('Last run')}</dt>
-                    <dd className="font-mono tabular-nums">{last}</dd>
-                    <dt className="text-muted-foreground">
-                        {t('Usually takes')}
-                    </dt>
-                    <dd className="font-mono tabular-nums">{duration}</dd>
-                </dl>
-                {showRunsLink && (
-                    <p className="text-xs text-foreground-faint">
-                        {t('Every run is listed in Runs')}
-                    </p>
-                )}
-            </CardContent>
-        </Card>
-    );
-}
-
-function AttentionRow({
-    site,
-    summary,
-    state,
-    href,
-}: {
-    site: Heptapod.Data.Ui.SiteRowData;
-    summary: string;
-    state: Heptapod.Enums.SiteStatus;
-    href: string;
-}) {
-    return (
-        <Link
-            href={href}
-            className={cn(
-                'flex min-h-10 items-center gap-3 border-b px-3 text-sm',
-                rowTargetClass,
-            )}
-        >
-            <StatusDot state={state} />
-            <TruncatedText content={site.name}>
-                <span className="min-w-0 flex-1 truncate">{site.name}</span>
-            </TruncatedText>
-            <TruncatedText content={summary}>
-                <span className="hidden min-w-0 flex-1 truncate text-muted-foreground @lg/content:block">
-                    {summary}
-                </span>
-            </TruncatedText>
-            <StatusBadge state={state} />
-        </Link>
-    );
-}
-
-function RuleRow({
-    name,
-    detail,
-    enabled,
-}: {
-    name: string;
-    detail: string;
-    enabled: boolean;
-}) {
-    return (
-        <div className="flex min-h-10 items-center gap-3 border-b px-3 text-sm">
-            <TruncatedText content={name}>
-                <span className="min-w-0 flex-1 truncate">{name}</span>
-            </TruncatedText>
-            <span className="text-xs text-muted-foreground">{detail}</span>
-            <StatusBadge
-                state={enabled ? 'ok' : 'disabled'}
-                label={enabled ? 'Enabled' : 'Disabled'}
-            />
-        </div>
-    );
-}
-
-function GallerySkeleton() {
-    return (
-        <div className="space-y-3" aria-busy="true">
-            <Skeleton className="h-6 w-1/2" />
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-        </div>
     );
 }
