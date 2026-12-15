@@ -13,7 +13,6 @@ use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\GuardsAcceptance;
 use Heptapod\Contracts\Mail\Cell;
 use Heptapod\Contracts\Mail\FactsBlock;
 use Heptapod\Contracts\Mail\MailEventFacts;
@@ -26,19 +25,9 @@ use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\TaskDefinitionSchemaProvider;
 
-final readonly class CronCheckType implements CheckHistoryProvider, CheckRunPresenter, CheckType, GuardsAcceptance, MailEvidenceProvider, TaskDefinitionSchemaProvider
+final readonly class CronCheckType implements CheckHistoryProvider, CheckRunPresenter, CheckType, MailEvidenceProvider, TaskDefinitionSchemaProvider
 {
-    public function __construct(private CronPersistence $store, private CronDefinitionRevision $revision) {}
-
-    public function revision(int $checkId): int
-    {
-        return $this->revision->current($checkId);
-    }
-
-    public function serializeNext(int $checkId, bool $required): void
-    {
-        $this->revision->serializeNext($checkId, $required);
-    }
+    public function __construct(private CronPersistence $store) {}
 
     public function history(int $checkId, bool $canViewCapabilities = false): CronTasksDetailData
     {

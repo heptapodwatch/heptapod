@@ -16,8 +16,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\GuardsAcceptance;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
@@ -75,10 +73,10 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
             }
             NotificationLocks::sites([$check->site_id]);
             $attempt = CheckRunAttempt::query()->with('actor')->where('claim_token', $run->claimToken)->firstOrFail();
-            $type = in_array($check->type, $this->registry->keys(), true) ? $this->registry->get($check->type) : null;
+            $type = $this->registry->get($check->type);
             if ($attempt->cancel_requested_at !== null) {
                 if ($check->active_run_id !== null) {
-                    $type?->persistence()?->discard($check->active_run_id, $run->claimToken);
+                    $type->persistence()?->discard($check->active_run_id, $run->claimToken);
                 }
                 $attempt->update(['phase' => RunPhase::Cancelled, 'finished_at' => $run->endedAt, 'note' => 'cancelled']);
                 $cleared = $this->clearSlot($check);
@@ -87,23 +85,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(true, null);
             }
-            $persistence = $type?->persistence();
-            if ($type instanceof GuardsAcceptance && $run->acceptanceRevision !== null && $type->revision($check->id) !== $run->acceptanceRevision) {
-                if ($check->active_run_id !== null) {
-                    $persistence?->discard($check->active_run_id, $run->claimToken);
-                }
-                $type->serializeNext($check->id, true);
-                $cleared = $this->clearSlot($check);
-                $attempt->update(['phase' => RunPhase::Skipped, 'finished_at' => $run->endedAt, 'note' => 'definition_changed']);
-                LiveSignal::forRun('run.finished', $check->site()->getQuery()->firstOrFail(), $check->id, $attempt->origin, $run->startedAt, $attempt->actor?->name, outcome: RunPhase::Skipped, attemptId: $attempt->id);
-                $this->announceCleared($cleared, $check);
-                // Definition churn waits at least one interval, never retrying in an immediate hot loop.
-                $check->update(['next_run_at' => CheckSchedule::nextSlot($check->id, $check->interval_seconds,
-                    max($this->clock->now(), $run->endedAt)->addSeconds($check->interval_seconds))]);
-                Log::notice('Discarded stale check evaluation.', ['check_id' => $check->id]);
-
-                return new RecordedRun(false, null);
-            }
+            $persistence = $type->persistence();
             $site = $check->site()->getQuery()->firstOrFail();
             $check->setRelation('site', $site);
             if (! $check->isActive()) {
@@ -118,18 +100,10 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(false, null);
             }
-            $outcome = $type instanceof CheckType ? $run->outcome
-                : new CheckOutcome(RunResult::Errored, 'checks.engine.addon_missing', [], null,
-                    error: new CheckError(\LogicException::class, 'Check addon is not installed.'));
-            if ($type instanceof GuardsAcceptance) {
-                $type->serializeNext($check->id, false);
-            }
-            if (! $outcome instanceof CheckOutcome) {
+            $outcome = $run->outcome;
+            if ($outcome instanceof NoResultReason) {
                 if ($check->active_run_id !== null) {
                     $persistence?->discard($check->active_run_id, $run->claimToken);
-                }
-                if (! $outcome instanceof NoResultReason) {
-                    throw new \LogicException('A no-result attempt must carry a classified reason.');
                 }
                 $classification = app(NoResultFreshness::class)->classify($outcome, $check, $run->endedAt);
                 $cleared = $this->clearSlot($check, $run->endedAt, $classification['action'] === 'resets');
@@ -139,7 +113,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
 
                 return new RecordedRun(true, null);
             }
-            if ($outcome->metrics instanceof Data && $type instanceof CheckType) {
+            if ($outcome->metrics instanceof Data) {
                 try {
                     /** @var array<string, mixed> $metrics */
                     $metrics = $outcome->metrics->toArray();
@@ -259,7 +233,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                     $incident, $incident?->cause, suppressionReason: 'policy_reclassified');
             }
             foreach ($outcome->events as $event) {
-                if (! $type instanceof CheckType || ! in_array($event->type, $type->definition()->emittedEvents, true)) {
+                if (! in_array($event->type, $type->definition()->emittedEvents, true)) {
                     throw new \InvalidArgumentException('An addon emitted an undeclared event type.');
                 }
                 $this->outbox->record($check, $run->endedAt, $event->type, $from, $to,

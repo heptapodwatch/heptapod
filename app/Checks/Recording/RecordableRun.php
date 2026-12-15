@@ -15,7 +15,6 @@ final readonly class RecordableRun
         public string $claimToken,
         public CarbonImmutable $startedAt,
         public CarbonImmutable $endedAt,
-        public CheckOutcome|NoResultReason|null $outcome,
-        public ?int $acceptanceRevision = null,
+        public CheckOutcome|NoResultReason $outcome,
     ) {}
 }

@@ -186,24 +186,6 @@ it('fences stale and duplicate results without clearing the replacement slot', f
     expect(CheckRun::query()->count())->toBe(1)->and(Event::query()->count())->toBe(1);
 });
 
-it('rejects an unclassified null outcome without accepting the attempt or changing history', function (): void {
-    $check = Check::factory()->create();
-    $context = ClaimedRun::start($check);
-    $before = $check->refresh()->getRawOriginal();
-    $attempt = CheckRunAttempt::query()->where('claim_token', $context->claimToken)->sole();
-    $attemptBefore = $attempt->getRawOriginal();
-
-    expect(fn () => app(TransactionalResultRecorder::class)->record(new RecordableRun(
-        $check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now(), null,
-    )))->toThrow(LogicException::class, 'A no-result attempt must carry a classified reason.');
-
-    expect($check->refresh()->getRawOriginal())->toBe($before)
-        ->and($attempt->refresh()->getRawOriginal())->toBe($attemptBefore)
-        ->and(CheckRun::query()->count())->toBe(0)
-        ->and(Event::query()->count())->toBe(0)
-        ->and(Incident::query()->count())->toBe(0);
-});
-
 it('records invalid metrics as an engine error with the exact validation field', function (): void {
     $check = Check::factory()->create(['failure_threshold' => 1]);
     $valid = recorderOutcome(RunResult::Succeeded);
