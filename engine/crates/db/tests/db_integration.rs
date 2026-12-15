@@ -9,7 +9,7 @@ use heptapod_core::{
 use heptapod_db::{
     AttemptControl, BoxFuture, DbClaimService, DbError, DbHistoryReader, DbResultRecorder,
     HistoryWindow, LiveSignalPublisher, NoopFinalizer, PersistenceFinalizer, RecordableRun,
-    RunOutcome,
+    RunOutcome, wake_uptime_recoveries,
 };
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -1099,7 +1099,7 @@ async fn deploy_end(pool: &PgPool, id: i64) -> DeployEnd {
         .unwrap()
 }
 
-/// PHP `EndDeploysFromChecks` (DeploysTest "ends a start-only deploy at the first passing uptime run after a failed
+/// `heptapod_end_start_only_deploys` (DeploysTest "ends a start-only deploy at the first passing uptime run after a failed
 /// one"): only a recorder with deploys enabled, and only while the Owner toggle is on, ends a start-only deploy whose
 /// site failed since it started; a deploy that expects a finish keeps waiting for it.
 #[tokio::test]
@@ -1214,6 +1214,106 @@ async fn a_passing_uptime_run_ends_the_start_only_deploys_that_failed_meanwhile(
     }
     sqlx::query("DELETE FROM deploys WHERE site_id = $1")
         .bind(fixture.site_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    fixture.cleanup(&pool).await;
+}
+
+/// After an uptime recording, the recoveries waiting on the check's uptime become ready (UptimeAlertEpisodeTest's
+/// waiting reason): an earlier due time stays, a later one becomes now; a suppressed delivery and one of another event
+/// type keep waiting.
+#[tokio::test]
+async fn an_uptime_recording_wakes_the_recoveries_waiting_on_its_check() {
+    let _serial = serial().await;
+    let pool = test_pool().await;
+    let now = Utc::now();
+    let fixture = TestFixture::create(&pool).await;
+    let check_id = fixture.add_check(&pool, CheckKey::Uptime, 60, 1, now).await;
+    let destination_id: i64 = sqlx::query_scalar(
+        "INSERT INTO notification_destinations (label, channel, config, recipient_kind, locale)
+         VALUES ('Engine test', 'webhook', '{}'::jsonb, 'team', 'en') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let waiting = |event_type: &'static str, due: chrono::DateTime<Utc>, suppressed: bool| {
+        let pool = pool.clone();
+        let (site_id, client_id) = (fixture.site_id, fixture.client_id);
+        async move {
+            let event_id: i64 = sqlx::query_scalar(
+                "INSERT INTO events (occurred_at, type, site_id, check_id, payload, suppressed, suppression_evaluated_at,
+                     site_name, site_url, client_name, client_id)
+                 VALUES ($1, $2, $3, $4, '{}'::jsonb, false, $1, 'Rust site', 'https://rust.example.test', 'Rust client', $5)
+                 RETURNING id",
+            )
+            .bind(now)
+            .bind(event_type)
+            .bind(site_id)
+            .bind(check_id)
+            .bind(client_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO deliveries (event_id, destination_id, state, next_attempt_at, suppression_evaluated_at, suppressed,
+                     suppression_reason, last_reason)
+                 VALUES ($1, $2, 'pending', $3, $3, $4, CASE WHEN $4 THEN 'maintenance' END, 'recovery_checks_pending')
+                 RETURNING id",
+            )
+            .bind(event_id)
+            .bind(destination_id)
+            .bind(due)
+            .bind(suppressed)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let early = waiting("incident.resolved", now - Duration::minutes(5), false).await;
+    let late = waiting("incident.opened", now + Duration::minutes(5), false).await;
+    let suppressed = waiting("incident.resolved", now + Duration::minutes(5), true).await;
+    let other_type = waiting("check.result_changed", now + Duration::minutes(5), false).await;
+
+    let woken = wake_uptime_recoveries(&pool, check_id, &LiveSignalPublisher::noop())
+        .await
+        .unwrap();
+
+    assert_eq!(woken, 2);
+    let row = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_as::<_, (Option<String>, chrono::DateTime<Utc>)>(
+                "SELECT last_reason, next_attempt_at FROM deliveries WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (reason, due) = row(early).await;
+    assert_eq!(reason.as_deref(), Some("recovery_checks_ready"));
+    assert!(
+        (due - (now - Duration::minutes(5)))
+            .num_milliseconds()
+            .abs()
+            < 1
+    );
+    let (reason, due) = row(late).await;
+    assert_eq!(reason.as_deref(), Some("recovery_checks_ready"));
+    assert!(due <= Utc::now() && due >= now - Duration::seconds(1));
+    for id in [suppressed, other_type] {
+        assert_eq!(row(id).await.0.as_deref(), Some("recovery_checks_pending"));
+    }
+
+    sqlx::query("DELETE FROM deliveries WHERE destination_id = $1")
+        .bind(destination_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM notification_destinations WHERE id = $1")
+        .bind(destination_id)
         .execute(&pool)
         .await
         .unwrap();

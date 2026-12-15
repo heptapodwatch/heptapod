@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Checks\Recording;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Actions\EndDeploysFromChecks;
-use Heptapod\Actions\WakeUptimeRecoveries;
 use Heptapod\Checks\CauseSummary;
 use Heptapod\Checks\CheckPending;
 use Heptapod\Checks\CheckSchedule;
@@ -20,7 +18,9 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\GuardsAcceptance;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\NoResultReason;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\RedactsEvidence;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -36,6 +36,7 @@ use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
+use Heptapod\Models\Delivery;
 use Heptapod\Models\Site;
 use Heptapod\Support\RedactionContext;
 use Illuminate\Support\Facades\DB;
@@ -281,14 +282,32 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
                 attemptId: $attempt->id, recorded: new RecordedRunSignal($stored->id, $run->endedAt, CheckResult::from($stored->result->value)));
             LiveSignal::forSite($site, ['check' => $check->id]);
             if ($check->type === CheckKey::Uptime) {
-                DB::afterCommit(static fn () => app(WakeUptimeRecoveries::class)($check->id));
-                if ($outcome->result === RunResult::Succeeded) {
-                    app(EndDeploysFromChecks::class)($site->id, $check->id, $run->endedAt);
+                if ($outcome->result === RunResult::Succeeded && InstanceFeature::Deploys->available()) {
+                    DB::selectOne('SELECT heptapod_end_start_only_deploys(?, ?, ?)', [$site->id, $check->id, $run->endedAt->format('Y-m-d H:i:s.uP')]);
                 }
+                DB::afterCommit(static fn () => self::wakeUptimeRecoveries($check->id));
             }
 
             return new RecordedRun(true, $stored->id);
         }, attempts: 2);
+    }
+
+    /** The engine's wake after an uptime recording commits: one statement per delivery, then one announcement and one wake. */
+    private static function wakeUptimeRecoveries(int $checkId): void
+    {
+        $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s.uP');
+        $woken = [];
+        foreach (array_column(DB::select('SELECT id FROM heptapod_waiting_uptime_recoveries(?) AS id', [$checkId]), 'id') as $deliveryId) {
+            /** @var int|null $eventId */
+            $eventId = DB::scalar('SELECT heptapod_wake_uptime_recovery(?, ?)', [$deliveryId, $now]);
+            if ($eventId !== null) {
+                $woken[] = $eventId;
+            }
+        }
+        if ($woken !== []) {
+            Delivery::announceEvents($woken);
+            app(DeliveryHandOff::class)->wake();
+        }
     }
 
     /** A skip stores no result and sends no state.changed, yet a cleared mark moves the site off pending. */

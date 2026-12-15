@@ -1004,7 +1004,7 @@ impl DbResultRecorder {
             }
         }
 
-        // 8b. A passing uptime run ends the site's start-only deploys that failed meanwhile (`EndDeploysFromChecks`).
+        // 8b. A passing uptime run ends the site's start-only deploys that failed meanwhile.
         if self.deploys_enabled
             && check_key == CheckKey::Uptime
             && outcome.result == RunResult::Succeeded
@@ -1154,75 +1154,39 @@ impl DbResultRecorder {
     }
 }
 
-/// Post-commit equivalent of `WakeUptimeRecoveries::__invoke()`: flips pending recovery-waiting
-/// deliveries to `recovery_checks_ready` with `next_attempt_at = LEAST(next_attempt_at, now)`
-/// so the notification dispatcher picks them up immediately.
-/// PHP `EndDeploysFromChecks`: a passing uptime run ends each open start-only deploy of the site (`expects_finish`
-/// false, no end yet, grace maximum not passed) whose uptime check failed since the deploy started. Its grace ends a
-/// minute later, never later than it already does (`LEAST` against the row, so a finish committed meanwhile is never
-/// lengthened). Nothing while the Owner toggle `features.deploys` is off. Inside the recording transaction.
+/// A passing uptime run ends the site's open start-only deploys that failed meanwhile. The rule is the SQL function
+/// `heptapod_end_start_only_deploys` (Laravel migration `add_recording_side_effect_functions`), which the PHP test
+/// recorder calls too. Nothing while the Owner toggle `features.deploys` is off. Inside the recording transaction.
 pub async fn end_deploys_from_checks(
     tx: &mut Transaction<'_, Postgres>,
     site_id: i64,
     uptime_check_id: i64,
     passed_at: DateTime<Utc>,
-) -> Result<u64, DbError> {
-    let ended = sqlx::query(
-        r#"
-        UPDATE deploys d
-        SET finished_at = $3, end_source = 'heuristic', grace_until = LEAST(d.grace_until, $3 + interval '1 minute')
-        WHERE d.site_id = $1
-          AND d.grace_until >= $3
-          AND d.started_at <= $3
-          AND d.expects_finish = false
-          AND d.finished_at IS NULL
-          AND EXISTS (SELECT 1 FROM settings WHERE "group" = 'features' AND name = 'deploys' AND payload::jsonb = 'true'::jsonb)
-          AND EXISTS (
-              SELECT 1 FROM check_runs r
-              WHERE r.check_id = $2 AND r.result = 'failed' AND r.ended_at >= d.started_at AND r.ended_at < $3
-          )
-        "#,
+) -> Result<i32, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT heptapod_end_start_only_deploys($1, $2, $3)")
+            .bind(site_id)
+            .bind(uptime_check_id)
+            .bind(passed_at)
+            .fetch_one(&mut **tx)
+            .await?,
     )
-    .bind(site_id)
-    .bind(uptime_check_id)
-    .bind(passed_at)
-    .execute(&mut **tx)
-    .await?;
-    Ok(ended.rows_affected())
 }
 
+/// After an uptime recording commits, the recoveries waiting on this check's uptime become ready, one row lock at a
+/// time: SQL functions `heptapod_waiting_uptime_recoveries` and `heptapod_wake_uptime_recovery`, which the PHP test
+/// recorder calls too. The woken events' clients get one live refresh and the notification run one wake.
 pub async fn wake_uptime_recoveries(
     pool: &PgPool,
     check_id: i64,
     live: &LiveSignalPublisher,
 ) -> Result<usize, DbError> {
-    let rows: Vec<(i64, i64, DateTime<Utc>)> = sqlx::query_as(
-        r#"
-        SELECT d.id, d.event_id, d.next_attempt_at
-        FROM deliveries d
-        WHERE d.state = 'pending'
-          AND d.suppressed = false
-          AND d.last_reason = 'recovery_checks_pending'
-          AND d.event_id IN (
-              SELECT e.id FROM events e
-              WHERE e.check_id = $1
-                AND e.type IN (
-                    'incident.resolved',
-                    'incident.opened',
-                    'incident.cause_changed',
-                    'maintenance.catch_up',
-                    'incident.still_down'
-                )
-          )
-        ORDER BY d.id ASC
-        LIMIT 100
-        "#,
-    )
-    .bind(check_id)
-    .fetch_all(pool)
-    .await?;
+    let waiting: Vec<i64> = sqlx::query_scalar("SELECT heptapod_waiting_uptime_recoveries($1)")
+        .bind(check_id)
+        .fetch_all(pool)
+        .await?;
 
-    if rows.len() == 100 {
+    if waiting.len() == 100 {
         tracing::warn!(
             check_id,
             limit = 100,
@@ -1232,27 +1196,13 @@ pub async fn wake_uptime_recoveries(
 
     let now = Utc::now();
     let mut woken_events = Vec::new();
-    for (delivery_id, event_id, next_attempt_at) in rows {
-        let target_time = next_attempt_at.min(now);
-        let res = sqlx::query(
-            r#"
-            UPDATE deliveries
-            SET last_reason = 'recovery_checks_ready',
-                next_attempt_at = $2
-            WHERE id = $1
-              AND state = 'pending'
-              AND suppressed = false
-              AND last_reason = 'recovery_checks_pending'
-            "#,
-        )
-        .bind(delivery_id)
-        .bind(target_time)
-        .execute(pool)
-        .await?;
-
-        if res.rows_affected() == 1 {
-            woken_events.push(event_id);
-        }
+    for delivery_id in waiting {
+        let woken: Option<i64> = sqlx::query_scalar("SELECT heptapod_wake_uptime_recovery($1, $2)")
+            .bind(delivery_id)
+            .bind(now)
+            .fetch_one(pool)
+            .await?;
+        woken_events.extend(woken);
     }
 
     let count = woken_events.len();
@@ -1274,7 +1224,6 @@ pub async fn wake_uptime_recoveries(
             live.publish(&LiveSignal::for_coalesced_clients(client_ids, now))
                 .await;
         }
-        // PHP `WakeUptimeRecoveries`: the woken recoveries are due now.
         live.wake_notifications_background();
     }
 
