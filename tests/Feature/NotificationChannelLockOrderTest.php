@@ -16,12 +16,7 @@ use Heptapod\Actions\GenerateMaintenancePeriods;
 use Heptapod\Actions\HandleDeferredUptimeOpening;
 use Heptapod\Actions\RequestRoutingReconciliation;
 use Heptapod\Actions\SendClientMessage;
-use Heptapod\Addons\Cron\CronCheckType;
-use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Execution\CheckExecutor;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\RecordedRun;
 use Heptapod\Checks\Recording\ResultRecorder;
@@ -30,6 +25,7 @@ use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunPhase;
@@ -38,8 +34,6 @@ use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\Notifications\NotificationLocks;
-use Heptapod\Jobs\RunCheck;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -53,9 +47,9 @@ use Heptapod\Models\RecurringMaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
+use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -145,8 +139,8 @@ function archiveWhile(NotificationDestination $channel, Process $process, bool $
 /** A one-off client message whose single attempt was claimed and whose lease has expired (the worker crashed). */
 function channelLockOneOff(): array
 {
-    // The test runs queued jobs synchronously; the attempt under test must stay unsent until the scenario sets it up.
-    Queue::fake();
+    // The attempt under test must stay unsent until the scenario sets it up.
+    app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
     $fixture = clientMessageRaceFixture(alreadySent: 0);
     $sent = app(SendClientMessage::class)->send($fixture['owner'], $fixture['client'], [...$fixture['payload'], 'channel_ids' => [], 'one_off' => 'boss@race.test'], 'lock-order');
     DB::commit();
@@ -230,7 +224,7 @@ it('claims a delivery on another channel at once while one channel is held, then
     $fixture = clientMessageRaceFixture(alreadySent: 0);
     [$busy, $free] = [NotificationDestination::factory()->create(), NotificationDestination::factory()->create()];
     try {
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $owner = $fixture['owner'];
         $client = $fixture['client'];
         // Two pending manual sends, one per channel, as the dispatcher hands them to the single delivery worker in turn.
@@ -268,10 +262,10 @@ it('claims a delivery on another channel at once while one channel is held, then
             ->and($onFree->refresh()->state)->toBe(DeliveryState::Sending);
 
         // The channel is free again. The next dispatch pass offers the skipped delivery once, and it is claimed exactly once.
-        Queue::fake();
+        $handOff = new RecordingDeliveryHandOff;
+        app()->instance(DeliveryHandOff::class, $handOff);
         app()->call(new DispatchNotifications()->handle(...));
-        Queue::assertPushed(SendNotification::class, fn (SendNotification $job): bool => $job->deliveryId === $onBusy->id);
-        expect(Queue::pushed(SendNotification::class, fn (SendNotification $job): bool => $job->deliveryId === $onBusy->id))->toHaveCount(1);
+        expect(array_count_values($handOff->handedOff)[$onBusy->id] ?? 0)->toBe(1);
         $claim = app(ClaimNotificationDelivery::class);
         $claimed = $claim($onBusy->id);
         expect($claimed?->id)->toBe($onBusy->id)
@@ -500,7 +494,7 @@ it('surfaces a catch-up aborted by a deadlock as a failed dispatch and emits it 
             IF NEW.type = 'maintenance.catch_up' THEN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF; RETURN NEW; END \$\$");
         DB::unprepared('CREATE TRIGGER nl_catch_up_deadlock BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION nl_catch_up_deadlock()');
         DB::commit();
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $dispatch = static fn () => app()->call(new DispatchNotifications()->handle(...));
         // The job fails (the delivery queue runs it once, so the worker records the failure); nothing of the catch-up is kept.
         // Inside RefreshDatabase's outer transaction Laravel rethrows the 40P01 as a DeadlockException; at the top level a
@@ -611,7 +605,7 @@ it('archives a client whose sites\' outages have crossed ids while routing recon
     $fixture = clientMessageRaceFixture(alreadySent: 0);
     $channel = NotificationDestination::factory()->create();
     try {
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $first = Site::query()->where('client_id', $fixture['client']->id)->firstOrFail();
         $second = Site::factory()->create(['client_id' => $fixture['client']->id]);
         $outage = static fn (Site $site): Incident => Incident::factory()
@@ -656,7 +650,7 @@ it('archives a client whose sites\' outages have crossed ids while routing recon
 it('scopes a team channel to a client while that client is archived, without a deadlock', function (): void {
     $setup = channelLockEpisodeFixture(static function (NotificationDestination $channel): void {});
     try {
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $site = Site::query()->findOrFail($setup['incident']->site_id);
         $client = Client::query()->findOrFail($site->client_id);
         $edit = channelLockProcess(<<<'PHP'
@@ -1194,7 +1188,7 @@ it('archives a channel with an older recurring digest and a newer queued alert w
         DB::table('deliveries')->where('id', $setup['low']->id)->update(['digest' => true, 'state' => 'sent', 'sent_at' => now()->format('Y-m-d H:i:s.uP')]);
         DB::commit();
         // The deletion's after-commit planning would run inside this test's open transaction; it is not under test.
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $archive = channelLockProcess('app(Heptapod\Actions\ArchiveNotificationChannel::class)(Heptapod\Models\NotificationDestination::query()->findOrFail((int) getenv("RACE_DELIVERY")), "archived", null); echo "archived";', $channel->id);
         // This connection is the site deletion: it holds the lower delivery (the first row of its ascending pass), lets the
         // archive run into it, then deletes the site for real, which needs the higher delivery too.
@@ -1410,7 +1404,7 @@ function channelLockRecorderDeadlockFixture(int $deadlocks): array
 it('records an uptime failure exactly once when its recording deadlocks once, and fences a repeated recording by the claim token', function (): void {
     $setup = channelLockRecorderDeadlockFixture(deadlocks: 1);
     try {
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $check = $setup['check'];
         // The recorder's transaction is the top level here, as in a worker: the first attempt aborts and runs once more.
         $recorded = ($setup['record'])();
@@ -1433,52 +1427,10 @@ it('records an uptime failure exactly once when its recording deadlocks once, an
     }
 });
 
-it('records a serialized cron evaluation exactly once when its recording deadlocks once inside the executor\'s transaction', function (): void {
-    $fixture = clientMessageRaceFixture(alreadySent: 0);
-    $site = Site::query()->where('client_id', $fixture['client']->id)->firstOrFail();
-    $check = Check::factory()->create(['site_id' => $site->id, 'type' => CheckKey::Cron, 'failure_threshold' => 1]);
-    try {
-        // One overdue task fails the evaluation; a stale attempt before switched this check to the serialized evaluation.
-        $task = app(CronDefinitions::class)->create($check->id, ['name' => 'Nightly backup', 'type' => 'simple', 'frequency_in_minutes' => 5, 'grace_time_in_minutes' => 2]);
-        DB::table('cron_checks')->where('id', $task->id)->update(['next_due_at' => now()->subHour()->format('Y-m-d H:i:s.uP')]);
-        DB::table('cron_definition_revisions')->where('check_id', $check->id)->update(['serialized_retry' => true]);
-        Bus::fake([RunCheck::class]);
-        $claimToken = app(ClaimService::class)->runNow($check->id, RunOrigin::System)?->claim_token ?? throw new LogicException('The cron check must be claimable.');
-        DB::unprepared('CREATE SEQUENCE nl_recorder_deadlocks');
-        DB::unprepared("CREATE FUNCTION nl_recorder_deadlock() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN
-            IF NEW.check_id = {$check->id} AND (SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM nl_recorder_deadlocks) < 1 THEN
-                PERFORM nextval('nl_recorder_deadlocks');
-                RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END IF; RETURN NEW; END \$\$");
-        DB::unprepared('CREATE TRIGGER nl_recorder_deadlock BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION nl_recorder_deadlock()');
-        DB::commit();
-        Queue::fake();
-        expect(app(CronCheckType::class)->requiresSerialization($check->id))->toBeTrue();
-        // The worker's executor: its serialized transaction is the top level and the recorder's transaction is nested in it.
-        app(CheckExecutor::class)->execute($check->id, $claimToken, 30);
-        expect(DB::scalar('SELECT last_value FROM nl_recorder_deadlocks'))->toBe(1)
-            ->and(CheckRun::query()->where('check_id', $check->id)->pluck('result')->all())->toBe([RunResult::Failed])
-            ->and(Incident::query()->where('check_id', $check->id)->count())->toBe(1)
-            ->and(Event::query()->where('check_id', $check->id)->where('type', 'check.result_changed')->count())->toBe(1)
-            ->and($check->refresh()->claim_token)->toBeNull()
-            ->and(CheckRunAttempt::query()->where('claim_token', $claimToken)->sole()->phase)->toBe(RunPhase::Failed);
-    } finally {
-        if (DB::transactionLevel() > 0) {
-            DB::rollBack();
-        }
-        DB::unprepared('DROP TRIGGER IF EXISTS nl_recorder_deadlock ON events; DROP FUNCTION IF EXISTS nl_recorder_deadlock(); DROP SEQUENCE IF EXISTS nl_recorder_deadlocks');
-        $events = DB::table('events')->where('site_id', $site->id)->pluck('id');
-        DB::table('deliveries')->whereIn('event_id', $events)->delete();
-        DB::table('events')->whereIn('id', $events)->delete();
-        DB::table('incidents')->where('site_id', $site->id)->delete();
-        DB::table('checks')->where('id', $check->id)->delete();
-        ($fixture['cleanup'])();
-    }
-});
-
-it('fails a recording that deadlocks twice and records an errored run carrying the deadlock, as the failed job does', function (): void {
+it('fails a recording that deadlocks twice without keeping any of it', function (): void {
     $setup = channelLockRecorderDeadlockFixture(deadlocks: 2);
     try {
-        Queue::fake();
+        app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
         $check = $setup['check'];
         $deadlock = null;
         try {
@@ -1493,12 +1445,6 @@ it('fails a recording that deadlocks twice and records an errored run carrying t
             ->and(CheckRun::query()->where('check_id', $check->id)->exists())->toBeFalse()
             ->and(Incident::query()->where('check_id', $check->id)->exists())->toBeFalse()
             ->and($check->refresh()->claim_token)->toBe($setup['claim']->claimToken);
-        // RunCheck has one try; its failed() hook records the failure through the executor.
-        new RunCheck($check->id, $setup['claim']->claimToken, 30, 'checks-fast')->failed($deadlock);
-        $run = CheckRun::query()->where('check_id', $check->id)->sole();
-        expect($run->result)->toBe(RunResult::Errored)
-            ->and((string) $run->error)->toContain('40P01')
-            ->and($check->refresh()->claim_token)->toBeNull();
     } finally {
         ($setup['cleanup'])();
     }

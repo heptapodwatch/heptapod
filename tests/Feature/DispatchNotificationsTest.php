@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\PlanNotificationEvent;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
@@ -15,10 +17,7 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Console\Commands\DispatchNotificationsCommand;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\ChromiumRenderer;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
@@ -27,7 +26,6 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationMode;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckSnooze;
 use Heptapod\Models\Client;
@@ -39,7 +37,6 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
-use Heptapod\Testing\FakeChromiumRenderer;
 use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
@@ -47,7 +44,6 @@ use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\SentMessage;
@@ -192,7 +188,7 @@ it('replays sent events without resending and stores safe failure diagnosis with
     dispatchNotifications();
     $event->update(['notification_routed_at' => null]);
     dispatchNotifications();
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent)->and($delivery->attempts)->toBe(2);
     expect(Delivery::query()->count())->toBe(1);
     Http::assertSentCount(2);
@@ -290,12 +286,7 @@ it('does not remind for a non-uptime incident whether or not its capability is a
     Http::fake(['https://receiver.test/alerts' => Http::response([], 200)]);
     notificationRule(notificationWebhook(), 'check.failing');
     $check = lighthouseCheck();
-    $fake = new FakeChromiumRenderer;
-    lighthouseReply($fake, new ExternalTimeoutException('Browser did not complete.'));
-    app()->instance(ChromiumRenderer::class, $fake);
-    $queue = app('queue');
-    runLighthouse($check);
-    Queue::swap($queue);
+    runLighthouse($check, lighthouseTimeout());
     dispatchNotifications();
     Http::assertSentCount(1);
     expect(Incident::query()->whereNull('resolved_at')->count())->toBe(1);
@@ -929,8 +920,7 @@ function recordNotificationCron(Check $check): void
 {
     $at = CarbonImmutable::now('UTC');
     $context = ClaimedRun::start($check, $at);
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Cron)->execute($context);
-    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at, $outcome));
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at, ReviewOutcomes::cron($context)));
 }
 
 it('names the recovered cron task and its own five minute duration while the aggregate remains failed', function (string $locale, string $durationLabel, string $machineDurationLabel): void {

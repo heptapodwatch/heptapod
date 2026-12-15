@@ -6,11 +6,9 @@ namespace Heptapod\Addons\Crawl;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\BrokenLinkSettings;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
@@ -38,7 +36,7 @@ use Illuminate\Validation\ValidationException;
 
 final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetailProvider, CheckRunPresenter, CheckType, MailEvidenceProvider
 {
-    public function __construct(private CrawlEvaluation $evaluation, private CrawlPersistence $store) {}
+    public function __construct(private CrawlPersistence $store) {}
 
     public function mailEventPhrases(): array
     {
@@ -336,11 +334,6 @@ final readonly class BrokenLinksCheck implements BrokenLinkSettings, CheckDetail
         $fields['new_links_only'] = new Field(FieldType::Boolean, ['sometimes'], presentation: new FieldPresentation('crawl.settings.new_links_only', group: $criteria), default: $defaults['new_links_only']);
 
         return new Schema($fields);
-    }
-
-    public function execute(CheckContext $context): CheckOutcome
-    {
-        return $this->evaluation->execute($context, false);
     }
 
     public function persistence(): RunPersistence

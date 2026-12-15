@@ -70,7 +70,7 @@ it('shows accepted crawl findings and incomplete crawl evidence', function (): v
     $at = CarbonImmutable::now('UTC')->subMinute();
     $run = CheckRun::factory()->for($check)->create(['started_at' => $at->subMinute(), 'ended_at' => $at]);
     $check->update(['latest_run_id' => $run->id, 'latest_run_ended_at' => $run->ended_at]);
-    $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], [], null);
+    $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], []);
     $store = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->persistence();
     $store->stage($context, 'artifact', [[
         'site_url' => $check->site->url, 'target_fingerprint' => str_repeat('a', 64),
@@ -210,7 +210,7 @@ it('compares accepted DNS records and accepts a changed snapshot with an actor',
     $record = function (string $ip, CarbonImmutable $ended) use ($check, $host, $store): void {
         $run = CheckRun::factory()->for($check)->create(['started_at' => $ended->subSeconds(10), 'ended_at' => $ended]);
         $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url,
-            $ended->subSeconds(10), $ended->addMinute(), [], [], null);
+            $ended->subSeconds(10), $ended->addMinute(), [], []);
         $store->stage($context, 'snapshot', [[
             'dns_records' => [['host' => $host, 'class' => 'IN', 'type' => 'A', 'ttl' => 300, 'ip' => $ip]],
             'raw_dns_records' => [], 'normalized_records' => ["$host|A" => [['host' => $host, 'class' => 'IN', 'type' => 'A', 'ip' => $ip]]],
@@ -363,7 +363,7 @@ it('shows only observed certificate details in the check layout', function (): v
         'certificate_chain_issuers' => ['Example CA'],
     ];
     $store = app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->persistence();
-    $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], [], null);
+    $context = new CheckContext($check->site_id, $check->id, $run->id, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], []);
     $store->stage($context, 'snapshot', [$snapshot]);
     $store->finalize(new RunReference($run->id, $at), $context->claimToken);
     $this->actingAs($user);

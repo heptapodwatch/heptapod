@@ -32,7 +32,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
 {
     public const int COMPARISON_LIMIT = 25000;
 
-    /** Matches CrawlUrlParser's URL length acceptance limit (8 KiB). */
+    /** Matches the engine crawler's URL length acceptance limit (8 KiB). */
     public const int MAX_URL_BYTES = 8192;
 
     /** Preserves real anchor text while stopping oversized link text from bloating artifacts and browsers. */
@@ -545,33 +545,6 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             })->all();
     }
 
-    /** @return array{run_id: int, policy_version: int|null, finding_ids: list<string>, reclassified_ids: list<string>, failing: array<string, array{label: string, since: string}>, urls: \Generator<CrawlFinding>, mixed_content: \Generator<MixedContentFinding>}|null */
-    public function baselineForEvaluation(int $checkId): ?array
-    {
-        $row = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['id', 'run_id', 'evaluated_finding_ids', 'reclassified_finding_ids', 'classification_policy_version']);
-        /** @var (\stdClass&object{id: int, run_id: int, evaluated_finding_ids: string, reclassified_finding_ids: string|null, classification_policy_version: int|null})|null $row */
-        if ($row === null) {
-            return null;
-        }
-        /** @var list<string> $ids */
-        $ids = json_decode($row->evaluated_finding_ids, true, flags: JSON_THROW_ON_ERROR);
-        /** @var list<string> $reclassified */
-        $reclassified = $row->reclassified_finding_ids === null ? [] : json_decode($row->reclassified_finding_ids, true, flags: JSON_THROW_ON_ERROR);
-
-        // A carried finding was not observed by that crawl: only the streak of its current observation continues.
-        $failing = [];
-        foreach (DB::table('crawl_findings')->where('snapshot_id', $row->id)->where(static fn (Builder $streak): Builder => $streak->whereNotNull('failing_since')->orWhereNotNull('current_failing_since'))
-            ->get(['crawled_url', 'error_message', 'failing_since', 'carried_forward', 'current_error_message', 'current_failing_since']) as $finding) {
-            /** @var \stdClass&object{crawled_url: string, error_message: string, failing_since: string|null, carried_forward: bool|null, current_error_message: string|null, current_failing_since: string|null} $finding */
-            [$label, $since] = $finding->carried_forward === true ? [$finding->current_error_message, $finding->current_failing_since] : [$finding->error_message, $finding->failing_since];
-            if ($label !== null && $since !== null) {
-                $failing[$finding->crawled_url] = ['label' => $label, 'since' => $since];
-            }
-        }
-
-        return ['run_id' => $row->run_id, 'policy_version' => $row->classification_policy_version, 'finding_ids' => $ids, 'reclassified_ids' => $reclassified, 'failing' => $failing, 'urls' => $this->urls($row->id, $row->classification_policy_version), 'mixed_content' => $this->mixedContent($row->id)];
-    }
-
     /** Rows of snapshots without a policy version are relabeled under the current policy.
      * @return \Generator<CrawlFinding>
      */
@@ -591,14 +564,6 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             /** @var \stdClass&object{element_name: string, mixed_content_url: string, found_on_url: string, source_url: string} $row */
             yield new MixedContentFinding($row->element_name, $row->mixed_content_url, $row->found_on_url, $row->source_url);
         }
-    }
-
-    public function latestAccepted(int $siteId): ?CrawlArtifact
-    {
-        $row = DB::table('crawl_snapshots')->where('site_id', $siteId)->whereNotNull('run_ended_at')->orderByDesc('collected_at')->first();
-
-        /** @var (\stdClass&object{id: int, site_url: string, target_fingerprint: string, config_fingerprint: string|null, collected_at: string, truncated: bool, page_cap_reached: bool, time_limit_reached: bool, resource_cap_reached: bool, observed_urls: string, observed_pages: string, discovered_urls: string, discovery_complete: bool, settings: string, classification_policy_version: int|null})|null $row */
-        return $row === null ? null : $this->artifact($row);
     }
 
     /** @param \stdClass&object{id: int, site_url: string, target_fingerprint: string, config_fingerprint: string|null, collected_at: string, truncated: bool, page_cap_reached: bool, time_limit_reached: bool, resource_cap_reached: bool, observed_urls: string, observed_pages: string, discovered_urls: string, discovery_complete: bool, settings: string, classification_policy_version: int|null} $row */

@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -136,7 +136,7 @@ it('sends Block Kit with clickable links, Mattermost-compatible fallback text an
     Http::preventStrayRequests();
     Http::fake([$url => Http::response($channel === 'slack' ? ['ok' => true, 'ts' => '1.2'] : 'ok', 200)]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     $incidentUrl = route('incidents.show', ['incident' => $incident->id]);
@@ -206,7 +206,7 @@ it('bounds oversized Slack webhook content within Block Kit limits without break
     Http::preventStrayRequests();
     Http::fake([$url => Http::response('ok', 200)]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     $incidentUrl = route('incidents.show', ['incident' => $incident->id]);
@@ -259,7 +259,7 @@ it('keeps 2048-byte site URLs and URLs with Markdown delimiters clickable in bot
     Http::preventStrayRequests();
     Http::fake([$webhookUrl => Http::response('ok', 200)]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     $incidentUrl = route('incidents.show', ['incident' => $incident->id]);

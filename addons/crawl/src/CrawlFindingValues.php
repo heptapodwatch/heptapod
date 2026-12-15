@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Crawl;
 
 use Heptapod\Contracts\Findings\FindingCause;
-use Spatie\Crawler\Enums\ResourceType;
 
 final class CrawlFindingValues
 {
@@ -89,12 +88,6 @@ final class CrawlFindingValues
         'object' => 'mixed_content.kind.object',
         'embed' => 'mixed_content.kind.embed',
     ];
-
-    /** @return list<string> */
-    public static function crawlerKinds(): array
-    {
-        return array_column(ResourceType::cases(), 'value');
-    }
 
     public static function notVerifiableShortKey(string $result): string
     {

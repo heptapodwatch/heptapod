@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
-use Heptapod\Actions\BuildAlertMailContext;
 use Heptapod\Actions\CancelCheckRun;
 use Heptapod\Actions\DisableCheck;
 use Heptapod\Actions\EnableCheck;
@@ -13,23 +12,20 @@ use Heptapod\Actions\UpdateCheckConfig;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Crawl\CrawlMetrics;
 use Heptapod\Addons\Cron\CronDefinitions;
+use Heptapod\Addons\Performance\PerformanceMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\DatabaseClock;
-use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Checks\Execution\WorkerMemoryExhausted;
 use Heptapod\Checks\NoResultFreshness;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\SnoozeNotificationSuppression;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\HistoryReader;
-use Heptapod\Contracts\Mail\EvidenceBlock;
-use Heptapod\Contracts\Mail\FactsBlock;
 use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SuppressionComponent;
@@ -37,8 +33,6 @@ use Heptapod\Contracts\SuppressionSubject;
 use Heptapod\Enums\FreshnessSuppression;
 use Heptapod\Enums\HealthStatus;
 use Heptapod\Enums\IncidentCause;
-use Heptapod\Events\Notifications\NotificationEventTypes;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -47,7 +41,6 @@ use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\MaintenancePeriod;
-use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\SystemIssue;
 use Heptapod\SystemHealth\CheckFreshnessIssues;
@@ -56,7 +49,6 @@ use Heptapod\SystemHealth\SystemIssueMailer;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Queue\TimeoutExceededException;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -328,15 +320,11 @@ it('records proven timeout and memory causes and exposes them on the check heade
     $started = now()->subMinute();
     $check->update(['run_started_at' => $started]);
     $attempt->update(['phase' => 'running', 'started_at' => $started]);
-    $exception = $cause === 'timed_out' ? new TimeoutExceededException : new WorkerMemoryExhausted('Check worker ran out of memory.');
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $check->claim_token, $started, now()->toImmutable(), $cause === 'timed_out'
+        ? new CheckOutcome(RunResult::Errored, 'causes.engine.job_timed_out', ['seconds' => 615], null, error: new CheckError(TimeoutExceededException::class, 'The job timed out.'))
+        : new CheckOutcome(RunResult::Errored, 'causes.engine.worker_memory_exhausted', [], null, error: new CheckError(RuntimeException::class, 'Check worker ran out of memory.'))));
 
-    new RunCheck($check->id, $check->claim_token, $cause === 'timed_out' ? 600 : 1200, 'checks-crawl')->failed($exception);
-
-    expect($check->refresh()->summary)->toBe($cause === 'timed_out' ? 'causes.engine.job_timed_out' : 'causes.engine.worker_memory_exhausted');
-    if ($cause === 'timed_out') {
-        expect($check->summary_params)->toBe(['seconds' => 615]);
-    }
-    expect($check->awaiting_result_since)->toBeNull();
+    expect($check->refresh()->awaiting_result_since)->toBeNull();
     $this->withToken($owner->createToken('freshness', ['monitors:read'])->plainTextToken)
         ->getJson('/api/monitors/'.$check->site_id)->assertJsonPath('checks.0.last_attempt_loss.cause', $cause)->assertJsonPath('checks.0.freshness.state', 'fresh');
     $this->actingAs($owner)->get('/sites/'.$check->site_id.'/checks/'.$check->id)->assertInertia(fn (Assert $page): AssertableInertia => $page->where('schedule.last_loss.cause', $cause));
@@ -574,9 +562,8 @@ it('explains missing performance results during an uptime outage and clears the 
         'metrics' => ['average_response_time_in_ms' => 200, 'previous_average_response_time_in_ms' => null, 'change_percentage' => null, 'sample_count' => 1, 'previous_sample_count' => 0, 'consecutive_warning_samples' => 0, 'consecutive_good_samples' => 0]]);
     $performance->update(['latest_run_id' => $previous->id, 'latest_run_ended_at' => $previous->ended_at, 'latest_run_result' => CheckResult::Succeeded, 'summary' => $previous->summary, 'summary_params' => $previous->summary_params]);
     $registry = app(CheckRegistry::class);
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = $registry->get(CheckKey::Performance)->execute($context);
-    expect($outcome)->toBe(NoResultReason::PerformanceNoSamples);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     $this->assertDatabaseHas('check_run_attempts', ['check_id' => $performance->id, 'note' => 'no_result:performance_no_samples', 'check_run_id' => null]);
     expect(CheckRun::query()->where('check_id', $performance->id)->count())->toBe(1);
@@ -600,9 +587,8 @@ it('explains missing performance results during an uptime outage and clears the 
     freshnessClaim($uptime);
     freshnessAccept($uptime);
     $this->travelTo(CarbonImmutable::parse('2026-10-21T12:01:00Z'));
-    $context = ClaimedRun::start($performance->refresh(), history: app(HistoryReader::class));
-    $outcome = $registry->get(CheckKey::Performance)->execute($context);
-    expect($outcome)->toBeInstanceOf(CheckOutcome::class);
+    $context = ClaimedRun::start($performance->refresh());
+    $outcome = new CheckOutcome(RunResult::Succeeded, 'performance.succeeded', ['average' => 200], new PerformanceMetrics(200, null, null, 1, 0));
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 
     $this->get($path)->assertInertia(fn (Assert $page): Assert => $page->where('performance_unavailable', null));
@@ -619,8 +605,8 @@ it('retains a no-result episode and its losses until real response-time measurem
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
         'awaiting_result_since' => now()->subHour(), 'lost_attempts' => 2, 'last_loss_started_at' => now()->subHour()]);
     $since = $performance->awaiting_result_since;
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
 
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 
@@ -648,9 +634,8 @@ it('retains a no-result episode and its losses until real response-time measurem
     freshnessClaim($uptime);
     freshnessAccept($uptime);
     $this->travelTo(now()->addMinute());
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
-    expect($outcome)->toBeInstanceOf(CheckOutcome::class);
+    $context = ClaimedRun::start($performance);
+    $outcome = new CheckOutcome(RunResult::Succeeded, 'performance.succeeded', ['average' => 200], new PerformanceMetrics(200, null, null, 1, 0));
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();
     expect($performance->refresh()->awaiting_result_since)->toBeNull();
@@ -708,8 +693,8 @@ it('suppresses visible uptime failures and planned no-result gaps but counts hid
     if ($state === 'maintenance') {
         MaintenancePeriod::factory()->create(['site_id' => $uptime->site_id, 'starts_at' => now()->subMinute(), 'ends_at' => now()->addMinute(), 'mute_alerts' => true]);
     }
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     $classification = app(NoResultFreshness::class)->forCheck($performance->refresh(), CarbonImmutable::now());
     expect($classification['action'])->toBe($cause === null ? 'suppressed' : 'counts');
@@ -742,32 +727,14 @@ it('suppresses visible uptime failures and planned no-result gaps but counts hid
     'planned maintenance' => ['maintenance', null], 'uptime snooze' => ['uptime snoozed', null],
 ]);
 
-it('keeps the capped current window disjoint from all seven baseline hours at every start edge', function (string $time): void {
-    $this->travelTo(CarbonImmutable::parse('2026-10-21T12:'.$time.'Z'));
-    $uptime = Check::factory()->create(['interval_seconds' => 43200, 'next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
-    $currentStart = CarbonImmutable::now()->subHours(23);
-    $baselineEnd = CarbonImmutable::now()->startOfHour()->subDay()->addHour();
-    expect($currentStart->greaterThanOrEqualTo($baselineEnd))->toBeTrue();
-    CheckRun::factory()->for($uptime)->create(['started_at' => $currentStart->subSecond(), 'ended_at' => $currentStart, 'metrics' => ['total_time_in_seconds' => 0.9]]);
-    CheckRun::factory()->for($uptime)->create(['started_at' => $baselineEnd->subSeconds(2), 'ended_at' => $baselineEnd->subSecond(), 'metrics' => ['total_time_in_seconds' => 0.1]]);
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
-
-    expect($outcome)->toBeInstanceOf(CheckOutcome::class);
-    expect($outcome->metrics->toArray())->toMatchArray(['sample_count' => 1, 'previous_sample_count' => 1, 'average_response_time_in_ms' => 900.0]);
-})->with(['00:00', '01:00', '30:00', '59:00', '59:59']);
-
 it('classifies the twelve-hour interval boundary after visible failure and disabled suppression priorities', function (int $interval, string $state, string $action, string $cause): void {
     $uptime = Check::factory()->create(['interval_seconds' => $interval, 'enabled' => $state !== 'disabled', 'next_run_at' => now()->addDay()]);
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
     if ($state === 'down') {
         Incident::factory()->for($uptime)->create();
     }
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
-    expect($outcome)->toBe($interval > 43200 ? NoResultReason::PerformanceUptimeIntervalTooLong : NoResultReason::PerformanceNoSamples);
+    $context = ClaimedRun::start($performance);
+    $outcome = $interval > 43200 ? NoResultReason::PerformanceUptimeIntervalTooLong : NoResultReason::PerformanceNoSamples;
 
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 
@@ -793,8 +760,7 @@ it('resets the episode only while real daily cron tasks are waiting for their fi
     $check = Check::factory()->create(['type' => CheckKey::Cron, 'awaiting_result_since' => now()->subDays(2), 'lost_attempts' => 3]);
     app(CronDefinitions::class)->create($check->id, ['name' => 'Daily backup', 'type' => 'simple', 'frequency_in_minutes' => 1440, 'grace_time_in_minutes' => 5]);
     $context = ClaimedRun::start($check);
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Cron)->execute($context);
-    expect($outcome)->toBe(NoResultReason::CronTasksPending);
+    $outcome = NoResultReason::CronTasksPending;
 
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 
@@ -805,8 +771,8 @@ it('resets the episode only while real daily cron tasks are waiting for their fi
 it('counts a no-result gap behind a disabled uptime check even when its last result was a Check error', function (): void {
     $uptime = Check::factory()->create(['enabled' => false, 'latest_run_result' => CheckResult::Errored, 'next_run_at' => now()->addDay()]);
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
 
     expect(app(NoResultFreshness::class)->forCheck($performance->refresh(), CarbonImmutable::now()))
@@ -819,8 +785,8 @@ it('does not open a freshness issue when the outage ends before the next perform
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
         'awaiting_result_since' => now()->subHours(2), 'next_run_at' => now()->addDay()]);
     $incident = Incident::factory()->for($uptime)->create();
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     $this->travelTo(now()->addMinutes(2));
     $incident->update(['resolved_at' => now()]);
@@ -844,8 +810,8 @@ it('finds the freshness issue on the system page when unrelated issues sort firs
     $uptime = Check::factory()->create(['enabled' => false, 'next_run_at' => now()->addDay()]);
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
         'awaiting_result_since' => now()->subHour(), 'next_run_at' => now()->addDay()]);
-    $context = ClaimedRun::start($performance, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($performance);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     freshnessHeartbeats();
     $healthy = Check::factory()->create(['next_run_at' => now()->addDay()]);
@@ -880,8 +846,8 @@ it('uses every suppression reason consistently in the evaluator API and localize
             $uptime->snoozes()->create(['starts_at' => now()->subMinutes(45), 'ends_at' => now()->addHour(), 'snoozed_by' => 'fixture', 'source' => 'ui']),
         ],
     };
-    $context = ClaimedRun::start($check, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($check);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     freshnessHeartbeats();
     CheckRun::factory()->for($uptime)->create();
@@ -934,8 +900,8 @@ it('keeps an unexplained gap generic with its stored result and null suppression
     $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
     $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
         'awaiting_result_since' => now()->subHours(2), 'latest_run_result' => CheckResult::Succeeded]);
-    $context = ClaimedRun::start($check, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($check);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     freshnessHeartbeats();
     CheckRun::factory()->for($uptime)->create();
@@ -959,8 +925,8 @@ it('uses the latest errored uptime result end when no uptime incident exists', f
     $uptime->update(['latest_run_id' => $run->id, 'latest_run_started_at' => $run->started_at,
         'latest_run_ended_at' => $run->ended_at, 'latest_run_result' => CheckResult::Errored, 'summary' => $run->summary]);
     $check = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'awaiting_result_since' => now()->subHours(2)]);
-    $context = ClaimedRun::start($check, history: app(HistoryReader::class));
-    $outcome = app(CheckRegistry::class)->get(CheckKey::Performance)->execute($context);
+    $context = ClaimedRun::start($check);
+    $outcome = NoResultReason::PerformanceNoSamples;
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome));
     $this->withToken($owner->createToken('latest-error', ['monitors:read'])->plainTextToken);
 
@@ -1195,133 +1161,18 @@ it('isolates planned suppression snapshots by time subject nesting and exception
     expect($suppression->isSuppressed($subject, $at)->suppressed)->toBeFalse();
 });
 
-/** @return Closure(?int): ?CheckRun */
-function recoveryBandStep(Check $performance, Check $uptime): Closure
-{
-    return function (?int $milliseconds) use ($performance, $uptime): ?CheckRun {
-        test()->travelTo(CarbonImmutable::now()->addMinutes(61));
-        if ($milliseconds !== null) {
-            foreach ([1, 2, 3] as $minute) {
-                CheckRun::factory()->for($uptime)->create(['started_at' => now()->subMinutes($minute)->subSecond(),
-                    'ended_at' => now()->subMinutes($minute), 'metrics' => ['total_time_in_seconds' => $milliseconds / 1000]]);
-            }
-        }
-        Bus::fake([RunCheck::class]);
-        expect(app(ClaimService::class)->runNow($performance->id, RunOrigin::System))->not->toBeNull();
-        $performance->refresh();
-        app(CheckExecutor::class)->execute($performance->id, $performance->claim_token,
-            app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->timeout);
-        $performance->refresh();
-
-        return CheckRun::query()->where('check_id', $performance->id)->where('ended_at', CarbonImmutable::now())->first();
-    };
-}
-
-it('holds a performance warning through oscillation inside the recovery band', function (): void {
-    $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([2005, 2005, 2005, 1995, 1995, 1995, 2005, 1995, 1995, 1995] as $index => $milliseconds) {
-        $run = $step($milliseconds);
-        expect($run->result)->toBe($index < 2 ? RunResult::Succeeded : RunResult::Warning);
-    }
-    expect($run->summary)->toBe('performance.recovery_band');
-    expect(Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->where('to_result', CheckResult::Warning)->count())->toBe(1);
-    expect(Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->where('from_result', CheckResult::Warning)->count())->toBe(0);
-});
-
-it('recovers a performance warning only after three samples clear the recovery band', function (): void {
-    $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([2005, 2005, 2005, 1890, 1890, 1890] as $index => $milliseconds) {
-        $run = $step($milliseconds);
-        expect($run->result)->toBe(in_array($index, [2, 3, 4], true) ? RunResult::Warning : RunResult::Succeeded);
-    }
-    expect($run->summary)->toBe('performance.recovered_below');
-    expect($run->summary_params)->toMatchArray(['median' => 1890, 'recovery_below' => 1900]);
-    $recovery = Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->where('from_result', CheckResult::Warning)->where('to_result', CheckResult::Succeeded)->sole();
-    $run->delete();
-    $context = app(BuildAlertMailContext::class)($recovery, app(NotificationEventTypes::class)->severity($recovery), [], [], NotificationDestination::factory()->create());
-    $facts = array_values(array_filter($context?->blocks ?? [], static fn (EvidenceBlock $block): bool => $block instanceof FactsBlock));
-    expect($facts)->toHaveCount(1);
-    expect(array_map(static fn (array $row): array => [$row['label'], $row['value']->text], $facts[0]->rows))
-        ->toBe([['60-min median', '1,890 ms'], ['Recovers below', '1,900 ms']]);
-});
-
-it('recovers a performance warning at exactly the recovery bound for a non-default margin', function (): void {
-    $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
-        'config' => app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->configSchema->validateConfig(['recovery_margin_percentage' => 7])]);
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([2005, 2005, 2005, 1860, 1860, 1860] as $index => $milliseconds) {
-        $run = $step($milliseconds);
-        expect($run->result)->toBe(in_array($index, [2, 3, 4], true) ? RunResult::Warning : RunResult::Succeeded);
-    }
-    expect($run->summary)->toBe('performance.recovered_below');
-    expect($run->summary_params)->toMatchArray(['median' => 1860, 'recovery_below' => 1860]);
-});
-
-it('preserves the original performance flips with zero recovery margin and rejects margins over twenty', function (): void {
-    $schema = app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->configSchema;
-    $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance, 'config' => $schema->validateConfig(['recovery_margin_percentage' => 0])]);
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([2005, 2005, 2005, 1995, 1995, 1995, 2005, 1995, 1995, 1995] as $index => $milliseconds) {
-        expect($step($milliseconds)->result)->toBe(in_array($index, [2, 3, 4], true) ? RunResult::Warning : RunResult::Succeeded);
-    }
-    expect(Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->where('from_result', CheckResult::Warning)->count())->toBe(1);
-    try {
-        $schema->validateConfig(['recovery_margin_percentage' => 21]);
-        $this->fail('Margin over twenty accepted.');
-    } catch (ValidationException $exception) {
-        expect(array_keys($exception->errors()))->toBe(['values.recovery_margin_percentage']);
-    }
-});
-
-it('holds the relative performance recovery band until three samples clear it', function (): void {
-    $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
-    $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance,
-        'config' => app(CheckRegistry::class)->get(CheckKey::Performance)->definition()->configSchema->validateConfig(['threshold_in_ms' => 10000])]);
-    foreach ([1, 2, 3] as $day) {
-        foreach (range(13, 21) as $hour) {
-            foreach ([1, 2, 3] as $minute) {
-                $at = CarbonImmutable::now()->subDays($day)->setTime($hour, $minute);
-                CheckRun::factory()->for($uptime)->create(['started_at' => $at->subSecond(), 'ended_at' => $at, 'metrics' => ['total_time_in_seconds' => 0.5]]);
-            }
-        }
-    }
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([800, 800, 800, 730, 730, 730, 700, 700, 700] as $index => $milliseconds) {
-        $run = $step($milliseconds);
-        expect($run->result)->toBe($index >= 2 && $index < 8 ? RunResult::Warning : RunResult::Succeeded);
-        if ($index === 5) {
-            expect($run->summary)->toBe('performance.recovery_band');
-            expect($run->summary_params)->toMatchArray(['baseline' => 500, 'p90' => 500, 'relative_threshold' => 750, 'recovery_below' => 712.5]);
-        }
-    }
-    expect($run->summary)->toBe('performance.recovered_below');
-    expect($run->summary_params['recovery_below'])->toBe(712.5);
-    $recovery = Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->where('from_result', CheckResult::Warning)->sole();
-    $run->delete();
-    $context = app(BuildAlertMailContext::class)($recovery, app(NotificationEventTypes::class)->severity($recovery), [], [], NotificationDestination::factory()->create());
-    $facts = array_values(array_filter($context?->blocks ?? [], static fn (EvidenceBlock $block): bool => $block instanceof FactsBlock));
-    expect($facts)->toHaveCount(1);
-    expect(array_map(static fn (array $row): array => [$row['label'], $row['value']->text], $facts[0]->rows))
-        ->toBe([['60-min median', '700 ms'], ['Recovers below', '712 ms']]);
-});
-
 it('retains a performance warning and uptime outage without fresh recovery samples', function (): void {
     $uptime = Check::factory()->create(['next_run_at' => now()->addDay()]);
     $performance = Check::factory()->for($uptime->site)->create(['type' => CheckKey::Performance]);
-    $step = recoveryBandStep($performance, $uptime);
-    foreach ([2005, 2005, 2005] as $milliseconds) {
-        $step($milliseconds);
-    }
+    $context = ClaimedRun::start($performance, now()->toImmutable()->subSecond());
+    app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, now()->toImmutable(), new CheckOutcome(RunResult::Warning,
+        'performance.median_above_threshold', ['average' => 2005, 'median' => 2005, 'threshold' => 2000], new PerformanceMetrics(2005, null, null, 3, 0, consecutive_warning_samples: 3))));
     $incident = Incident::factory()->for($uptime)->create(['cause' => IncidentCause::Failed]);
     $events = Event::query()->where('check_id', $performance->id)->where('type', 'check.result_changed')->count();
+    $this->travel(1)->hours();
 
-    expect($step(null))->toBeNull();
+    $context = ClaimedRun::start($performance->refresh(), now()->toImmutable()->subSecond());
+    app(ResultRecorder::class)->record(new RecordableRun($performance->id, $context->claimToken, $context->startedAt, now()->toImmutable(), NoResultReason::PerformanceNoSamples));
 
     expect($performance->refresh()->latest_run_result)->toBe(CheckResult::Warning);
     expect(CheckRunAttempt::query()->where('check_id', $performance->id)->where('note', 'no_result:performance_no_samples')->count())->toBe(1);

@@ -39,16 +39,4 @@ it('benchmarks reconstruction of 25000 accepted crawl findings', function (): vo
     fwrite(STDERR, sprintf("Baseline reconstruction: %.1f MiB delta, %.1f MiB absolute peak\n", $peak / 1048576, memory_get_peak_usage(true) / 1048576));
     expect($baseline['artifact']->urls)->toHaveCount(25000)
         ->and($peak)->toBeLessThan(20 * 1048576);
-    unset($baseline);
-    gc_collect_cycles();
-    $before = memory_get_usage(true);
-    memory_reset_peak_usage();
-    $count = 0;
-    foreach (app(CrawlPersistence::class)->baselineForEvaluation($check->id)['urls'] as $finding) {
-        $count += $finding->broken() ? 1 : 0;
-    }
-    $peak = memory_get_peak_usage(true) - $before;
-    fwrite(STDERR, sprintf("Streamed evaluation: %.1f MiB delta, %.1f MiB absolute peak\n", $peak / 1048576, memory_get_peak_usage(true) / 1048576));
-    expect($count)->toBe(25000)
-        ->and($peak)->toBeLessThan(128 * 1048576);
 })->group('benchmark');

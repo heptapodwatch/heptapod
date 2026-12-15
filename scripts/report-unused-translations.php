@@ -38,7 +38,7 @@ $dynamicPrefixes = [
     'emails.' => 'AlertMailBuilder translates \'emails.\'.$state and \'emails.\'.$state.\'_subject\' (addon)',
     'runs.note.' => 'RunsReader builds \'runs.note.\'.$note from the run outcome',
     'certificate_health.' => 'certificate_health.check./short. heads built from certificate findings (addon)',
-    'mixed_content.' => 'CrawlEvaluation builds \'mixed_content.nofollow.\'.$outcome (addon)',
+    'mixed_content.' => 'the engine crawl evaluation builds \'mixed_content.nofollow.\'.$outcome',
 ];
 $dynamicSuffixes = [
     '.label' => 'app/Http/Resources/OhDear/CheckResource.php translates $check->type->value.\'.label\' for registered check types',

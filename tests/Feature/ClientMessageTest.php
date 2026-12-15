@@ -9,6 +9,7 @@ use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
@@ -25,6 +26,7 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\FakeSmtpTransport;
+use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
@@ -45,6 +47,8 @@ beforeEach(function (): void {
     $settings->save();
     Storage::fake('local');
     Queue::fake();
+    // Notification work waits until the test runs it itself.
+    app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
 });
 
 function clientMessageUser(string $role, array $attributes = []): User

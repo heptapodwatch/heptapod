@@ -3,30 +3,27 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
+use Heptapod\Addons\Dns\DnsMetrics;
 use Heptapod\Addons\Dns\DnsPersistence;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Contracts\CertificateFetcher;
-use Heptapod\Contracts\CertificateFetchResult;
+use Heptapod\Addons\Dns\DnsSnapshot;
+use Heptapod\Addons\Domain\DomainMetrics;
+use Heptapod\Addons\Domain\DomainSnapshot;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\DnsLookupResult;
-use Heptapod\Contracts\DnsResolver;
-use Heptapod\Contracts\DomainRegistrationLookup;
-use Heptapod\Contracts\DomainRegistrationResult;
-use Heptapod\Contracts\DomainRegistrationSource;
 use Heptapod\Contracts\ExternalNetworkException;
 use Heptapod\Contracts\Http\FetchException;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\IncidentCause;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunRollupHourly;
@@ -37,9 +34,7 @@ use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
-use Heptapod\Testing\FakeCertificateFetcher;
-use Heptapod\Testing\FakeDnsResolver;
-use Heptapod\Testing\FakeDomainRegistrationLookup;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -51,6 +46,16 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-01T12:00:00Z'));
     new Event()->isGuarded('payload');
 });
+
+/** Records one run of $check as the engine records it; a closure stages the run's addon datasets first. */
+function overviewRecord(Check $check, CheckOutcome|Closure $outcome): CheckRun
+{
+    $context = ClaimedRun::start($check, now()->toImmutable()->subSecond());
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now()->toImmutable(),
+        $outcome instanceof Closure ? $outcome($context) : $outcome));
+
+    return CheckRun::forRun(new RunReference($check->refresh()->latest_run_id, $check->latest_run_ended_at))->firstOrFail();
+}
 
 it('serves scoped overview history and incident links without secrets', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-01T12:00:00Z'));
@@ -261,7 +266,7 @@ it('uses installed detail providers for accepted addon snapshots', function (Che
     $user->assignRole('Owner');
     $check = Check::factory()->create(['type' => $key]);
     $at = CarbonImmutable::now();
-    $context = new CheckContext($check->site_id, $check->id, 987, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], [], null);
+    $context = new CheckContext($check->site_id, $check->id, 987, (string) Str::uuid(), $check->site->url, $at, $at->addMinute(), [], []);
     $store = app(CheckRegistry::class)->get($key)->persistence();
     $store->stage($context, 'snapshot', [$snapshot]);
     $store->finalize(new RunReference(987, $at), $context->claimToken);
@@ -398,7 +403,7 @@ it('redacts secrets reflected in accepted addon detail snapshots without changin
     $check = Check::factory()->for($site)->create(['type' => $key]);
     $check->forceFill(['config_secrets' => ['token' => $checkSecret]])->save();
     $at = CarbonImmutable::now();
-    $context = new CheckContext($site->id, $check->id, 987, (string) Str::uuid(), $site->url, $at, $at->addMinute(), [], [], null);
+    $context = new CheckContext($site->id, $check->id, 987, (string) Str::uuid(), $site->url, $at, $at->addMinute(), [], []);
     $type = app(CheckRegistry::class)->get($key);
     $store = $type->persistence();
     $store->stage($context, 'snapshot', [$snapshot]);
@@ -448,35 +453,18 @@ it('projects the current accepted DNS warning or failure instead of its retained
     $site = Site::factory()->create(['url' => 'https://detail.example']);
     $schema = app(CheckRegistry::class)->get(CheckKey::Dns)->definition()->configSchema;
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Dns, 'config' => $schema->validateConfig([])]);
-    $fake = new FakeDnsResolver;
-    app()->instance(DnsResolver::class, $fake);
     $address = ['host' => 'detail.example', 'ttl' => 60, 'class' => 'IN', 'type' => 'A', 'ip' => '192.0.2.10'];
-    foreach (['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA'] as $recordType) {
-        $records = match ($recordType) {
-            'A' => [$address],
-            'NS' => [['host' => 'detail.example', 'ttl' => 60, 'class' => 'IN', 'type' => 'NS', 'target' => 'ns.detail.example']],
-            default => [],
-        };
-        $fake->respondWith('detail.example', $recordType, new DnsLookupResult($records, [], null));
-        $fake->respondWith('detail.example', $recordType, new DnsLookupResult($records, [], 'ns.detail.example'), 'ns.detail.example');
-    }
-    $run = function () use ($check): CheckRun {
-        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        $type = app(CheckRegistry::class)->get(CheckKey::Dns)->definition();
-        $job = new RunCheck($check->id, $check->refresh()->claim_token, $type->timeout, $type->queue);
-        app()->call($job->handle(...));
-
-        return CheckRun::forRun(new RunReference($check->refresh()->latest_run_id, $check->latest_run_ended_at))->firstOrFail();
-    };
-    expect($run()->result)->toBe(RunResult::Succeeded);
+    $nameserver = ['host' => 'detail.example', 'ttl' => 60, 'class' => 'IN', 'type' => 'NS', 'target' => 'ns.detail.example'];
+    expect(overviewRecord($check, fn (CheckContext $context): CheckOutcome => ReviewOutcomes::dns($context, 'detail.example', [$address, $nameserver], ['ns.detail.example']))->result)
+        ->toBe(RunResult::Succeeded);
     $baseline = app(DnsPersistence::class)->baseline($check->id);
     $this->actingAs($user)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('detail.dns_records.0.ip', '192.0.2.10')->where('detail.issues', []));
 
-    $fake->respondWith('detail.example', 'NS', new DnsLookupResult([], [], null));
-    $fake->respondWith('example', 'NS', new DnsLookupResult([], [], null));
-    $fake->respondWith('detail.example', 'A', new DnsLookupResult($resolves ? [$address] : [], [], null));
-    $accepted = $run();
+    // Without an authority to compare against, the engine reports the issues and publishes no new baseline.
+    $records = $resolves ? [$address] : [];
+    $accepted = overviewRecord($check, new CheckOutcome(RunResult::from($result), $result === 'failed' ? 'dns.failed' : 'dns.nameservers_unreachable', [],
+        new DnsMetrics(count($records), count($issues), false), new DnsSnapshot($records, [], [], $issues, [])->bounded()));
     expect($accepted->result->value)->toBe($result);
     CheckRun::factory()->for($check)->create(['id' => $accepted->id, 'ended_at' => $accepted->ended_at->addDay(),
         'evidence' => ['dns_records' => [$address], 'raw_dns_records' => [], 'normalized_records' => [], 'issues' => [], 'authoritative_nameservers' => []]]);
@@ -627,26 +615,15 @@ it('projects the latest certificate run evidence instead of a stale retained sna
     $site = Site::factory()->create(['url' => 'https://cert-detail.example']);
     $schema = app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->definition()->configSchema;
     $check = Check::factory()->for($site)->create(['type' => CheckKey::CertificateHealth, 'config' => $schema->validateConfig([])]);
-    $fake = new FakeCertificateFetcher;
-    app()->instance(CertificateFetcher::class, $fake);
-    $validPem = file_get_contents(base_path('docker/fixtures/tls/valid.crt'));
-    $fake->respondWith('cert-detail.example', new CertificateFetchResult([$validPem], 'cert-detail.example', 443, true));
 
-    $run = static function () use ($check): CheckRun {
-        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        $definition = app(CheckRegistry::class)->get(CheckKey::CertificateHealth)->definition();
-        $job = new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue);
-        app()->call($job->handle(...));
-
-        return CheckRun::forRun(new RunReference($check->refresh()->latest_run_id, $check->latest_run_ended_at))->firstOrFail();
-    };
-
-    expect($run()->result)->toBe(RunResult::Succeeded);
+    expect(overviewRecord($check, fn (CheckContext $context): CheckOutcome => ReviewOutcomes::certificate($context, 'cert-detail.example', now()->toImmutable()->addYear()))->result)
+        ->toBe(RunResult::Succeeded);
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
-        ->where('detail.certificate_details.issuer', 'Heptapod offline fixture CA'));
+        ->where('detail.certificate_details.issuer', 'cert-detail.example'));
 
-    $fake->respondWith('cert-detail.example', new ExternalNetworkException('TLS handshake timed out.'));
-    expect($run()->result)->toBe(RunResult::Errored);
+    $this->travel(1)->minutes();
+    expect(overviewRecord($check, new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
+        error: new CheckError(ExternalNetworkException::class, 'TLS handshake timed out.')))->result)->toBe(RunResult::Errored);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('check.result', CheckResult::Errored->value)
@@ -659,31 +636,23 @@ it('projects the latest domain run evidence instead of a stale retained baseline
     $site = Site::factory()->create(['url' => 'https://www.domain-detail.com']);
     $schema = app(CheckRegistry::class)->get(CheckKey::Domain)->definition()->configSchema;
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Domain, 'config' => $schema->validateConfig([])]);
-    $fake = new FakeDomainRegistrationLookup;
-    app()->instance(DomainRegistrationLookup::class, $fake);
-    $fake->respondWith('domain-detail.com', new DomainRegistrationResult(DomainRegistrationSource::Rdap, [
-        'objectClassName' => 'domain', 'ldhName' => 'domain-detail.com', 'status' => ['active'],
-        'events' => [['eventAction' => 'expiration', 'eventDate' => '2028-08-13T04:00:00Z']],
-        'nameservers' => [['ldhName' => 'NS1.DOMAIN-DETAIL.COM']],
-        'entities' => [['roles' => ['registrar'], 'vcardArray' => ['vcard', [['fn', [], 'text', 'Example Registrar']]]]],
-    ], 'https://rdap.example'));
+    $snapshot = static fn (?string $registrar, ?string $expiresAt, ?string $reason): DomainSnapshot => new DomainSnapshot('domain-detail.com', $registrar, $expiresAt,
+        null, null, null, now()->toIso8601String(), [], [], null, 'exact', 'rdap', 'https://rdap.example', $reason);
 
-    $run = static function () use ($check): CheckRun {
-        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        $definition = app(CheckRegistry::class)->get(CheckKey::Domain)->definition();
-        $job = new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue);
-        app()->call($job->handle(...));
+    expect(overviewRecord($check, function (CheckContext $context) use ($snapshot): CheckOutcome {
+        $observed = $snapshot('Example Registrar', '2028-08-13T04:00:00+00:00', null);
+        app(CheckRegistry::class)->get(CheckKey::Domain)->persistence()->stage($context, 'snapshot', [$observed->toArray()]);
 
-        return CheckRun::forRun(new RunReference($check->refresh()->latest_run_id, $check->latest_run_ended_at))->firstOrFail();
-    };
-
-    expect($run()->result)->toBe(RunResult::Succeeded);
+        return new CheckOutcome(RunResult::Succeeded, 'domain.valid', [], new DomainMetrics('2028-08-13T04:00:00+00:00', null), $observed);
+    })->result)->toBe(RunResult::Succeeded);
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('detail.registrar', 'Example Registrar')
         ->where('detail.not_supported_reason', null));
 
-    $fake->respondWith('domain-detail.com', new FetchException(new FetchFailure(FetchFailureKind::Timeout)));
-    expect($run()->result)->toBe(RunResult::Errored);
+    // An unavailable lookup stages nothing; its evidence names the reason.
+    $this->travel(1)->minutes();
+    expect(overviewRecord($check, new CheckOutcome(RunResult::Errored, 'domain.lookup_unavailable', [], null, $snapshot(null, null, 'lookup_unavailable'),
+        error: new CheckError(FetchException::class, 'Outbound HTTP failed: timeout.')))->result)->toBe(RunResult::Errored);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('check.result', CheckResult::Errored->value)

@@ -5,14 +5,10 @@ declare(strict_types=1);
 namespace Heptapod\Addons\CertificateHealth;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\AddonEvent;
-use Heptapod\Contracts\CertificateFetcher;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
@@ -33,11 +29,10 @@ use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\TlsFailureReason;
-use Spatie\SslCertificate\SslCertificate;
 
 final readonly class CertificateHealthCheck implements CheckDetailProvider, CheckHistoryProvider, CheckRunPresenter, CheckType, MailEvidenceProvider
 {
-    public function __construct(private CertificateFetcher $fetcher, private CertificatePersistence $store) {}
+    public function __construct(private CertificatePersistence $store) {}
 
     public function detail(int $checkId, ?LatestRunEvidence $latestRun = null): ?CertificateSnapshot
     {
@@ -163,122 +158,6 @@ final readonly class CertificateHealthCheck implements CheckDetailProvider, Chec
             detailDataClass: CertificateSnapshot::class,
             intervalPresetsMinutes: [60, 360, 1440, 10080],
         );
-    }
-
-    public function execute(CheckContext $context): CheckOutcome
-    {
-        $defaults = $this->definition()->configSchema->defaults();
-        $url = parse_url($context->url);
-        if ($url === false || ! isset($url['scheme'], $url['host']) || ! in_array($url['scheme'], ['http', 'https'], true)) {
-            throw new \InvalidArgumentException('Certificate check requires a valid HTTP(S) URL.');
-        }
-        if ($url['scheme'] !== 'https') {
-            return $this->outcome($context, RunResult::Failed, 'certificate_health.not_https', new CertificateSnapshot(null, [['type' => 'https', 'passed' => false, 'label' => 'certificate_health.check.https']], []));
-        }
-        $host = $url['host'];
-        $port = $url['port'] ?? 443;
-        $fetched = $this->fetcher->fetch($host, $port, $host);
-        if ($fetched->hostname !== $host || $fetched->port !== $port) {
-            throw new \UnexpectedValueException('TLS response endpoint differs from request.');
-        }
-        $chain = [];
-        // A chain from the explaining connection only shapes the failure summary below; it is never the checked certificate.
-        foreach (array_slice($fetched->chainExplainsOnly ? [] : $fetched->pemChain, 0, 20) as $pem) {
-            // Unreadable display PEM stops detail parsing; it cannot override native verification.
-            if (strlen($pem) > 65536 || @openssl_x509_read($pem) === false) {
-                break;
-            }
-            $chain[] = SslCertificate::createFromString($pem);
-        }
-        $leaf = $chain[0] ?? null;
-        $valid = $fetched->verified;
-        $checks = ['native_verification' => $valid];
-        /** @var list<string> $additionalDomains */
-        $additionalDomains = $leaf?->getAdditionalDomains() ?? [];
-        $details = $leaf instanceof SslCertificate ? [
-            'fingerprint' => $leaf->getFingerprintSha256(),
-            'issuer' => $leaf->getIssuer(),
-            'issuer_organization' => $this->issuerOrganization($leaf),
-            'domain' => $leaf->getDomain(),
-            'additional_domains' => $additionalDomains,
-            'valid_from' => $leaf->validFromDate()->toIso8601String(),
-            'valid_until' => $leaf->expirationDate()->toIso8601String(),
-            'signature_algorithm' => $leaf->getSignatureAlgorithm(),
-            'is_valid' => $valid,
-        ] : null;
-        $snapshot = new CertificateSnapshot($details, array_map(static fn (string $type, bool $passed): array => ['type' => $type, 'passed' => $passed, 'label' => 'certificate_health.check.'.$type], array_keys($checks), array_values($checks)), array_map(static fn (SslCertificate $certificate): string => $certificate->getIssuer(), $chain));
-        if (! $valid) {
-            $failure = $fetched->failureSummary();
-
-            return $this->outcome($context, RunResult::Failed, $failure['key'], $snapshot, $valid, $failure['params']);
-        }
-        $threshold = $context->config['expires_soon_threshold_in_days'] ?? $defaults['expires_soon_threshold_in_days'];
-        if (! is_int($threshold) || $threshold < 0) {
-            throw new \InvalidArgumentException('Certificate expiry threshold must be a nonnegative integer.');
-        }
-        if ($leaf instanceof SslCertificate && $leaf->expirationDate()->lte($context->startedAt->addDays($threshold))) {
-            return $this->outcome($context, RunResult::Warning, 'causes.certificate_expiry', $snapshot, $valid);
-        }
-        $previous = $this->store->latestCertificate($context->checkId);
-        if ($previous !== null && $this->issuerChanged($previous, $details)) {
-            return $this->outcome($context, RunResult::Warning, 'certificate_health.issuer_changed', $snapshot, $valid);
-        }
-
-        return $this->outcome($context, RunResult::Succeeded, 'certificate_health.valid', $snapshot, $valid);
-    }
-
-    /**
-     * A CA rotates between its intermediates (Let's Encrypt R10/R11, E5/E6, YE1/YE2), so with an issuing organization
-     * on both sides only that organization counts; without one the issuer name decides. The intermediate change
-     * stays visible through certificate_changed and the timeline.
-     *
-     * @param  array{certificate: array{issuer: string}, issuer_organization: ?string}  $previous
-     * @param  array{issuer: string, issuer_organization: ?string}|null  $details
-     */
-    private function issuerChanged(array $previous, ?array $details): bool
-    {
-        $organization = $details['issuer_organization'] ?? null;
-        if ($previous['issuer_organization'] !== null && $organization !== null) {
-            return $previous['issuer_organization'] !== $organization;
-        }
-
-        return $previous['certificate']['issuer'] !== ($details['issuer'] ?? null);
-    }
-
-    /** The first issuer O, like the engine; OpenSSL returns a list for an issuer with several, which getOrganization() cannot type. */
-    private function issuerOrganization(SslCertificate $leaf): ?string
-    {
-        $issuer = $leaf->getRawCertificateFields()['issuer'] ?? null;
-        $organization = is_array($issuer) ? $issuer['O'] ?? null : null;
-        if (is_array($organization)) {
-            $organization = $organization[0] ?? null;
-        }
-
-        return is_string($organization) && $organization !== '' ? $organization : null;
-    }
-
-    /** @param array<string, string> $failureParams */
-    private function outcome(CheckContext $context, RunResult $result, string $summary, CertificateSnapshot $snapshot, bool $verified = false, array $failureParams = []): CheckOutcome
-    {
-        /** @var array<string, mixed> $row */
-        $row = $snapshot->toArray();
-        $this->store->stage($context, 'snapshot', [$row]);
-        $details = $snapshot->certificate_details;
-
-        $previous = $this->store->latestCertificate($context->checkId);
-        $events = [];
-        if ($details !== null && $previous !== null && $details['fingerprint'] !== $previous['certificate']['fingerprint']) {
-            $events[] = new AddonEvent('certificate_health.certificate_changed',
-                'certificate_health:'.$context->checkId.':'.$previous['run_id'].':'.$details['fingerprint'], 1, [
-                    'old' => $previous['certificate'],
-                    'new' => ['fingerprint' => $details['fingerprint'], 'issuer' => $details['issuer'], 'valid_to' => $details['valid_until']],
-                ], presentationParams: []);
-        }
-
-        $params = $summary === 'causes.certificate_expiry' && is_string($details['valid_until'] ?? null)
-            ? ['days' => (int) $context->startedAt->diffInDays(CarbonImmutable::parse($details['valid_until'])), 'presentation' => 'direct'] : $failureParams;
-
-        return new CheckOutcome($result, $summary, $params, new CertificateMetrics($details['issuer'] ?? null, $details['fingerprint'] ?? null, $verified), $snapshot, $events);
     }
 
     public function persistence(): RunPersistence

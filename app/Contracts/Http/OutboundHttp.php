@@ -18,7 +18,4 @@ interface OutboundHttp
      * @return array<string, mixed>
      */
     public function clientConfig(FetchRequest $request, CheckContext $context, ?float $selectTimeoutSeconds = null): array;
-
-    /** Per-execution sitemap pacing: host cap four, 110 ms plus the configured extra delay. */
-    public function pacedClient(CheckContext $context, int $additionalDelayMilliseconds = 0): PacedHttpClient;
 }

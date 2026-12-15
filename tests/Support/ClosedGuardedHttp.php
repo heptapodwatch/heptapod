@@ -7,7 +7,6 @@ namespace Tests\Support;
 use Closure;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
-use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\TargetAddressScope;
 use Heptapod\Contracts\Http\TargetResolver;
@@ -64,7 +63,7 @@ final class ClosedGuardedHttp
             $nativeCalls++;
             throw new \LogicException('Closed HTTP case attempted native resolution.');
         };
-        $abstracts = [NativeTargetResolver::class, DnsResolver::class, TargetResolver::class, PrivateTargetGuard::class];
+        $abstracts = [NativeTargetResolver::class, TargetResolver::class, PrivateTargetGuard::class];
         $bindings = app()->getBindings();
         $instances = [];
         foreach ($abstracts as $abstract) {
@@ -74,7 +73,6 @@ final class ClosedGuardedHttp
         }
         try {
             app()->bind(NativeTargetResolver::class, $denyNative);
-            app()->bind(DnsResolver::class, $denyNative);
             app()->instance(TargetResolver::class, $resolver);
             $production = app(NativePrivateTargetGuard::class);
             $guard = new class($production, $transport) implements PrivateTargetGuard

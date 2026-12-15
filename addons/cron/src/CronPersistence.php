@@ -12,13 +12,12 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunReference;
-use Heptapod\Contracts\StaleEvaluation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 final readonly class CronPersistence implements RunPersistence
 {
-    public function __construct(private CronDefinitionRevision $revision, private CronPingUrl $pingUrl, private ListPaging $paging) {}
+    public function __construct(private CronPingUrl $pingUrl, private ListPaging $paging) {}
 
     public function tasksDetail(int $checkId, bool $canViewCapabilities): CronTasksDetailData
     {
@@ -75,9 +74,6 @@ final readonly class CronPersistence implements RunPersistence
         ])->validate();
         DB::transaction(function () use ($context, $validated): void {
             DB::table('checks')->where('id', $context->checkId)->lockForUpdate()->firstOrFail();
-            if ($context->acceptanceRevision !== null && $this->revision->current($context->checkId) !== $context->acceptanceRevision) {
-                throw new StaleEvaluation('Cron definitions changed during evaluation.');
-            }
             $ids = array_column($validated['rows'], 'cron_check_id');
             if (DB::table('cron_checks')->where('check_id', $context->checkId)->whereIn('id', $ids)->count() !== count($ids)) {
                 throw new \InvalidArgumentException('Cron dataset includes a task outside this check.');

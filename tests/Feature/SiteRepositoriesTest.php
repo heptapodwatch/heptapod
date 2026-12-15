@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Enums\RecipientKind;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -155,7 +155,7 @@ it('sends repository links to team and personal webhooks and never to a client w
         'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning, 'payload' => []]);
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect(Http::recorded()[0][0]->data()['repositories'])->toBe($included ? [['url' => 'https://github.com/acme/shop', 'label' => 'Shop']] : []);
 })->with([

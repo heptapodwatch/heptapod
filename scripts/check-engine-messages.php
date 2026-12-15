@@ -3,15 +3,6 @@
 declare(strict_types=1);
 
 use Heptapod\Addons\Crawl\CrawlArtifactTooLarge;
-use Heptapod\Addons\Crawl\CrawlStartRedirectOffSite;
-use Heptapod\Addons\Crawl\CrawlStartRedirectOriginChanged;
-use Heptapod\Addons\Crawl\CrawlTargetUnavailable;
-use Heptapod\Addons\Dns\DnsNameserverRefusedException;
-use Heptapod\Addons\Dns\DnsResolverStatusException;
-use Heptapod\Addons\Lighthouse\LighthouseAuditFailed;
-use Heptapod\Addons\Lighthouse\LighthouseBusyException;
-use Heptapod\Addons\Lighthouse\LighthouseScopeReleaseFailed;
-use Heptapod\Addons\Lighthouse\LighthouseServiceUnavailable;
 use Heptapod\Checks\Execution\ManualRunRefused;
 use Heptapod\Contracts\EngineFailure;
 use Heptapod\Contracts\EngineMessage;
@@ -20,8 +11,6 @@ use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\OhDear\OhDearIdentityConflict;
 use Heptapod\Contracts\ReclassifiedCheckError;
-use Heptapod\Contracts\RunCancelled;
-use Heptapod\Contracts\StaleEvaluation;
 use Heptapod\Contracts\TargetAvailabilityException;
 use Heptapod\Exceptions\CheckConfigurationValidationException;
 use Heptapod\Exceptions\ExpectedRefusal;
@@ -81,13 +70,8 @@ $messageArguments = static function (string $source, string $short): array {
 
 /** Exception classes whose message is not engine text, with the reason. */
 $notEngineText = [
-    LighthouseAuditFailed::class => 'caught inside LighthouseCheck; recorded as a catalog cause with its untrusted message',
-    LighthouseServiceUnavailable::class => 'caught inside LighthouseCheck; recorded as a catalog service cause',
-    LighthouseScopeReleaseFailed::class => 'caught inside LighthouseCheck; recorded as a catalog service cause',
     CheckConfigurationValidationException::class => 'validation messages about user configuration',
     ReclassifiedCheckError::class => 'never thrown; a CheckError class tag whose run summary is a catalog key',
-    RunCancelled::class => 'run control flow; no run is recorded',
-    StaleEvaluation::class => 'run control flow; no run is recorded',
     ManualRunRefused::class => 'API refusal of a run request, not a run result',
     IconRefreshFailed::class => 'carries a site-icon catalog result, not a run',
     InvalidOhDearResponse::class => 'Oh Dear import boundary, not a run',
@@ -98,9 +82,7 @@ $notEngineText = [
     ImportAccessRevoked::class => 'Oh Dear import control flow (its starter lost access), caught in RunOhDearImport; not a run',
     ApiProblem::class => 'HTTP problem response, not a run',
     ExpectedRefusal::class => 'expected web/Inertia HTTP refusal carrying a translated catalog key, not a check run',
-    CrawlArtifactTooLarge::class => 'caught inside CrawlEvaluation; recorded as a catalog resource-cap cause',
-    CrawlStartRedirectOffSite::class => 'caught inside CrawlEvaluation; recorded as a catalog cause with its untrusted target',
-    CrawlStartRedirectOriginChanged::class => 'caught inside CrawlEvaluation; recorded as a catalog cause with its untrusted target',
+    CrawlArtifactTooLarge::class => 'crawl staging refusal of an oversized artifact, not a run message',
     DiskReadException::class => 'system-health filesystem read, not a run; UI and mail show its typed reason',
 ];
 
@@ -128,11 +110,6 @@ $samples = [
         new FetchException(new FetchFailure(FetchFailureKind::HttpStatus, 503))],
     TargetAvailabilityException::class => [...array_map(static fn (FetchFailureKind $kind): TargetAvailabilityException => new TargetAvailabilityException(new FetchFailure($kind)), FetchFailureKind::cases()),
         new TargetAvailabilityException(new FetchFailure(FetchFailureKind::HttpStatus, 503))],
-    // CheckedDig clamps the status to these values.
-    DnsResolverStatusException::class => array_map(static fn (string $status): DnsResolverStatusException => new DnsResolverStatusException($status), ['SERVFAIL', 'REFUSED', 'FORMERR', 'NOTIMP', 'an error status']),
-    DnsNameserverRefusedException::class => [new DnsNameserverRefusedException(new FetchException(new FetchFailure(FetchFailureKind::PrivateTarget)))],
-    LighthouseBusyException::class => [new LighthouseBusyException],
-    CrawlTargetUnavailable::class => array_map(static fn (FetchFailureKind $kind): CrawlTargetUnavailable => new CrawlTargetUnavailable(new FetchException(new FetchFailure($kind))), FetchFailureKind::cases()),
 ];
 
 $raised = 0;

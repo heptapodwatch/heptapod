@@ -6,11 +6,9 @@ namespace Heptapod\Addons\MailDelivery;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckAvailability;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
@@ -18,7 +16,6 @@ use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryAddress;
-use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\ReportsAvailability;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunResult;
@@ -64,36 +61,6 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
     public function persistence(): ?RunPersistence
     {
         return null;
-    }
-
-    public function execute(CheckContext $context): CheckOutcome|NoResultReason
-    {
-        $inbox = $this->inboxes->inbox($context->checkId);
-        $watching = $this->inboxes->watch($context->checkId, $context->startedAt);
-        $settings = $this->settings($context->config);
-        $window = $settings['interval_minutes'] + $settings['grace_minutes'];
-        $since = $this->missingSince($inbox->lastMailAt, $watching);
-        // The last mail's verdicts count while it was still within its window when watching (re)started; an older one
-        // says nothing about the time the check was off.
-        $current = $inbox->lastMailAt instanceof CarbonImmutable && $inbox->lastMailAt->addMinutes($window)->greaterThan($watching) ? $inbox->lastMailAt : null;
-        $metrics = new MailDeliveryMetrics($inbox->lastMailAt instanceof CarbonImmutable ? max(0, (int) $inbox->lastMailAt->diffInSeconds($context->startedAt, false)) : null);
-        if ($context->startedAt->greaterThanOrEqualTo($since->addMinutes($window))) {
-            return new CheckOutcome(RunResult::Failed, 'mail_delivery.no_mail_since', ['date' => $since->toIso8601String()], $metrics);
-        }
-        if (! $current instanceof CarbonImmutable) {
-            return NoResultReason::MailDeliveryAwaitingFirstMail;
-        }
-        $failed = $inbox->failedChecks();
-        if ($failed !== []) {
-            return new CheckOutcome(RunResult::Warning, 'mail_delivery.authentication_failed', ['checks' => implode(', ', $failed)], $metrics);
-        }
-        // A mail without a Date header has no delay to report.
-        $delay = $inbox->lastMail['delay_seconds'] ?? null;
-        $date = $current->toIso8601String();
-
-        return $delay === null
-            ? new CheckOutcome(RunResult::Succeeded, 'mail_delivery.received', ['date' => $date], $metrics)
-            : new CheckOutcome(RunResult::Succeeded, 'mail_delivery.received_after', ['date' => $date, 'delay_seconds' => $delay], $metrics);
     }
 
     /**

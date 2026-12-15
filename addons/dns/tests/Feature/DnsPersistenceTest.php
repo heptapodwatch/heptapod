@@ -19,7 +19,7 @@ function dnsPersistenceContext(Check $check, ?string $token = null, ?int $runId 
 {
     $at = CarbonImmutable::now();
 
-    return new CheckContext($check->site_id, $check->id, $runId ?? (int) DB::scalar("SELECT nextval('check_runs_id_seq')"), $token ?? (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(120), [], [], null);
+    return new CheckContext($check->site_id, $check->id, $runId ?? (int) DB::scalar("SELECT nextval('check_runs_id_seq')"), $token ?? (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(120), [], []);
 }
 
 it('fences DNS datasets and makes finalization atomic, idempotent and timestamp-exact', function (): void {

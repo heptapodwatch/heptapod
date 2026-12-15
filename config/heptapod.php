@@ -1,9 +1,8 @@
 <?php
 
 declare(strict_types=1);
-use Heptapod\Checks\Execution\WorkerMemoryBudget;
 use Heptapod\Contracts\Http\TargetHost;
-use Heptapod\Jobs\RunControlProbe;
+use Heptapod\SystemHealth\MonitorOutageDetector;
 
 $browserEnabled = filter_var(env('HEPTAPOD_BROWSER_ENABLED', true), FILTER_VALIDATE_BOOLEAN);
 $updateChecksEnabled = filter_var(env('HEPTAPOD_UPDATE_CHECK_ENABLED', true), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -54,11 +53,6 @@ if (trim($deliveryPrivateHostsValue) !== '') {
     $deliveryPrivateHosts = array_values(array_unique($deliveryPrivateHosts));
 }
 
-$crawlPhpLimitMiB = filter_var(env('HEPTAPOD_CRAWL_MEMORY_LIMIT_MB', WorkerMemoryBudget::DefaultCrawlPhpLimitMiB), FILTER_VALIDATE_INT, ['options' => ['min_range' => 256, 'max_range' => 4096]]);
-if ($crawlPhpLimitMiB === false) {
-    throw new InvalidArgumentException('HEPTAPOD_CRAWL_MEMORY_LIMIT_MB must be an integer number of MiB from 256 to 4096.');
-}
-
 $controlProbeDnsHosts = [];
 $controlProbeDnsValue = env('HEPTAPOD_CONTROL_PROBE_DNS_HOSTS', 'one.one.one.one,dns.google');
 if (! is_string($controlProbeDnsValue)) {
@@ -74,8 +68,8 @@ if (trim($controlProbeDnsValue) !== '') {
         $controlProbeDnsHosts[] = $host;
     }
     $controlProbeDnsHosts = array_values(array_unique($controlProbeDnsHosts));
-    if (count($controlProbeDnsHosts) < 2 || count($controlProbeDnsHosts) > RunControlProbe::MaxTargetsPerKind) {
-        throw new InvalidArgumentException('HEPTAPOD_CONTROL_PROBE_DNS_HOSTS must list 2 to '.RunControlProbe::MaxTargetsPerKind.' distinct hosts, or be empty to turn off.');
+    if (count($controlProbeDnsHosts) < 2 || count($controlProbeDnsHosts) > MonitorOutageDetector::MaxTargetsPerKind) {
+        throw new InvalidArgumentException('HEPTAPOD_CONTROL_PROBE_DNS_HOSTS must list 2 to '.MonitorOutageDetector::MaxTargetsPerKind.' distinct hosts, or be empty to turn off.');
     }
 }
 
@@ -101,8 +95,8 @@ if (trim($controlProbeIpValue) !== '') {
         $controlProbeIpTargets[] = $target;
     }
     $controlProbeIpTargets = array_values(array_unique($controlProbeIpTargets));
-    if (count($controlProbeIpTargets) < 2 || count($controlProbeIpTargets) > RunControlProbe::MaxTargetsPerKind) {
-        throw new InvalidArgumentException('HEPTAPOD_CONTROL_PROBE_IP_TARGETS must list 2 to '.RunControlProbe::MaxTargetsPerKind.' distinct targets, or be empty to turn off.');
+    if (count($controlProbeIpTargets) < 2 || count($controlProbeIpTargets) > MonitorOutageDetector::MaxTargetsPerKind) {
+        throw new InvalidArgumentException('HEPTAPOD_CONTROL_PROBE_IP_TARGETS must list 2 to '.MonitorOutageDetector::MaxTargetsPerKind.' distinct targets, or be empty to turn off.');
     }
 }
 
@@ -110,10 +104,10 @@ $controlProbeTimeoutSeconds = filter_var(env('HEPTAPOD_CONTROL_PROBE_TIMEOUT_SEC
 if ($controlProbeTimeoutSeconds === false) {
     throw new InvalidArgumentException('HEPTAPOD_CONTROL_PROBE_TIMEOUT_SECONDS must be an integer from 1 to 5.');
 }
-$controlProbeMaxSeconds = RunControlProbe::TimeoutSeconds - RunControlProbe::PublicationMarginSeconds;
+$controlProbeMaxSeconds = MonitorOutageDetector::TimeoutSeconds - MonitorOutageDetector::PublicationMarginSeconds;
 $controlProbeWorstCaseSeconds = (count($controlProbeDnsHosts) + count($controlProbeIpTargets)) * $controlProbeTimeoutSeconds;
 if ($controlProbeWorstCaseSeconds > $controlProbeMaxSeconds) {
-    throw new InvalidArgumentException("Control probe worst-case runtime ({$controlProbeWorstCaseSeconds}s) exceeds the {$controlProbeMaxSeconds}s budget inside the ".RunControlProbe::TimeoutSeconds.'s probe job timeout.');
+    throw new InvalidArgumentException("Control probe worst-case runtime ({$controlProbeWorstCaseSeconds}s) exceeds the {$controlProbeMaxSeconds}s budget inside the ".MonitorOutageDetector::TimeoutSeconds.'s probe job timeout.');
 }
 
 return [
@@ -139,12 +133,7 @@ return [
         'deploys' => $featureEnabled('HEPTAPOD_DEPLOYS_ENABLED', false),
     ],
     'browser' => ['enabled' => $browserEnabled],
-    // Crawl worker PHP memory_limit; the worker container budget (WORKER_MEMORY_LIMIT) is derived from it.
-    'worker_memory' => ['crawl_php_limit_mib' => $crawlPhpLimitMiB],
     'maintenance' => ['horizon_days' => 30],
-    'uptime' => [
-        'max_response_bytes' => filter_var(env('UPTIME_MAX_RESPONSE_BYTES', 10485760), FILTER_VALIDATE_INT),
-    ],
     'control_probe' => [
         'dns_hosts' => $controlProbeDnsHosts,
         'ip_targets' => $controlProbeIpTargets,

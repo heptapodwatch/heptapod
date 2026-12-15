@@ -36,7 +36,7 @@ function assertSanitizedFixtureHosts(array $paths): void
 it('keeps every hostname-shaped string leaf in real-shaped fixtures under example or the public upstream API', function (): void {
     $realFixtures = glob(base_path('tests/Fixtures/ohdear/real/*.json'));
     expect($realFixtures)->not->toBeEmpty();
-    assertSanitizedFixtureHosts([...glob(base_path('addons/dns/tests/Fixtures/parity/*.json')), ...glob(base_path('addons/application_health/tests/Fixtures/*.json')), ...$realFixtures]);
+    assertSanitizedFixtureHosts([...glob(base_path('addons/application_health/tests/Fixtures/*.json')), ...$realFixtures]);
 });
 
 it('rejects a planted private hostname in a real-shaped fixture', function (): void {

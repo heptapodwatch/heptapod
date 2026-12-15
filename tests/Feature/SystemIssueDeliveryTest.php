@@ -9,6 +9,7 @@ use Heptapod\Actions\ClaimSystemProbe;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\EnsureAccountChannel;
 use Heptapod\Actions\PlanNotificationEvent;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Actions\SetNotificationDestinationEnabled;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
@@ -18,7 +19,6 @@ use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\EngineDeliveryHandOff;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\NotificationDestination;
@@ -362,7 +362,7 @@ it('holds System mail of an issue whose kind only a newer release knows instead 
     Mail::mailer()->setSymfonyTransport($transport = new ArrayTransport);
     $this->travel(300)->seconds();
 
-    app()->call(new SendNotification($mail->id)->handle(...));
+    app(SendNotificationDelivery::class)($mail->id);
 
     expect(Delivery::query()->findOrFail($mail->id)->only(['state', 'last_reason', 'attempts']))
         ->toBe(['state' => DeliveryState::Pending, 'last_reason' => 'unknown_issue_kind', 'attempts' => 0])
@@ -406,7 +406,7 @@ it('probes a dead transport only through ClaimSystemProbe and resolves it with t
     // Normal dispatch never sends probe rows.
     Mail::mailer()->setSymfonyTransport($transport = new ArrayTransport);
     dispatchNotifications();
-    app()->call(new SendNotification($probes[1]->id)->handle(...));
+    app(SendNotificationDelivery::class)($probes[1]->id);
     expect($transport->messages())->toHaveCount(0);
     expect(Delivery::query()->findOrFail($probes[1]->id)->attempts)->toBe(0);
 

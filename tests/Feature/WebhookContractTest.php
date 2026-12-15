@@ -10,7 +10,6 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\SuppressionComponent;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -227,7 +226,7 @@ it('sends byte-identical signed webhook bodies and headers for every event shape
         $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id,
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
         $before = count(Http::recorded());
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
         $requests = Http::recorded();
         expect(count($requests))->toBe($before + 1, $name.' sends exactly one request');
         expect($delivery->refresh()->state)->toBe(DeliveryState::Sent, $name);
@@ -289,7 +288,7 @@ it('sends System issue webhooks with the alert keys and null site and check fiel
         $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'origin' => 'system',
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
         $before = count(Http::recorded());
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
         expect($delivery->refresh()->state)->toBe(DeliveryState::Sent, $name)->and($delivery->category?->value)->toBe('system');
         $request = webhookContractRequest(Http::recorded()[$before][0]);
         expect($request['signature_valid'])->toBeTrue($name.' signature');

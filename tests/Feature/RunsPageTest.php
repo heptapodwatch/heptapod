@@ -9,24 +9,21 @@ use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\CheckRunsReader;
-use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+
+require_once __DIR__.'/../Support/EngineRuns.php';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
@@ -98,12 +95,7 @@ it('hides only repeated retained accepted results and keeps first observations a
     $check = Check::factory()->create(['failure_threshold' => 1]);
     $record = function (RunResult $result) use ($check): int {
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        $check->refresh();
-        app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(
-            static fn (): FetchResult => new FetchResult($result === RunResult::Failed ? 503 : 200, 'ok'),
-        ));
-        $definition = app(CheckRegistry::class)->get($check->type)->definition();
-        app()->call(new RunCheck($check->id, $check->claim_token, $definition->timeout, $definition->queue)->handle(...));
+        finishUptimeClaim($check, $result === RunResult::Failed ? 503 : 200);
         $this->travel(1)->seconds();
 
         return CheckRunAttempt::query()->where('check_id', $check->id)->orderByDesc('id')->firstOrFail()->id;
@@ -164,13 +156,11 @@ it('applies result filtering before pagination and preserves filters across curs
 
 it('shows exactly the manually started runs on the board and in the history under Started manually', function (): void {
     $this->freezeTime();
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => new FetchResult(200, 'ok')));
     $user = User::factory()->create();
     $user->assignRole('Owner');
     [$manualDone, $manualQueued, $scheduledDone, $scheduledQueued] = Check::factory()->count(4)->create(['next_run_at' => now()->addHour()]);
     $finish = static function (Check $check): void {
-        $definition = app(CheckRegistry::class)->get($check->type)->definition();
-        app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
+        finishUptimeClaim($check);
     };
     $this->actingAs($user)->post("/sites/{$manualDone->site_id}/checks/{$manualDone->id}/run")->assertRedirect();
     $finish($manualDone);

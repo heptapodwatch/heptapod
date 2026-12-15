@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\CancelCheckRun;
-use Heptapod\Checks\Execution\AttemptControl;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\History\CheckDataMaintenance;
@@ -14,18 +13,11 @@ use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\NoResultReason;
-use Heptapod\Contracts\RunCancelled;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Events\LiveSignal;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -34,8 +26,6 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Queries\CheckRunsReader;
 use Heptapod\Queries\RunsReader;
-use Heptapod\Testing\FakeMonotonicClock;
-use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as FrameworkEvent;
@@ -45,6 +35,8 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Process\Process;
 use Tests\Support\QueryPlanWork;
 
+require_once __DIR__.'/../Support/EngineRuns.php';
+
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-29T12:00:00Z'));
     Queue::fake();
@@ -52,38 +44,17 @@ beforeEach(function (): void {
 
 it('signals state changes after every finished run so history reloads even when the result is unchanged', function (): void {
     $check = Check::factory()->create();
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (): FetchResult => new FetchResult(200, 'ok')));
     FrameworkEvent::fake([LiveSignal::class]);
-    $definition = app(CheckRegistry::class)->get($check->type)->definition();
     for ($index = 0; $index < 2; $index++) {
         expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
+        finishUptimeClaim($check);
+        $this->travel(1)->minutes();
     }
-    FrameworkEvent::assertDispatchedTimes(LiveSignal::class, 8);
+    // Per run: queued, finished and the state change that reloads history.
+    FrameworkEvent::assertDispatchedTimes(LiveSignal::class, 6);
+    expect(FrameworkEvent::dispatched(LiveSignal::class, static fn (LiveSignal $signal): bool => $signal->topic === 'state.changed'))->toHaveCount(2);
     FrameworkEvent::assertDispatched(LiveSignal::class, static fn (LiveSignal $signal): bool => $signal->topic === 'run.finished'
         && $signal->broadcastWith()['run']['outcome'] === 'done');
-});
-
-it('stops a crawl through its addon checkpoint after a running cancel request', function (): void {
-    $check = Check::factory()->for(Site::factory()->state(['url' => 'https://fixtures.test/crawl-addon/page']))
-        ->create(['type' => CheckKey::BrokenLinks, 'config' => app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->definition()->configSchema->validateConfig([])]);
-    $cancelled = false;
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function () use ($check, &$cancelled): FetchResult {
-        if (! $cancelled) {
-            $cancelled = true;
-            app(CancelCheckRun::class)($check);
-        }
-
-        return new FetchResult(200, '<html><body>OK</body></html>', ['Content-Type' => ['text/html']]);
-    }));
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    $definition = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->definition();
-    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
-    expect($cancelled)->toBeTrue()
-        ->and(CheckRunAttempt::query()->sole()->phase)->toBe(RunPhase::Cancelled)
-        ->and($check->refresh()->claim_token)->toBeNull()
-        ->and(CheckRun::query()->count())->toBe(0)
-        ->and(Event::query()->count())->toBe(0);
 });
 
 it('backfills in-flight pre-upgrade claims with their addon queue so results still record', function (bool $expired, CheckKey $type, string $queue): void {
@@ -218,39 +189,6 @@ it('authorizes cancel and run-all separately from visibility', function (): void
     $this->post("/sites/{$hidden->id}/run-all", ['confirmed' => true])->assertNotFound();
     expect(CheckRunAttempt::query()->where('phase', RunPhase::Queued)->count())->toBe(2);
 });
-
-it('cancels Lighthouse at a checkpoint after releasing its proxy scope', function (bool $busy): void {
-    config(['lighthouse.service_url' => 'http://lighthouse.test:3000', 'lighthouse.proxy_control_url' => 'http://proxy-control.test:3129']);
-    $check = Check::factory()->for(Site::factory()->state(['url' => 'https://example.com/']))->create(['type' => CheckKey::Lighthouse]);
-    $fixture = file_get_contents(base_path('addons/lighthouse/tests/Fixtures/mobile.json'));
-    if (! is_string($fixture)) {
-        throw new LogicException('Lighthouse fixture is missing.');
-    }
-    $calls = [];
-    $elapsed = FakeMonotonicClock::use();
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static function (FetchRequest $request) use ($check, $fixture, &$calls, $busy, $elapsed): FetchResult {
-        $calls[] = [$request->method, $request->url];
-        if ($request->method === 'POST' && str_ends_with($request->url, '/scopes')) {
-            return new FetchResult(200, json_encode(['token' => str_repeat('a', 64)], JSON_THROW_ON_ERROR));
-        }
-        if ($request->method === 'POST' && str_ends_with($request->url, '/lighthouse')) {
-            app(CancelCheckRun::class)($check);
-            $elapsed->advanceSeconds(2);
-
-            return $busy ? new FetchResult(429, failure: new FetchFailure(FetchFailureKind::HttpStatus, 429)) : new FetchResult(200, $fixture);
-        }
-        if ($request->method === 'DELETE' && str_contains($request->url, '/scopes/')) {
-            return new FetchResult(204);
-        }
-        throw new LogicException('Unexpected Lighthouse request.');
-    }));
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    $definition = app(CheckRegistry::class)->get(CheckKey::Lighthouse)->definition();
-    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, $definition->timeout, $definition->queue)->handle(...));
-    expect(array_column($calls, 0))->toBe(['POST', 'POST', 'DELETE'])
-        ->and(CheckRunAttempt::query()->sole()->phase)->toBe(RunPhase::Cancelled)
-        ->and(CheckRun::query()->count())->toBe(0);
-})->with([false, true]);
 
 it('serializes cancellation against recording so a cancelled run cannot publish a false result', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::Lighthouse]);
@@ -470,61 +408,4 @@ it('prunes old attempts in bounded batches without deleting current claims', fun
     DB::disableQueryLog();
     expect($deletes)->toHaveCount(2)
         ->and(CheckRunAttempt::query()->sole()->claim_token)->toBe($check->refresh()->claim_token);
-});
-
-it('throttles progress and rejects cancellation at addon checkpoints', function (): void {
-    $user = User::factory()->create();
-    $user->assignRole('Owner');
-    $check = Check::factory()->create(['type' => CheckKey::Lighthouse]);
-    $this->actingAs($user)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
-    $attempt = CheckRunAttempt::query()->sole();
-    $started = CarbonImmutable::now('UTC');
-    $check->forceFill(['run_started_at' => $started, 'active_run_id' => 123458])->save();
-    $attempt->update(['phase' => RunPhase::Running, 'started_at' => $started]);
-    $elapsed = new FakeMonotonicClock;
-    $control = new AttemptControl($check->id, $attempt->claim_token, $elapsed);
-    $control->report(1, 3, 'lighthouse');
-    $control->report(2, 3, 'lighthouse');
-    expect($attempt->refresh()->progress_done)->toBe(1)->and($attempt->progress_total)->toBe(3);
-    $probe = new AttemptControl($check->id, $attempt->claim_token, $elapsed);
-    DB::enableQueryLog();
-    DB::flushQueryLog();
-    for ($index = 0; $index < 100; $index++) {
-        $probe->assertActive();
-    }
-    $reads = collect(DB::getQueryLog())->filter(static fn (array $query): bool => str_contains($query['query'], '"check_run_attempts"'));
-    DB::disableQueryLog();
-    expect($reads)->toHaveCount(1);
-    app(CancelCheckRun::class)($check);
-    expect(fn (): mixed => $probe->assertActive())->not->toThrow(RunCancelled::class);
-    $elapsed->advanceSeconds(2);
-    expect(fn (): mixed => $probe->assertActive())->toThrow(RunCancelled::class)
-        ->and(fn (): mixed => $control->report(3, 3, 'lighthouse'))->toThrow(RunCancelled::class);
-});
-
-it('rejects revoked and lease-replaced attempts at addon checkpoints', function (): void {
-    $owner = User::factory()->owner()->create();
-    $check = Check::factory()->create(['type' => CheckKey::Lighthouse]);
-    $this->actingAs($owner)->post("/sites/{$check->site_id}/checks/{$check->id}/run")->assertRedirect();
-    $attempt = CheckRunAttempt::query()->sole();
-    $started = CarbonImmutable::now('UTC');
-    $check->forceFill(['run_started_at' => $started, 'active_run_id' => 123459])->save();
-    $attempt->update(['phase' => RunPhase::Running, 'started_at' => $started]);
-
-    // 1. Lease replaced by a newer claim (without setting cancel_requested_at on the stale attempt).
-    $check->forceFill(['claim_token' => (string) Str::uuid()])->save();
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
-        ->toThrow(RunCancelled::class);
-
-    // 2. Same claim token on check, but attempt phase is no longer running (e.g. marked failed).
-    $check->forceFill(['claim_token' => $attempt->claim_token])->save();
-    $attempt->update(['phase' => RunPhase::Failed]);
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
-        ->toThrow(RunCancelled::class);
-
-    // 3. Check claim cleared (revoked) while attempt row still says running.
-    $attempt->update(['phase' => RunPhase::Running]);
-    $check->forceFill(['claim_token' => null])->save();
-    expect(fn (): mixed => new AttemptControl($check->id, $attempt->claim_token, new FakeMonotonicClock)->assertActive())
-        ->toThrow(RunCancelled::class);
 });

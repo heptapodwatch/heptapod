@@ -6,15 +6,11 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\EmitNotificationDigests;
 use Heptapod\Actions\RotateCanaryMailSecret;
 use Heptapod\Addons\MailDelivery\DatabaseMailCanaryInbox;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryInbox;
-use Heptapod\Contracts\NoResultReason;
-use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Models\Check;
@@ -101,30 +97,10 @@ function postReport(array $report): TestResponse
     return postCanary(json_encode($report, JSON_THROW_ON_ERROR));
 }
 
-/** Evaluates every 5 minutes, as the check runs, for $minutes; returns the last evaluation. */
-function mailDeliveryRunsFor(Check $check, int $minutes): CheckOutcome|NoResultReason
-{
-    for ($elapsed = 5; $elapsed < $minutes; $elapsed += 5) {
-        test()->travel(5)->minutes();
-        mailDeliveryRun($check);
-    }
-    test()->travel($minutes - $elapsed + 5)->minutes();
-
-    return mailDeliveryRun($check);
-}
-
 /** The OpenAPI document as this instance serves it, read past the test client's contract validation (it is the contract). */
 function servedOpenApi(): string
 {
     return (string) app(HttpKernel::class)->handle(Request::create('/api/openapi.json'))->getContent();
-}
-
-function mailDeliveryRun(Check $check): CheckOutcome|NoResultReason
-{
-    $check->refresh();
-
-    return app(CheckRegistry::class)->get(CheckKey::MailDelivery)->execute(new CheckContext($check->site_id, $check->id, 101, (string) Str::uuid(),
-        'https://example.com', CarbonImmutable::now(), CarbonImmutable::now()->addSeconds(30), $check->config, [], null));
 }
 
 it('records a reported canary and keeps only its facts', function (): void {
@@ -140,29 +116,6 @@ it('records a reported canary and keeps only its facts', function (): void {
             'spf' => 'pass', 'dkim' => 'pass', 'dmarc' => 'pass',
             // A relay of the first version reports no domains.
             'spf_domain' => null, 'dkim_domains' => null, 'from_domain' => null, 'dmarc_policy' => null]);
-    $outcome = mailDeliveryRun($check);
-    expect($outcome)->toBeInstanceOf(CheckOutcome::class)
-        ->and($outcome->result)->toBe(RunResult::Succeeded)
-        ->and($outcome->summary)->toBe('mail_delivery.received_after')
-        ->and($outcome->summaryParams)->toBe(['date' => '2026-11-29T10:00:00+00:00', 'delay_seconds' => 42]);
-});
-
-it('fails when no mail arrives within the expected interval and grace', function (): void {
-    $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
-
-    expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
-        ->and(mailDeliveryRunsFor($check, 70))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail);
-    $outcome = mailDeliveryRunsFor($check, 5);
-    expect($outcome->result)->toBe(RunResult::Failed)
-        ->and($outcome->summary)->toBe('mail_delivery.no_mail_since')
-        ->and($outcome->summaryParams)->toBe(['date' => '2026-11-29T10:00:00+00:00']);
-
-    // Posted at 11:15 for a mail that arrived at 11:10: the deadline runs from the arrival (12:25), not from the post (12:30).
-    postReport(canaryReport($check, ['received_at' => '2026-11-29T11:10:00.000Z']))->assertNoContent();
-    expect(mailDeliveryRun($check)->result)->toBe(RunResult::Succeeded)
-        ->and(mailDeliveryRunsFor($check, 65)->result)->toBe(RunResult::Succeeded);
-    $outcome = mailDeliveryRunsFor($check, 5);
-    expect($outcome->result)->toBe(RunResult::Failed)->and($outcome->summaryParams)->toBe(['date' => '2026-11-29T11:10:00+00:00']);
 });
 
 it('ignores a report whose arrival is not newer than the stored one', function (): void {
@@ -175,28 +128,15 @@ it('ignores a report whose arrival is not newer than the stored one', function (
 
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
     expect($inbox->lastMailAt?->toIso8601String())->toBe('2026-11-29T10:00:00+00:00')
-        ->and($inbox->lastMail['dkim'] ?? null)->toBe('pass')
-        ->and(mailDeliveryRun($check)->result)->toBe(RunResult::Succeeded);
+        ->and($inbox->lastMail['dkim'] ?? null)->toBe('pass');
 });
 
-it('stays failed when a late report brings an arrival already past its window', function (): void {
-    $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
-    mailDeliveryRun($check);
-    expect(mailDeliveryRunsFor($check, 80)->result)->toBe(RunResult::Failed);
-
-    postReport(canaryReport($check, ['received_at' => '2026-11-29T09:00:00.000Z']))->assertNoContent();
-
-    // Missing since the watch started (10:00): the late 09:00 arrival is older and moves neither the deadline nor the headline.
-    expect(mailDeliveryRun($check))->result->toBe(RunResult::Failed)->summaryParams->toBe(['date' => '2026-11-29T10:00:00+00:00']);
-});
-
-it('is unavailable while the relay is not set up and never counts that time as missing mail', function (): void {
+it('is unavailable while the relay is not set up', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
     postReport(canaryReport($check))->assertNoContent();
-    expect(mailDeliveryRun($check)->result)->toBe(RunResult::Succeeded)
-        ->and(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
 
     // Clearing the address turns the canary off: the check is unavailable and the dispatcher no longer picks it.
     $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
@@ -210,22 +150,9 @@ it('is unavailable while the relay is not set up and never counts that time as m
     app()->forgetInstance(CanaryMailRelaySecret::class);
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured');
 
-    // A day without evaluations, then the relay is set up again: the check waits a full window instead of failing.
-    $this->travel(1)->day();
+    // With a secret again the check is available.
     app(CanaryMailRelaySecret::class)->replace(CanarySecret);
-    expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
-        ->and(mailDeliveryRunsFor($check, 75))->result->toBe(RunResult::Failed);
-});
-
-it('warns and names the check when the receiving side reports a DKIM fail', function (): void {
-    $check = mailDeliveryCheck();
-
-    postReport(canaryReport($check, ['dkim' => 'fail', 'dmarc' => 'fail', 'date' => '2026-11-29T09:59:50.000Z']))->assertNoContent();
-
-    $outcome = mailDeliveryRun($check);
-    expect($outcome->result)->toBe(RunResult::Warning)
-        ->and($outcome->summary)->toBe('mail_delivery.authentication_failed')
-        ->and($outcome->summaryParams)->toBe(['checks' => 'DKIM, DMARC']);
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
 });
 
 it('records the domains a newer relay reports', function (): void {
@@ -237,14 +164,13 @@ it('records the domains a newer relay reports', function (): void {
     expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray($domains);
 });
 
-it('treats unreported and non-fail verdicts as no failure', function (array $verdicts): void {
+it('keeps unreported and non-fail verdicts as reported', function (array $verdicts): void {
     $check = mailDeliveryCheck();
 
     postReport(canaryReport($check, [...$verdicts, 'date' => null, 'from' => null, 'message_id' => null]))->assertNoContent();
 
     // Without a Date header there is no delay to name.
-    expect(mailDeliveryRun($check))->result->toBe(RunResult::Succeeded)->summary->toBe('mail_delivery.received')
-        ->and(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray([...$verdicts, 'delay_seconds' => null, 'sent_at' => null]);
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->lastMail)->toMatchArray([...$verdicts, 'delay_seconds' => null, 'sent_at' => null]);
 })->with([
     'not reported' => [['spf' => null, 'dkim' => null, 'dmarc' => null]],
     'softfail, none and temperror' => [['spf' => 'softfail', 'dkim' => 'none', 'dmarc' => 'temperror']],
@@ -490,8 +416,7 @@ it('orders two canaries of the same second by their full arrival time', function
 
     $inbox = app(DatabaseMailCanaryInbox::class)->inbox($check->id);
     expect($inbox->lastMail['dkim'] ?? null)->toBe('pass')
-        ->and($inbox->lastMailAt?->format('H:i:s.u'))->toBe('10:00:00.200000')
-        ->and(mailDeliveryRun($check)->result)->toBe(RunResult::Succeeded);
+        ->and($inbox->lastMailAt?->format('H:i:s.u'))->toBe('10:00:00.200000');
 });
 
 it('starts watching anew when the relay comes back, so its downtime never counts as missing mail', function (): void {
@@ -499,15 +424,16 @@ it('starts watching anew when the relay comes back, so its downtime never counts
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
     postReport(canaryReport($check))->assertNoContent();
-    expect(mailDeliveryRunsFor($check, 70)->result)->toBe(RunResult::Succeeded);
+    $this->travel(70)->minutes();
 
     // Five minutes before the mail is due the relay address is cleared, and restored ten minutes later.
     $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     $this->travel(10)->minutes();
     $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
 
-    expect(mailDeliveryRun($check))->toBe(NoResultReason::MailDeliveryAwaitingFirstMail)
-        ->and(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
+    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
+    // The check page awaits the next mail one interval plus grace after the relay came back, not after the last mail.
+    expect(app(CheckRegistry::class)->get(CheckKey::MailDelivery)->history($check->id)->expected_by)->toBe('2026-11-29T12:35:00+00:00');
     // Switching the feature off and on again restarts watching too.
     $this->travel(30)->minutes();
     $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();
@@ -536,31 +462,3 @@ it('leaves warnings of a check type that cannot run out of the digest', function
     expect($digests)->toBe($state === 'on' ? 1 : 0)
         ->and($source->refresh()->suppression_reason)->toBe($state === 'on' ? null : 'monitoring_stopped');
 })->with(['on', 'feature off', 'addon unbound']);
-
-it('awaits the next mail one interval plus grace after the relay came back, not after the last mail', function (): void {
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
-    postReport(canaryReport($check))->assertNoContent();
-    expect(mailDeliveryRunsFor($check, 55)->result)->toBe(RunResult::Succeeded);
-
-    // The relay is out from 10:55 to 11:10; the 11:00 canary is lost.
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
-    $this->travel(15)->minutes();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => 'canary@example.com'])->assertRedirect();
-    $detail = app(CheckRegistry::class)->get(CheckKey::MailDelivery);
-    expect($detail->history($check->id)->expected_by)->toBe('2026-11-29T12:25:00+00:00');
-
-    $results = [];
-    for ($evaluation = 1; $evaluation <= 15; $evaluation++) {
-        $this->travel(5)->minutes();
-        $outcome = mailDeliveryRun($check);
-        $results[now()->format('H:i')] = $outcome instanceof CheckOutcome ? $outcome->result->value : $outcome->value;
-    }
-
-    // Due at 11:10 + 1 h + 15 min: nothing fails before 12:25.
-    expect(array_keys(array_filter($results, fn (string $result): bool => $result === RunResult::Failed->value)))->toBe(['12:25'])
-        ->and($outcome)->toBeInstanceOf(CheckOutcome::class)
-        ->and($outcome instanceof CheckOutcome ? $outcome->summaryParams : null)->toBe(['date' => '2026-11-29T11:10:00+00:00'])
-        ->and($detail->history($check->id)->expected_by)->toBe('2026-11-29T12:25:00+00:00');
-});

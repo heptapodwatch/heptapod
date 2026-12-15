@@ -28,7 +28,6 @@ use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationMessage;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -44,7 +43,6 @@ use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\OffsetDatabaseClock;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\Process\Process;
@@ -413,7 +411,6 @@ it('does not let a run that started during the window confirm the catch-up, and 
     // A slow scheduled run starts at 00:19, inside the window, and ends after the catch-up.
     $this->travelTo(CarbonImmutable::parse('2026-10-04T00:19:00Z'));
     OffsetDatabaseClock::use(0);
-    Bus::fake([RunCheck::class]);
     $check->update(['next_run_at' => now()]);
     expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
     // The engine's scheduled claim of the due check.

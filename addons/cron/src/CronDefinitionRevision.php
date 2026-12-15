@@ -33,11 +33,6 @@ final class CronDefinitionRevision
         DB::table('cron_definition_revisions')->where('check_id', $checkId)->increment('revision');
     }
 
-    public function requiresSerialization(int $checkId): bool
-    {
-        return DB::table('cron_definition_revisions')->where('check_id', $checkId)->where('serialized_retry', true)->exists();
-    }
-
     public function serializeNext(int $checkId, bool $required): void
     {
         $this->lock($checkId);

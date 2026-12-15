@@ -5,21 +5,16 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Lighthouse;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckAvailability;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
-use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\ChromiumRenderer;
 use Heptapod\Contracts\DailyMetricHistoryProvider;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\ListScore;
@@ -36,25 +31,19 @@ use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
-use Heptapod\Contracts\SecretRedactor;
 use Heptapod\Contracts\StoredValue;
 use Illuminate\Support\Facades\Validator;
-use Spatie\Lighthouse\LighthouseResult;
 
 final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistoryProvider, CheckRunPresenter, CheckType, DailyMetricHistoryProvider, ListScoresProvider, MailEvidenceProvider, ReportsAvailability
 {
-    private const array Categories = ['performance' => 'performance', 'accessibility' => 'accessibility', 'best_practices' => 'best-practices', 'seo' => 'seo'];
+    private const array Categories = ['performance', 'accessibility', 'best_practices', 'seo'];
 
-    private const array Audits = [
-        'first_contentful_paint_in_ms' => 'first-contentful-paint',
-        'speed_index_in_ms' => 'speed-index',
-        'largest_contentful_paint_in_ms' => 'largest-contentful-paint',
-        'time_to_interactive_in_ms' => 'interactive',
-        'total_blocking_time_in_ms' => 'total-blocking-time',
-        'cumulative_layout_shift' => 'cumulative-layout-shift',
+    private const array AuditMetrics = [
+        'first_contentful_paint_in_ms', 'speed_index_in_ms', 'largest_contentful_paint_in_ms', 'time_to_interactive_in_ms',
+        'total_blocking_time_in_ms', 'cumulative_layout_shift',
     ];
 
-    public function __construct(private ChromiumRenderer $renderer, private LighthousePersistence $store) {}
+    public function __construct(private LighthousePersistence $store) {}
 
     public function availability(): CheckAvailability
     {
@@ -125,7 +114,7 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
         $evidence = LighthouseEvidence::from($observation);
         // Warned from the stored string, before it becomes an array key (PHP turns "7" into the integer 7).
         foreach ([...$evidence->issues, ...$evidence->score_drops] as $fact) {
-            if (! array_key_exists($fact['category'], self::Categories)) {
+            if (! in_array($fact['category'], self::Categories, true)) {
                 StoredValue::unknown('lighthouse.category', $fact['category']);
             }
         }
@@ -147,7 +136,7 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
                 'previous' => $drop['previousScore'], 'drop' => $drop['previousScore'] - $drop['actualScore']];
         }
         $reasons = [];
-        foreach (array_keys(self::Categories) as $position => $category) {
+        foreach (self::Categories as $position => $category) {
             if (! isset($categories[$category])) {
                 continue;
             }
@@ -233,7 +222,7 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
     public function listScores(?array $metrics): array
     {
         $scores = [];
-        foreach (array_keys(self::Categories) as $category) {
+        foreach (self::Categories as $category) {
             $score = $metrics[$category.'_score'] ?? null;
             if (! is_int($score)) {
                 return [];
@@ -248,12 +237,12 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
     {
         $thresholds = [];
         $metrics = [];
-        foreach (self::Categories as $category => $id) {
+        foreach (self::Categories as $category) {
             $thresholds[$category] = new Field(FieldType::Integer, ['sometimes', 'nullable', 'min:0', 'max:100'], presentation: new FieldPresentation('lighthouse.'.$category, 'lighthouse.score_threshold_help', unit: 'lighthouse.score_points'));
             $metrics[$category.'_score'] = new Field(FieldType::Integer, ['required', 'min:0', 'max:100']);
         }
         $metrics['progressive_web_app_score'] = new Field(FieldType::Integer, ['present', 'nullable', 'min:0', 'max:100']);
-        foreach (self::Audits as $metric => $id) {
+        foreach (self::AuditMetrics as $metric) {
             $metrics[$metric] = new Field(FieldType::Number, ['present', 'nullable', 'min:0']);
         }
 
@@ -272,140 +261,6 @@ final readonly class LighthouseCheck implements CheckDetailProvider, CheckHistor
             ]), new Schema($metrics), emittedEvents: ['lighthouse.score_threshold_crossed'], detailDataClass: LighthouseDetail::class,
             intervalPresetsMinutes: [360, 720, 1440, 10080],
         );
-    }
-
-    public function execute(CheckContext $context): CheckOutcome
-    {
-        $config = array_replace($this->definition()->configSchema->defaults(), $context->config);
-        $desktop = $config['device_emulation'] === 'desktop';
-        /** @var list<array{name: string, value: string}> $checkHeaders */
-        $checkHeaders = $config['http_client_headers'] ?? [];
-        $headers = [];
-        foreach ([...$context->crawlerHeaders, ...$checkHeaders] as $header) {
-            // HTTP names are case-insensitive; check-specific headers win over site headers.
-            $headers[strtolower($header['name'])] = $header;
-        }
-        $context->runProgress?->report(0, 3, 'lighthouse');
-        try {
-            $report = $this->renderer->lighthouse($context->url, $context, [
-                'desktop' => $desktop,
-                'cpuSlowdownMultiplier' => $config['cpu_slowdown_modifier'] ?? ($desktop ? 1 : 4),
-                'extraHeaders' => (object) array_column(array_values($headers), 'value', 'name'),
-            ]);
-        } catch (LighthouseAuditFailed $exception) {
-            $params = [];
-            if ($exception->budgetSeconds !== null) {
-                $params['seconds'] = $exception->budgetSeconds;
-            }
-            if ($exception->stage !== null) {
-                $params['stage'] = $exception->stage;
-            }
-            foreach ($exception->stageSeconds as $stage => $seconds) {
-                $params['stage_seconds_'.$stage] = $seconds;
-            }
-            if ($exception->diagnostic !== null) {
-                $params['message'] = SecretRedactor::redact($exception->diagnostic,
-                    array_column([...$context->crawlerHeaders, ...$checkHeaders], 'value'), [$context->url]);
-            }
-            if ($exception->lastUnrecognisedEvent !== null) {
-                $params['last_unrecognised_event'] = SecretRedactor::redact($exception->lastUnrecognisedEvent,
-                    array_column([...$context->crawlerHeaders, ...$checkHeaders], 'value'), [$context->url]);
-            }
-            $summary = $exception->failureCode === LighthouseFailureCode::AuditIncomplete
-                ? 'causes.engine.lighthouse_incomplete' : 'lighthouse.cause.'.$exception->failureCode->value;
-
-            // An audit that outruns its budget (typically a page that never settles) hit our limit, not a site failure: a Check
-            // error without an incident or alert. Every other code (a page that fails to load, hangs or crashes) opens an incident.
-            return new CheckOutcome(RunResult::Errored, $summary, $params, null,
-                error: new CheckError($exception::class, $exception->getMessage()),
-                monitorOutage: $exception->failureCode === LighthouseFailureCode::AuditBudgetExceeded);
-        } catch (LighthouseServiceUnavailable|LighthouseScopeReleaseFailed $exception) {
-            $summary = $exception instanceof LighthouseScopeReleaseFailed ? 'lighthouse.cause.scope_release_failed' : 'lighthouse.cause.service_unavailable';
-
-            return new CheckOutcome(RunResult::Errored, $summary, [], null,
-                error: new CheckError($exception::class, $exception->getMessage()));
-        }
-        $context->runProgress?->report(1, 3, 'lighthouse');
-        $context->runControl?->assertActive();
-        $json = json_encode((object) $report->raw, JSON_THROW_ON_ERROR);
-        /** @var array<string, mixed> $raw */
-        $raw = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
-        if (isset($raw['runtimeError']) || strlen($json) > 8 * 1024 * 1024) {
-            throw new \UnexpectedValueException('Lighthouse did not produce a complete bounded report.');
-        }
-        $rules = [
-            'lighthouseVersion' => ['required', 'string'], 'fetchTime' => ['required', 'date'],
-            'audits' => ['required', 'array'], 'categories' => ['required', 'array'],
-        ];
-        foreach (self::Categories as $id) {
-            $rules['categories.'.$id.'.score'] = ['required', 'numeric:strict', 'min:0', 'max:1'];
-        }
-        $rules['categories.pwa.score'] = ['sometimes', 'nullable', 'numeric:strict', 'min:0', 'max:1'];
-        foreach (self::Audits as $id) {
-            $rules['audits.'.$id.'.numericValue'] = ['sometimes', 'nullable', 'numeric:strict', 'min:0'];
-        }
-        if (Validator::make($raw, $rules)->fails()) {
-            throw new \UnexpectedValueException('Lighthouse report has invalid scores or audit metrics.');
-        }
-        $parsed = (new LighthouseResult)->setJsonReport($raw);
-        $values = [];
-        $scores = [];
-        foreach (self::Categories as $category => $id) {
-            /** @var int|float $score */
-            $score = $parsed->get('categories.'.$id.'.score');
-            $scores[$category] = (int) round($score * 100);
-            $values[$category.'_score'] = $scores[$category];
-        }
-        /** @var int|float|null $pwa */
-        $pwa = $parsed->get('categories.pwa.score');
-        $values['progressive_web_app_score'] = $pwa === null ? null : (int) round($pwa * 100);
-        foreach (self::Audits as $metric => $id) {
-            /** @var int|float|null $value */
-            $value = $parsed->get('audits.'.$id.'.numericValue');
-            $values[$metric] = $value === null ? null : (float) $value;
-        }
-        $context->runProgress?->report(2, 3, 'lighthouse');
-        $metrics = LighthouseMetrics::from($values);
-        $baseline = $this->store->baseline($context->checkId);
-        /** @var array<string, int|null> $thresholds */
-        $thresholds = $config['notification_settings'] ?? [];
-        $issues = [];
-        $drops = [];
-        $events = [];
-        foreach ($scores as $category => $score) {
-            $threshold = $thresholds[$category] ?? null;
-            $below = $threshold !== null && $score < $threshold;
-            if ($below) {
-                $issues[] = ['category' => $category, 'actualScore' => $score, 'notificationThreshold' => $threshold];
-            }
-            if ($baseline === null) {
-                continue;
-            }
-            $previous = $baseline['scores'][$category];
-            if ($previous - $score >= 10) {
-                $drops[] = ['category' => $category, 'previousScore' => $previous, 'actualScore' => $score];
-            }
-            // Compare both observations under the current threshold; settings edits alone are not a crossing.
-            if ($threshold !== null && ($previous < $threshold) !== $below) {
-                $events[] = new AddonEvent('lighthouse.score_threshold_crossed',
-                    'lighthouse:'.$context->checkId.':'.$baseline['run_id'].':'.$category.':'.$threshold.':'.($below ? 'below' : 'above'), 1, [
-                        'category' => $category, 'direction' => $below ? 'below' : 'above',
-                        'previousScore' => $previous, 'actualScore' => $score, 'notificationThreshold' => $threshold,
-                    ]);
-            }
-        }
-        /** @var bool $loadTimedOut Validated by the renderer at the service boundary. */
-        $loadTimedOut = $raw['load_timed_out'] ?? false;
-        $evidence = new LighthouseEvidence($issues, $drops, device_emulation: $desktop ? 'desktop' : 'mobile', load_timed_out: $loadTimedOut);
-        /** @var array<string, mixed> $metricValues */
-        $metricValues = $metrics->toArray();
-        $this->store->stage($context, 'report', [['metrics' => $metricValues, 'evidence' => $evidence->toArray()]]);
-        $thresholdWarning = $issues !== [] || $drops !== [];
-        $warning = $thresholdWarning || $loadTimedOut;
-        $summary = $thresholdWarning ? 'lighthouse.warning' : ($loadTimedOut ? 'lighthouse.load_timed_out' : 'lighthouse.succeeded');
-
-        return new CheckOutcome($warning ? RunResult::Warning : RunResult::Succeeded,
-            $summary, [], $metrics, $evidence, $events);
     }
 
     public function persistence(): RunPersistence

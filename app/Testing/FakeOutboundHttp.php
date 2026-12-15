@@ -14,7 +14,6 @@ use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\PacedHttpClient;
 use Heptapod\Contracts\Http\PublicRequestProfile;
 use Psr\Http\Message\RequestInterface;
 
@@ -54,15 +53,6 @@ final class FakeOutboundHttp implements OutboundHttp
         $this->requests[] = ['request' => $request, 'context' => $context];
 
         return $this->callback instanceof \Closure ? ($this->callback)($request, $context) : $this->responses->get('fetch', [$request]);
-    }
-
-    public function pacedClient(CheckContext $context, int $additionalDelayMilliseconds = 0): PacedHttpClient
-    {
-        return app(PacedHttpClient::class, [
-            'http' => $this,
-            'context' => $context,
-            'additionalDelayMilliseconds' => $additionalDelayMilliseconds,
-        ]);
     }
 
     public function clientConfig(FetchRequest $request, CheckContext $context, ?float $selectTimeoutSeconds = null): array

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\Cron\Actions\UpdateCronTask;
 use Heptapod\Addons\Cron\CronCheck;
 use Heptapod\Addons\Cron\CronDefinitions;
@@ -10,14 +11,12 @@ use Heptapod\Addons\Cron\CronTaskResult;
 use Heptapod\Checks\History\AddonHistoryRetention;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\CronTaskStore;
-use Heptapod\Contracts\NoResultReason;
 use Heptapod\Contracts\RunReference;
-use Heptapod\Contracts\RunResult;
-use Heptapod\Contracts\SuppressionComponent;
 use Heptapod\Models\Check;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,13 +29,22 @@ function cronPilotContext(Check $check, int $runId = 101, ?string $claimToken = 
 {
     return new CheckContext(
         $check->site_id, $check->id, $runId, $claimToken ?? (string) Str::uuid(), 'https://example.com',
-        CarbonImmutable::now(), CarbonImmutable::now()->addSeconds(30), [], [], null,
+        CarbonImmutable::now(), CarbonImmutable::now()->addSeconds(30), [], [],
     );
 }
 
 function cronPilotType(): CheckType
 {
     return app(CheckRegistry::class)->get(CheckKey::Cron);
+}
+
+/** The task result row the engine stages for $task in one evaluation. */
+function cronTaskResult(CronCheck $task, string $result): array
+{
+    $task->refresh();
+
+    return ['cron_check_id' => $task->id, 'result' => $result, 'ping_revision' => $task->ping_revision, 'failure_revision' => $task->failure_revision,
+        'failure_message' => null, 'late_by_seconds' => $task->late_by_seconds, 'failure_started_at' => $result === 'failed' ? CarbonImmutable::now()->toIso8601String() : null];
 }
 
 /** @param array<string, mixed> $settings */
@@ -61,8 +69,6 @@ it('accepts Spatie starting, finished and failed HTTP pings with their real payl
 
     $this->postJson($ping.'/starting', [])->assertNoContent();
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Pending);
-    expect(cronPilotType()->execute(cronPilotContext($check)))->toBe(NoResultReason::CronTasksPending);
-    expect(DB::table('cron_run_tasks')->count())->toBe(0);
 
     $this->travel(5)->minutes();
     $this->postJson($ping.'/finished', ['runtime' => 12.3, 'exit_code' => 0, 'memory' => 123456])->assertNoContent();
@@ -73,25 +79,13 @@ it('accepts Spatie starting, finished and failed HTTP pings with their real payl
     expect($task->next_due_at->toIso8601String())->toBe('2026-10-01T10:10:00+00:00');
 
     $this->postJson($ping.'/failed', ['failure_message' => 'Process exited'])->assertNoContent();
-    $context = cronPilotContext($check);
-    $outcome = cronPilotType()->execute($context);
-    expect($outcome->result)->toBe(RunResult::Failed);
-    expect($outcome->events[0]->subject->componentType)->toBe(SuppressionComponent::Cron);
-    expect($outcome->events[0]->subject->componentId)->toBe($task->id);
-    expect($outcome->events[0]->subject->checkId)->toBe($check->id);
-    expect($outcome->events[0]->payload['failure_message'])->toBe('Process exited');
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    expect($task->refresh()->evaluated_result)->toBe(CheckResult::Failed);
+    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Failed)
+        ->and($task->ping_meta['failure_message'])->toBe('Process exited');
 
     $this->postJson($ping.'/finished', ['exit_code' => 1])->assertNoContent();
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Failed);
     $this->get($ping)->assertNoContent();
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Succeeded);
-    // An unevaluated failure that a later success overwrote still counts once (35ea9462); the next evaluation succeeds.
-    $context = cronPilotContext($check, 102);
-    expect(cronPilotType()->execute($context)->result)->toBe(RunResult::Failed);
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    expect(cronPilotType()->execute(cronPilotContext($check, 103))->result)->toBe(RunResult::Succeeded);
     expect(DB::table('cron_pings')->where('cron_check_id', $task->id)->orderBy('id')->pluck('phase')->all())
         ->toBe(['starting', 'finished', 'failed', 'finished', 'finished']);
 });
@@ -106,7 +100,7 @@ it('records a failed exit code, marks a missed task and moves its next due time 
     $missed = cronPilotTask($check, ['name' => 'Missed backup']);
     $this->travelTo(CarbonImmutable::parse('2026-10-01T10:14:00Z'));
     $context = cronPilotContext($check);
-    cronPilotType()->execute($context);
+    cronPilotType()->persistence()->stage($context, 'task_results', [cronTaskResult($missed, 'failed')]);
     cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
     expect($missed->refresh()->latest_result)->toBe(CronTaskResult::Missed);
     $rescheduled = app(UpdateCronTask::class)($missed, ['frequency_in_minutes' => 60]);
@@ -118,60 +112,6 @@ it('returns 404 for the public ping route when the cron addon store is unavailab
     $this->postJson(route('cron.ping', ['uuid' => (string) Str::uuid()]))->assertNotFound();
 });
 
-it('ignores missing pings during grace, warns on a late finish and fails at grace expiry for the specific task', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $task = cronPilotTask($check);
-    $sibling = cronPilotTask($check, ['name' => 'Hourly job', 'frequency_in_minutes' => 60]);
-    $this->travelTo(CarbonImmutable::parse('2026-10-01T10:06:00Z'));
-    expect(cronPilotType()->execute(cronPilotContext($check)))->toBe(NoResultReason::CronTasksPending);
-    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Pending);
-
-    $this->postJson(route('cron.ping', ['uuid' => $task->uuid, 'phase' => 'finished']))->assertNoContent();
-    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Warning);
-    expect($task->late_by_seconds)->toBe(60);
-    $context = cronPilotContext($check);
-    $outcome = cronPilotType()->execute($context);
-    expect($outcome->result)->toBe(RunResult::Warning);
-    expect($outcome->events[0]->payload['late_by_seconds'])->toBe(60);
-    cronPilotType()->definition()->metricSchema->validateValues($outcome->metrics->toArray());
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-
-    $this->travelTo(CarbonImmutable::parse('2026-10-01T10:12:59.999999Z'));
-    expect(cronPilotType()->execute(cronPilotContext($check, 102))->result)->toBe(RunResult::Warning);
-    $this->travelTo(CarbonImmutable::parse('2026-10-01T10:13:00Z'));
-    $context = cronPilotContext($check, 103);
-    $outcome = cronPilotType()->execute($context);
-    expect($outcome->result)->toBe(RunResult::Failed);
-    expect($outcome->metrics->toArray())->toBe(['succeeded' => 0, 'warning' => 0, 'failed' => 1, 'pending' => 1]);
-    expect($outcome->events)->toHaveCount(1);
-    expect($outcome->events[0]->subject->componentId)->toBe($task->id);
-    expect($sibling->refresh()->aggregate_result)->toBe(CheckResult::Pending);
-    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Warning);
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Failed);
-});
-
-it('coalesces a dispatcher waking days late and recovers when a finish finally arrives', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $task = cronPilotTask($check);
-    $this->travel(3)->days();
-    $context = cronPilotContext($check);
-    $outcome = cronPilotType()->execute($context);
-    expect($outcome->result)->toBe(RunResult::Failed);
-    expect($outcome->events)->toHaveCount(1);
-    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    $this->travel(1)->hours();
-    expect(cronPilotType()->execute(cronPilotContext($check, 102))->events)->toBe([]);
-
-    $this->postJson(route('cron.ping', ['uuid' => $task->uuid, 'phase' => 'finished']))->assertNoContent();
-    expect($task->refresh()->aggregate_result)->toBe(CheckResult::Succeeded);
-    expect($task->next_due_at->toIso8601String())->toBe('2026-10-04T11:05:00+00:00');
-    $outcome = cronPilotType()->execute(cronPilotContext($check, 103));
-    expect($outcome->result)->toBe(RunResult::Succeeded);
-    expect($outcome->events[0]->payload['late_by_seconds'])->toBe(262500);
-    expect($outcome->events[0]->payload['from_result'])->toBe('failed');
-});
-
 it('uses timezone-aware scheduled occurrences across DST rather than a fixed UTC interval', function (string $created, string $due, string $finished, string $next): void {
     $this->travelTo(CarbonImmutable::parse($created));
     $check = Check::factory()->create(['type' => CheckKey::Cron]);
@@ -180,10 +120,6 @@ it('uses timezone-aware scheduled occurrences across DST rather than a fixed UTC
         'server_timezone' => 'Europe/Berlin', 'grace_time_in_minutes' => 5,
     ]);
     expect($task->next_due_at->toIso8601String())->toBe($due);
-    $this->travelTo(CarbonImmutable::parse($due)->addMinutes(4));
-    expect(cronPilotType()->execute(cronPilotContext($check)))->toBe(NoResultReason::CronTasksPending);
-    $this->travelTo(CarbonImmutable::parse($due)->addMinutes(5));
-    expect(cronPilotType()->execute(cronPilotContext($check, 102))->result)->toBe(RunResult::Failed);
     $this->travelTo(CarbonImmutable::parse($finished));
     $this->postJson(route('cron.ping', ['uuid' => $task->uuid, 'phase' => 'finished']))->assertNoContent();
     expect($task->refresh()->aggregate_result)->toBe(CheckResult::Succeeded);
@@ -200,8 +136,8 @@ it('fences task publication, preserves concurrent pings and rolls back publicati
     $context = cronPilotContext($check);
     $other = cronPilotContext($check, 101);
     $type = cronPilotType();
-    expect($type->execute($context)->result)->toBe(RunResult::Failed);
-    expect($type->execute($other)->result)->toBe(RunResult::Failed);
+    $type->persistence()->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
+    $type->persistence()->stage($other, 'task_results', [cronTaskResult($task, 'failed')]);
     $type->persistence()->discard($context->runId, $other->claimToken);
     expect(DB::table('cron_run_tasks')->count())->toBe(1);
     $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), (string) Str::uuid());
@@ -262,64 +198,6 @@ it('rejects foreign task datasets, unknown datasets and oversized batches', func
     expect(DB::table('cron_run_tasks')->count())->toBe(0);
 });
 
-it('emits one new failure report at unchanged severity without duplicating deadline evaluations', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $task = cronPilotTask($check);
-    $this->travel(8)->minutes();
-    $type = cronPilotType();
-    $context = cronPilotContext($check);
-    expect($type->execute($context)->result)->toBe(RunResult::Failed);
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-
-    $ping = route('cron.ping', ['uuid' => $task->uuid]);
-    $this->postJson($ping.'/failed', ['failure_message' => 'Earlier backup error'])->assertNoContent();
-    $this->postJson($ping.'/failed', ['failure_message' => 'New backup error'])->assertNoContent();
-    $context = cronPilotContext($check, 102);
-    $outcome = $type->execute($context);
-    expect($outcome->result)->toBe(RunResult::Failed);
-    expect($outcome->events)->toHaveCount(1);
-    expect($outcome->events[0]->payload['failure_message'])->toBe('New backup error');
-    expect($outcome->events[0]->payload['coalesced_count'])->toBe(2);
-    expect(DB::table('cron_pings')->where('cron_check_id', $task->id)->orderBy('id')->get()->map(
-        fn (object $ping): string => json_decode($ping->meta, true, flags: JSON_THROW_ON_ERROR)['failure_message'],
-    )->all())->toBe(['Earlier backup error', 'New backup error']);
-    expect($outcome->events[0]->subject->componentId)->toBe($task->id);
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    expect(DB::table('cron_run_tasks')->where('run_id', 102)->value('failure_message'))->toBe('New backup error');
-
-    $this->postJson($ping.'/starting')->assertNoContent();
-    $this->travel(1)->days();
-    expect($type->execute(cronPilotContext($check, 103))->events)->toBe([]);
-});
-
-it('preserves nullable grace while evaluating the default and explicit zero at exact boundaries', function (?int $grace, string $expiry): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $task = cronPilotTask($check, ['grace_time_in_minutes' => $grace]);
-    expect($task->grace_time_in_minutes)->toBe($grace);
-    $this->travelTo(CarbonImmutable::parse($expiry)->subMicrosecond());
-    expect(cronPilotType()->execute(cronPilotContext($check)))->toBe(NoResultReason::CronTasksPending);
-    $this->travelTo(CarbonImmutable::parse($expiry));
-    expect(cronPilotType()->execute(cronPilotContext($check, 102))->result)->toBe(RunResult::Failed);
-    expect($task->refresh()->grace_time_in_minutes)->toBe($grace);
-})->with([
-    'null uses the five-minute addon default' => [null, '2026-10-01T10:10:00Z'],
-    'explicit zero has no grace' => [0, '2026-10-01T10:05:00Z'],
-]);
-
-it('advances the accepted failure cursor when starting arrives between evaluation and finalization', function (): void {
-    $check = Check::factory()->create(['type' => CheckKey::Cron]);
-    $task = cronPilotTask($check);
-    $ping = route('cron.ping', ['uuid' => $task->uuid]);
-    $this->postJson($ping.'/failed', ['failure_message' => 'Backup failed'])->assertNoContent();
-    $context = cronPilotContext($check);
-    $type = cronPilotType();
-    expect($type->execute($context)->events)->toHaveCount(1);
-    $this->postJson($ping.'/starting')->assertNoContent();
-    $type->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
-    expect($task->refresh()->evaluated_failure_revision)->toBe(1);
-    expect($type->execute(cronPilotContext($check, 102))->events)->toBe([]);
-});
-
 it('limits each task credential independently when multiple tasks share one IP', function (): void {
     $check = Check::factory()->create(['type' => CheckKey::Cron]);
     $first = cronPilotTask($check);
@@ -356,7 +234,7 @@ it('prunes accepted history while retaining the last task baseline and stable id
     $credential = $task->uuid;
     foreach ([101, 102] as $runId) {
         $context = cronPilotContext($check, $runId);
-        $type->execute($context);
+        $type->persistence()->stage($context, 'task_results', [cronTaskResult($task, 'failed')]);
         $type->persistence()->finalize(new RunReference($runId, CarbonImmutable::now()), $context->claimToken);
         $this->travel(1)->seconds();
     }
@@ -370,5 +248,21 @@ it('prunes accepted history while retaining the last task baseline and stable id
         ->and($task->refresh()->uuid)->toBe($credential)
         ->and($task->latest_result)->toBe(CronTaskResult::Failed)
         ->and($task->ping_meta['failure_message'])->toBe('Backup failed');
-    expect($type->execute(cronPilotContext($check, 103))->events)->toBe([]);
+});
+
+it('advances the accepted failure cursor when starting arrives between evaluation and finalization', function (): void {
+    $check = Check::factory()->create(['type' => CheckKey::Cron]);
+    $task = cronPilotTask($check);
+    $ping = route('cron.ping', ['uuid' => $task->uuid]);
+    $this->postJson($ping.'/failed', ['failure_message' => 'Backup failed'])->assertNoContent();
+    $context = cronPilotContext($check);
+    $outcome = ReviewOutcomes::cron($context);
+    expect($outcome)->toBeInstanceOf(CheckOutcome::class)->and($outcome instanceof CheckOutcome ? $outcome->events : null)->toHaveCount(1);
+    $this->postJson($ping.'/starting')->assertNoContent();
+
+    cronPilotType()->persistence()->finalize(new RunReference($context->runId, CarbonImmutable::now()), $context->claimToken);
+
+    expect($task->refresh()->evaluated_failure_revision)->toBe(1);
+    $next = ReviewOutcomes::cron(cronPilotContext($check, 102));
+    expect($next instanceof CheckOutcome ? $next->events : null)->toBe([]);
 });

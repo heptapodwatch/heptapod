@@ -10,6 +10,7 @@ use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckOutcome;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
@@ -25,10 +26,10 @@ use Heptapod\Models\User;
 use Heptapod\Queries\IncidentsReader;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
-use Heptapod\Testing\QueuedDecideRun;
+use Heptapod\Testing\RecordingDeliveryHandOff;
+use Heptapod\Testing\SynchronousDeliveryHandOff;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 
@@ -536,14 +537,16 @@ it('keeps the no-catch-up no-reminder policy for an outage opened muted when rem
 
 it('keeps a users opener when a team channel is turned on before the first planning pass', function (): void {
     Mail::fake();
-    Queue::fake([QueuedDecideRun::class]);
+    $handOff = new RecordingDeliveryHandOff;
+    app()->instance(DeliveryHandOff::class, $handOff);
     $check = Check::factory()->create(['failure_threshold' => 1]);
     $member = User::factory()->member()->create();
     $personal = notificationAccountChannel($member, [NotificationCategory::Outage]);
     lateRuleObservation($check);
     $opening = Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->sole();
     expect($opening->notification_routed_at)->toBeNull();
-    Queue::assertPushed(QueuedDecideRun::class);
+    expect($handOff->wakes)->toBeGreaterThan(0);
+    app()->instance(DeliveryHandOff::class, new SynchronousDeliveryHandOff);
     $team = NotificationDestination::factory()->create();
     lateRuleSave($check, [$team]);
     $this->travelTo(CarbonImmutable::parse('2026-10-20T10:09:00Z'));

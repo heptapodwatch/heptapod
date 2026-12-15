@@ -6,25 +6,19 @@ namespace Tests;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Checks\DatabaseClock;
-use Heptapod\Contracts\ControlProbe;
 use Heptapod\Contracts\DiskSpaceReader;
-use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\TargetResolver;
 use Heptapod\Contracts\LiveConnectionTerminator;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
-use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RefreshSiteIcon;
 use Heptapod\Models\Incident;
-use Heptapod\Testing\FakeControlProbe;
 use Heptapod\Testing\FakeDiskSpaceReader;
 use Heptapod\Testing\FakeLiveConnectionTerminator;
-use Heptapod\Testing\FakeSleeper;
-use Heptapod\Testing\FixtureOnlyDnsResolver;
 use Heptapod\Testing\FixtureOnlyNetwork;
 use Heptapod\Testing\FixtureOnlyTargetResolver;
 use Heptapod\Testing\OffsetDatabaseClock;
-use Heptapod\Testing\PhpDeliveryHandOff;
+use Heptapod\Testing\SynchronousDeliveryHandOff;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\SessionGuard;
@@ -89,7 +83,6 @@ abstract class TestCase extends BaseTestCase
         });
         $this->app->extend(PrivateTargetGuard::class, static fn (PrivateTargetGuard $guard): FixtureOnlyNetwork => new FixtureOnlyNetwork($guard));
         $this->app->extend(TargetResolver::class, static fn (TargetResolver $resolver): FixtureOnlyTargetResolver => new FixtureOnlyTargetResolver($resolver));
-        $this->app->extend(DnsResolver::class, static fn (DnsResolver $resolver): FixtureOnlyDnsResolver => new FixtureOnlyDnsResolver($resolver));
         // Every Site create/URL change dispatches the icon fetch; on the sync test queue it would reach the network.
         Bus::fake([RefreshSiteIcon::class]);
         Http::preventStrayRequests();
@@ -101,11 +94,9 @@ abstract class TestCase extends BaseTestCase
         // The evaluator would otherwise read the host disk: a tight CI runner or an unreadable /backups opens a
         // disk_space_low issue that exists only there. Tests about disk space bind their own samples.
         $this->app->instance(DiskSpaceReader::class, FakeDiskSpaceReader::healthy());
-        $this->app->instance(ControlProbe::class, FakeControlProbe::healthy());
         $this->app->instance(LiveConnectionTerminator::class, new FakeLiveConnectionTerminator);
-        $this->app->instance(Sleeper::class, new FakeSleeper);
-        // The engine sends what PHP approves; tests send through the PHP parity reference of its bytes instead.
-        $this->app->instance(DeliveryHandOff::class, new PhpDeliveryHandOff);
+        // The engine sends what PHP approves; tests decide and send in this process instead.
+        $this->app->instance(DeliveryHandOff::class, new SynchronousDeliveryHandOff);
     }
 
     public function call(mixed $method, mixed $uri, mixed $parameters = [], mixed $cookies = [], mixed $files = [], mixed $server = [], mixed $content = null): TestResponse

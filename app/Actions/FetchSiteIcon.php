@@ -35,7 +35,7 @@ final readonly class FetchSiteIcon
     public function __invoke(Site $site): string
     {
         $now = now()->toImmutable();
-        $context = new CheckContext($site->id, 0, 0, '', $site->url, $now, $now->addSeconds(40), [], [], null);
+        $context = new CheckContext($site->id, 0, 0, '', $site->url, $now, $now->addSeconds(40), [], []);
         $page = $this->fetch($site->url, $context, HtmlPage::MAX_HTML_BYTES);
         $base = $page->effectiveUrl ?? $site->url;
         $candidates = [];

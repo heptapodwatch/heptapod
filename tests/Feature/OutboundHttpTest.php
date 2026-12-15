@@ -11,7 +11,6 @@ use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\TransferStats;
 use Heptapod\Contracts\CheckContext;
-use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
@@ -71,12 +70,11 @@ it('resets closed HTTP bindings and prior instances after success or assertion f
     } else {
         expect($caught)->toBeNull();
     }
-    foreach ([NativeTargetResolver::class, DnsResolver::class, TargetResolver::class, PrivateTargetGuard::class] as $abstract) {
+    foreach ([NativeTargetResolver::class, TargetResolver::class, PrivateTargetGuard::class] as $abstract) {
         expect(app()->getBindings()[$abstract] ?? null)->toBe($bindings[$abstract] ?? null);
     }
     expect(app(TargetResolver::class))->toBe($originalResolver)
-        ->and(app(NativeTargetResolver::class))->toBeInstanceOf(NativeTargetResolver::class)
-        ->and(app(DnsResolver::class))->toBeInstanceOf(DnsResolver::class);
+        ->and(app(NativeTargetResolver::class))->toBeInstanceOf(NativeTargetResolver::class);
 })->with(['success' => false, 'assertion failure' => true]);
 
 it('isolates statuses, byte bounds and target pins across one concurrent HTTP client', function (): void {
@@ -182,13 +180,13 @@ it('isolates public pins and metadata refusals across pooled requests', function
     });
 });
 
-it('refuses a private cross-host redirect before dispatch in ordinary and paced sessions', function (bool $paced): void {
+it('refuses a private cross-host redirect before dispatch', function (): void {
     $transport = new MockHandler([new Response(302, ['Location' => 'http://external.fixtures.test/headers']), new Response(200)]);
-    ClosedGuardedHttp::run(['fixtures.test' => [['127.0.0.1']], 'external.fixtures.test' => [['127.0.0.2']]], $transport, function () use ($paced, $transport): void {
+    ClosedGuardedHttp::run(['fixtures.test' => [['127.0.0.1']], 'external.fixtures.test' => [['127.0.0.2']]], $transport, function () use ($transport): void {
         $request = new FetchRequest('http://fixtures.test/cross-host', headers: ['Authorization' => 'Bearer private-token'], redirects: RedirectPolicy::Operator);
         $http = app(OutboundHttp::class);
         $context = outboundContext();
-        $result = $paced ? $http->pacedClient($context)->fetch($request) : $http->fetch($request, $context);
+        $result = $http->fetch($request, $context);
         expect($result)->not->toBeNull()
             ->and($result->failure)->toEqual(new FetchFailure(FetchFailureKind::PrivateTarget, targetAddress: '127.0.0.2', targetClass: 'private_network', redirected: true))
             ->and($result->failure?->detail())->toBe('Outbound HTTP failed: private_target.')
@@ -196,7 +194,7 @@ it('refuses a private cross-host redirect before dispatch in ordinary and paced 
             ->and($result->body)->toBe('')
             ->and($transport->count())->toBe(1);
     });
-})->with(['ordinary' => [false], 'paced' => [true]]);
+});
 
 it('runs pooled outbound requests at the configured concurrency', function (): void {
     $token = (string) Str::uuid();
@@ -287,7 +285,7 @@ function outboundContext(float $seconds = 10): CheckContext
 {
     $now = CarbonImmutable::now();
 
-    return new CheckContext(1, 1, 1, 'token', 'http://fixtures.test', $now, $now->addMilliseconds((int) ($seconds * 1000)), [], [], null);
+    return new CheckContext(1, 1, 1, 'token', 'http://fixtures.test', $now, $now->addMilliseconds((int) ($seconds * 1000)), [], []);
 }
 
 it('aborts huge decoded success and error bodies while streaming', function (string $path, int $status): void {
@@ -517,7 +515,7 @@ it('keeps site headers only on the normalised site origin for initial library di
     $transport = new MockHandler([new Response(200)]);
     ClosedGuardedHttp::run([$host => [['8.8.8.8']]], $transport, function () use ($url, $sameOrigin, $transport): void {
         $context = outboundContext();
-        $context = new CheckContext(1, 1, 1, 'token', 'http://FIXTURES.TEST.:80', $context->startedAt, $context->deadline, [], [], null);
+        $context = new CheckContext(1, 1, 1, 'token', 'http://FIXTURES.TEST.:80', $context->startedAt, $context->deadline, [], []);
         $template = new FetchRequest($context->url, redirects: RedirectPolicy::Untrusted, siteHost: 'fixtures.test');
         $client = new Client([...app(OutboundHttp::class)->clientConfig($template, $context), 'headers' => [
             'X-Site-Secret' => 'site-secret', 'User-Agent' => 'secret-agent', 'Accept' => 'secret-accept',

@@ -3,48 +3,26 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
+use Database\Seeders\Support\ReviewOutcomes;
+use Heptapod\Addons\ApplicationHealth\ApplicationHealthEvidence;
+use Heptapod\Addons\ApplicationHealth\ApplicationHealthMetrics;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
-use Heptapod\Contracts\Http\RedirectPolicy;
-use Heptapod\Jobs\RunCheck;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\Site;
-use Heptapod\Testing\FakeOutboundHttp;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->beforeEach(function (): void {
-    app()->instance(OutboundHttp::class, new FakeOutboundHttp);
-})->in(__DIR__.'/Feature');
-
-/** @param array<string, mixed>|string|FetchResult $payload */
-function respondApplicationHealth(Check $check, array|string|FetchResult $payload): FakeOutboundHttp
-{
-    /** @var array{result_url: string, secret: string, headers?: list<array{name: string, value: string}>} $settings */
-    $settings = $check->executionConfig();
-    $headers = ['oh-dear-health-check-secret' => [$settings['secret']]];
-    foreach ($settings['headers'] ?? [] as $header) {
-        $headers[strtolower($header['name'])][] = $header['value'];
-    }
-    $headers['accept'] ??= ['application/json'];
-    $http = app(OutboundHttp::class);
-    assert($http instanceof FakeOutboundHttp);
-    $http->respondWith(new FetchRequest($settings['result_url'], headers: $headers,
-        maxWireBytes: config('application_health.max_response_bytes'), maxDecodedBytes: config('application_health.max_response_bytes'),
-        redirects: RedirectPolicy::Off, timeoutSeconds: 30, acceptedStatuses: range(200, 399)),
-        $payload instanceof FetchResult ? $payload : new FetchResult(200, is_array($payload) ? json_encode($payload, JSON_THROW_ON_ERROR) : $payload, transfers: [['total_time' => 0.125]]));
-
-    return $http;
-}
+pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in(__DIR__.'/Feature');
 
 /** @param array<string, mixed> $config */
 function applicationHealthCheck(array $config = [], ?Site $site = null): Check
@@ -56,11 +34,22 @@ function applicationHealthCheck(array $config = [], ?Site $site = null): Check
     ])]);
 }
 
-function runApplicationHealth(Check $check): void
+/**
+ * Records one application health run as the engine records it: the components of the endpoint's report, or a Check
+ * error when the endpoint was unreachable.
+ *
+ * @param  array{checkResults: list<array{name: string, label: string, status: string, shortSummary: string, notificationMessage?: string, meta?: array<int|string, mixed>}>}|null  $payload
+ */
+function recordApplicationHealth(Check $check, ?array $payload): void
 {
-    Queue::fake([RunCheck::class]);
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    app()->call(new RunCheck($check->id, $check->refresh()->claim_token, 30, 'checks-fast')->handle(...));
+    $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now()->subSecond());
+    $outcome = $payload === null
+        ? new CheckOutcome(RunResult::Errored, 'application_health.unreachable', [], new ApplicationHealthMetrics(0, 0, 0, null, null),
+            new ApplicationHealthEvidence('unreachable', null, null, [], 'connect'), error: new CheckError(RuntimeException::class, 'Outbound HTTP failed: connect.'))
+        : ReviewOutcomes::applicationHealth($context, $payload['checkResults']);
+    if (! app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now(), $outcome))->accepted) {
+        throw new LogicException('Application health run was rejected.');
+    }
 }
 
 /** @return array{finishedAt: int, checkResults: list<array<string, mixed>>} */
@@ -77,5 +66,5 @@ function applicationHealthContext(Check $check, ?int $runId = null, ?string $tok
     $at = CarbonImmutable::now();
 
     return new CheckContext($check->site_id, $check->id, $runId ?? (int) DB::scalar("SELECT nextval('check_runs_id_seq')"),
-        $token ?? (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(30), $check->executionConfig(), [], null);
+        $token ?? (string) Str::uuid(), $check->site->url, $at, $at->addSeconds(30), $check->executionConfig(), []);
 }

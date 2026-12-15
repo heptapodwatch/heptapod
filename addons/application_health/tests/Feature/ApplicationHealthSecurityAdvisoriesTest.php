@@ -2,14 +2,11 @@
 
 declare(strict_types=1);
 
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -52,11 +49,11 @@ function advisoriesSiteCheck(Site $site): Check
     return applicationHealthCheck(['result_url' => 'http://fixtures.test/application-health/'.$site->id], $site);
 }
 
-/** @param array<string, mixed>|FetchResult $payload */
-function runAdvisories(Check $check, array|FetchResult $payload): void
+/** @param array<string, mixed>|null $payload null: the endpoint was unreachable */
+function runAdvisories(Check $check, ?array $payload): void
 {
-    respondApplicationHealth($check, $payload);
-    runApplicationHealth($check);
+    recordApplicationHealth($check, $payload);
+    test()->travel(1)->minutes();
 }
 
 /** @return list<int> */
@@ -167,7 +164,7 @@ it('filters the Sites list by open advisory, package and advisory ID within the 
     $this->get('/sites?filter[advisory]='.$phpmailerCve)->assertInertia(fn (Assert $page): Assert => $page->where('sites_pagination.total', 1));
 
     // A Check error and a skipped advisories result verify nothing, so the advisories stay open; an ok result clears them.
-    runAdvisories($mailer, new FetchResult(failure: new FetchFailure(FetchFailureKind::Connect)));
+    runAdvisories($mailer, null);
     runAdvisories($all, spatieAdvisoriesPayload(status: 'skipped'));
     $this->actingAs($owner);
     expect(advisorySiteIds('filter[advisories]=1'))->toBe([$all->site_id, $mailer->site_id]);
@@ -204,7 +201,7 @@ it('names the advisories in the alert mail as code in HTML and as plain names in
     $event = Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->sole();
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     $mail = $transport->messages()->sole()->getOriginalMessage();

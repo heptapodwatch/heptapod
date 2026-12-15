@@ -5,24 +5,16 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Dns;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\AddonEvent;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckDefinition;
 use Heptapod\Contracts\CheckDetailProvider;
-use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckHistoryProvider;
 use Heptapod\Contracts\CheckKey;
-use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
 use Heptapod\Contracts\DnsBaselineAcceptance;
-use Heptapod\Contracts\DnsLookupResult;
-use Heptapod\Contracts\DnsResolver;
-use Heptapod\Contracts\ExternalNetworkException;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\Mail\Cell;
 use Heptapod\Contracts\Mail\DiffBlock;
@@ -32,7 +24,6 @@ use Heptapod\Contracts\Mail\MailEvidenceProvider;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\Mail\NoteBlock;
 use Heptapod\Contracts\Mail\TableBlock;
-use Heptapod\Contracts\PublicSuffixList;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\Schema\Field;
@@ -40,36 +31,21 @@ use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
 use Heptapod\Contracts\Schema\Schema;
 use Heptapod\Contracts\StoredValue;
-use Illuminate\Support\Facades\Validator;
-use Pdp\Domain;
-use Spatie\Dns\Support\Types;
 
 final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvider, CheckRunPresenter, CheckType, DnsBaselineAcceptance, MailEvidenceProvider
 {
     public const array Types = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA'];
 
+    /** Record types a check may ignore; the engine's IGNORED_RECORD_TYPE_ALLOWLIST holds the same list. */
+    private const array IgnoredTypeChoices = ['A', 'AAAA', 'CNAME', 'NS', 'PTR', 'SOA', 'MX', 'SRV', 'TXT', 'CAA'];
+
     /** Real DNS zones have 2–8 authoritative nameservers; 16 prevents NS fan-out amplification. */
     public const int MaxNameserversPerTarget = 16;
-
-    /** Accommodates up to 22 targets across several authoritative nameservers while bounding resolver work. */
-    public const int MaxQueriesPerRun = 1000;
-
-    /** Aggregate DNS records accepted across all resolver lookups in one run before retaining replies. */
-    public const int MaxLookupRecords = 10000;
-
-    /** Aggregate raw dig output bytes accepted across all resolver lookups in one run before retaining replies. */
-    public const int MaxLookupRawBytes = 1024 * 1024;
 
     /** Aggregate DNS records retained in one persisted snapshot across all targets and types. */
     public const int MaxTotalRecords = 5000;
 
-    /** Aggregate raw dig output bytes retained in one persisted snapshot across all targets and types. */
-    public const int MaxTotalRawBytes = 512 * 1024;
-
-    /** Maximum changed DNS records embedded in one dns.records_changed event payload. */
-    public const int MaxEventChangeRecords = 100;
-
-    public function __construct(private DnsResolver $resolver, private DnsPersistence $store, private PublicSuffixList $suffixes) {}
+    public function __construct(private DnsPersistence $store) {}
 
     public function detail(int $checkId, ?LatestRunEvidence $latestRun = null): ?DnsSnapshot
     {
@@ -292,16 +268,12 @@ final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvid
 
     public function definition(): CheckDefinition
     {
-        /** @var array<int, string> $knownTypes */
-        $knownTypes = Types::getTypes();
-        $ignoredTypes = array_values($knownTypes);
-
         return new CheckDefinition(
             CheckKey::Dns, 'checks.dns.label', 'network', 'checks-fast', 120, 3600, 1,
             new Schema([
                 'extra_cnames' => new Field(FieldType::List, ['sometimes', 'max:20'], items: new Field(FieldType::String, ['required', 'max:253', 'regex:/^(?=.{1,253}\\.?$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.?$/D']), presentation: new FieldPresentation('dns.extra_cnames'), default: []),
                 'monitor_main_domain' => new Field(FieldType::Boolean, ['sometimes'], presentation: new FieldPresentation('dns.monitor_main_domain'), default: false),
-                'ignored_record_types' => new Field(FieldType::List, ['sometimes', 'max:'.count($ignoredTypes)], items: new Field(FieldType::String, ['required', 'distinct', 'in:'.implode(',', $ignoredTypes)], uppercase: true), presentation: new FieldPresentation('dns.ignored_record_types'), default: []),
+                'ignored_record_types' => new Field(FieldType::List, ['sometimes', 'max:'.count(self::IgnoredTypeChoices)], items: new Field(FieldType::String, ['required', 'distinct', 'in:'.implode(',', self::IgnoredTypeChoices)], uppercase: true), presentation: new FieldPresentation('dns.ignored_record_types'), default: []),
                 'check_nameservers_in_sync' => new Field(FieldType::Boolean, ['sometimes'], presentation: new FieldPresentation('dns.check_nameservers_in_sync'), default: false),
                 'accept_changes_automatically' => new Field(FieldType::Boolean, ['sometimes'], presentation: new FieldPresentation('dns.accept_changes_automatically'), default: false),
             ]),
@@ -317,333 +289,5 @@ final readonly class DnsCheck implements CheckDetailProvider, CheckHistoryProvid
     public function persistence(): RunPersistence
     {
         return $this->store;
-    }
-
-    public function execute(CheckContext $context): CheckOutcome
-    {
-        $defaults = $this->definition()->configSchema->defaults();
-        $host = parse_url($context->url, PHP_URL_HOST);
-        if (! is_string($host) || $host === '') {
-            throw new \InvalidArgumentException('DNS check requires a URL hostname.');
-        }
-        $host = DnsRecordKey::name($host);
-        $targets = [$host];
-        if (($context->config['monitor_main_domain'] ?? $defaults['monitor_main_domain']) === true) {
-            $main = $this->suffixes->rules()->resolve(Domain::fromIDNA2008($host))->registrableDomain()->toString();
-            if ($main !== '') {
-                $targets[] = $main;
-            }
-        }
-        /** @var list<string> $extra */
-        $extra = $context->config['extra_cnames'] ?? $defaults['extra_cnames'];
-        foreach ($extra as $name) {
-            $targets[] = DnsRecordKey::name($name);
-        }
-        $targets = array_values(array_unique($targets));
-        sort($targets);
-        /** @var list<string> $ignored */
-        $ignored = $context->config['ignored_record_types'] ?? $defaults['ignored_record_types'];
-        $types = array_values(array_diff(self::Types, $ignored));
-        $state = $this->store->baselineState($context->checkId);
-        $baseline = $state['baseline'];
-        $groups = [];
-        $records = [];
-        $raw = [];
-        $rawBytes = 0;
-        $budget = ['queries' => 0, 'records' => 0, 'raw_bytes' => 0];
-        $issues = [];
-        $diagnostics = [];
-        $authoritative = [];
-        $expected = [];
-        $publishBaseline = true;
-        try {
-            foreach ($targets as $target) {
-                [$zone, $servers, $resolverFailure] = $this->authorities($context, $target, $budget);
-                $authoritative = [...$authoritative, ...$servers];
-                /** @var array<string, array<string, DnsLookupResult>> $serverAnswers */
-                $serverAnswers = [];
-                $first = null;
-                $outOfSync = false;
-                $sync = ($context->config['check_nameservers_in_sync'] ?? $defaults['check_nameservers_in_sync']) === true;
-                $serverFailures = [];
-                foreach ($servers as $server) {
-                    /** @var array<string, DnsLookupResult> $source */
-                    $source = [];
-                    try {
-                        foreach (array_unique([...$types, 'A', 'AAAA', 'CNAME']) as $type) {
-                            $source[$type] = $this->lookup($context, $target, $type, $budget, $server);
-                        }
-                        $serial = $sync ? $this->serial($context, $zone, $server, $budget) : null;
-                    } catch (ExternalNetworkException $exception) {
-                        // A transport failure or a refused non-public NS address invalidates this NS's whole observation, not its records.
-                        $this->ensureBudget($context);
-                        if (! $exception instanceof DnsNameserverRefusedException && ! $this->recoverable($exception)) {
-                            throw $exception;
-                        }
-                        $serverFailures[$server] = $exception;
-
-                        continue;
-                    }
-                    $serverAnswers[$server] = $source;
-                    if ($sync) {
-                        $set = ['serial' => $serial];
-                        // Geo/anycast addresses can differ while the zone's stable records agree.
-                        foreach (array_diff($types, ['A', 'AAAA']) as $type) {
-                            $set[$type] = DnsSnapshot::normalize($serverAnswers[$server][$type]->records);
-                        }
-                        if ($first !== null && $set !== $first) {
-                            $outOfSync = true;
-                        }
-                        $first ??= $set;
-                    }
-                }
-                if ($servers === []) {
-                    $issues[] = ['type' => 'dns.issue.nameservers_unreachable', 'host' => $target, 'record_type' => null];
-                }
-                if ($outOfSync) {
-                    $issues[] = ['type' => 'dns.issue.nameservers_out_of_sync', 'host' => $target, 'record_type' => null];
-                }
-                foreach ($serverFailures as $server => $exception) {
-                    $issues[] = ['type' => $serverAnswers === [] ? 'dns.issue.nameservers_unreachable' : 'dns.issue.nameserver_unreachable',
-                        'host' => $target, 'record_type' => null, 'nameserver' => $server,
-                        'reason' => match (true) {
-                            $exception instanceof DnsNameserverRefusedException => 'private_target',
-                            $exception instanceof ExternalTimeoutException => 'timeout',
-                            default => 'servfail',
-                        }];
-                }
-                $complete = $serverAnswers !== [];
-                $publishBaseline = $publishBaseline && $complete && $serverFailures === [];
-                /** @var array<string, DnsLookupResult> $observed */
-                $observed = [];
-                try {
-                    foreach (array_unique([...$types, 'A', 'AAAA', 'CNAME', 'NS']) as $type) {
-                        $observed[$type] = $this->lookup($context, $target, $type, $budget);
-                    }
-                } catch (ExternalNetworkException $exception) {
-                    $this->ensureBudget($context);
-                    if (! $this->recoverable($exception) || $serverAnswers === []) {
-                        throw $exception;
-                    }
-                    // Use one complete authoritative observation rather than mixing partial replies.
-                    $observed = reset($serverAnswers);
-                    $resolverFailure = $exception instanceof ExternalTimeoutException ? 'timeout' : 'servfail';
-                }
-                if ($resolverFailure !== null && $serverAnswers !== []) {
-                    $diagnostics[] = ['type' => 'dns.resolver_unavailable', 'host' => $target, 'reason' => $resolverFailure];
-                }
-                $answers = [];
-                foreach (array_unique([...$types, 'A', 'AAAA', 'CNAME']) as $type) {
-                    $answer = $observed[$type];
-                    if (in_array($type, ['A', 'AAAA'], true) && $serverAnswers !== []) {
-                        $addressRecords = $addressRaw = [];
-                        foreach ($serverAnswers as $source) {
-                            $addressRecords = [...$addressRecords, ...$source[$type]->records];
-                            $addressRaw = [...$addressRaw, ...$source[$type]->rawLines];
-                        }
-                        $answer = new DnsLookupResult($addressRecords, $addressRaw, null);
-                    }
-                    $answers[$type] = DnsSnapshot::normalize($answer->records);
-                    if (in_array($type, $types, true)) {
-                        $key = DnsRecordKey::of($target, $type);
-                        $groups[$key] = $answers[$type];
-                        /** @var list<array<string, int|string>> $validatedRecords */
-                        $validatedRecords = $answer->records;
-                        if (count($records) + count($validatedRecords) > self::MaxTotalRecords) {
-                            throw new \OverflowException('DNS observation exceeds '.self::MaxTotalRecords.' records.');
-                        }
-                        $records = [...$records, ...$validatedRecords];
-                        foreach ($answer->rawLines as $line) {
-                            $rawBytes += strlen($line);
-                            if ($rawBytes > self::MaxTotalRawBytes) {
-                                throw new \OverflowException('DNS raw response exceeds '.self::MaxTotalRawBytes.' bytes.');
-                            }
-                        }
-                        $raw[$type] = [...($raw[$type] ?? []), ...$answer->rawLines];
-                        if ($complete && ($answers[$type] !== [] || in_array($key, $baseline['expected'] ?? [], true))) {
-                            $expected[] = $key;
-                            if ($answers[$type] === []) {
-                                $issues[] = ['type' => 'dns.issue.records_missing', 'host' => $target, 'record_type' => $type];
-                            }
-                        }
-                    }
-                }
-                if (! isset($answers['A'], $answers['AAAA'], $answers['CNAME'])) {
-                    throw new \LogicException('DNS liveness queries are missing.');
-                }
-                if ($answers['A'] === [] && $answers['AAAA'] === [] && $answers['CNAME'] === []) {
-                    if ($servers === [] && $resolverFailure !== null) {
-                        // Failed discovery cannot prove an outage from empty recursive replies.
-                        throw new ExternalNetworkException('DNS authoritative nameservers could not be determined.', previous: new \RuntimeException('DNS discovery failed with '.$resolverFailure.'.'));
-                    }
-                    $issues[] = ['type' => 'dns.issue.resolves_to_nothing', 'host' => $target, 'record_type' => null];
-                }
-            }
-        } catch (\OverflowException $exception) {
-            return new CheckOutcome(RunResult::Errored, 'dns.response_limit_exceeded', [], null,
-                error: new CheckError(\UnexpectedValueException::class, $exception->getMessage()));
-        }
-        $authoritative = array_values(array_unique($authoritative));
-        sort($authoritative);
-        ksort($groups);
-        sort($expected);
-        $snapshot = new DnsSnapshot($records, $raw, $groups, $issues, $authoritative, $diagnostics);
-        $changes = ! $publishBaseline || $baseline === null ? [] : $snapshot->changes($baseline['snapshot']['normalized_records']);
-        $changed = $changes !== [];
-        /** @var array<string, mixed> $row */
-        $row = $snapshot->toArray();
-        // Resolver diagnostics belong to run evidence, not the comparison baseline/history.
-        unset($row['diagnostics']);
-        if ($publishBaseline) {
-            $this->store->stage($context, 'snapshot', [[...$row, 'expected' => $expected, 'baseline_generation' => $state['generation'], 'auto_accept_changes' => ($context->config['accept_changes_automatically'] ?? $defaults['accept_changes_automatically']) === true]]);
-        }
-        $missingTypes = array_column(array_filter($issues, static fn (array $issue): bool => $issue['type'] === 'dns.issue.records_missing'), 'record_type');
-        $headlineChanges = array_diff_key($changes, array_flip($missingTypes));
-        // dns:<check>:<run> also preserves run identity for Activity after the check is deleted.
-        $events = $changed && $state['warning_episode_run_id'] === null
-            ? [new AddonEvent('dns.records_changed', 'dns:'.$context->checkId.':'.$context->runId, 1, $this->boundedChangesPayload($changes), presentationParams: [
-                'types' => implode(', ', array_keys($headlineChanges)),
-                'added' => array_sum(array_map(static fn (array $change): int => count($change['added']), $headlineChanges)),
-                'removed' => array_sum(array_map(static fn (array $change): int => count($change['removed']), $headlineChanges)),
-            ])]
-            : [];
-        $failed = array_any($issues, static fn (array $issue): bool => ! in_array($issue['type'], ['dns.issue.nameserver_unreachable', 'dns.issue.nameservers_unreachable'], true));
-        $result = $failed ? RunResult::Failed : ($changed || $issues !== [] ? RunResult::Warning : RunResult::Succeeded);
-
-        return new CheckOutcome($result, $failed ? 'dns.failed' : ($issues !== [] ? 'dns.nameservers_unreachable' : ($changed ? 'dns.changed' : 'dns.succeeded')), [], new DnsMetrics(count($records), count($issues), $changed), $snapshot->bounded(), $events);
-    }
-
-    /**
-     * @param  array{queries: int, records: int, raw_bytes: int}  $budget
-     * @return array{string, list<string>, string|null}
-     */
-    private function authorities(CheckContext $context, string $target, array &$budget): array
-    {
-        // Cross-zone CNAME replies can contain NS records belonging to the target zone.
-        $zone = $target;
-        $failure = null;
-        do {
-            try {
-                $answer = $this->lookup($context, $zone, 'NS', $budget);
-            } catch (ExternalNetworkException $exception) {
-                $this->ensureBudget($context);
-                if (! $this->recoverable($exception) || ! str_contains($zone, '.')) {
-                    throw $exception;
-                }
-                // A recursive query for a proxied hostname may fail while its enclosing zone works.
-                $failure = $exception instanceof ExternalTimeoutException ? 'timeout' : 'servfail';
-                $zone = explode('.', $zone, 2)[1];
-
-                continue;
-            }
-            $ns = array_values(array_filter(DnsSnapshot::normalize($answer->records), static fn (array $record): bool => $record['host'] === strtolower($zone)));
-            if ($ns !== [] || ! str_contains($zone, '.')) {
-                break;
-            }
-            $zone = explode('.', $zone, 2)[1];
-        } while (true);
-        $servers = [];
-        foreach ($ns as $record) {
-            if (isset($record['target']) && is_string($record['target'])) {
-                $servers[] = $record['target'];
-            }
-        }
-        $servers = array_values(array_unique($servers));
-        if (count($servers) > self::MaxNameserversPerTarget) {
-            throw new \OverflowException('DNS authoritative nameservers exceed '.self::MaxNameserversPerTarget.'.');
-        }
-        sort($servers);
-
-        return [$zone, $servers, $failure];
-    }
-
-    /** @param array{queries: int, records: int, raw_bytes: int} $budget */
-    private function serial(CheckContext $context, string $zone, string $server, array &$budget): int
-    {
-        $records = $this->lookup($context, $zone, 'SOA', $budget, $server)->records;
-        /** @var array{soa: list<array{serial: int}>} $validated */
-        $validated = Validator::make(['soa' => $records], [
-            'soa' => ['required', 'array', 'list', 'size:1'],
-            'soa.0.host' => ['required', 'string', 'in:'.$zone],
-            'soa.0.class' => ['required', 'in:IN'],
-            'soa.0.type' => ['required', 'in:SOA'],
-            'soa.0.serial' => ['required', 'integer:strict', 'min:0', 'max:4294967295'],
-        ])->validate();
-
-        return $validated['soa'][0]['serial'];
-    }
-
-    /** @param array{queries: int, records: int, raw_bytes: int} $budget */
-    private function lookup(CheckContext $context, string $host, string $type, array &$budget, ?string $server = null): DnsLookupResult
-    {
-        $this->ensureBudget($context);
-        $budget['queries']++;
-        if ($budget['queries'] > self::MaxQueriesPerRun) {
-            throw new \OverflowException('DNS queries exceeded '.self::MaxQueriesPerRun.' per run.');
-        }
-        $result = $this->resolver->resolve($host, $type, $server);
-        if ($result->nameserver !== $server) {
-            throw new \UnexpectedValueException('DNS response nameserver differs from request.');
-        }
-        // Charge every reply before retaining it in serverAnswers or normalizing it.
-        $budget['records'] += count($result->records);
-        if ($budget['records'] > self::MaxLookupRecords) {
-            throw new \OverflowException('DNS lookup records exceeded '.self::MaxLookupRecords.' per run.');
-        }
-        foreach ($result->rawLines as $line) {
-            $budget['raw_bytes'] += strlen($line);
-            if ($budget['raw_bytes'] > self::MaxLookupRawBytes) {
-                throw new \OverflowException('DNS lookup raw output exceeded '.self::MaxLookupRawBytes.' bytes per run.');
-            }
-        }
-        // Validate before a later transport failure discards this answer or address union replaces it.
-        if ($type !== 'SOA') {
-            DnsSnapshot::normalize($result->records);
-        }
-
-        return $result;
-    }
-
-    /**
-     * @param  array<string, array{added: list<array<string, int|string>>, removed: list<array<string, int|string>>}>  $changes
-     * @return array<string, mixed>
-     */
-    private function boundedChangesPayload(array $changes): array
-    {
-        $total = 0;
-        foreach ($changes as $change) {
-            $total += count($change['added']) + count($change['removed']);
-        }
-        if ($total <= self::MaxEventChangeRecords) {
-            return ['changes' => $changes];
-        }
-        $remaining = self::MaxEventChangeRecords;
-        $bounded = [];
-        foreach ($changes as $type => $change) {
-            $removed = array_slice($change['removed'], 0, $remaining);
-            $remaining -= count($removed);
-            $added = array_slice($change['added'], 0, $remaining);
-            $remaining -= count($added);
-            $bounded[$type] = [
-                'added' => $added,
-                'removed' => $removed,
-                'added_count' => count($change['added']),
-                'removed_count' => count($change['removed']),
-            ];
-        }
-
-        return ['changes' => $bounded, 'truncated' => true];
-    }
-
-    private function recoverable(ExternalNetworkException $exception): bool
-    {
-        return $exception instanceof ExternalTimeoutException || ($exception instanceof DnsResolverStatusException && $exception->status === 'SERVFAIL');
-    }
-
-    private function ensureBudget(CheckContext $context): void
-    {
-        if (now()->toImmutable()->addSeconds(5)->greaterThan($context->deadline)) {
-            throw new ExternalTimeoutException('DNS check deadline exhausted.');
-        }
     }
 }

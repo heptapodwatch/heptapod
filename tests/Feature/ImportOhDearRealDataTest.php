@@ -4,15 +4,8 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\DeactivateMember;
 use Heptapod\Actions\ImportOhDearAccount;
 use Heptapod\Actions\UpdateCheckConfig;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\OhDearImportMapping;
 use Heptapod\Enums\ImportRunStatus;
 use Heptapod\Enums\ImportSection;
@@ -24,8 +17,6 @@ use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\RecurringMaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Testing\ClaimedRun;
-use Heptapod\Testing\FakeOutboundHttp;
 use Heptapod\Testing\OhDearAccountTransport;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
@@ -472,10 +463,7 @@ test('rejects sitemap traversal while preserving valid monitor checks', function
     expect(Site::query()->where('oh_dear_id', 501)->sole()->checks()->where('type', 'sitemap')->exists())->toBeFalse();
 })->with(['../sitemap.xml', '/a/../sitemap.xml', '//other.example/sitemap.xml', 'http://other.example/sitemap.xml']);
 
-test('imported full-URL whitelist suppresses matching findings after fragment and origin normalization', function (): void {
-    // The crawler budgets against microtime(), so the run deadline must be wall-clock based, not the file's fixed date.
-    $this->travelTo(CarbonImmutable::createFromTimestamp(microtime(true), 'UTC'));
-    config(['certificate_health.ca_file' => base_path('docker/fixtures/tls/ca.crt')]);
+test('imports full-URL whitelists verbatim and folds exclusions into the crawl scope', function (): void {
     $account = realOhDearAccount();
     $account['monitors'] = [$account['monitors'][0]];
     $account['monitors'][0]['url'] = 'https://fixtures.test/crawl-addon/whitelist';
@@ -496,20 +484,6 @@ test('imported full-URL whitelist suppresses matching findings after fragment an
         ->and($check->executionConfig()['whitelisted_urls'])->toBe($account['monitors'][0]['broken_links_check_settings']['whitelisted_urls']);
     expect($check->executionConfig())->not->toHaveKey('exclude_patterns');
     expect($check->executionConfig()['do_not_crawl_urls'])->toBe(['*/current/*', '*/deprecated/*']);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(static fn (FetchRequest $request): FetchResult => match ($request->url) {
-        'https://fixtures.test/crawl-addon/whitelist' => new FetchResult(200, '<a href="/demo">Demo</a><a href="/news/sample?edition=1">News</a><a href="/news/issue?edition=1">Issue</a><a href="/cdn-cgi/l/email-protection#hash">Protected</a><a href="/other-missing">Other</a>', ['Content-Type' => ['text/html']]),
-        'https://fixtures.test/demo', 'https://fixtures.test/news/sample?edition=1', 'https://fixtures.test/news/issue?edition=1', 'https://fixtures.test/other-missing' => new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, 404)),
-        default => throw new LogicException('Unexpected whitelist request'),
-    }));
-    $context = ClaimedRun::start($check, CarbonImmutable::now());
-    $outcome = app(CheckRegistry::class)->get(CheckKey::BrokenLinks)->execute($context);
-    expect(app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $context->startedAt->addSecond(), $outcome))->accepted)->toBeTrue();
-    expect(DB::table('crawl_findings')->where('crawled_url', 'https://fixtures.test/demo')->exists())->toBeTrue()
-        ->and(DB::table('crawl_findings')->where('crawled_url', 'https://fixtures.test/news/sample?edition=1')->exists())->toBeTrue()
-        ->and(DB::table('crawl_findings')->where('crawled_url', 'https://fixtures.test/news/issue?edition=1')->exists())->toBeTrue()
-        ->and($outcome->metrics->toArray()['broken_internal'])->toBe(1)
-        ->and($outcome->evidence->finding_ids)->toHaveCount(1)
-        ->and(DB::table('crawl_findings')->pluck('crawled_url')->all())->not->toContain('https://fixtures.test/cdn-cgi/l/email-protection');
 });
 
 test('skips a malformed source whitelist entry with a visible notice', function (string $invalid): void {

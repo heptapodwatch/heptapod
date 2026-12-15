@@ -12,7 +12,6 @@
     "illuminate/validation": "^13.34",
     "nesbot/carbon": "^3.14",
     "spatie/laravel-data": "^4.23",
-    "spatie/ssl-certificate": "^2.7",
     "spatie/typescript-transformer": "^3.3"
   },
   "autoload": {

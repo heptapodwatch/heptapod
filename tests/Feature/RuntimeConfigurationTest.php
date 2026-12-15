@@ -9,7 +9,6 @@ use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
@@ -52,22 +51,16 @@ it('keeps worker deadlines below reservation and grants queued claims a separate
         $check->refresh();
         expect($check->lease_expires_at->diffInSeconds($check->dispatched_at, true))->toBe((float) ExecutionBudget::queuedLease($definition->timeout, $definition->queue));
     }
-    $maximumJob = new RunCheck(1, 'maximum-budget-claim', 1200, 'checks-crawl');
-    expect($maximumJob->timeout)->toBe(1215)->toBeLessThan(ExecutionBudget::WorkerTimeout)
-        ->and(ExecutionBudget::lease(1200))->toBe(1290)
+    expect(ExecutionBudget::lease(1200))->toBe(1290)
         ->and(config('heptapod.crawl.timeout_seconds'))->toBe(1200)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-fast'))->toBe(600)
         ->and(ExecutionBudget::queuedStaleTimeout('checks-crawl'))->toBe(1500);
 });
 
 it('queues every job and notification on a queue that exactly one worker pool consumes', function (): void {
-    // Parity references only tests queue; the Rust engine does their work in production (see their class comments).
-    // SendNotification needs no entry: it names no queue.
-    $parityReferences = ['app/Jobs/RunCheck.php', 'app/Jobs/RunControlProbe.php'];
     $consumed = array_count_values(array_merge(...array_values(array_map(static fn (WorkerPool $pool): array => $pool->queues, WorkerPool::all()))));
     $root = base_path();
     $used = [];
-    $skipped = [];
     foreach (['app', ...array_map(static fn (string $path): string => substr($path, strlen($root) + 1), glob($root.'/addons/*/src', GLOB_ONLYDIR) ?: [])] as $directory) {
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory)) as $file) {
             if ($file->getExtension() !== 'php') {
@@ -84,19 +77,13 @@ it('queues every job and notification on a queue that exactly one worker pool co
             if ($names === []) {
                 continue;
             }
-            if (in_array($path, $parityReferences, true)) {
-                $skipped[] = $path;
-
-                continue;
-            }
             foreach ($names as $name) {
                 expect($name)->toMatch('/^\'[a-z0-9-]+\'$/', "{$path} names a queue that is not a literal: {$name}");
                 $used[trim($name, "'")][] = $path;
             }
         }
     }
-    sort($skipped);
-    expect($skipped)->toBe($parityReferences)->and($used)->not->toBeEmpty();
+    expect($used)->not->toBeEmpty();
     foreach ($used as $queue => $paths) {
         expect($consumed[$queue] ?? 0)->toBe(1, "Queue {$queue} (".implode(', ', $paths).') must belong to exactly one worker pool.');
     }

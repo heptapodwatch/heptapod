@@ -2,10 +2,7 @@
 
 declare(strict_types=1);
 
-use Heptapod\Contracts\ChromiumRenderer;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Models\User;
-use Heptapod\Testing\FakeChromiumRenderer;
 use Illuminate\Support\Facades\Vite;
 
 require_once __DIR__.'/../../addons/lighthouse/tests/Pest.php';
@@ -16,15 +13,9 @@ it('retains measured Lighthouse scores and localizes current evidence after an e
     $user->assignRole('Owner');
     $secret = 'lighthouse-browser-secret-123';
     $check = lighthouseCheck(['notification_settings' => ['performance' => 70], 'http_client_headers' => [['name' => 'Authorization', 'value' => $secret]]]);
-    $fake = new FakeChromiumRenderer;
-    app()->instance(ChromiumRenderer::class, $fake);
-    $raw = lighthouseFixture();
-    $raw['categories']['performance']['score'] = 0.4;
-    lighthouseReply($fake, $raw, headers: ['Authorization' => $secret]);
-    runLighthouse($check);
+    runLighthouse($check, 40);
     if ($phase === 'errored') {
-        lighthouseReply($fake, new ExternalTimeoutException('Browser did not complete.'), headers: ['Authorization' => $secret]);
-        runLighthouse($check);
+        runLighthouse($check, lighthouseTimeout());
     }
     config(['heptapod.browser.enabled' => $phase !== 'unavailable']);
     $this->actingAs($user);

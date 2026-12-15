@@ -3,25 +3,23 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Addons\Channels\RenderedAlert;
-use Heptapod\Checks\Execution\CheckExecutor;
-use Heptapod\Checks\Execution\ClaimService;
-use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Addons\Uptime\UptimeEvidence;
+use Heptapod\Addons\Uptime\UptimeMetrics;
+use Heptapod\Checks\Recording\RecordableRun;
+use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AlertPreviewRenderer;
-use Heptapod\Contracts\CertificateFetcher;
-use Heptapod\Contracts\CertificateFetchResult;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SuppressionComponent;
 use Heptapod\Events\EventPresenter;
 use Heptapod\Events\Notifications\NotificationMessage;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Event;
@@ -29,9 +27,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
-use Heptapod\Testing\FakeCertificateFetcher;
-use Heptapod\Testing\FakeOutboundHttp;
-use Illuminate\Support\Facades\Bus;
+use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/../../Support/ActivityFeed.php';
@@ -125,58 +121,46 @@ it('shows one incident opening across threshold failures and labels only inciden
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = Check::factory()->create(['failure_threshold' => 2, 'config' => app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema->validateConfig([])]);
-    $http = (new FakeOutboundHttp)->respondUsing(fn (): FetchResult => new FetchResult(200));
-    app()->instance(OutboundHttp::class, $http);
-    $execute = function () use ($check): void {
-        Bus::fake([RunCheck::class]);
-        expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-        app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 60);
+    $execute = function (int|string $response) use ($check): void {
+        $context = ClaimedRun::start($check, now()->subSecond());
+        app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), is_int($response)
+            ? ReviewOutcomes::uptime($context, 0.2, $response)
+            : new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, $response))));
         $check->refresh();
         $this->travel(1)->minutes();
     };
-    $execute();
-    $http->respondUsing(fn (): FetchResult => new FetchResult(503));
-    $execute();
-    $execute();
+    $execute(200);
+    $execute(503);
+    $execute(503);
     $incident = Incident::query()->where('check_id', $check->id)->sole();
     $before = Event::query()->where('check_id', $check->id)->count();
-    $execute();
+    $execute(503);
     expect(Event::query()->where('check_id', $check->id)->count())->toBe($before);
     $this->actingAs($owner);
     expect(array_column(activityEvents(), 'message'))->toBe(['Down']);
     $timeline = collect($this->getIncidentPage($incident)->assertOk()->inertiaProps()['incident_block']['timeline'])->pluck('event')->filter();
     expect($timeline->pluck('message')->all())->toBe(['Down']);
-    $http->respondUsing(function (): FetchResult {
-        throw new RuntimeException('Worker unavailable');
-    });
-    $execute();
-    $http->respondUsing(fn (): FetchResult => new FetchResult(503));
-    $execute();
+    $execute('Worker unavailable');
+    $execute(503);
     $rows = activityEvents();
     expect(array_column($rows, 'type'))->toBe(['incident.cause_changed', 'incident.cause_changed', 'incident.opened']);
     expect(array_column($rows, 'message'))->toBe(['Cause changed: HTTP 503 Service Unavailable', 'Cause changed: Worker unavailable', 'Down']);
 });
 
-it('uses the same concrete redacted run cause in UI, mail and chat', function (array $config, FetchResult $response, string $expected): void {
-    // The uptime retry ends before the check's next run. A due check gets the next epoch slot, whose phase depends on the
-    // check id, so the retry could get less than 10 s. A next run an hour away leaves the full retry timeout.
+it('uses the same concrete redacted run cause in UI, mail and chat', function (array $config, string $summary, array $params, string $expected): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $site = Site::factory()->create(['url' => 'https://cause.example?token=query-private-secret']);
     $check = Check::factory()->for($site)->create(['type' => CheckKey::Uptime, 'failure_threshold' => 1, 'next_run_at' => CarbonImmutable::now()->addHour(),
         'config' => app(CheckRegistry::class)->get(CheckKey::Uptime)->definition()->configSchema->validateConfig($config)]);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(fn (): FetchResult => $response));
-    app()->instance(CertificateFetcher::class, (new FakeCertificateFetcher)->respondWith('cause.example', new CertificateFetchResult([], 'cause.example', 443, false)));
-    Bus::fake([RunCheck::class]);
-    expect(app(ClaimService::class)->runNow($check->id, RunOrigin::System))->not->toBeNull();
-    app(CheckExecutor::class)->execute($check->id, $check->refresh()->claim_token, 60);
+    $context = ClaimedRun::start($check, now()->subSecond());
+    $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
+    app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), new CheckOutcome(RunResult::Failed, $summary, $params,
+        new UptimeMetrics(null, null, null, null, null, 3.5, $curl, $context->startedAt->toIso8601String()), new UptimeEvidence(null, ['connection']))));
     $event = Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->firstOrFail();
     $check->refresh();
     expect(__($check->summary, $check->summary_params))->toBe($expected);
-    if ($response->transfers !== []) {
-        expect(CheckRun::query()->where('check_id', $check->id)->sole()->metrics['total_time_in_seconds'])->toBe(3.5);
-    }
     // The check page's uptime ranges end now and start at the first result, which the frozen clock put at now.
     $this->travel(1)->seconds();
     foreach (['/sites/'.$site->id, '/sites/'.$site->id.'/checks/'.$event->check_id.'?incident='.$event->incident_id] as $route) {
@@ -194,12 +178,13 @@ it('uses the same concrete redacted run cause in UI, mail and chat', function (a
     $mail = app(AlertPreviewRenderer::class)->render(app(NotificationMessage::class)->build($event, $mailbox), 'en', 'UTC', 'Heptapod', 'https://heptapod.example');
     expect(html_entity_decode($mail['html'], ENT_QUOTES))->toContain($expected)->not->toContain('query-private-secret');
 })->with([
-    'status and timing' => [[], new FetchResult(503, transfers: [['total_time' => 3.5]]), 'HTTP 503 Service Unavailable'],
-    'timeout' => [['timeout' => 10], new FetchResult(failure: new FetchFailure(FetchFailureKind::Timeout)), 'Timed out after 10 s'],
-    'TLS' => [[], new FetchResult(failure: new FetchFailure(FetchFailureKind::Tls)), 'TLS handshake failed; certificate validation could not complete'],
-    'keyword' => [['look_for_string' => 'Welcome'], new FetchResult(200, 'Hello'), "Keyword 'Welcome' not found"],
-    'accepted 401 with missing keyword' => [['valid_status_codes' => ['401'], 'look_for_string' => 'Welcome'], new FetchResult(401, 'Hello'), "Keyword 'Welcome' not found"],
-    'redirect query secrets' => [['expected_final_redirect_url' => 'https://cause.example/expected?token=query-private-secret'], new FetchResult(200, effectiveUrl: 'https://cause.example/actual?token=query-private-secret'), 'Redirected to https://cause.example/actual?[redacted] (expected [redacted])'],
+    'status' => [[], 'uptime.http_reason', ['status' => 503, 'reason' => 'Service Unavailable'], 'HTTP 503 Service Unavailable'],
+    'timeout' => [['timeout' => 10], 'causes.timeout', ['seconds' => 10], 'Timed out after 10 s'],
+    'TLS' => [[], 'causes.tls.handshake', [], 'TLS handshake failed; certificate validation could not complete'],
+    'keyword' => [['look_for_string' => 'Welcome'], 'causes.keyword_missing', ['keyword' => 'Welcome'], "Keyword 'Welcome' not found"],
+    'redirect query secrets' => [['expected_final_redirect_url' => 'https://cause.example/expected?token=query-private-secret'], 'causes.redirect',
+        ['actual' => 'https://cause.example/actual?token=query-private-secret', 'expected' => 'https://cause.example/expected?token=query-private-secret'],
+        'Redirected to https://cause.example/actual?[redacted] (expected [redacted])'],
 ]);
 
 it('accepts retained JSON null summary parameters as an empty parameter set', function (): void {

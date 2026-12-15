@@ -7,7 +7,6 @@ use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Contracts\RunPhase;
-use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRunAttempt;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +37,7 @@ it('uses the same lease for manual requests and preserves future scheduled caden
     expect($check->refresh()->manual_run)->toBeFalse();
 });
 
-it('hands a run request to the engine with a queued lease and a wake notification, and queues no PHP check job', function (): void {
+it('hands a run request to the engine with a queued lease and a wake notification', function (): void {
     $check = Check::factory()->create(['next_run_at' => now()->addHour()]);
     $notified = [];
     DB::listen(static function ($query) use (&$notified): void {
@@ -55,5 +54,4 @@ it('hands a run request to the engine with a queued lease and a wake notificatio
         ->and($notified)->toBe([[(string) $check->id]])
         // If the engine is away, its own dispatcher replaces the claim once this lease expires.
         ->and($check->dispatched_at->diffInSeconds($check->lease_expires_at))->toEqual(ExecutionBudget::queuedLease(60, 'checks-fast'));
-    Queue::assertNotPushed(RunCheck::class);
 });

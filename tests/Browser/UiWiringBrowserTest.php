@@ -11,11 +11,6 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Http\FetchFailure;
-use Heptapod\Contracts\Http\FetchFailureKind;
-use Heptapod\Contracts\Http\FetchRequest;
-use Heptapod\Contracts\Http\FetchResult;
-use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Models\Check;
@@ -27,12 +22,12 @@ use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
-use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Vite;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__.'/Support/NavigationTrace.php';
+require_once __DIR__.'/../Support/EngineRuns.php';
 
 it('renders main crawl and sitemap results through live check tabs and the event presenter', function (CheckKey $key, string $label, string $summary): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
@@ -40,22 +35,14 @@ it('renders main crawl and sitemap results through live check tabs and the event
     $owner = User::query()->where('email', DatabaseSeeder::DEMO_EMAIL)->sole();
     $this->actingAs($owner);
     $site = Site::factory()->create(['url' => 'https://addon-ui.example.test', 'friendly_name' => 'Addon integration']);
-    app()->instance(OutboundHttp::class, (new FakeOutboundHttp)->respondUsing(function (FetchRequest $request): FetchResult {
-        if (str_ends_with($request->url, '/sitemap.xml')) {
-            return new FetchResult(200, '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://addon-ui.example.test/missing</loc></url></urlset>');
-        }
-        if (str_ends_with($request->url, '/missing')) {
-            return new FetchResult(404, failure: new FetchFailure(FetchFailureKind::HttpStatus, status: 404));
-        }
-
-        return new FetchResult(200, '<a href="https://addon-ui.example.test/missing">Missing</a><img src="http://addon-ui.example.test/image.png">', ['Content-Type' => ['text/html']]);
-    }));
     foreach ($key === CheckKey::MixedContent ? [CheckKey::BrokenLinks, $key] : [$key] as $typeKey) {
         $type = app(CheckRegistry::class)->get($typeKey);
         $check = Check::factory()->for($site)->create(['type' => $typeKey, 'failure_threshold' => 1, 'config' => $type->definition()->configSchema->validateConfig([])]);
         $context = ClaimedRun::start($check);
-        $outcome = $type->execute($context);
-        expect($outcome)->not->toBeNull();
+        // The engine's run: the home page links to a missing page and embeds an image over HTTP; sitemap.xml lists the missing page.
+        $outcome = $typeKey === CheckKey::Sitemap
+            ? sitemapOutcome($context, ['https://addon-ui.example.test/missing' => 404])
+            : crawlOutcome($context, ['https://addon-ui.example.test/missing' => [404]], ['http://addon-ui.example.test/image.png'], $typeKey);
         expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now(), $outcome))->accepted)->toBeTrue();
     }
     $this->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page

@@ -6,7 +6,6 @@ namespace Tests\Arch;
 
 use Heptapod\Checks\Execution\ManualRunRefused;
 use Heptapod\Checks\Execution\RunOrigin;
-use Heptapod\Checks\Execution\WorkerMemoryExhausted;
 use Heptapod\Console\Commands\RefreshSiteIcons;
 use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\Findings\FindingCause;
@@ -73,7 +72,7 @@ final class ArchDrift
 
     /** Throwables outside Heptapod\Exceptions beyond the reviewed addon transport failures. @var list<class-string> */
     public const array ThrowablesOutsideExceptions = [
-        ManualRunRefused::class, WorkerMemoryExhausted::class, ReclassifiedCheckError::class,
+        ManualRunRefused::class, ReclassifiedCheckError::class,
         TargetAvailabilityException::class, ApiProblem::class,
         DiskReadException::class,
     ];

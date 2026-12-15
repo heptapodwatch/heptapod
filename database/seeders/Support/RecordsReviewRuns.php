@@ -6,24 +6,25 @@ namespace Database\Seeders\Support;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Cron\CronCheck;
-use Heptapod\Checks\History\DatabaseHistoryReader;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\NoResultReason;
 use Heptapod\Models\Check;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 
-/** Fixture ownership setup only; real check execution and recorder own every result and transition. */
+/** Fixture ownership setup only: a synthetic outcome per run (ReviewOutcomes), accepted by the real recorder with every transition. */
 trait RecordsReviewRuns
 {
-    private function evaluate(Check $check, CarbonImmutable $at, ?CheckOutcome $outcome = null, ?DatabaseHistoryReader $history = null): void
+    /** @param CheckOutcome|NoResultReason|(\Closure(CheckContext): (CheckOutcome|NoResultReason)) $outcome A closure stages the run's addon datasets first. */
+    private function evaluate(Check $check, CarbonImmutable $at, CheckOutcome|NoResultReason|\Closure $outcome): void
     {
-        CarbonImmutable::withTestNow($at, function () use ($check, $at, $outcome, $history): void {
-            $context = ClaimedRun::start($check, $at, history: $history);
-            $result = $outcome ?? app(CheckRegistry::class)->get($check->type)->execute($context);
+        CarbonImmutable::withTestNow($at, function () use ($check, $at, $outcome): void {
+            $context = ClaimedRun::start($check, $at);
+            $result = $outcome instanceof \Closure ? $outcome($context) : $outcome;
             if (! app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at->addSecond(), $result))->accepted) {
                 throw new \LogicException('Review run was rejected.');
             }

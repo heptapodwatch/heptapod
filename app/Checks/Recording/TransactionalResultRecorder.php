@@ -56,8 +56,7 @@ final readonly class TransactionalResultRecorder implements ResultRecorder
     /**
      * A deadlock (40P01) aborts the whole recording; it runs once more so the observation is kept rather than replaced by
      * a Check error. The claim token fences the retry: a committed recording clears it, so a retry cannot record twice.
-     * A second deadlock fails the job, and RunCheck::failed records an errored run with that message. Laravel retries only
-     * an outermost transaction: a caller that records inside its own (CheckExecutor's serialized evaluation) owns the retry.
+     * Laravel retries only an outermost transaction: a caller that records inside its own owns the retry.
      */
     public function record(RecordableRun $run): RecordedRun
     {

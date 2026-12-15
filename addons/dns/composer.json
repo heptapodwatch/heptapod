@@ -11,11 +11,9 @@
     "illuminate/validation": "^13.34",
     "jeremykendall/php-domain-parser": "^6.4",
     "nesbot/carbon": "^3.14",
-    "spatie/dns": "^2.8",
     "spatie/laravel-data": "^4.23",
     "spatie/typescript-transformer": "^3.3",
-    "symfony/http-foundation": "^8.1",
-    "symfony/process": "^8.1"
+    "symfony/http-foundation": "^8.1"
   },
   "autoload": {
     "psr-4": {
