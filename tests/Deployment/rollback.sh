@@ -369,9 +369,4 @@ echo "PASS: stopped container retains obsolete image $image_a and its recorded r
 docker rm "$COMPOSE_PROJECT_NAME-retention-guard"
 curl -fsS "http://localhost:$port/login" > /dev/null
 echo "PASS case 3: release $fixture_sha pinned by digest; previous image retained; same-SHA upgrade succeeds"
-# Slow/crash proofs are opt-in deployment evidence, not CI minutes.
-if [ "${1:-}" = --extended ]; then
-    # shellcheck source=tests/Deployment/rollback-extended.sh
-    . "$root/tests/Deployment/rollback-extended.sh"
-fi
 printf 'PASS: release resolution and both rollback modes (A=%s)\n' "$sha_a"

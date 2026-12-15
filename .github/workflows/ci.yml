@@ -120,6 +120,15 @@ jobs:
       - name: Hosted installer contracts
         if: matrix.group == 'frontend'
         run: sh tests/Deployment/bootstrap-install.sh
+      - name: Diagnostics filter contracts
+        if: matrix.group == 'frontend'
+        run: bash tests/Deployment/diagnostics-filter.sh
+      - name: Image config digest contracts
+        if: matrix.group == 'frontend'
+        run: bash tests/Deployment/image-config-digest.sh
+      - name: Browser profile selection contracts
+        if: matrix.group == 'frontend'
+        run: sh tests/Deployment/browser-profile-config.sh
       - name: Static checks
         env:
           CHECK_GROUP: ${{ matrix.group }}

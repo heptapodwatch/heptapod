@@ -104,7 +104,7 @@ it('converts the production shape exactly and keeps channel ids, history and the
     $event = Event::factory()->create(['site_id' => $check->site_id, 'check_id' => $check->id, 'type' => 'incident.opened', 'cause' => 'failed', 'to_result' => CheckResult::Failed]);
     $delivery = DB::table('deliveries')->insertGetId(['event_id' => $event->id, 'destination_id' => 1, 'state' => 'sent', 'sent_at' => now(),
         'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-    // The preflight command prints this plan from a read-only transaction (tests/Deployment/upgrade.sh drives it).
+    // The preflight command prints this plan from a read-only transaction.
     $preview = (require base_path(unifyRecipientsPath()))->plan()['lines'];
 
     runUnifyRecipients();

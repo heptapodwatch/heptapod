@@ -9,7 +9,7 @@ start_release_fixture() {
     fixture_source=${root:?Caller must define the source checkout}
     # shellcheck source=scripts/lifecycle-lock.sh
     . "$fixture_source/scripts/lifecycle-lock.sh"
-    # Shared with the calling fixture and its optional extended scenarios.
+    # Shared with the calling fixture.
     # shellcheck disable=SC2034
     lifecycle_state="$fixture_root/$lifecycle_dir/upgrade"
     fixture_registry_name="${COMPOSE_PROJECT_NAME}-registry"
