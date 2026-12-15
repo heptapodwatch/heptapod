@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { usePage } from '@inertiajs/react';
 import AppLogo from '@/components/app-logo';
-import tower from '@/images/invitation-tower.png';
+import tower from '@/images/invitation-tower.webp';
 
 export default function InvitationLayout({ children }: PropsWithChildren) {
     const { instance } = usePage<{ instance: string }>().props;
