@@ -3,6 +3,9 @@
 //!
 //! SMTP follows Symfony's `EsmtpTransport`: `MAIL_SCHEME=smtps` (or port 465) is implicit TLS, otherwise STARTTLS is
 //! used when the server offers it. The EHLO name is `MAIL_EHLO_DOMAIN`, else the host of `APP_URL`.
+//!
+//! The log transport decodes every quoted-printable or base64 text part before it redacts capability links, so an
+//! encoded `=3D` or a soft line break never hides a token from the redaction.
 
 use std::time::Duration;
 
@@ -95,12 +98,15 @@ impl MailConfig {
                     .and_then(|rest| rest.split(['/', ':', '?', '#']).next().map(str::to_owned))
                     .filter(|host| !host.is_empty());
                 MailTransport::Smtp(SmtpSettings {
+                    // Symfony keeps $tls null for an explicit smtp scheme, and EsmtpTransport then turns TLS on for port 465
+                    // (vendor/symfony/mailer/Transport/Smtp/EsmtpTransport.php:57-62): smtp on 465 is implicit TLS too.
                     implicit_tls: scheme == "smtps" || port == 465,
                     host: env("MAIL_HOST").unwrap_or_else(|| "127.0.0.1".to_owned()),
                     port,
                     username: env("MAIL_USERNAME").filter(|value| !value.is_empty()),
                     password: env("MAIL_PASSWORD").filter(|value| !value.is_empty()),
                     ehlo_domain: env("MAIL_EHLO_DOMAIN")
+                        .filter(|value| !value.is_empty())
                         .or(app_host)
                         .unwrap_or_else(|| "localhost".to_owned()),
                 })
@@ -228,8 +234,7 @@ pub async fn send(
         .ok_or_else(|| MailTransportError::Message("The message has no Message-ID.".to_owned()))?;
     match transport {
         MailTransport::Log => {
-            let formatted = String::from_utf8_lossy(&message.formatted()).into_owned();
-            tracing::debug!(target: "mail", "{}", redact_capabilities(&formatted)?);
+            tracing::debug!(target: "mail", "{}", log_text(&message)?);
             Ok(SentMail {
                 message_id,
                 logged: true,
@@ -268,6 +273,122 @@ fn smtp(settings: &SmtpSettings) -> Result<AsyncSmtpTransport<Tokio1Executor>, M
         ));
     }
     Ok(builder.build())
+}
+
+/// What the log transport writes: the message with its text parts decoded (Laravel's
+/// `LogTransport::decodeQuotedPrintableContent()`, here for every nested part and base64 too), then redacted.
+pub fn log_text(message: &Message) -> Result<String, MailTransportError> {
+    redact_capabilities(&decode_text_parts(&String::from_utf8_lossy(
+        &message.formatted(),
+    )))
+}
+
+/// Decodes the body of every MIME part whose headers declare a text type in quoted-printable or base64.
+fn decode_text_parts(raw: &str) -> String {
+    let boundaries: Vec<String> = raw
+        .lines()
+        .filter_map(|line| {
+            let start = line.to_ascii_lowercase().find("boundary=")? + "boundary=".len();
+            let value = line[start..].trim_start_matches('"');
+            let end = value.find(['"', ';']).unwrap_or(value.len());
+            Some(format!("--{}", value[..end].trim()))
+        })
+        .collect();
+    let is_delimiter = |line: &str| {
+        boundaries
+            .iter()
+            .any(|boundary| line == boundary || line.strip_prefix(boundary.as_str()) == Some("--"))
+    };
+    let mut out = String::with_capacity(raw.len());
+    let mut part: Vec<&str> = Vec::new();
+    for line in raw.split("\r\n") {
+        if is_delimiter(line) {
+            out.push_str(&decode_part(&part));
+            out.push_str(line);
+            out.push_str("\r\n");
+            part.clear();
+        } else {
+            part.push(line);
+        }
+    }
+    // The split leaves one empty piece after the final CRLF; decode_part ends every line with a CRLF again.
+    let tail = decode_part(&part);
+    out.push_str(tail.strip_suffix("\r\n").unwrap_or(&tail));
+    out
+}
+
+/// One part's lines: headers, a blank line, the body. Only a text part with a decodable transfer encoding changes.
+fn decode_part(lines: &[&str]) -> String {
+    let joined = |lines: &[&str]| {
+        lines
+            .iter()
+            .map(|line| format!("{line}\r\n"))
+            .collect::<String>()
+    };
+    let Some(blank) = lines.iter().position(|line| line.is_empty()) else {
+        return joined(lines);
+    };
+    let headers = lines[..blank].join("\n").to_ascii_lowercase();
+    let body = lines[blank + 1..].join("\r\n");
+    let decoded = if !headers.contains("content-type: text/") {
+        None
+    } else if headers.contains("content-transfer-encoding: quoted-printable") {
+        Some(quoted_printable_decode(&body))
+    } else if headers.contains("content-transfer-encoding: base64") {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD
+            .decode(body.split_whitespace().collect::<String>())
+            .ok()
+    } else {
+        None
+    };
+    match decoded {
+        Some(bytes) => format!(
+            "{}\r\n{}\r\n",
+            joined(&lines[..blank]),
+            String::from_utf8_lossy(&bytes)
+        ),
+        None => joined(lines),
+    }
+}
+
+/// PHP's `quoted_printable_decode()`: soft line breaks vanish, `=XX` becomes its byte, anything else stays.
+fn quoted_printable_decode(body: &str) -> Vec<u8> {
+    let bytes = body.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'=' {
+            let rest = &bytes[index + 1..];
+            if rest.starts_with(b"\r\n") {
+                index += 3;
+                continue;
+            }
+            if rest.starts_with(b"\n") {
+                index += 2;
+                continue;
+            }
+            if let [high, low, ..] = rest
+                && let (Some(high), Some(low)) = (hex_value(*high), hex_value(*low))
+            {
+                out.push(high * 16 + low);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    out
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// `CapabilityRedactingMailLogger`: invitation, reset, verification and signed-URL tokens never reach the log.

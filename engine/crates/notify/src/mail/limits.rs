@@ -9,8 +9,8 @@
 
 use super::model::{Cell, EvidenceBlock, MailLink, MailModel};
 
-/// `RenderedAlert::RENDER_LIMITS['title']`.
-pub const TEXT_LIMIT: usize = 1000;
+pub use crate::rendered::TITLE_LIMIT as TEXT_LIMIT;
+use crate::rendered::cut;
 
 pub fn subject(mut mail: MailModel) -> MailModel {
     mail.subject = text(mail.subject);
@@ -105,18 +105,11 @@ fn block(block: EvidenceBlock) -> EvidenceBlock {
     }
 }
 
-/// At most [`TEXT_LIMIT`] bytes; a cut never splits a UTF-8 sequence and ends in an ellipsis (`mb_strcut`).
+/// At most [`TEXT_LIMIT`] (`RenderedAlert::RENDER_LIMITS['title']`) bytes; a cut never splits a UTF-8 sequence and
+/// ends in an ellipsis (`mb_strcut`).
 pub fn text(value: String) -> String {
-    bounded(value, TEXT_LIMIT, "…")
-}
-
-pub(crate) fn bounded(value: String, limit: usize, suffix: &str) -> String {
-    if value.len() <= limit {
+    if value.len() <= TEXT_LIMIT {
         return value;
     }
-    let mut end = limit - suffix.len();
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{suffix}", &value[..end])
+    format!("{}…", cut(&value, TEXT_LIMIT - "…".len()))
 }

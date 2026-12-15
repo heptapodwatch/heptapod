@@ -1,7 +1,8 @@
 //! The uptime alert mail of `AlertMailBuilder::build()`: opening, cause change, reminder, recovery and late fold.
 //!
-//! Input is what the builder reads from `RenderedAlert` (the `AlertMessage` and its `AlertMailContext`); the evidence
-//! blocks arrive prebuilt from the context. Check mail (every other tone, `AlertMailBuilder::checkMail()`) is not
+//! Input is what the builder reads from PHP's `RenderedAlert` (the `AlertMessage` and its `AlertMailContext`); the
+//! evidence blocks arrive prebuilt from the context. The channels' [`crate::RenderedAlert`] export carries the rendered
+//! channel texts, not the mail context, so the mail builder keeps its own input. Check mail (every other tone, `AlertMailBuilder::checkMail()`) is not
 //! ported yet and is refused with [`AlertMailError::CheckMail`].
 
 use std::collections::BTreeMap;
@@ -26,7 +27,7 @@ pub enum AlertMailError {
     CheckMail(MailTone),
 }
 
-/// `RenderedAlert` as the builder reads it.
+/// PHP's `RenderedAlert` as `AlertMailBuilder` reads it (see the module doc for why this is not [`crate::RenderedAlert`]).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AlertMailInput {

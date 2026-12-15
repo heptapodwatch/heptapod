@@ -2,6 +2,7 @@
 //! test holds, per mail, the model (and for an alert built from its mail context the AlertMailBuilder input) plus the
 //! same model's Branded HTML; the first mail also carries an operator branding with every branding branch.
 
+use heptapod_notify::mail::transport::log_text;
 use heptapod_notify::mail::{
     AlertMailInput, MailAttachment, MailBranding, MailConfig, MailDesign, MailEnvelope, MailFrom,
     MailModel, MailTransport, Translator, build_alert_mail, compose, limits, render, send,
@@ -245,6 +246,24 @@ fn reads_the_transport_from_the_mail_settings_the_app_reads() {
         })
     ));
 
+    // Parity with Symfony's EsmtpTransport: an explicit smtp scheme on port 465 is still implicit TLS.
+    let smtp_on_465 = MailConfig::from_env(env_of(&[
+        ("MAIL_MAILER", "smtp"),
+        ("MAIL_SCHEME", "smtp"),
+        ("MAIL_PORT", "465"),
+        ("MAIL_EHLO_DOMAIN", ""),
+    ]))
+    .unwrap();
+    assert!(matches!(
+        smtp_on_465.transport,
+        MailTransport::Smtp(SmtpSettings {
+            implicit_tls: true,
+            port: 465,
+            ref ehlo_domain,
+            ..
+        }) if ehlo_domain == "localhost"
+    ));
+
     for refused in [
         vec![("MAIL_MAILER", "failover")],
         vec![("MAIL_MAILER", "smtp"), ("MAIL_URL", "smtp://u:p@h:25")],
@@ -258,7 +277,7 @@ fn reads_the_transport_from_the_mail_settings_the_app_reads() {
 }
 
 #[tokio::test]
-async fn composes_branded_mail_with_inline_images_and_logs_it_redacted() {
+async fn composes_branded_mail_with_inline_images_and_attachments() {
     let input = &inputs("en")["client findings with CSV"];
     let mut model = model(input);
     model.design = MailDesign::Branded;
@@ -297,7 +316,57 @@ async fn composes_branded_mail_with_inline_images_and_logs_it_redacted() {
     let sent = send(&MailTransport::Log, message).await.unwrap();
     assert!(sent.logged);
     assert!(!sent.message_id.is_empty());
-    let logged = heptapod_notify::mail::transport::redact_capabilities(&raw).unwrap();
-    assert!(!logged.contains("abc123") && logged.contains("/reset-password/[redacted]"));
-    assert!(logged.ends_with("--type=invite|reset"));
+}
+
+#[test]
+fn logs_mail_with_capability_links_redacted_after_decoding_its_parts() {
+    let input = &inputs("de")["client findings with CSV"];
+    let invitation = "0123456789abcdef".repeat(4);
+    for design in [MailDesign::Plain, MailDesign::Branded] {
+        let mut model = model(input);
+        model.design = design;
+        // Long, non-ASCII lines with `=` in them: the parts go out quoted-printable with `=3D` and soft line breaks.
+        model.footer_why = format!(
+            "Einladung für Anna Berger über Golden Monitor: https://monitor.example.test/invitations/{invitation}?expires=1&signature=sig-secret-2 \
+             und https://monitor.example.test/reset-password/reset-secret-3?email=anna \
+             und https://monitor.example.test/signed?token=tok-secret-1"
+        );
+        let mail = render(&model, &branding(&input["branding"])).unwrap();
+        let envelope = MailEnvelope {
+            to: "office@client.test".to_owned(),
+            reply_to: None,
+            sender_name: None,
+        };
+        let from = MailFrom {
+            address: "hello@example.com".to_owned(),
+            name: "Heptapod".to_owned(),
+        };
+        let message = compose(&mail, &envelope, &from, &[]).unwrap();
+        let raw = String::from_utf8(message.formatted()).unwrap();
+        // The encoding the review found: the wire form hides `token=` and the unbroken invitation id from a raw scan.
+        assert!(
+            !raw.contains("?token=tok-secret-1")
+                && !raw.contains(&format!("/invitations/{invitation}")),
+            "{design:?}"
+        );
+
+        let logged = log_text(&message).unwrap();
+        for secret in [
+            "tok-secret-1",
+            "sig-secret-2",
+            "reset-secret-3",
+            &invitation,
+        ] {
+            assert!(!logged.contains(secret), "{design:?} logs {secret}");
+        }
+        for redacted in [
+            "/invitations/[redacted]?expires",
+            "signature=[redacted]",
+            "?token=[redacted]",
+            "/reset-password/[redacted]?email",
+        ] {
+            assert!(logged.contains(redacted), "{design:?} misses {redacted}");
+        }
+        assert!(logged.ends_with("--type=invite|reset"));
+    }
 }
