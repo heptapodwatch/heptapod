@@ -32,7 +32,7 @@ const DISPATCH_INTERVAL_SECONDS: u64 = 5;
 /// Touched after every successful dispatcher tick; the container healthcheck requires it fresh.
 const TICK_FILE: &str = "/tmp/heptapod-engine-tick";
 /// Laravel's cache-driver maintenance flag (`APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=redis`).
-const MAINTENANCE_CACHE_KEY: &str = "illuminate:foundation:down";
+pub(crate) const MAINTENANCE_CACHE_KEY: &str = "illuminate:foundation:down";
 
 #[derive(Debug, Clone)]
 pub struct DaemonConfig {
@@ -287,6 +287,12 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         None
     };
 
+    let watch_redis = env.redis.clone();
+    let watch_shutdown = shutdown_rx.clone();
+    let scheduler_watch_handle = tokio::spawn(async move {
+        crate::scheduler_watch::run_scheduler_watch(watch_redis, watch_shutdown).await;
+    });
+
     let mut tasks: JoinSet<()> = JoinSet::new();
     let mut tick_interval =
         tokio::time::interval(StdDuration::from_secs(DISPATCH_INTERVAL_SECONDS));
@@ -347,6 +353,8 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
 
     let _ = shutdown_tx.send(true);
     listener_handle.abort();
+    // A fallback evaluation in flight is killed with its process; the scheduler or the next engine start repeats it.
+    scheduler_watch_handle.abort();
     if let Some(handle) = maintenance_handle {
         let _ = handle.await;
     }

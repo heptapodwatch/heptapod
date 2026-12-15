@@ -148,7 +148,7 @@ for cold in 1; do
     engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
     printf '%s\n' "$engine_processes" | grep -qx heptapod-engine
     if printf '%s\n' "$engine_processes" | grep -q '^php'; then echo 'The engine role started PHP' >&2; exit 1; fi
-    echo 'PASS: the engine runs no PHP process'
+    echo 'PASS: the engine runs no PHP process while the scheduler ticks'
     assert_worker_cli_cache worker
     assert_worker_cli_cache scheduler
     dc exec -T app php -r '

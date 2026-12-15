@@ -29,6 +29,7 @@ When running without a host Rust toolchain, execute those commands inside the pi
 - **Ownership & liveness**:
   - The engine claims and runs every check type; `--types` narrows a manual run. PHP never executes checks in production: `ClaimService::runNow()` only claims (queued lease) and wakes the engine via `pg_notify('heptapod_engine_wake')`. `RunCheck`, `CheckExecutor` and the addon `execute()` methods remain only as the PHP parity reference for tests (Arch-guarded).
   - Heartbeats (`rust-engine:<type>:<host>:<pid>` in `dispatcher_heartbeats`) are the dispatcher health System health reads (`DispatcherHeartbeat::newestSeenAt()`).
+  - `scheduler_watch.rs` replaces the old PHP dispatcher's fallback: while the scheduler tick (>600 s) or the last evaluation (>900 s) is stale, the engine runs `php artisan heptapod:evaluate-system-issues --fallback` (at most every 5 min). Issue and mail logic stay in PHP; never port them.
   - `HEPTAPOD_ENGINE_DISPATCH=false` (dev stacks via `scripts/dev-up.sh` only) heartbeats without claiming; the engine ignores it when `APP_ENV=production`.
 - **Exact DB invariants**:
   - `check_runs` insert MUST happen before updating `check_run_attempts` to `done`/`failed` (PG trigger `check_run_attempts_history_result`).

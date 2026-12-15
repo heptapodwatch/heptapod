@@ -1,4 +1,5 @@
 mod runner;
+mod scheduler_watch;
 mod telemetry;
 
 use std::path::PathBuf;

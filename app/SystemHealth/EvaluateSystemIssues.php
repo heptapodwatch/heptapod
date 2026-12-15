@@ -34,7 +34,7 @@ final readonly class EvaluateSystemIssues
 {
     public const string EvaluationKey = 'heptapod:system-issues:evaluation';
 
-    /** Last success of the heptapod:evaluate-system-issues command; dispatcher fallback evaluations do not write it. */
+    /** Last success of the scheduled heptapod:evaluate-system-issues command; the engine's --fallback runs do not write it. */
     public const string CommandEvaluationKey = 'heptapod:system-issues:command-evaluation';
 
     /** Maintenance runs hourly: two failed runs in a row, or no success for three hours (a hung run), is a real failure. */
@@ -54,8 +54,8 @@ final readonly class EvaluateSystemIssues
     public const int NotificationsStalledAfterSeconds = 600;
 
     /**
-     * The scheduler evaluates every 5 minutes; three missed evaluations mean it hangs or keeps failing: the dispatcher
-     * evaluates instead and opens scheduler_stale.
+     * The scheduler evaluates every 5 minutes; three missed evaluations mean it hangs or keeps failing: the check engine
+     * evaluates instead (--fallback) and opens scheduler_stale.
      */
     public const int EvaluationStaleAfterSeconds = 900;
 
@@ -63,8 +63,9 @@ final readonly class EvaluateSystemIssues
     public const int SiteDeletionStuckAfterSeconds = 3600;
 
     /**
-     * After a stop longer than the heartbeat window (an upgrade, a host reboot, a fresh install) the dispatcher evaluates
-     * on its first tick, possibly before the engine's first heartbeat: the engine must stay silent this long as well.
+     * After a stop longer than the heartbeat window (an upgrade, a host reboot, a fresh install) the scheduler or the
+     * engine's fallback evaluates soon after the start, possibly before the engine's first heartbeat: the engine must stay
+     * silent this long as well.
      */
     public const int EngineStartGraceSeconds = 120;
 
@@ -79,7 +80,7 @@ final readonly class EvaluateSystemIssues
             if (! $locks instanceof LockProvider) {
                 throw new \LogicException('The Redis cache store must provide locks.');
             }
-            // The scheduler and a dispatcher can evaluate at the same time; one evaluation at a time keeps mails single.
+            // The scheduler and the engine's fallback can evaluate at the same time; one evaluation at a time keeps mails single.
             $locks->lock(self::EvaluationKey.':lock', 300)->block(60, function () use ($now): void {
                 $this->transport->seedFromDeliveries();
                 // A dead transport recovers only through one accepted real submission, never a handshake.

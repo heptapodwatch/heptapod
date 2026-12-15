@@ -1,11 +1,12 @@
 #!/bin/sh
 set -eu
-# The Rust check engine shares this image and its environment but runs no PHP: no migrations, caches or Artisan.
+# Artisan writes its package/service manifests below /tmp/heptapod; create it before the first Artisan call.
+mkdir -p "$LARAVEL_STORAGE_PATH/framework/cache" "$LARAVEL_STORAGE_PATH/framework/sessions" "$LARAVEL_STORAGE_PATH/framework/views" "$LARAVEL_STORAGE_PATH/logs"
+# The Rust check engine shares this image and its environment. It starts no migrations or caches; its only Artisan call
+# is the system issue evaluation while the scheduler is stale.
 if [ "${HEPTAPOD_ROLE:-web}" = engine ]; then exec heptapod-engine run; fi
 worker_ini_scan_dir="${PHP_INI_SCAN_DIR:-}:/app/docker/prod/worker-ini"
 export HEPTAPOD_WORKER_PHP_INI_SCAN_DIR="$worker_ini_scan_dir"
-# Artisan writes its package/service manifests below /tmp/heptapod; create it before the first Artisan call.
-mkdir -p "$LARAVEL_STORAGE_PATH/framework/cache" "$LARAVEL_STORAGE_PATH/framework/sessions" "$LARAVEL_STORAGE_PATH/framework/views" "$LARAVEL_STORAGE_PATH/logs"
 case "${HEPTAPOD_ROLE:-web}" in
     worker|scheduler) export PHP_INI_SCAN_DIR="$worker_ini_scan_dir" ;;
 esac
