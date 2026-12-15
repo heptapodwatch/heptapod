@@ -190,7 +190,8 @@ it('accepts the current DNS observation with an audited actor and queues a real 
     expect(DB::table('dns_baselines')->where('check_id', $check->id)->value('run_id'))->toBe($initial->id)
         ->and(DB::table('activity_log')->where('event', 'dns.snapshot_accepted')->count())->toBe(0);
     $this->post($url.'/accept-dns', ['accepted_run_id' => $another->id])->assertRedirect($url);
-    Queue::assertPushed(RunCheck::class);
+    // Accepting requests a recheck: a claim the engine runs.
+    expect($check->refresh()->claim_token)->not->toBeNull();
     $pending = $this->get($url)->assertOk()->inertiaProps()['history'];
     expect($this->get($url)->inertiaProps()['check']['pending_recheck'])->toBeTrue()
         ->and($pending['accepted_run_id'])->toBe($another->id)

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use Heptapod\Actions\RequestCheckRun;
 use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\RunOrigin;
+use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Jobs\RunCheck;
 use Heptapod\Models\Check;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Queue\Events\JobProcessed;
@@ -28,7 +30,11 @@ if ($argv[1] === 'cleanup') {
 
 $checks = array_map(intval(...), array_slice($argv, 2));
 foreach ($checks as $id) {
-    app(RequestCheckRun::class)(Check::query()->findOrFail($id), RunOrigin::System);
+    $check = Check::query()->findOrFail($id);
+    $attempt = app(RequestCheckRun::class)($check, RunOrigin::System);
+    // A claim wakes the Rust engine; this proof drains the PHP parity reference's job on a queue worker instead.
+    $definition = app(CheckRegistry::class)->definition($check->type);
+    RunCheck::dispatch($id, $attempt->claim_token, $definition->timeout, $definition->queue);
 }
 if ($argv[1] === 'after-crawl') {
     $processed = 0;
