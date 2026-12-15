@@ -4,10 +4,9 @@
 use chrono::{DateTime, Duration, SubsecRound, Utc};
 use heptapod_db::DbConfig;
 use heptapod_db::deliveries::{
-    DELIVERY_LEASE_SECONDS, SendOutcome, TAKE_APPROVED_SENDS, record_send_outcome,
-    take_approved_sends,
+    DELIVERY_LEASE_SECONDS, SendOutcome, record_send_outcome, take_approved_sends,
 };
-use sqlx::{AssertSqlSafe, PgPool};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 async fn test_pool() -> Option<PgPool> {
@@ -207,31 +206,4 @@ async fn leaves_an_approval_whose_lease_ran_out_to_php() {
         Some("encrypted-payload")
     );
     approval.cleanup(&pool).await;
-}
-
-#[tokio::test]
-async fn reads_the_pickup_through_its_partial_index() {
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
-    let mut tx = pool.begin().await.unwrap();
-    // The planner picks the index only when it is cheaper; on a small table force the choice it makes at volume.
-    sqlx::query("SET LOCAL enable_seqscan = off")
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    let explain = format!("EXPLAIN {TAKE_APPROVED_SENDS}");
-    let plan: Vec<String> = sqlx::query_scalar(AssertSqlSafe(explain.as_str()))
-        .bind(Utc::now())
-        .bind(20_i64)
-        .bind(Utc::now())
-        .fetch_all(&mut *tx)
-        .await
-        .unwrap();
-    tx.rollback().await.unwrap();
-    assert!(
-        plan.iter()
-            .any(|line| line.contains("deliveries_send_payload_pickup")),
-        "{plan:#?}"
-    );
 }

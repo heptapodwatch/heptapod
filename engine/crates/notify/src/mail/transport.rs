@@ -239,7 +239,8 @@ pub async fn send(
         .ok_or_else(|| MailTransportError::Message("The message has no Message-ID.".to_owned()))?;
     match transport {
         MailTransport::Log => {
-            tracing::debug!(target: "mail", "{}", log_text(&message)?);
+            // Like Laravel's log mailer, every mail lands in the log at the default level.
+            tracing::info!(target: "mail", "{}", log_text(&message)?);
             Ok(SentMail {
                 message_id,
                 logged: true,

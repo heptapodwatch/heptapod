@@ -56,7 +56,7 @@ pub async fn take_approved_sends(
         .collect())
 }
 
-pub const TAKE_APPROVED_SENDS: &str = "
+const TAKE_APPROVED_SENDS: &str = "
     WITH taken AS (
         SELECT id, claim_token, send_payload
         FROM deliveries
