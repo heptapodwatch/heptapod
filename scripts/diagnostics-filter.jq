@@ -10,7 +10,7 @@ def timestamp:
             (if $t.zone == "Z" then 0 else (($t.zone[1:3] | tonumber) * 3600 + ($t.zone[4:6] | tonumber) * 60) * (if $t.zone[0:1] == "-" then -1 else 1 end) end)) | todateiso8601) catch null;
 def base: {timestamp: $at, container: $id, service: $service, stream: $mode};
 def job_class:
-    if IN("Heptapod\\Jobs\\BroadcastLiveSignal", "Heptapod\\Jobs\\DispatchNotifications", "Heptapod\\Jobs\\RunBackupNow", "Heptapod\\Jobs\\RunCheck", "Heptapod\\Jobs\\SendNotification", "Heptapod\\Jobs\\TerminateLiveConnections") then . else null end;
+    if IN("Heptapod\\Jobs\\BroadcastLiveSignal", "Heptapod\\Jobs\\RunBackupNow", "Heptapod\\Jobs\\RunCheck", "Heptapod\\Jobs\\TerminateLiveConnections") then . else null end;
 def job_uuid: if type == "string" and test("^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$") then . else null end;
 def queue_name: if IN("checks-fast", "checks-crawl", "checks-browser", "notifications", "mail", "icons", "reports", "broadcasts") then . else null end;
 def message_key:

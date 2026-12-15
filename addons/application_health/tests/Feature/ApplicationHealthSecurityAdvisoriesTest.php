@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
@@ -9,7 +10,6 @@ use Heptapod\Contracts\Http\FetchResult;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\ClientScope;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -204,7 +204,7 @@ it('names the advisories in the alert mail as code in HTML and as plain names in
     $event = Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->sole();
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     $mail = $transport->messages()->sole()->getOriginalMessage();

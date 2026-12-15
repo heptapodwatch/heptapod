@@ -94,7 +94,6 @@
     "larastan/larastan": "^3.12",
     "laravel-lang/common": "^6.7",
     "laravel/boost": "^2.10",
-    "laravel/pail": "^1.2.5",
     "laravel/pao": "^1.0.6",
     "laravel/pint": "^1.27",
     "mockery/mockery": "^1.6",

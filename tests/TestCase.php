@@ -24,7 +24,7 @@ use Heptapod\Testing\FixtureOnlyDnsResolver;
 use Heptapod\Testing\FixtureOnlyNetwork;
 use Heptapod\Testing\FixtureOnlyTargetResolver;
 use Heptapod\Testing\OffsetDatabaseClock;
-use Heptapod\Testing\PhpDeliveryHandOff;
+use Heptapod\Testing\SynchronousDeliveryHandOff;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\SessionGuard;
@@ -104,8 +104,8 @@ abstract class TestCase extends BaseTestCase
         $this->app->instance(ControlProbe::class, FakeControlProbe::healthy());
         $this->app->instance(LiveConnectionTerminator::class, new FakeLiveConnectionTerminator);
         $this->app->instance(Sleeper::class, new FakeSleeper);
-        // The engine sends what PHP approves; tests send through the PHP parity reference of its bytes instead.
-        $this->app->instance(DeliveryHandOff::class, new PhpDeliveryHandOff);
+        // The engine sends what PHP approves; tests decide and send in this process instead.
+        $this->app->instance(DeliveryHandOff::class, new SynchronousDeliveryHandOff);
     }
 
     public function call(mixed $method, mixed $uri, mixed $parameters = [], mixed $cookies = [], mixed $files = [], mixed $server = [], mixed $content = null): TestResponse

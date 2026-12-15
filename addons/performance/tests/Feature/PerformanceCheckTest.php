@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Checks\Execution\CheckExecutor;
 use Heptapod\Checks\Execution\ClaimService;
@@ -17,7 +18,6 @@ use Heptapod\Contracts\SummaryParameters;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Jobs\RunCheck;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Delivery;
@@ -187,7 +187,7 @@ it('says in the warning mail that responses were slow', function (): void {
         'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@performance.example'])]);
     $delivery = Delivery::query()->create(['event_id' => $warning->id, 'destination_id' => $mail->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     $message = $transport->messages()->sole()->getOriginalMessage();
     expect($message->getSubject())->toContain('3 of 20 responses over 5,000 ms')

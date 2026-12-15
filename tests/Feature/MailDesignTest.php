@@ -16,7 +16,6 @@ use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\RecipientKind;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
@@ -177,7 +176,7 @@ function mailDesignSite(string $path): Site
 function mailDesignSend(NotificationDestination $channel, Event $event, ArrayTransport $transport): Email
 {
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
 
     return mailDesignLast($transport);

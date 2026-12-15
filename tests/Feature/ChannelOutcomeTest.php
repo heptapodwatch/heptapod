@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\BuildAlertMailContext;
 use Heptapod\Actions\DeleteSite;
 use Heptapod\Actions\ResolveInactiveCheckIncidents;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Addons\Channels\CommunityChannel;
 use Heptapod\Addons\Channels\MailChannel;
 use Heptapod\Addons\Crawl\CrawlEvidence;
@@ -35,7 +36,6 @@ use Heptapod\Contracts\Schema\ValidatedConfig;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Events\Notifications\NotificationEventTypes;
 use Heptapod\Events\Notifications\NotificationMessage;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
@@ -163,7 +163,7 @@ it('renders alert, catch-up, digest and test mail unchanged through the real sen
         $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id,
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
         $before = $transport->messages()->count();
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
         expect($transport->messages()->count())->toBe($before + 1, $name.' sends one mail');
         expect($delivery->refresh()->state)->toBe(DeliveryState::Sent, $name);
         $mail = $transport->messages()->last()->getOriginalMessage();
@@ -191,7 +191,7 @@ function channelOutcomeSend(NotificationDestination $channel, string $path = 'ou
         'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning, 'payload' => []]);
     $row = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id,
         'next_attempt_at' => now(), 'suppression_evaluated_at' => now(), ...$delivery]);
-    app()->call(new SendNotification($row->id)->handle(...));
+    app(SendNotificationDelivery::class)($row->id);
 
     return $row->refresh();
 }
@@ -402,7 +402,7 @@ it('links "Change notifications" to the settings page of the channel owner', fun
         $event = Event::factory()->create(['check_id' => $check->id,
             'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning, 'payload' => []]);
         $row = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-        app()->call(new SendNotification($row->id)->handle(...));
+        app(SendNotificationDelivery::class)($row->id);
     }
 
     expect($transport->messages()->map(static fn ($sent): string => preg_match('#Change notifications: (\S+)#', $sent->getOriginalMessage()->getTextBody(), $link) === 1 ? $link[1] : '')->all())
@@ -473,7 +473,7 @@ it('sends and previews retained add-on alerts after their add-on was uninstalled
     expect(NotificationCategory::of($changed->refresh()))->toBeNull()->and(Lang::has('sitemap.failed', $locale))->toBeFalse();
 
     $unavailable = $locale === 'en' ? 'The add-on for this check is not installed' : 'Das Add-on für diese Prüfung ist nicht installiert';
-    app()->call(new SendNotification($pending->id)->handle(...));
+    app(SendNotificationDelivery::class)($pending->id);
     expect($pending->refresh()->state)->toBe(DeliveryState::Sent);
     $mail = $transport->messages()->sole()->getOriginalMessage();
     // The retained result decides the state; the retained category still names what the channel receives.
@@ -514,7 +514,7 @@ it('marks only the event\'s new mixed content findings as new in the sent mail',
             'run_id' => $run->id, 'run_ended_at' => $run->ended_at->format('Y-m-d\TH:i:s.uP')]]);
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     $text = $transport->messages()->sole()->getOriginalMessage()->getTextBody();
     $new = $locale === 'en' ? 'new' : 'neu';
@@ -563,7 +563,7 @@ it('sends no administrative closure whose site was deleted after its claim', fun
         }
     });
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     // The send decides again (DeliveryPlan): a site deleted after the claim gets no alert.
     expect($deleted)->toBeTrue()->and($closed->refresh()->site_id)->toBeNull()
@@ -599,8 +599,8 @@ it('sends no alert whose check or site was deleted after its claim', function (s
         }
     });
 
-    app()->call(new SendNotification($removed->id)->handle(...));
-    app()->call(new SendNotification($gone->id)->handle(...));
+    app(SendNotificationDelivery::class)($removed->id);
+    app(SendNotificationDelivery::class)($gone->id);
 
     expect($removals)->toBe([])
         ->and($removed->refresh()->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'monitoring_stopped'])
@@ -634,7 +634,7 @@ it('names same-named digest sites as the settings UI does, after URL normalisati
         'payload' => ['count' => count($sourceIds), 'sites' => 'Website', 'remaining_sites' => 0, 'delivery_ids' => array_values($sourceIds)]]);
     $delivery = Delivery::query()->create(['event_id' => $digest->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     $siteIds = array_keys($sourceIds);
     $text = $transport->messages()->sole()->getOriginalMessage()->getTextBody();
@@ -671,7 +671,7 @@ it('sends a digest whose add-on Changes source lost its add-on after the digest 
     channelOutcomeWithoutSitemapAddon();
     expect(NotificationCategory::of($changed->refresh()))->toBeNull();
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     preg_match_all('/^- Golden shop \(.+\) · (.+)$/m', $transport->messages()->sole()->getOriginalMessage()->getTextBody(), $rows);
@@ -698,7 +698,7 @@ it('sends no retained add-on alert whose site was deleted after its claim', func
         }
     });
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($deleted)->toBeTrue()
         ->and($delivery->refresh()->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'site_deleted'])
@@ -722,7 +722,7 @@ it('tells a cron no-tasks closure, a stopped-monitoring closure and a measured r
         Delivery::query()->create(['event_id' => $opening->id, 'destination_id' => $channel->id, 'state' => DeliveryState::Sent, 'sent_at' => now(),
             'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
         $delivery = Delivery::query()->create(['event_id' => $resolved->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
         expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
 
         return $transport->messages()->last()->getOriginalMessage();
@@ -787,7 +787,7 @@ it('keeps twenty long same-named digest rows unique and within the body budget',
         'payload' => ['count' => 20, 'sites' => 'Website', 'remaining_sites' => 0, 'delivery_ids' => $sourceIds]]);
     $delivery = Delivery::query()->create(['event_id' => $digest->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     $text = $transport->messages()->sole()->getOriginalMessage()->getTextBody();
     preg_match_all('/^- (Website .+) · '.($locale === 'en' ? 'Performance · Warning' : 'Leistung · Warnung').'$/m', $text, $rows);
@@ -849,7 +849,7 @@ it('stops queued alerts of a check whose type cannot run now, as for a turned-of
     $delivery = Delivery::query()->create(['event_id' => $opened->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
     mailDeliveryTypeState($state);
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     // Running normally, the type's alert is not stopped here (later rules may still hold it); unavailable, it is.
     $stopped = $state !== 'on';
@@ -888,7 +888,7 @@ it('stops a queued catch-up whose only incidents belong to a check type switched
     $delivery = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => channelOutcomeMailChannel('en')->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
     mailDeliveryTypeState('feature off');
 
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->only(['suppressed', 'suppression_reason']))->toBe(['suppressed' => true, 'suppression_reason' => 'monitoring_stopped'])
         ->and($transport->messages())->toHaveCount(0);
@@ -914,7 +914,7 @@ it('renders a mixed catch-up from its monitored incidents alone on every channel
     mailDeliveryTypeState('feature off');
 
     foreach ([$mail, $webhook, $digestDelivery] as $delivery) {
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
         expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\BuildAlertMailContext;
 use Heptapod\Actions\DispatchNotifications;
+use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Dns\DnsMetrics;
 use Heptapod\Addons\Dns\DnsPersistence;
@@ -26,6 +27,7 @@ use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\ExternalNetworkException;
 use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Mail\MailTone;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
@@ -33,7 +35,6 @@ use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\NotificationEventTypes;
 use Heptapod\Jobs\PurgeDeletedSite;
 use Heptapod\Jobs\RunCheck;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\CheckRunAttempt;
@@ -46,6 +47,7 @@ use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\FakeDnsResolver;
 use Heptapod\Testing\OffsetDatabaseClock;
+use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Collection;
@@ -74,6 +76,8 @@ function acceptDnsRoute(NotificationDestination $destination, array $categories)
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-22T12:00:00Z'));
     Queue::fake();
+    // Notification work waits until the test runs it itself.
+    app()->instance(DeliveryHandOff::class, new RecordingDeliveryHandOff);
     app()->instance(DnsResolver::class, new FakeDnsResolver);
     $alertSettings = app(InstanceSettings::class);
     // DNS acceptance, not alert sensitivity: the former team behaviour.
@@ -706,7 +710,7 @@ it('sends exactly one recovery mail for the incident resolved by accepting a dis
     expect(app(CheckRunPresentations::class)->atOpening($incident)->parts[0]->key)->toBe($context->reason->key);
     app()->call(new DispatchNotifications()->handle(...));
     foreach (Delivery::query()->get() as $delivery) {
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
     }
     Mail::assertSentCount(1);
     $openingMail = Mail::sent(TemplateMail::class)->sole()->model;
@@ -725,8 +729,8 @@ it('sends exactly one recovery mail for the incident resolved by accepting a dis
     expect(Delivery::query()->count())->toBe(2);
     $recovery = Event::query()->where('incident_id', $incident->id)->where('type', 'incident.resolved')->sole();
     $delivery = Delivery::query()->where('event_id', $recovery->id)->sole();
-    app()->call(new SendNotification($delivery->id)->handle(...));
-    app()->call(new SendNotification($delivery->id)->handle(...));
+    app(SendNotificationDelivery::class)($delivery->id);
+    app(SendNotificationDelivery::class)($delivery->id);
 
     expect($delivery->refresh()->state)->toBe(DeliveryState::Sent);
     expect(Mail::sent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->model->tone === MailTone::Recovered))->toHaveCount(1);
@@ -759,7 +763,7 @@ it('sends a concise DNS body headline without zero counts or repeated missing ty
 
     app()->call(new DispatchNotifications()->handle(...));
     foreach (Delivery::query()->get() as $delivery) {
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
     }
 
     Mail::assertSentCount(1);
@@ -867,7 +871,7 @@ it('localizes DNS type lists for the recipient and controlled API headline', fun
     app()->setLocale($locale === 'de' ? 'en' : 'de');
     app()->call(new DispatchNotifications()->handle(...));
     foreach (Delivery::query()->get() as $delivery) {
-        app()->call(new SendNotification($delivery->id)->handle(...));
+        app(SendNotificationDelivery::class)($delivery->id);
     }
     Mail::assertSentCount(1);
     $mail = Mail::sent(TemplateMail::class)->sole()->model;
