@@ -98,7 +98,7 @@ final class ReviewStatesSeeder extends Seeder
                     }
                 } elseif ($state === 'check-error') {
                     $this->evaluate($check, $now->subMinute(), new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-                        error: new CheckError(\RuntimeException::class, 'Review worker unavailable')));
+                        error: new CheckError('runtime_error', 'Review worker unavailable')));
                 } elseif ($state === 'maintenance') {
                     MaintenancePeriod::query()->create(['site_id' => $site->id, 'target_id' => $site->id, 'name' => 'Review maintenance', 'starts_at' => $now->subMinute(), 'ends_at' => $now->addDay()]);
                 } elseif ($state === 'paused') {

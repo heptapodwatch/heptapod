@@ -10,7 +10,6 @@ use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\OhDear\OhDearIdentityConflict;
-use Heptapod\Contracts\ReclassifiedCheckError;
 use Heptapod\Contracts\TargetAvailabilityException;
 use Heptapod\Exceptions\CheckConfigurationValidationException;
 use Heptapod\Exceptions\ExpectedRefusal;
@@ -71,7 +70,6 @@ $messageArguments = static function (string $source, string $short): array {
 /** Exception classes whose message is not engine text, with the reason. */
 $notEngineText = [
     CheckConfigurationValidationException::class => 'validation messages about user configuration',
-    ReclassifiedCheckError::class => 'never thrown; a CheckError class tag whose run summary is a catalog key',
     ManualRunRefused::class => 'API refusal of a run request, not a run result',
     IconRefreshFailed::class => 'carries a site-icon catalog result, not a run',
     InvalidOhDearResponse::class => 'Oh Dear import boundary, not a run',

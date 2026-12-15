@@ -17,7 +17,8 @@ final class CheckError extends Data
         'Illuminate\Validation\ValidationException' => 'validation_failed',
     ];
 
-    public function __construct(public readonly string $class, public readonly string $message) {}
+    /** @param string $code the engine's RunErrorCode (engine/crates/core/src/types.rs) */
+    public function __construct(public readonly string $code, public readonly string $message) {}
 
     /** The error code of a stored `check_runs.error`, read from a legacy class name for older rows. */
     public static function codeOf(?string $error): ?string

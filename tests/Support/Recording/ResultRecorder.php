@@ -126,7 +126,7 @@ final readonly class ResultRecorder
                     $type->definition()->metricSchema->validateValues($metrics);
                 } catch (ValidationException $exception) {
                     $outcome = new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-                        error: new CheckError($exception::class, json_encode($exception->errors(), JSON_THROW_ON_ERROR)));
+                        error: new CheckError('validation_failed', json_encode($exception->errors(), JSON_THROW_ON_ERROR)));
                 }
             }
             $presentationEvents = [];

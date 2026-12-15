@@ -18,7 +18,6 @@ use Heptapod\Contracts\Mail\AlertMailEvent;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\NoResultReason;
-use Heptapod\Contracts\ReclassifiedCheckError;
 use Heptapod\Contracts\TargetAvailabilityException;
 use Heptapod\Contracts\TlsFailureReason;
 use Heptapod\Mail\CapabilityRedactingMailLogger;
@@ -72,7 +71,7 @@ final class ArchDrift
 
     /** Throwables outside Heptapod\Exceptions beyond the reviewed addon transport failures. @var list<class-string> */
     public const array ThrowablesOutsideExceptions = [
-        ManualRunRefused::class, ReclassifiedCheckError::class,
+        ManualRunRefused::class,
         TargetAvailabilityException::class, ApiProblem::class,
         DiskReadException::class,
     ];

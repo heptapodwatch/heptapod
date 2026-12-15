@@ -22,7 +22,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationData;
 use Heptapod\Contracts\CheckRunPresentationPartData;
-use Heptapod\Contracts\ExternalNetworkException;
 use Heptapod\Contracts\Mail\MailTone;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -460,7 +459,7 @@ it('projects pending and completed accepted DNS states and flashes the requested
     }
     // A resolver error, or a nameserver that did not answer, stages no observation.
     $recheck = acceptDnsQueuedRun($check, match ($outcome) {
-        'errored' => new CheckOutcome(RunResult::Errored, 'causes.error', [], null, error: new CheckError(ExternalNetworkException::class, 'DNS fixture failure.')),
+        'errored' => new CheckOutcome(RunResult::Errored, 'causes.error', [], null, error: new CheckError('external_network', 'DNS fixture failure.')),
         'warning' => new CheckOutcome(RunResult::Warning, 'dns.nameservers_unreachable', [], new DnsMetrics(1, 1, false)),
         default => null,
     });

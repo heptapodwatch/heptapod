@@ -187,7 +187,7 @@ it('roundtrips the accepted attempt identity with microseconds through the real 
     app(ResultRecorder::class)->record(new RecordableRun(
         $check->id, $check->claim_token, $at, $at->addSecond(),
         new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-            error: new CheckError(RuntimeException::class, 'failed')),
+            error: new CheckError('runtime_error', 'failed')),
     ));
 
     $attempt = CheckRunAttempt::query()->where('check_id', $check->id)->sole();

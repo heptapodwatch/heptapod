@@ -49,14 +49,14 @@ function runLighthouse(Check $check, CheckOutcome|int $outcome = 100, bool $load
 function lighthouseFailure(string $code, array $params = []): CheckOutcome
 {
     return new CheckOutcome(RunResult::Errored, $code === 'audit_incomplete' ? 'causes.engine.lighthouse_incomplete' : 'lighthouse.cause.'.$code, $params, null,
-        error: new CheckError('Heptapod\\Addons\\Lighthouse\\LighthouseAuditFailed', 'Lighthouse audit ended: '.$code.'.'),
+        error: new CheckError('lighthouse_audit_failed', 'Lighthouse audit ended: '.$code.'.'),
         monitorOutage: $code === 'audit_budget_exceeded');
 }
 
 /** A Lighthouse run the browser did not complete. */
 function lighthouseTimeout(): CheckOutcome
 {
-    return new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Browser did not complete.'));
+    return new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'Browser did not complete.'));
 }
 
 /** Stages one scored report for $context, as the engine does before the recorder accepts the run. */

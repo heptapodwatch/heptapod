@@ -942,7 +942,7 @@ it('records an uptime check error that releases a grouped dependent opening whil
             $timings = array_fill_keys(["namelookup_time", "connect_time", "appconnect_time", "starttransfer_time", "pretransfer_time", "redirect_time", "total_time", "header_size", "size_download", "speed_download"], null);
             app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Errored, "checks.engine.errored", [], new Heptapod\Addons\Uptime\UptimeMetrics(null, null, null, null, null, 0.2, $timings, $at->toIso8601String()),
-                    error: new Heptapod\Contracts\CheckError(RuntimeException::class, "probe failed"))));
+                    error: new Heptapod\Contracts\CheckError('runtime_error', "probe failed"))));
             echo "recorded";
             PHP, $uptimeCheck->id);
         // This connection is the broken-links recorder: it holds its check (its first lock), lets the uptime recorder run

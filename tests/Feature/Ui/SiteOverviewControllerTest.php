@@ -15,8 +15,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\ExternalNetworkException;
-use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\LatestRunEvidence;
 use Heptapod\Contracts\RunReference;
 use Heptapod\Contracts\RunResult;
@@ -625,7 +623,7 @@ it('projects the latest certificate run evidence instead of a stale retained sna
 
     $this->travel(1)->minutes();
     expect(overviewRecord($check, new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-        error: new CheckError(ExternalNetworkException::class, 'TLS handshake timed out.')))->result)->toBe(RunResult::Errored);
+        error: new CheckError('external_network', 'TLS handshake timed out.')))->result)->toBe(RunResult::Errored);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('check.result', CheckResult::Errored->value)
@@ -654,7 +652,7 @@ it('projects the latest domain run evidence instead of a stale retained baseline
     // An unavailable lookup stages nothing; its evidence names the reason.
     $this->travel(1)->minutes();
     expect(overviewRecord($check, new CheckOutcome(RunResult::Errored, 'domain.lookup_unavailable', [], null, $snapshot(null, null, 'lookup_unavailable'),
-        error: new CheckError(FetchException::class, 'Outbound HTTP failed: timeout.')))->result)->toBe(RunResult::Errored);
+        error: new CheckError('fetch_failed', 'Outbound HTTP failed: timeout.')))->result)->toBe(RunResult::Errored);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/checks/'.$check->id)->assertOk()->assertInertia(fn (Assert $page): Assert => $page
         ->where('check.result', CheckResult::Errored->value)

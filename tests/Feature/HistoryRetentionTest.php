@@ -146,7 +146,7 @@ it('records the first measured result once and ignores check errors', function (
     $startedAt = CarbonImmutable::parse('2026-10-19T23:00:00Z');
     $context = ClaimedRun::start($check, $startedAt);
     $error = new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-        error: new CheckError(RuntimeException::class, 'Fixture check error.'));
+        error: new CheckError('runtime_error', 'Fixture check error.'));
 
     expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken,
         $startedAt, $startedAt->addSecond(), $error))->accepted)->toBeTrue();

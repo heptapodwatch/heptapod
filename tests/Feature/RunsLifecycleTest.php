@@ -68,7 +68,7 @@ it('backfills in-flight pre-upgrade claims with their addon queue so results sti
     $attempt = CheckRunAttempt::query()->sole();
     expect($attempt->phase)->toBe(RunPhase::Running)->and($attempt->queue)->toBe($queue);
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $token, $started, $started->addSecond(),
-        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'failed'))));
+        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'failed'))));
     expect($attempt->refresh()->phase)->toBe(RunPhase::Failed)->and(CheckRun::query()->count())->toBe(1);
 })->with([[false, CheckKey::Lighthouse, 'checks-browser'], [true, CheckKey::Sitemap, 'checks-crawl']]);
 
@@ -202,7 +202,7 @@ it('serializes cancellation against recording so a cancelled run cannot publish 
     FrameworkEvent::fake([LiveSignal::class]);
     app(CancelCheckRun::class)($check);
     $result = app(ResultRecorder::class)->record(new RecordableRun($check->id, $attempt->claim_token, $started, $started->addSecond(),
-        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'failed'))));
+        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'failed'))));
     expect($result->accepted)->toBeTrue()->and($attempt->refresh()->phase)->toBe(RunPhase::Cancelled)
         ->and($check->refresh()->claim_token)->toBeNull()->and(CheckRun::query()->count())->toBe(0)
         ->and(Event::query()->count())->toBe(0);
@@ -255,7 +255,7 @@ it('serializes a real concurrent cancellation ahead of result recording', functi
             app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun(
                 $check->id, getenv('RUN_RACE_TOKEN'), $at, $at->addSecond(),
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Errored, 'checks.engine.errored', [], null,
-                    error: new Heptapod\Contracts\CheckError(RuntimeException::class, 'failed'))));
+                    error: new Heptapod\Contracts\CheckError('runtime_error', 'failed'))));
         }
         echo 'done';
         PHP;
@@ -318,7 +318,7 @@ it('records a finished result if completion acquired the check lock before cance
     $check->forceFill(['run_started_at' => $started, 'active_run_id' => 123457])->save();
     $attempt->update(['phase' => RunPhase::Running, 'started_at' => $started]);
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $attempt->claim_token, $started, $started->addSecond(),
-        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'failed'))));
+        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'failed'))));
     $this->post("/sites/{$check->site_id}/checks/{$check->id}/cancel")->assertSessionHasErrors('check');
     expect($attempt->refresh()->phase)->toBe(RunPhase::Failed)
         ->and(CheckRun::query()->count())->toBe(1)

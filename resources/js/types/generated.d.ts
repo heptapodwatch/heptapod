@@ -777,7 +777,7 @@ readonly check_type: 'lighthouse',
 readonly check_type: 'sitemap',
 };
 export type CheckError = {
-readonly class: string,
+readonly code: string,
 readonly message: string,
 };
 export type CheckHistoryData = Heptapod.Addons.ApplicationHealth.ApplicationHealthDetailData & {
