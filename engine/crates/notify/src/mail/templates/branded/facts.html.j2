@@ -1,0 +1,7 @@
+{% with title = block.title %}{% filter ltrim %}{% include "branded/title.html.j2" %}{% endfilter %}{% endwith %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-sunken" style="background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;"><tr><td style="padding:12px 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+{% for row in block.rows %}
+<tr><td valign="top" class="c-fg3" style="color:#5c6771;font-size:12px;padding:3px 12px 3px 0;width:38%;">{{ row.label }}</td><td valign="top" style="padding:3px 0;">{% with cell = row.value %}{% filter ltrim %}{% include "branded/cell.html.j2" %}{% endfilter %}{% endwith %}</td></tr>
+{% endfor %}
+</table></td></tr></table>

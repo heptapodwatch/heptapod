@@ -1,0 +1,4 @@
+{{ block.title }}
+{% for item in block.items %}
+- {{ item.text }}{{ " · " ~ item.meta if item.meta != "" else "" }}
+{% endfor %}

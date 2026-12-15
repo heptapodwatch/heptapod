@@ -1,0 +1,7 @@
+{{ block.title }}
+{% for item in block.items %}
+{{ item.label }}: {{ item.value }}{{ " (≥ " ~ item.min ~ ")" if item.min is not none else "" }}
+{% endfor %}
+{% if block.note is not none %}
+{{ block.note }}
+{% endif %}

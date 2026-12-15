@@ -1,0 +1,1 @@
+<span style="{{ "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:13px;" if cell.mono else "" }}{{ "white-space:nowrap;" if cell.keepOnOneLine else "overflow-wrap:anywhere;word-break:break-word;" }}">{{ cell.plainHtml|safe }}</span>{% if cell.badge is not none %} ({{ cell.badge }}){% endif %}

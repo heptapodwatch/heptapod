@@ -1,0 +1,18 @@
+{% with title = block.title %}{% filter ltrim %}{% include "plain/title.html.j2" %}{% endfilter %}{% endwith %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;line-height:20px;">
+<tr>
+{% for heading in block.head %}
+<th align="left" valign="bottom" class="rule" style="padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;font-weight:600;">{{ heading }}</th>
+{% endfor %}
+</tr>
+{% for row in block.rows %}
+<tr>
+{% for cell in row %}
+<td valign="top" class="rule" style="padding:4px 8px 4px 0;border-bottom:1px solid #c4cad0;">{% filter ltrim %}{% include "plain/cell.html.j2" %}{% endfilter %}</td>
+{% endfor %}
+</tr>
+{% endfor %}
+</table>
+{% if block.more is not none %}
+<p style="margin:4px 0 0;">{{ block.more }}</p>
+{% endif %}

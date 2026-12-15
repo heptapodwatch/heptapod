@@ -1,0 +1,7 @@
+{% with title = block.title %}{% filter ltrim %}{% include "plain/title.html.j2" %}{% endfilter %}{% endwith %}
+{% for item in block.items %}
+<div>{{ item.label }}: {{ item.value }}{% if item.min is not none %} (≥ {{ item.min }}){% endif %}</div>
+{% endfor %}
+{% if block.note is not none %}
+<p style="margin:4px 0 0;">{{ block.note }}</p>
+{% endif %}

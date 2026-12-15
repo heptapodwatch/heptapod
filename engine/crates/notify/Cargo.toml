@@ -9,9 +9,19 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
 hex.workspace = true
 hmac.workspace = true
+lettre.workspace = true
+minijinja.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
