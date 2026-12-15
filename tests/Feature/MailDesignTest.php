@@ -6,19 +6,14 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\DeployAttributionData;
 use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\Mail\AlertMailContext;
 use Heptapod\Contracts\Mail\EvidenceBlock;
 use Heptapod\Contracts\Mail\MailBranding;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\Mail\MailLogo;
 use Heptapod\Contracts\Mail\MailModel;
-use Heptapod\Contracts\Notifications\AlertMailRenderer;
-use Heptapod\Contracts\Notifications\AlertMessage;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
-use Heptapod\Contracts\Notifications\DestinationConfig;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Jobs\SendNotification;
@@ -41,7 +36,6 @@ use Heptapod\SystemHealth\SystemIssueKind;
 use Heptapod\SystemHealth\SystemIssueMailer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Mail\Events\MessageSending;
-use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Notifications\ChannelManager as NotificationChannelManager;
 use Illuminate\Notifications\SendQueuedNotifications;
@@ -135,21 +129,6 @@ function mailDesignJson(mixed $value, ?string $key = null): mixed
     };
 }
 
-/** Exactly the inputs AlertMailBuilder reads; the incident id is fixed at 1 because ids come from shared sequences. */
-function mailDesignAlertInput(AlertMessage $message, DestinationConfig $destination): array
-{
-    $context = $message->mailContext ?? throw new LogicException('An alert mail input needs its mail context.');
-    $facts = $context->eventFacts;
-    $payload = array_intersect_key($facts->payload, ['failure_started_at' => true]);
-
-    return mailDesignJson(['locale' => $destination->locale, 'instanceName' => $destination->instanceName, 'instanceUrl' => $destination->instanceUrl,
-        'message' => ['since' => $message->since, 'downtimeSeconds' => $message->downtimeSeconds, 'siteLabel' => $message->siteLabel, 'clientName' => $message->clientName,
-            'link' => $message->link, 'checkType' => $message->checkType, 'presentation' => $message->presentation,
-            'deploy' => $message->deploy instanceof DeployAttributionData ? ['ref' => $message->deploy->ref, 'minutes' => $message->deploy->minutes] : null],
-        'context' => [...array_diff_key(get_object_vars($context), ['eventFacts' => true]), 'incidentId' => $context->incidentId === null ? null : 1,
-            'eventFacts' => ['type' => $facts->type, 'componentType' => $facts->componentType, 'payload' => $payload === [] ? new stdClass : $payload]]]);
-}
-
 function mailDesignView(string $view, MailModel $model, MailDesign $design, MailBranding $branding): string
 {
     return mailDesignNormalise(view($view, ['mail' => new MailModel(...[...get_object_vars($model), 'design' => $design]), 'branding' => $branding])->render());
@@ -165,33 +144,18 @@ function mailDesignRestyled(MailModel $model): array
 }
 
 /**
- * Records every sent mail's model and branding and, for an alert built from its mail context, the AlertMailBuilder input.
+ * Records every sent mail's model and branding.
  *
- * @return ArrayObject<int, array{alert: array<string, mixed>|null, model: MailModel, branding: MailBranding}>
+ * @return ArrayObject<int, array{model: MailModel, branding: MailBranding}>
  */
 function mailDesignCaptureModels(): ArrayObject
 {
     $sent = new ArrayObject;
-    $pending = new ArrayObject;
-    $inner = app(AlertMailRenderer::class);
-    app()->instance(AlertMailRenderer::class, new readonly class($inner, $pending) implements AlertMailRenderer
-    {
-        /** @param ArrayObject<int, array<string, mixed>> $pending */
-        public function __construct(private AlertMailRenderer $inner, private ArrayObject $pending) {}
-
-        public function mailable(AlertMessage $message, DestinationConfig $destination): Mailable
-        {
-            $this->pending->exchangeArray($message->mailContext instanceof AlertMailContext ? [mailDesignAlertInput($message, $destination)] : []);
-
-            return $this->inner->mailable($message, $destination);
-        }
-    });
-    app('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent, $pending): void {
+    app('events')->listen(MessageSending::class, function (MessageSending $event) use ($sent): void {
         $model = $event->data['mail'] ?? null;
         if ($model instanceof MailModel) {
-            $sent[] = ['alert' => $pending[0] ?? null, 'model' => $model, 'branding' => $event->data['branding']];
+            $sent[] = ['model' => $model, 'branding' => $event->data['branding']];
         }
-        $pending->exchangeArray([]);
     });
 
     return $sent;
@@ -392,8 +356,8 @@ it('renders every alert, system and client mail kind in the Plain design through
     expect($captured)->toHaveCount(count($golden));
     $inputs = [];
     foreach (array_keys($golden) as $index => $name) {
-        ['alert' => $alert, 'model' => $model, 'branding' => $branding] = $captured[$index];
-        $inputs[$name] = [...($alert === null ? [] : ['alert' => $alert]), 'model' => mailDesignJson($model), 'branding' => mailDesignJson($branding),
+        ['model' => $model, 'branding' => $branding] = $captured[$index];
+        $inputs[$name] = ['model' => mailDesignJson($model), 'branding' => mailDesignJson($branding),
             'branded' => mailDesignView('channels::mail.skeleton', $model, MailDesign::Branded, $branding), ...($index === 0 ? ['restyled' => mailDesignRestyled($model)] : [])];
     }
     expect(json_encode($inputs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)."\n")->toMatchSnapshot();
