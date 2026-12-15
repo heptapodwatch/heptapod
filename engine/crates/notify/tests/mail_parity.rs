@@ -2,7 +2,10 @@
 //! test holds, per mail, the model (and for an alert built from its mail context the AlertMailBuilder input) plus the
 //! same model's Branded HTML; the first mail also carries an operator branding with every branding branch.
 
-use heptapod_notify::mail::{MailBranding, MailDesign, MailModel, render};
+use heptapod_notify::mail::{
+    AlertMailInput, MailAttachment, MailBranding, MailConfig, MailDesign, MailEnvelope, MailFrom,
+    MailModel, MailTransport, Translator, build_alert_mail, compose, limits, render, send,
+};
 use serde_json::Value;
 
 const SNAPSHOTS: &str = concat!(
@@ -140,4 +143,161 @@ fn renders_every_mail_kind_branded_in_english() {
 #[test]
 fn renders_every_mail_kind_branded_in_german() {
     assert_renders_branded_html("de");
+}
+
+/// The golden's id normalisation for the incident id the snapshot fixes at 1: `#1` after a space or slash.
+fn normalise_ids(value: &mut Value) {
+    match value {
+        Value::String(text) => {
+            let pattern = regex::Regex::new(r"([ /])#[1-9][0-9]*\b").unwrap();
+            *text = pattern.replace_all(text, "${1}#{id}").into_owned();
+        }
+        Value::Array(items) => items.iter_mut().for_each(normalise_ids),
+        Value::Object(map) => map.values_mut().for_each(normalise_ids),
+        _ => {}
+    }
+}
+
+fn assert_builds_alert_models(locale: &str) {
+    let lang = Translator::load(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.."
+    )))
+    .unwrap();
+    let mut built = Vec::new();
+    for (name, input) in inputs(locale) {
+        let Some(alert) = input.get("alert") else {
+            continue;
+        };
+        let alert: AlertMailInput = serde_json::from_value(alert.clone()).unwrap();
+        let mail = limits::automatic(build_alert_mail(&alert, &lang).unwrap());
+        let mut actual = serde_json::to_value(&mail).unwrap();
+        normalise_ids(&mut actual);
+        assert_eq!(actual, input["model"], "{locale} {name} model");
+        built.push(name);
+    }
+    assert_eq!(built, ["alert opened", "recovery"]);
+}
+
+#[test]
+fn builds_the_uptime_alert_models_in_english() {
+    assert_builds_alert_models("en");
+}
+
+#[test]
+fn builds_the_uptime_alert_models_in_german() {
+    assert_builds_alert_models("de");
+}
+
+fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    let pairs: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+    move |key| {
+        pairs
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+    }
+}
+
+#[test]
+fn reads_the_transport_from_the_mail_settings_the_app_reads() {
+    use heptapod_notify::mail::transport::SmtpSettings;
+
+    let fresh = MailConfig::from_env(env_of(&[])).unwrap();
+    assert_eq!(fresh.transport, MailTransport::Log);
+    assert_eq!(
+        (fresh.from.address.as_str(), fresh.from.name.as_str()),
+        ("hello@example.com", "Heptapod")
+    );
+
+    let starttls = MailConfig::from_env(env_of(&[
+        ("MAIL_MAILER", "smtp"),
+        ("MAIL_SCHEME", "null"),
+        ("MAIL_HOST", "smtp.example.test"),
+        ("MAIL_PORT", "587"),
+        ("MAIL_USERNAME", "ops"),
+        ("MAIL_PASSWORD", "secret"),
+        ("APP_URL", "https://monitor.example.test/"),
+    ]))
+    .unwrap();
+    assert_eq!(
+        starttls.transport,
+        MailTransport::Smtp(SmtpSettings {
+            implicit_tls: false,
+            host: "smtp.example.test".to_owned(),
+            port: 587,
+            username: Some("ops".to_owned()),
+            password: Some("secret".to_owned()),
+            ehlo_domain: "monitor.example.test".to_owned(),
+        })
+    );
+    let implicit =
+        MailConfig::from_env(env_of(&[("MAIL_MAILER", "smtp"), ("MAIL_SCHEME", "smtps")])).unwrap();
+    assert!(matches!(
+        implicit.transport,
+        MailTransport::Smtp(SmtpSettings {
+            implicit_tls: true,
+            port: 2525,
+            ..
+        })
+    ));
+
+    for refused in [
+        vec![("MAIL_MAILER", "failover")],
+        vec![("MAIL_MAILER", "smtp"), ("MAIL_URL", "smtp://u:p@h:25")],
+        vec![("MAIL_MAILER", "smtp"), ("MAIL_SCHEME", "http")],
+    ] {
+        assert!(
+            MailConfig::from_env(env_of(&refused)).is_err(),
+            "{refused:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn composes_branded_mail_with_inline_images_and_logs_it_redacted() {
+    let input = &inputs("en")["client findings with CSV"];
+    let mut model = model(input);
+    model.design = MailDesign::Branded;
+    model.footer_why =
+        "Reset: https://monitor.example.test/reset-password/abc123?email=x".to_owned();
+    let mail = render(&model, &branding(&input["branding"])).unwrap();
+    let from = MailFrom {
+        address: "hello@example.com".to_owned(),
+        name: "Heptapod".to_owned(),
+    };
+    let envelope = MailEnvelope {
+        to: "office@client.test".to_owned(),
+        reply_to: Some(("anna@studio.test".to_owned(), "Anna Berger".to_owned())),
+        sender_name: Some("Golden Ops".to_owned()),
+    };
+    let csv = MailAttachment {
+        filename: "broken-links.csv".to_owned(),
+        mime: "text/csv".to_owned(),
+        bytes: b"url,status\n".to_vec(),
+    };
+    let message = compose(&mail, &envelope, &from, &[csv]).unwrap();
+    let raw = String::from_utf8(message.formatted()).unwrap();
+    for expected in [
+        "From: \"Golden Ops\" <hello@example.com>",
+        "Reply-To: \"Anna Berger\" <anna@studio.test>",
+        "To: office@client.test",
+        "Content-Type: multipart/mixed;",
+        "Content-Type: multipart/alternative;",
+        "Content-Type: multipart/related;",
+        "Content-ID: <lockup@heptapod>",
+        "Content-Disposition: attachment; filename=\"broken-links.csv\"",
+    ] {
+        assert!(raw.contains(expected), "{expected} missing in\n{raw}");
+    }
+
+    let sent = send(&MailTransport::Log, message).await.unwrap();
+    assert!(sent.logged);
+    assert!(!sent.message_id.is_empty());
+    let logged = heptapod_notify::mail::transport::redact_capabilities(&raw).unwrap();
+    assert!(!logged.contains("abc123") && logged.contains("/reset-password/[redacted]"));
+    assert!(logged.ends_with("--type=invite|reset"));
 }
