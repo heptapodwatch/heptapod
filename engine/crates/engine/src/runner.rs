@@ -78,6 +78,8 @@ struct EngineRuntime {
     runner: Arc<CheckRunner>,
     clock: Arc<dyn Clock>,
     maintenance: MaintenanceFlag,
+    deliveries: Arc<crate::notify::DeliverySender>,
+    live: LiveSignalPublisher,
 }
 
 /// Reads `php artisan down`, as the PHP queue workers do: no new work while the app is down.
@@ -169,6 +171,12 @@ async fn build_runtime(
         },
     ));
 
+    let deliveries = Arc::new(crate::notify::DeliverySender::new(
+        pool.clone(),
+        encrypter.clone(),
+        http_client.clone(),
+    ));
+
     let uptime = Arc::new(UptimeCheck::new(
         http_client.clone(),
         Some(tls_fetcher.clone()),
@@ -191,7 +199,7 @@ async fn build_runtime(
         encrypter,
         env.redis.clone(),
         crawl_runtime,
-        live,
+        live.clone(),
         claim_service.clone(),
         recorder,
         http_client,
@@ -212,6 +220,8 @@ async fn build_runtime(
             redis: env.redis.clone(),
             conn: tokio::sync::Mutex::new(None),
         },
+        deliveries,
+        live,
     })
 }
 
@@ -293,6 +303,20 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
         crate::scheduler_watch::run_scheduler_watch(watch_redis, watch_shutdown).await;
     });
 
+    let approved = Arc::new(Notify::new());
+    let decide_handle = tokio::spawn(crate::notify::run_decide_loop(
+        env.redis.clone(),
+        approved.clone(),
+        shutdown_rx.clone(),
+    ));
+    let send_handle = tokio::spawn(crate::notify::run_send_loop(
+        runtime.deliveries.clone(),
+        runtime.live.clone(),
+        env.redis.clone(),
+        approved,
+        shutdown_rx.clone(),
+    ));
+
     let mut tasks: JoinSet<()> = JoinSet::new();
     let mut tick_interval =
         tokio::time::interval(StdDuration::from_secs(DISPATCH_INTERVAL_SECONDS));
@@ -353,8 +377,13 @@ pub async fn run_daemon(env: EngineEnv, cfg: DaemonConfig) -> Result<()> {
 
     let _ = shutdown_tx.send(true);
     listener_handle.abort();
-    // A fallback evaluation in flight is killed with its process; the scheduler or the next engine start repeats it.
+    // A fallback evaluation or decide run in flight is killed with its process; the scheduler or the next engine start
+    // repeats it. Sends in flight finish and record their outcomes.
     scheduler_watch_handle.abort();
+    decide_handle.abort();
+    if let Err(err) = send_handle.await {
+        tracing::error!(error = %err, "notification send loop panicked");
+    }
     if let Some(handle) = maintenance_handle {
         let _ = handle.await;
     }

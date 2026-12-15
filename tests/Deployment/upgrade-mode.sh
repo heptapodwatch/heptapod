@@ -70,9 +70,9 @@ if [ "$1" = compose ]; then
             if [ "${STUB_WORKER_STATES:-running}" = fatal ]; then
                 calls=$(($(cat worker-status-calls 2>/dev/null || echo 0) + 1)); echo "$calls" > worker-status-calls
                 if [ "$calls" = 1 ]; then state=STARTING; else state=FATAL; fi
-                printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:delivery-0 %s Exited too quickly\n' "$state"; exit 3
+                printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:icons-reports-0 %s Exited too quickly\n' "$state"; exit 3
             fi
-            printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:delivery-0 RUNNING pid 10, uptime 0:00:05\n' ;;
+            printf 'fatal-exit RUNNING pid 9, uptime 0:00:05\nworkers:icons-reports-0 RUNNING pid 10, uptime 0:00:05\n' ;;
     esac
 fi
 SH

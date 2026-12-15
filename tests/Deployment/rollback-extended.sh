@@ -68,9 +68,9 @@ $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::cl
 $id=Illuminate\Support\Facades\DB::table("sites")->insertGetId(["client_id"=>Illuminate\Support\Facades\DB::table("clients")->where("is_internal",true)->value("id"),"url"=>"http://app:8080","badge_id"=>Illuminate\Support\Str::uuid()->toString()]);
 Illuminate\Support\Facades\DB::table("checks")->insert(["site_id"=>$id,"type"=>"uptime","failure_threshold"=>2,"enabled"=>true,"interval_seconds"=>60,"next_run_at"=>now()->subMinute()]);
 $payload=json_encode(["uuid"=>Illuminate\Support\Str::uuid()->toString(),"displayName"=>"OpsMaintenanceSentinel","job"=>"Illuminate\\Queue\\CallQueuedHandler@call","maxTries"=>1,"timeout"=>5,"data"=>["commandName"=>"stdClass","command"=>serialize(new stdClass)]],JSON_THROW_ON_ERROR);
-Illuminate\Support\Facades\Queue::connection("redis")->pushRaw($payload,"notifications");
+Illuminate\Support\Facades\Queue::connection("redis")->pushRaw($payload,"reports");
 $uuid=json_decode($payload,true,512,JSON_THROW_ON_ERROR)["uuid"];
-$queued=Illuminate\Support\Facades\Redis::connection()->lrange("queues:notifications",0,-1);
+$queued=Illuminate\Support\Facades\Redis::connection()->lrange("queues:reports",0,-1);
 $matches=array_values(array_filter($queued,fn($entry)=>json_decode($entry,true,512,JSON_THROW_ON_ERROR)["uuid"]===$uuid));
 if (count($matches)!==1) { throw new RuntimeException("Sentinel was not queued before writers started"); }
 file_put_contents("/app/storage/app/ops-sentinel-payload",$matches[0]);
@@ -88,7 +88,7 @@ dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$
 dc exec -T app php -r '
 require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $payload=file_get_contents("/app/storage/app/ops-sentinel-payload");
-$pending=Illuminate\Support\Facades\Redis::connection()->lrange("queues:notifications",0,-1);
+$pending=Illuminate\Support\Facades\Redis::connection()->lrange("queues:reports",0,-1);
 if (!in_array($payload,$pending,true)) { throw new RuntimeException("Maintenance sentinel was processed"); }
 echo "pending=".count($pending)."; failed_jobs=".Illuminate\Support\Facades\DB::table("failed_jobs")->count()."; maintenance=".($a->isDownForMaintenance()?"on":"off").PHP_EOL;
 ' > "$evidence/writer-fence-counters.log"
@@ -105,7 +105,7 @@ cat "$evidence/writer-fence-counters.log"
 dc exec -T app php -r '
 require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $payload=file_get_contents("/app/storage/app/ops-sentinel-payload");
-if (Illuminate\Support\Facades\Redis::connection()->lrem("queues:notifications",1,$payload)!==1) { throw new RuntimeException("Sentinel missing"); }
+if (Illuminate\Support\Facades\Redis::connection()->lrem("queues:reports",1,$payload)!==1) { throw new RuntimeException("Sentinel missing"); }
 Illuminate\Support\Facades\DB::table("checks")->update(["enabled"=>false]);
 '
 sed 's/:writer-failure.yaml//' .env.prod > fixed.env

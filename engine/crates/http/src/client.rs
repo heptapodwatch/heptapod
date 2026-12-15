@@ -149,6 +149,9 @@ pub struct FetchRequest {
     pub with_certificate_info: bool,
     pub public_targets_only: bool,
     pub refusal_is_finding: bool,
+    /// Send the public request profile's Accept and Accept-Language beside its User-Agent. A notification delivery sends
+    /// the User-Agent alone, as PHP's `GuardedDeliveryHttp`.
+    pub public_profile: bool,
 }
 
 impl fmt::Debug for FetchRequest {
@@ -182,6 +185,7 @@ impl FetchRequest {
             with_certificate_info: false,
             public_targets_only: false,
             refusal_is_finding: false,
+            public_profile: true,
         }
     }
 
@@ -257,6 +261,11 @@ impl FetchRequest {
 
     pub fn refusal_is_finding(mut self, enabled: bool) -> Self {
         self.refusal_is_finding = enabled;
+        self
+    }
+
+    pub fn public_profile(mut self, enabled: bool) -> Self {
+        self.public_profile = enabled;
         self
     }
 
@@ -717,6 +726,7 @@ impl GuardedHttpClient {
 
         let request_headers = build_hop_headers(
             &hop.request.headers,
+            hop.request.public_profile,
             &self.config.version,
             &authority,
             hop.stripped,
@@ -1380,6 +1390,7 @@ fn request_target(url: &Url) -> String {
 
 fn build_hop_headers(
     configured: &[(String, Vec<String>)],
+    public_profile: bool,
     version: &str,
     authority: &str,
     stripped: bool,
@@ -1387,12 +1398,13 @@ fn build_hop_headers(
 ) -> Vec<(String, String)> {
     let mut out = Vec::new();
     out.push(("Host".to_owned(), authority.to_owned()));
+    let profile = PublicRequestProfile::headers(version)
+        .into_iter()
+        .filter(|(name, _)| public_profile || name == "User-Agent");
 
     if stripped {
         // Off-origin hops get only the app-owned public profile, never configured headers.
-        for (name, value) in PublicRequestProfile::headers(version) {
-            out.push((name, value));
-        }
+        out.extend(profile);
         return out;
     }
 
@@ -1402,7 +1414,7 @@ fn build_hop_headers(
         }
     }
 
-    for (name, value) in PublicRequestProfile::headers(version) {
+    for (name, value) in profile {
         if !configured
             .iter()
             .any(|(k, _)| k.eq_ignore_ascii_case(&name))

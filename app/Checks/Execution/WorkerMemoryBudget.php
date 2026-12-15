@@ -10,8 +10,8 @@ use InvalidArgumentException;
  * Memory budget of the worker container for its fixed pools: supervisord plus every queue:work process.
  *
  * Measured on the production image (2026-12-01): the idle worker cgroup charges 64 MiB per queue worker; a fresh worker
- * starts at about 54 MiB. Delivery jobs add at most 20 MiB above idle (2026-10-20). The crawl limit and the recording
- * reserve size RunCheck, the PHP check parity reference that tests run; no worker runs checks.
+ * starts at about 54 MiB. The crawl limit and the recording reserve size RunCheck, the PHP check parity reference that tests
+ * run; no worker runs checks or sends notifications (the engine does, and PHP's short-lived runs send System alerts).
  */
 final class WorkerMemoryBudget
 {

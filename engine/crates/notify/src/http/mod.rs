@@ -10,6 +10,7 @@
 //!   logs, like its headers and body.
 
 mod php;
+pub mod response;
 mod slack;
 
 use crate::rendered::{AlertCause, RenderError, RenderedAlert};

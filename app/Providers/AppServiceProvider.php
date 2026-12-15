@@ -43,6 +43,7 @@ use Heptapod\Contracts\Mail\MailBrandingSource;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\MailCanaryAddress;
 use Heptapod\Contracts\MonitorOutageGuard;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\OhDear\OhDearClientFactory;
 use Heptapod\Contracts\PublicSuffixList;
@@ -54,6 +55,7 @@ use Heptapod\Contracts\SiteDirectory;
 use Heptapod\Contracts\Sleeper;
 use Heptapod\Enums\Capability;
 use Heptapod\Events\LiveSignal;
+use Heptapod\Events\Notifications\EngineDeliveryHandOff;
 use Heptapod\Events\Notifications\NotificationEventTypes;
 use Heptapod\Events\OutboxRecorded;
 use Heptapod\Http\ErrorResponses;
@@ -66,7 +68,6 @@ use Heptapod\Http\Outbound\NativeTargetResolver;
 use Heptapod\Http\Outbound\SameSitePolicy;
 use Heptapod\Http\RequestListPaging;
 use Heptapod\Jobs\BroadcastLiveSignal;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Live\LiveChannels;
 use Heptapod\Live\ReverbConnectionTerminator;
 use Heptapod\Mail\CapabilityRedactingMailLogger;
@@ -169,6 +170,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DatabaseClock::class, PostgresDatabaseClock::class);
         $this->app->bind(MonotonicClock::class, SystemMonotonicClock::class);
         $this->app->bind(Sleeper::class, SystemSleeper::class);
+        $this->app->bind(DeliveryHandOff::class, EngineDeliveryHandOff::class);
         $this->app->scoped(GenericSiteIcons::class);
         // Alert keys depend on the installed registry and config for this request only.
         $this->app->singleton(PublicSuffixList::class, BundledPublicSuffixList::class);
@@ -260,7 +262,7 @@ class AppServiceProvider extends ServiceProvider
             $event = OutboxEvent::query()->find($recorded->eventId);
             // A site can be deleted in the recording transaction; its wake-up outlives the cascaded event.
             if ($event !== null && app(NotificationEventTypes::class)->key($event) !== null) {
-                DispatchNotifications::dispatch()->afterCommit();
+                DB::afterCommit(static fn () => app(DeliveryHandOff::class)->wake());
             }
         });
         RateLimiter::for('api-entry', fn (Request $request): Limit => Limit::perMinute(60)->by($request->ip()));

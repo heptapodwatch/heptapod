@@ -144,11 +144,14 @@ for cold in 1; do
         echo 'A host mount the host agent can reach is writable in it' >&2; exit 1
     fi
     echo "PASS: the host agent reports host $host over the unpublished internal listener on its egress-free network, without an operator step or instance secrets, its token 0640 and the host's / read-only throughout"
-    # The engine role runs no PHP; it claims and runs every check.
-    engine_processes=$(dc exec -T engine sh -c 'cat /proc/[0-9]*/comm')
-    printf '%s\n' "$engine_processes" | grep -qx heptapod-engine
-    if printf '%s\n' "$engine_processes" | grep -q '^php'; then echo 'The engine role started PHP' >&2; exit 1; fi
-    echo 'PASS: the engine runs no PHP process while the scheduler ticks'
+    # The engine role keeps no PHP resident: it runs every check and sends notifications; only its short-lived decide and
+    # fallback evaluation runs start PHP. A process can exit between the glob and the read.
+    engine_processes=$(dc exec -T engine sh -c 'for process in /proc/[0-9]*; do tr "\000" " " 2>/dev/null < "$process/cmdline" && echo || true; done')
+    printf '%s\n' "$engine_processes" | grep -q '^heptapod-engine run'
+    if printf '%s\n' "$engine_processes" | grep '^php' | grep -vqE 'artisan heptapod:(dispatch-notifications --once|evaluate-system-issues --fallback)'; then
+        echo 'The engine role keeps PHP resident' >&2; exit 1
+    fi
+    echo 'PASS: the engine keeps no PHP process resident while the scheduler ticks'
     assert_worker_cli_cache worker
     assert_worker_cli_cache scheduler
     # The engine's fallback evaluation inherits the engine's environment.
@@ -199,13 +202,13 @@ printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' >> "$upgrade_root/.env.pr
 cp compose.prod.yaml .env.prod.example "$upgrade_root/"
 # An explicit undersized WORKER_MEMORY_LIMIT refuses through the real candidate image before maintenance and migrations.
 cp "$upgrade_root/.env.prod" "$upgrade_root/sized.env"
-printf 'WORKER_MEMORY_LIMIT=320m\n' >> "$upgrade_root/.env.prod"
+printf 'WORKER_MEMORY_LIMIT=256m\n' >> "$upgrade_root/.env.prod"
 cp "$upgrade_root/.env.prod" "$upgrade_root/undersized.env"
 if COMPOSE_FILE="$root/compose.prod.yaml:$root/tests/Deployment/ops.yaml" sh "$upgrade_root/scripts/upgrade.sh" > "$upgrade_root/undersized-upgrade.log" 2>&1; then
     cat "$upgrade_root/undersized-upgrade.log" >&2; echo 'Undersized worker cap was accepted' >&2; exit 1
 fi
 cat "$upgrade_root/undersized-upgrade.log"
-grep -q 'WORKER_MEMORY_LIMIT is 320m; the worker pools need at least 400m' "$upgrade_root/undersized-upgrade.log"
+grep -q 'WORKER_MEMORY_LIMIT is 256m; the worker pools need at least 320m' "$upgrade_root/undersized-upgrade.log"
 grep -q 'Upgrade aborted before maintenance; old stack untouched.' "$upgrade_root/undersized-upgrade.log"
 cmp "$upgrade_root/undersized.env" "$upgrade_root/.env.prod"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: monitor.example.com' "http://localhost:${OPS_PORT:-10680}/login")" = 200 ]
@@ -252,7 +255,8 @@ echo 'PASS: upgrade entry point sets shared maintenance, HTTP 503, independent S
 # The upgraded stack runs no PHP check pool, and the engine heartbeats every check type.
 dc exec -T worker supervisorctl -c /app/docker/prod/supervisord.conf status > "$upgrade_root/engine-default.status" || true
 cat "$upgrade_root/engine-default.status"
-grep -q '^workers:delivery-0  *RUNNING' "$upgrade_root/engine-default.status"
+grep -q '^workers:icons-reports-0  *RUNNING' "$upgrade_root/engine-default.status"
+if grep -q 'delivery' "$upgrade_root/engine-default.status"; then echo 'The worker runs the former delivery pool' >&2; exit 1; fi
 if grep -q 'checks-' "$upgrade_root/engine-default.status"; then echo 'The worker runs a PHP check pool' >&2; exit 1; fi
 engine_types=uptime,performance,certificate_health,broken_links,mixed_content,dns,domain,lighthouse,cron,application_health,sitemap,mail_delivery
 engine_types=$(printf '%s\n' "$engine_types" | tr ',' '\n' | sort | paste -sd, -)
@@ -298,14 +302,14 @@ for attempt in $(seq 1 90); do
     sleep 1
 done
 cat "$upgrade_root/all-in-one.status"
-for program in delivery-0 icons-reports-0 broadcasts-0 scheduler; do
+for program in icons-reports-0 broadcasts-0 scheduler; do
     grep -q "^workers:$program  *RUNNING" "$upgrade_root/all-in-one.status"
 done
-old_pid=$(docker exec "$worker" pgrep -f 'artisan queue:work redis --name=delivery ')
+old_pid=$(docker exec "$worker" pgrep -f 'artisan queue:work redis --name=icons-reports ')
 # queue:restart makes every worker exit zero after its current job; supervisord must start them again.
 docker exec "$worker" php artisan queue:restart
 for attempt in $(seq 1 90); do
-    new_pid=$(docker exec "$worker" pgrep -f 'artisan queue:work redis --name=delivery ' || true)
+    new_pid=$(docker exec "$worker" pgrep -f 'artisan queue:work redis --name=icons-reports ' || true)
     if [ -n "$new_pid" ] && [ "$new_pid" != "$old_pid" ]; then break; fi
     sleep 1
 done
@@ -341,14 +345,14 @@ run_standalone() {
     # json-file is the Docker default; Podman's journald default can drop the burst of lines the FATAL proofs read back.
     docker run -d --name "$standalone" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=1800m --memory-swap=1800m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$@"
 }
-# The consolidated role budgets its scheduler too; the worker service's 400m does not fit this role.
+# The consolidated role budgets its scheduler too; the worker service's 320m does not fit this role.
 # Detached plus docker wait: an attached run waits for Podman's exit event, which a rate-limited journal can drop.
-docker run -d --name "$standalone-undersized" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=400m --memory-swap=400m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > /dev/null
+docker run -d --name "$standalone-undersized" --log-driver json-file --network "${COMPOSE_PROJECT_NAME}_backend" --read-only --tmpfs /tmp:mode=1777 --memory=320m --memory-swap=320m --cap-drop=ALL --security-opt no-new-privileges --env-file "$upgrade_root/worker.env" "$APP_IMAGE" > /dev/null
 docker wait "$standalone-undersized" > /dev/null
 docker logs "$standalone-undersized" > "$upgrade_root/undersized-worker.log" 2>&1
 cat "$upgrade_root/undersized-worker.log"
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$standalone-undersized")" = 1 ]
-grep -q 'WORKER_MEMORY_LIMIT is 400m; the worker pools need at least 480m' "$upgrade_root/undersized-worker.log"
+grep -q 'WORKER_MEMORY_LIMIT is 320m; the worker pools need at least 400m' "$upgrade_root/undersized-worker.log"
 if grep -qi 'supervisord started' "$upgrade_root/undersized-worker.log"; then echo 'Undersized consolidated worker started supervisord' >&2; exit 1; fi
 docker rm "$standalone-undersized"
 echo 'PASS: undersized consolidated worker refuses before supervisord starts'
@@ -361,7 +365,7 @@ docker exec "$worker" test ! -f /tmp/heptapod/fatal
 docker stop -t 375 "$worker"
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$worker")" = 0 ]
 docker logs "$worker" > "$upgrade_root/standalone-stop.log" 2>&1
-grep -q 'stopped: delivery-0' "$upgrade_root/standalone-stop.log"
+grep -q 'stopped: icons-reports-0' "$upgrade_root/standalone-stop.log"
 grep -q 'stopped: scheduler' "$upgrade_root/standalone-stop.log"
 docker rm "$worker"
 echo 'PASS: standalone image without --init stops gracefully with exit0 and no fatal marker'
@@ -374,7 +378,7 @@ SH
 # The entrypoint still renders /tmp/heptapod/workers.conf; this supervisord.conf includes the fixture programs instead.
 sed 's|^files=/tmp/heptapod/workers.conf$|files=/tmp/fixture-workers.conf|' "$upgrade_root/supervisord.conf" > "$upgrade_root/fixture-supervisord.conf"
 grep -qx 'files=/tmp/fixture-workers.conf' "$upgrade_root/fixture-supervisord.conf"
-sed -e 's|^command=php /app/artisan queue:work redis --name=delivery .*|command=sh /tmp/delayed-drain.sh|' -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
+sed -e 's|^command=php /app/artisan queue:work redis-broadcasts --name=broadcasts .*|command=sh /tmp/delayed-drain.sh|' -e 's|^command=.* queue:work .*|command=sleep 3600|' -e 's|^command=sh /app/docker/prod/scheduler.sh$|command=sh /tmp/delayed-drain.sh|' "$upgrade_root/workers.conf" > "$upgrade_root/delayed.conf"
 [ "$(grep -c '^command=sh /tmp/delayed-drain.sh$' "$upgrade_root/delayed.conf")" = 2 ]
 sed '/^\[group:workers\]/,$d' "$upgrade_root/delayed.conf" > "$upgrade_root/sequential.conf"
 fixture_programs() {

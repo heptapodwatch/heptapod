@@ -1,0 +1,943 @@
+{
+    "timestamp": 1793351700,
+    "multipart_boundary": "heptapod-engine-parity-boundary",
+    "requests": [
+        {
+            "channel": "slack",
+            "payload": {
+                "transport": "http",
+                "channel": "slack",
+                "config": {
+                    "token": "xoxb-parity-token",
+                    "channel": "C123"
+                },
+                "destination_id": 9201,
+                "idempotency_key": "9105:9201",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "xoxb-parity-token"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://slack.com/api/chat.postMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer xoxb-parity-token"
+                    ]
+                ],
+                "body": "{\"channel\":\"C123\",\"text\":\"Parity shop is down\\nThe check is failing.\\nCheck: Uptime\\nSite: <https:\\/\\/shop.parity.example\\/|shop.parity.example>\\nSince: Oct 30, 2026 9:10 AM UTC\\n<http:\\/\\/monitor.example.test\\/incidents\\/9104|Open incident>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"Parity shop is down\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"The check is failing.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Check*\\nUptime\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Site*\\n<https:\\/\\/shop.parity.example\\/|shop.parity.example>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Since*\\nOct 30, 2026 9:10 AM UTC\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<http:\\/\\/monitor.example.test\\/incidents\\/9104|Open incident>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Parity Monitor\"}]}],\"unfurl_links\":false,\"unfurl_media\":false,\"parse\":\"none\"}"
+            }
+        },
+        {
+            "channel": "slackWebhook",
+            "payload": {
+                "transport": "http",
+                "channel": "slackWebhook",
+                "config": {
+                    "url": "https://hooks.slack.example/services/T0/B0/parity-secret"
+                },
+                "destination_id": 9202,
+                "idempotency_key": "9105:9202",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "https://hooks.slack.example/services/T0/B0/parity-secret"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://hooks.slack.example/services/T0/B0/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"text\":\"Parity shop is down\\nThe check is failing.\\nCheck: Uptime\\nSite: <https:\\/\\/shop.parity.example\\/|shop.parity.example>\\nSince: Oct 30, 2026 9:10 AM UTC\\n<http:\\/\\/monitor.example.test\\/incidents\\/9104|Open incident>\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"Parity shop is down\"}},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"The check is failing.\",\"verbatim\":true},\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Check*\\nUptime\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Site*\\n<https:\\/\\/shop.parity.example\\/|shop.parity.example>\",\"verbatim\":true},{\"type\":\"mrkdwn\",\"text\":\"*Since*\\nOct 30, 2026 9:10 AM UTC\",\"verbatim\":true}]},{\"type\":\"section\",\"text\":{\"type\":\"mrkdwn\",\"text\":\"<http:\\/\\/monitor.example.test\\/incidents\\/9104|Open incident>\",\"verbatim\":true}},{\"type\":\"context\",\"elements\":[{\"type\":\"plain_text\",\"text\":\"Parity Monitor\"}]}],\"unfurl_links\":false,\"unfurl_media\":false}"
+            }
+        },
+        {
+            "channel": "discord",
+            "payload": {
+                "transport": "http",
+                "channel": "discord",
+                "config": {
+                    "token": "parity-bot-token",
+                    "channel": "123"
+                },
+                "destination_id": 9203,
+                "idempotency_key": "9105:9203",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "parity-bot-token"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/channels/123/messages",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bot parity-bot-token"
+                    ]
+                ],
+                "body": "{\"content\":\"\",\"embeds\":[{\"title\":\"Parity shop is down\",\"description\":\"The check is failing.\\nCheck: Uptime\\nSite: https:\\/\\/shop.parity.example\\/\\nSince: Oct 30, 2026 9:10 AM UTC\",\"url\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\",\"timestamp\":\"2026-10-30T09:10:00+00:00\"}],\"nonce\":\"64d505a0d071af5fbffd7354\",\"enforce_nonce\":true,\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
+            "channel": "discordWebhook",
+            "payload": {
+                "transport": "http",
+                "channel": "discordWebhook",
+                "config": {
+                    "url": "https://discord.com/api/webhooks/123456789/parity-secret"
+                },
+                "destination_id": 9204,
+                "idempotency_key": "9105:9204",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "https://discord.com/api/webhooks/123456789/parity-secret"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://discord.com/api/webhooks/123456789/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"embeds\":[{\"title\":\"Parity shop is down\",\"description\":\"The check is failing.\\nCheck: Uptime\\nSite: https:\\/\\/shop.parity.example\\/\\nSince: Oct 30, 2026 9:10 AM UTC\",\"url\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\",\"timestamp\":\"2026-10-30T09:10:00+00:00\"}],\"allowed_mentions\":{\"parse\":[]}}"
+            }
+        },
+        {
+            "channel": "googleChat",
+            "payload": {
+                "transport": "http",
+                "channel": "googleChat",
+                "config": {
+                    "url": "https://chat.googleapis.com/v1/spaces/AAA/messages?key=parity-key&token=parity-token"
+                },
+                "destination_id": 9205,
+                "idempotency_key": "9105:9205",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "https://chat.googleapis.com/v1/spaces/AAA/messages?key=parity-key&token=parity-token"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://chat.googleapis.com/v1/spaces/AAA/messages?key=parity-key&token=parity-token",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"cardsV2\":[{\"cardId\":\"heptapod-alert\",\"card\":{\"header\":{\"title\":\"Parity shop is down\"},\"sections\":[{\"widgets\":[{\"textParagraph\":{\"text\":\"The check is failing.<br>\\nCheck: Uptime<br>\\nSite: https:\\/\\/shop.parity.example\\/<br>\\nSince: Oct 30, 2026 9:10 AM UTC\"}},{\"buttonList\":{\"buttons\":[{\"text\":\"View details\",\"onClick\":{\"openLink\":{\"url\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\"}}}]}}]}]}}]}"
+            }
+        },
+        {
+            "channel": "microsoftTeams",
+            "payload": {
+                "transport": "http",
+                "channel": "microsoftTeams",
+                "config": {
+                    "url": "https://teams.example/workflows/parity-secret"
+                },
+                "destination_id": 9206,
+                "idempotency_key": "9105:9206",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": true,
+                "secrets": [
+                    "https://teams.example/workflows/parity-secret"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://teams.example/workflows/parity-secret",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"type\":\"message\",\"attachments\":[{\"contentType\":\"application\\/vnd.microsoft.card.adaptive\",\"contentUrl\":null,\"content\":{\"$schema\":\"http:\\/\\/adaptivecards.io\\/schemas\\/adaptive-card.json\",\"type\":\"AdaptiveCard\",\"version\":\"1.5\",\"body\":[{\"type\":\"TextBlock\",\"wrap\":true,\"style\":\"heading\",\"text\":\"Parity shop is down\",\"weight\":\"bolder\",\"size\":\"large\"},{\"type\":\"TextBlock\",\"wrap\":true,\"text\":\"The check is failing.\\nCheck: Uptime\\nSite: https:\\/\\/shop.parity.example\\/\\nSince: Oct 30, 2026 9:10 AM UTC\"}],\"actions\":[{\"type\":\"Action.OpenUrl\",\"title\":\"View details\",\"url\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\"}]}}]}"
+            }
+        },
+        {
+            "channel": "ntfy",
+            "payload": {
+                "transport": "http",
+                "channel": "ntfy",
+                "config": {
+                    "token": "tk_parity",
+                    "topic": "parity-topic",
+                    "server": "https://ntfy.example"
+                },
+                "destination_id": 9207,
+                "idempotency_key": "9105:9207",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": true,
+                "secrets": [
+                    "tk_parity",
+                    "parity-topic"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://ntfy.example",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ],
+                    [
+                        "Authorization",
+                        "Bearer tk_parity"
+                    ]
+                ],
+                "body": "{\"topic\":\"parity-topic\",\"title\":\"Parity shop is down\",\"message\":\"The check is failing.\\nCheck: Uptime\\nSite: https:\\/\\/shop.parity.example\\/\\nSince: Oct 30, 2026 9:10 AM UTC\",\"click\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\"}"
+            }
+        },
+        {
+            "channel": "pushover",
+            "payload": {
+                "transport": "http",
+                "channel": "pushover",
+                "config": {
+                    "token": "parity-app-token",
+                    "user_key": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+                },
+                "destination_id": 9208,
+                "idempotency_key": "9105:9208",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "parity-app-token",
+                    "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://api.pushover.net/1/messages.json",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "multipart/form-data; boundary=heptapod-engine-parity-boundary"
+                    ]
+                ],
+                "body": "--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"token\"\r\nContent-Length: 16\r\n\r\nparity-app-token\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"user\"\r\nContent-Length: 30\r\n\r\nuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"title\"\r\nContent-Length: 19\r\n\r\nParity shop is down\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"message\"\r\nContent-Length: 102\r\n\r\nThe check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"url\"\r\nContent-Length: 42\r\n\r\nhttp://monitor.example.test/incidents/9104\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"url_title\"\r\nContent-Length: 12\r\n\r\nView details\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"html\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-engine-parity-boundary\r\nContent-Disposition: form-data; name=\"monospace\"\r\nContent-Length: 1\r\n\r\n0\r\n--heptapod-engine-parity-boundary--\r\n"
+            }
+        },
+        {
+            "channel": "telegram",
+            "payload": {
+                "transport": "http",
+                "channel": "telegram",
+                "config": {
+                    "token": "123:parity-bot",
+                    "chat_id": "-100123"
+                },
+                "destination_id": 9209,
+                "idempotency_key": "9105:9209",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "details_markdown": "The check is failing.\nCheck: Uptime\nSite: https://shop.parity.example/\nSince: Oct 30, 2026 9:10 AM UTC",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "Uptime",
+                    "check_line": "Check: Uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "123:parity-bot"
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://api.telegram.org/bot123:parity-bot/sendMessage",
+                "headers": [
+                    [
+                        "Content-Type",
+                        "application/x-www-form-urlencoded"
+                    ]
+                ],
+                "body": "text=Parity+shop+is+down%0AThe+check+is+failing.%0ACheck%3A+Uptime%0ASite%3A+https%3A%2F%2Fshop.parity.example%2F%0ASince%3A+Oct+30%2C+2026+9%3A10+AM+UTC%0Ahttp%3A%2F%2Fmonitor.example.test%2Fincidents%2F9104&chat_id=-100123"
+            }
+        },
+        {
+            "channel": "webhook",
+            "payload": {
+                "transport": "http",
+                "channel": "webhook",
+                "config": {
+                    "url": "https://receiver.example/hook?source=heptapod",
+                    "secret": "parity-webhook-secret",
+                    "headers": [
+                        {
+                            "name": "X-Receiver-Token",
+                            "value": "\treceiver-parity-value "
+                        }
+                    ]
+                },
+                "destination_id": 9210,
+                "idempotency_key": "9105:9210",
+                "alert": {
+                    "event_id": 9105,
+                    "severity": "down",
+                    "cause": "failed",
+                    "site_id": 9102,
+                    "site_label": "Parity shop",
+                    "site_url": "https://shop.parity.example/",
+                    "check_type": "uptime",
+                    "since": "2026-10-30T09:10:00+00:00",
+                    "downtime_seconds": null,
+                    "link": "http://monitor.example.test/incidents/9104",
+                    "is_test": false,
+                    "also_affected": [],
+                    "rechecking": [],
+                    "repositories": [],
+                    "server": null,
+                    "system": false,
+                    "instance_name": "Parity Monitor",
+                    "title": "Parity shop is down",
+                    "title_markdown": "Parity shop is down",
+                    "details": "The check is failing.\nCheck: uptime\nSite: https://shop.parity.example/\nSince: 2026-10-30T09:10:00+00:00",
+                    "details_markdown": "The check is failing.\nCheck: uptime\nSite: https://shop.parity.example/\nSince: 2026-10-30T09:10:00+00:00",
+                    "narrative": [
+                        "The check is failing."
+                    ],
+                    "headline": "Uptime: The check is failing.",
+                    "changes": [],
+                    "presentation_details": [],
+                    "check_name": "uptime",
+                    "check_line": "Check: uptime",
+                    "since_text": "Oct 30, 2026 9:10 AM UTC",
+                    "since_line": "Since: Oct 30, 2026 9:10 AM UTC",
+                    "duration": null,
+                    "duration_line": null,
+                    "labels": {
+                        "truncated": "… (shortened; view full details)",
+                        "view": "View details",
+                        "open_incident": "Open incident",
+                        "open_site": "Open site",
+                        "field_check": "Check",
+                        "field_site": "Site",
+                        "field_since": "Since",
+                        "field_duration": "Total downtime"
+                    }
+                },
+                "private_hosts": [],
+                "plain_http_private_only": false,
+                "secrets": [
+                    "https://receiver.example/hook?source=heptapod",
+                    "parity-webhook-secret",
+                    "\treceiver-parity-value "
+                ],
+                "diagnoses": {
+                    "dns_failed": "Not sent: the channel's DNS lookup failed. Check the host name and DNS configuration.",
+                    "needs_https": "Use an HTTPS address. Plain HTTP works only for hosts listed in HEPTAPOD_DELIVERY_PRIVATE_HOSTS.",
+                    "destination_refused": "Not sent: the channel's address resolves to a private, loopback, link-local or cloud metadata address, which is not allowed.",
+                    "destination_refused_address": "Not sent: the channel's address resolves to a non-public address (:address), which is not allowed."
+                }
+            },
+            "request": {
+                "method": "POST",
+                "url": "https://receiver.example/hook?source=heptapod",
+                "headers": [
+                    [
+                        "X-Receiver-Token",
+                        "receiver-parity-value"
+                    ],
+                    [
+                        "X-Heptapod-Timestamp",
+                        "1793351700"
+                    ],
+                    [
+                        "Signature",
+                        "87fd1f3c7e11b56ea28ab7995e0b154d8c84a148d70a13f6c2634f0572c21cd2"
+                    ],
+                    [
+                        "X-Heptapod-Delivery",
+                        "9105:9210"
+                    ],
+                    [
+                        "Idempotency-Key",
+                        "9105:9210"
+                    ],
+                    [
+                        "Content-Type",
+                        "application/json"
+                    ]
+                ],
+                "body": "{\"event_id\":9105,\"destination_id\":9210,\"severity\":\"down\",\"cause\":\"failed\",\"title\":\"Parity shop is down\",\"summary\":\"The check is failing.\\nCheck: uptime\\nSite: https:\\/\\/shop.parity.example\\/\\nSince: 2026-10-30T09:10:00+00:00\",\"headline\":\"Uptime: The check is failing.\",\"changes\":[],\"details\":[],\"site_id\":9102,\"site_label\":\"Parity shop\",\"site_url\":\"https:\\/\\/shop.parity.example\\/\",\"check_type\":\"uptime\",\"also_affected\":[],\"rechecking\":[],\"since\":\"2026-10-30T09:10:00+00:00\",\"downtime_seconds\":null,\"link\":\"http:\\/\\/monitor.example.test\\/incidents\\/9104\",\"is_test\":false,\"repositories\":[]}"
+            }
+        }
+    ],
+    "mail": {
+        "payload": {
+            "transport": "mail",
+            "model": {
+                "locale": "en",
+                "subject": "[Down] Parity shop — HTTP 503 since 09:10 UTC",
+                "preheader": "HTTP 503 Service Unavailable",
+                "headline": "Parity shop is down: HTTP 503 Service Unavailable.",
+                "footerWhy": "You receive this because Parity mail (ops@parity.example) gets outages.",
+                "instance": "Parity Monitor · monitor.example.test",
+                "tone": "down",
+                "lead": null,
+                "client": "Parity client",
+                "site": "Parity shop",
+                "chip": "Down",
+                "stateMeta": "since 09:10 UTC · #9104",
+                "blocks": [
+                    {
+                        "type": "table",
+                        "title": "Last attempt",
+                        "head": [
+                            "Time",
+                            "Result",
+                            "Response"
+                        ],
+                        "rows": [
+                            [
+                                {
+                                    "text": "09:11:00 UTC",
+                                    "mono": true,
+                                    "tone": null,
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                },
+                                {
+                                    "text": "HTTP 503 Service Unavailable",
+                                    "mono": true,
+                                    "tone": "down",
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                },
+                                {
+                                    "text": "No response",
+                                    "mono": true,
+                                    "tone": null,
+                                    "badge": null,
+                                    "keepOnOneLine": false,
+                                    "plainHtmlText": null,
+                                    "inlineCode": false
+                                }
+                            ]
+                        ],
+                        "more": null
+                    }
+                ],
+                "primary": {
+                    "label": "Open incident #9104",
+                    "url": "http://monitor.example.test/incidents/9104"
+                },
+                "secondary": {
+                    "label": "Open check",
+                    "url": "http://monitor.example.test/sites/9102/checks/9103"
+                },
+                "routingLabel": "Change notifications",
+                "routingUrl": "http://monitor.example.test/settings/alerts#team",
+                "avatarPng": null,
+                "avatarCid": null,
+                "avatarTile": {
+                    "text": "PC",
+                    "background": "#336699",
+                    "foreground": "#ffffff"
+                },
+                "design": "branded"
+            },
+            "branding": {
+                "senderName": null,
+                "accent": null,
+                "footer": null,
+                "logo": null,
+                "logoDark": null
+            },
+            "to": "ops@parity.example",
+            "reply_to": null,
+            "attachments": []
+        },
+        "subject": "[Down] Parity shop — HTTP 503 since 09:10 UTC",
+        "to": "ops@parity.example",
+        "from": "\"Heptapod\" <hello@example.com>",
+        "text": "Parity client · Parity shop\nParity shop is down: HTTP 503 Service Unavailable.\nDown · since 09:10 UTC · #9104\n\nLast attempt\nTime | Result | Response\n09:11:00 UTC | HTTP 503 Service Unavailable | No response\n\nOpen incident #9104: http://monitor.example.test/incidents/9104\nOpen check: http://monitor.example.test/sites/9102/checks/9103\n\nYou receive this because Parity mail (ops@parity.example) gets outages.\nChange notifications: http://monitor.example.test/settings/alerts#team\nParity Monitor · monitor.example.test\n",
+        "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light dark\"><meta name=\"supported-color-schemes\" content=\"light dark\"><title>[Down] Parity shop — HTTP 503 since 09:10 UTC</title>\n<style>\nbody{margin:0;padding:0}a{color:inherit}\n@media (max-width:480px){.px{padding-left:20px!important;padding-right:20px!important}.h1{font-size:19px!important;line-height:25px!important}}\n@media (prefers-color-scheme:dark){ .bg-bg{background:#0d1013!important}.bg-card{background:#13171b!important;border-color:#262c33!important}.bg-sunken{background:#0f1215!important;border-color:#1c2127!important}.bd-soft{border-color:#1c2127!important}.btn-primary{background:#e6e9ec!important}.btn-primary a{color:#0d1013!important}.c-bg{color:#0d1013!important}.chip-bg{color:#0d1013!important;border-color:#0d1013!important}.c-card{color:#13171b!important}.chip-card{color:#13171b!important;border-color:#13171b!important}.c-line{color:#262c33!important}.chip-line{color:#262c33!important;border-color:#262c33!important}.c-soft{color:#1c2127!important}.chip-soft{color:#1c2127!important;border-color:#1c2127!important}.c-sunken{color:#0f1215!important}.chip-sunken{color:#0f1215!important;border-color:#0f1215!important}.c-fg{color:#e6e9ec!important}.chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}.c-fg2{color:#a2abb4!important}.chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}.c-fg3{color:#848e99!important}.chip-fg3{color:#848e99!important;border-color:#848e99!important}.c-down{color:#e6574d!important}.chip-down{color:#e6574d!important;border-color:#e6574d!important}.c-warn{color:#dd8a43!important}.chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}.c-ok{color:#79ad95!important}.chip-ok{color:#79ad95!important;border-color:#79ad95!important}.c-info{color:#7f9fc0!important}.chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}.c-error{color:#8b96a1!important}.chip-error{color:#8b96a1!important;border-color:#8b96a1!important}.avatar-letter{background:#336699!important;color:#ffffff!important} }\n[data-ogsc] .bg-bg{background:#0d1013!important}[data-ogsc] .bg-card{background:#13171b!important;border-color:#262c33!important}[data-ogsc] .bg-sunken{background:#0f1215!important;border-color:#1c2127!important}[data-ogsc] .bd-soft{border-color:#1c2127!important}[data-ogsc] .btn-primary{background:#e6e9ec!important}[data-ogsc] .btn-primary a{color:#0d1013!important}[data-ogsc] .c-bg{color:#0d1013!important}[data-ogsc] .chip-bg{color:#0d1013!important;border-color:#0d1013!important}[data-ogsc] .c-card{color:#13171b!important}[data-ogsc] .chip-card{color:#13171b!important;border-color:#13171b!important}[data-ogsc] .c-line{color:#262c33!important}[data-ogsc] .chip-line{color:#262c33!important;border-color:#262c33!important}[data-ogsc] .c-soft{color:#1c2127!important}[data-ogsc] .chip-soft{color:#1c2127!important;border-color:#1c2127!important}[data-ogsc] .c-sunken{color:#0f1215!important}[data-ogsc] .chip-sunken{color:#0f1215!important;border-color:#0f1215!important}[data-ogsc] .c-fg{color:#e6e9ec!important}[data-ogsc] .chip-fg{color:#e6e9ec!important;border-color:#e6e9ec!important}[data-ogsc] .c-fg2{color:#a2abb4!important}[data-ogsc] .chip-fg2{color:#a2abb4!important;border-color:#a2abb4!important}[data-ogsc] .c-fg3{color:#848e99!important}[data-ogsc] .chip-fg3{color:#848e99!important;border-color:#848e99!important}[data-ogsc] .c-down{color:#e6574d!important}[data-ogsc] .chip-down{color:#e6574d!important;border-color:#e6574d!important}[data-ogsc] .c-warn{color:#dd8a43!important}[data-ogsc] .chip-warn{color:#dd8a43!important;border-color:#dd8a43!important}[data-ogsc] .c-ok{color:#79ad95!important}[data-ogsc] .chip-ok{color:#79ad95!important;border-color:#79ad95!important}[data-ogsc] .c-info{color:#7f9fc0!important}[data-ogsc] .chip-info{color:#7f9fc0!important;border-color:#7f9fc0!important}[data-ogsc] .c-error{color:#8b96a1!important}[data-ogsc] .chip-error{color:#8b96a1!important;border-color:#8b96a1!important}[data-ogsc] .avatar-letter{background:#336699!important;color:#ffffff!important}\n</style></head>\n<body class=\"bg-bg\" style=\"margin:0;padding:0;background:#e8ebed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">HTTP 503 Service Unavailable</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-bg\" style=\"background:#e8ebed;\"><tr><td align=\"center\" style=\"padding:24px 12px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;\"><tr><td>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-card\" style=\"background:#ffffff;border:1px solid #d3d8dc;border-radius:10px;\">\n<tr><td class=\"px\" style=\"padding:20px 28px 0;\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr><td valign=\"middle\" style=\"font-size:13px;\">\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td valign=\"middle\"><div class=\"avatar-letter\" aria-hidden=\"true\" style=\"width:20px;height:20px;line-height:20px;text-align:center;border-radius:10px;background:#336699;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;font-weight:600;\">PC</div></td><td style=\"width:5px;\"></td>\n<td><span class=\"c-fg2\" style=\"color:#3f4952;vertical-align:middle;\">Parity client · Parity shop</span></td></tr></table>\n</td><td align=\"right\" valign=\"middle\" style=\"padding-left:12px;\"><img src=\"cid:lockup@heptapod\" width=\"109\" height=\"20\" alt=\"Heptapod\" style=\"width:109px;height:20px;border:0;display:inline-block;\"></td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:22px 28px 28px;\">\n<h1 class=\"h1 c-fg\" style=\"margin:0 0 12px;font-size:21px;line-height:28px;font-weight:600;letter-spacing:-0.2px;color:#101418;\">Parity shop is down: HTTP 503 Service Unavailable.</h1>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 0 20px;\"><tr><td class=\"chip-down\" style=\"border:1px solid #b42f28;border-radius:11px;padding:1px 9px;font-size:12px;font-weight:600;color:#b42f28;white-space:nowrap;\">Down</td><td class=\"c-fg3\" style=\"padding-left:10px;font-size:12.5px;color:#5c6771;\">since 09:10 UTC · #9104</td></tr></table>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n<tr><td style=\"padding:0 0 16px;\"><p class=\"c-fg3\" style=\"margin:0 0 8px;color:#5c6771;font-size:12px;\">Last attempt</p>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" class=\"bg-sunken\" style=\"background:#f5f6f7;border:1px solid #e1e5e8;border-radius:8px;\"><tr><td style=\"padding:12px 14px;\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"><tr>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Time</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Result</td>\n<td class=\"c-fg3\" style=\"color:#5c6771;font-size:11px;padding:0 10px 6px 0;\">Response</td>\n</tr>\n<tr>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">09:11:00 UTC</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-down\" style=\"color:#b42f28;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">HTTP 503 Service Unavailable</span></td>\n<td valign=\"top\" class=\"bd-soft\" style=\"padding:6px 10px 6px 0;border-top:1px solid #e1e5e8;\"><span class=\"c-fg\" style=\"color:#101418;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,&#039;Liberation Mono&#039;,monospace;font-size:12px;word-break:break-word;\">No response</span></td>\n</tr>\n</table>\n</td></tr></table>\n</td></tr>\n</table>\n<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:24px 0 0;\"><tr><td class=\"btn-primary\" style=\"background:#101418;border-radius:16px;\"><a href=\"http://monitor.example.test/incidents/9104\" style=\"display:inline-block;padding:8px 18px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;\">Open incident #9104</a></td>\n<td style=\"padding-left:16px;font-size:14px;\"><a href=\"http://monitor.example.test/sites/9102/checks/9103\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Open check</a></td>\n</tr></table>\n</td></tr></table></td></tr>\n<tr><td class=\"px\" style=\"padding:16px 28px 0;font-size:12px;line-height:18px;\"><p class=\"c-fg3\" style=\"margin:0 0 6px;color:#5c6771;\">You receive this because Parity mail (ops@parity.example) gets outages. <a href=\"http://monitor.example.test/settings/alerts#team\" class=\"c-fg2\" style=\"color:#3f4952;text-decoration:underline;\">Change notifications</a></p><p class=\"c-fg3\" style=\"margin:0;color:#5c6771;\">Parity Monitor · monitor.example.test</p></td></tr>\n</table></td></tr></table></body></html>\n",
+        "inline": [
+            "lockup@heptapod"
+        ]
+    }
+}

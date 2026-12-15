@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\EnsureAccountChannel;
 use Heptapod\Actions\RequestRoutingReconciliation;
 use Heptapod\Contracts\CheckKey;
@@ -10,7 +11,6 @@ use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Event;
 use Heptapod\Models\Incident;

@@ -9,13 +9,11 @@ use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\DeleteProfile;
 use Heptapod\Actions\DeleteSite;
-use Heptapod\Actions\EmitIncidentReminders;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\EmitMaintenanceCatchUps;
-use Heptapod\Actions\EmitNotificationDigests;
 use Heptapod\Actions\EnsureAccountChannel;
 use Heptapod\Actions\GenerateMaintenancePeriods;
 use Heptapod\Actions\HandleDeferredUptimeOpening;
-use Heptapod\Actions\PlanNotificationEvent;
 use Heptapod\Actions\RequestRoutingReconciliation;
 use Heptapod\Actions\SendClientMessage;
 use Heptapod\Addons\Cron\CronCheckType;
@@ -40,7 +38,6 @@ use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\Notifications\NotificationLocks;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\RunCheck;
 use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
@@ -272,8 +269,7 @@ it('claims a delivery on another channel at once while one channel is held, then
 
         // The channel is free again. The next dispatch pass offers the skipped delivery once, and it is claimed exactly once.
         Queue::fake();
-        (new DispatchNotifications)->handle(app(PlanNotificationEvent::class), app(EmitIncidentReminders::class),
-            app(EmitNotificationDigests::class), app(EmitMaintenanceCatchUps::class));
+        app()->call(new DispatchNotifications()->handle(...));
         Queue::assertPushed(SendNotification::class, fn (SendNotification $job): bool => $job->deliveryId === $onBusy->id);
         expect(Queue::pushed(SendNotification::class, fn (SendNotification $job): bool => $job->deliveryId === $onBusy->id))->toHaveCount(1);
         $claim = app(ClaimNotificationDelivery::class);
@@ -505,8 +501,7 @@ it('surfaces a catch-up aborted by a deadlock as a failed dispatch and emits it 
         DB::unprepared('CREATE TRIGGER nl_catch_up_deadlock BEFORE INSERT ON events FOR EACH ROW EXECUTE FUNCTION nl_catch_up_deadlock()');
         DB::commit();
         Queue::fake();
-        $dispatch = static fn () => (new DispatchNotifications)->handle(app(PlanNotificationEvent::class), app(EmitIncidentReminders::class),
-            app(EmitNotificationDigests::class), app(EmitMaintenanceCatchUps::class));
+        $dispatch = static fn () => app()->call(new DispatchNotifications()->handle(...));
         // The job fails (the delivery queue runs it once, so the worker records the failure); nothing of the catch-up is kept.
         // Inside RefreshDatabase's outer transaction Laravel rethrows the 40P01 as a DeadlockException; at the top level a
         // worker sees the QueryException. Either way the job ends with the error, never swallowed.

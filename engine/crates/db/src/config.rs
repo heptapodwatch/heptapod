@@ -119,7 +119,6 @@ pub struct RedisConfig {
     pub port: u16,
     pub username: Option<String>,
     pub password: Option<String>,
-    pub db: i64,
     pub cache_db: i64,
     pub redis_prefix: String,
     pub cache_prefix: String,
@@ -137,7 +136,6 @@ impl RedisConfig {
         let port = parse_u16("REDIS_PORT", lookup("REDIS_PORT"), 6379)?;
         let username = nullable_env(lookup("REDIS_USERNAME"));
         let password = nullable_env(lookup("REDIS_PASSWORD"));
-        let db = parse_i64("REDIS_DB", lookup("REDIS_DB"), 0)?;
         let cache_db = parse_i64("REDIS_CACHE_DB", lookup("REDIS_CACHE_DB"), 1)?;
         let redis_prefix =
             non_empty(lookup("REDIS_PREFIX")).unwrap_or_else(|| format!("{app_slug}-database-"));
@@ -149,7 +147,6 @@ impl RedisConfig {
             port,
             username,
             password,
-            db,
             cache_db,
             redis_prefix,
             cache_prefix,
@@ -162,10 +159,6 @@ impl RedisConfig {
 
     pub fn cache_key(&self, key: &str) -> String {
         format!("{}{}{}", self.redis_prefix, self.cache_prefix, key)
-    }
-
-    pub fn queue_connection_info(&self) -> redis::ConnectionInfo {
-        self.connection_info(self.db)
     }
 
     fn connection_info(&self, db: i64) -> redis::ConnectionInfo {
@@ -184,10 +177,6 @@ impl RedisConfig {
         ))
         .expect("a TCP address converts to connection info")
         .set_redis_settings(settings)
-    }
-
-    pub fn queue_key(&self, queue: &str) -> String {
-        format!("{}queues:{queue}", self.redis_prefix)
     }
 }
 

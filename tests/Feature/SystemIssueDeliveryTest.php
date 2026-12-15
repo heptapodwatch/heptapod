@@ -12,10 +12,12 @@ use Heptapod\Actions\PlanNotificationEvent;
 use Heptapod\Actions\SetNotificationDestinationEnabled;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Events\LiveSignal;
+use Heptapod\Events\Notifications\EngineDeliveryHandOff;
 use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\DispatcherHeartbeat;
@@ -690,6 +692,26 @@ it('opens notifications_stalled for an event left unrouted over ten minutes, not
     app(PlanNotificationEvent::class)($event->id);
     evaluateSystemIssues();
     expect($issue->refresh()->resolved_at)->not->toBeNull();
+});
+
+it('counts a send the engine made but no decide run completed toward notifications_stalled', function (): void {
+    Mail::mailer()->setSymfonyTransport(new ArrayTransport);
+    systemIssueRecipient('Owner');
+    app()->instance(DeliveryHandOff::class, app(EngineDeliveryHandOff::class));
+    $event = notificationIncidentEvent(['notification_routed_at' => now()]);
+    $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => notificationWebhook()->id, 'next_attempt_at' => now(),
+        'suppression_evaluated_at' => now()]);
+    app(DeliveryHandOff::class)->handOff($delivery->id);
+    // The engine took and sent it; its outcome waits for a decide run that never comes.
+    DB::table('deliveries')->where('id', $delivery->id)->update(['send_payload' => null,
+        'send_outcome' => json_encode(['status' => 'sent', 'reason' => null, 'diagnosis' => null, 'provider_message_id' => null, 'at' => now()->toIso8601String()])]);
+    $this->travel(EvaluateSystemIssues::NotificationsStalledAfterSeconds + 1)->seconds();
+    freshScheduler();
+
+    evaluateSystemIssues();
+
+    expect(SystemIssue::open()->where('kind', 'notifications_stalled')->sole()->details)
+        ->toBe(['oldest_due_delivery_at' => $delivery->next_attempt_at->toIso8601String(), 'oldest_unrouted_event_at' => null]);
 });
 
 it('opens channel_failing once for a channel failing for 24 hours and resolves it after an accepted test', function (): void {

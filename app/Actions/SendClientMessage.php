@@ -9,11 +9,11 @@ use Heptapod\ClientMessages\ClientMessageComposer;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\Mail\MailRenderer;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Exceptions\ExpectedRefusal;
 use Heptapod\Export\Csv;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -138,8 +138,8 @@ final readonly class SendClientMessage
                     'suppressed' => false, 'suppression_evaluated_at' => $at, 'origin' => 'manual', 'actor_id' => $sender->id, 'actor_name' => $sender->name,
                     'recipient_snapshot' => ['address' => $channel->destinationConfig()->string('email'), 'name' => $channel->label, 'locale' => $client->locale]]);
                 $deliveryIds[] = $delivery->id;
-                DB::afterCommit(static fn () => SendNotification::dispatch($delivery->id));
             }
+            DB::afterCommit(static fn () => app(DeliveryHandOff::class)->wake());
             activity('audit')->causedBy($sender)->performedOn($client)->event('notification.client_message')
                 ->withProperties(['event_id' => $event->id, 'kind' => $request['kind'], 'check_id' => $request['check']->id, 'incident_id' => $request['incident']?->id,
                     'channel_ids' => array_map(static fn (NotificationDestination $channel): int => $channel->id, $channels), 'attachment' => $attachment !== null, 'note' => $request['note'] !== ''])

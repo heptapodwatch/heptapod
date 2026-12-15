@@ -98,7 +98,9 @@ Setting both `HEPTAPOD_CONTROL_PROBE_DNS_HOSTS=` and `HEPTAPOD_CONTROL_PROBE_IP_
 
 Deleting a site pauses it and queues `PurgeDeletedSite` on the `reports` queue: it deletes the site's run history in batches of 1,000 rows, then runs the deletion itself in one short transaction; the scheduler re-queues it every five minutes while the site is pending. `site_deletion_stuck` opens when a site deletion is still pending an hour after it was requested and resolves when none is.
 
-`notifications_stalled` opens when the oldest event that no dispatcher run has routed, or the oldest delivery that is due but has not completed, is more than ten minutes old. Age counts from the delivery's `next_attempt_at`, which a claim keeps, so a send that throws after every claim is caught even though each reclaim renews its lease. A delivery waiting in backoff is not due, so a dead channel alone does not open it. `DispatchNotifications` routes and sends each item on its own: an event or step that throws is reported and the job fails after the other items ran, so one bad row cannot stop all alerts but keeps this issue open until it is fixed. A run that fills a batch of 100 queues the next run at once.
+The engine sends notifications; PHP decides and completes them. `php artisan heptapod:dispatch-notifications --once` is the decide run: the scheduler starts it every minute, and the engine starts it as a short subprocess at most every five seconds after an event is recorded (PHP and the engine set a wake flag in Redis). The run completes the sends the engine made, routes new events and runs digests, reminders and catch-ups. For every due delivery it then claims the delivery, applies the send-time rules (quiet hours, confirmation, maintenance, snooze, deploy hold) and stores the rendered content on the claim, encrypted with `APP_KEY`. The engine takes each stored send once, sends it and records the transport's answer on the same claim; the next decide run completes it, and retries count from the time of that answer. System alerts are sent by PHP itself, in the decide run and in the system issue evaluation, so an alert about a stopped engine never depends on the engine.
+
+`notifications_stalled` opens when the oldest event that no decide run has routed, or the oldest delivery that is due but has not completed, is more than ten minutes old. Age counts from the delivery's `next_attempt_at`, which a claim keeps, so a send that throws after every claim is caught even though each reclaim renews its lease. A send waiting for the engine, or an engine outcome waiting for its decide run, counts the same way. A delivery waiting in backoff is not due, so a dead channel alone does not open it. The decide run routes and hands off each item on its own: an event or step that throws is reported and the run fails after the other items ran, so one bad row cannot stop all alerts but keeps this issue open until it is fixed. A pass that fills a batch of 100 starts the next pass at once, for at most 45 seconds per run. Decide runs never overlap: a run waits up to 60 seconds for one in progress under a PostgreSQL session advisory lock, which a killed run releases with its connection.
 
 A non-system delivery stops retrying when an attempt fails 24 hours or more after its first failure (`suppression_reason = given_up`, the last reason and diagnosis stay). A digest that gives up ends the pending sources it carried the same way, and they leave later digests. Every failed send sets the channel's `failing_since` once; an accepted send or an accepted **Send test** clears it. `channel_failing` opens per enabled, non-removed channel whose `failing_since` is 24 hours old and resolves when it clears or the channel is paused or removed. This includes a mail address that keeps failing (for example SMTP 4xx) while other mail is accepted. While `mail_transport_dead` is open, no new mail channel opens, because every address then fails for the same reason.
 
@@ -230,12 +232,12 @@ APT_SNAPSHOT_DATE=$(date -u +%F) dc build --pull app lighthouse
 dc up -d --wait --wait-timeout 300
 ```
 
-Per-service default caps total 3712 MiB with browser services and 2048 MiB without them (the host agent's 32 MiB included), with swap disabled. 8 GiB is the recommended host size. 4 GiB is the minimum: it runs without browser services. App, worker, scheduler and Redis caps include at least 25% headroom over the rebased production proof's observed peaks.
+Per-service default caps total 3632 MiB with browser services and 1968 MiB without them (the host agent's 32 MiB included), with swap disabled. 8 GiB is the recommended host size. 4 GiB is the minimum: it runs without browser services. App, worker, scheduler and Redis caps include at least 25% headroom over the rebased production proof's observed peaks.
 
 | Service    | Memory cap (MiB) |
 | ---------- | ---------------: |
 | App        |              384 |
-| Worker     |              400 |
+| Worker     |              320 |
 | Reverb     |              192 |
 | Scheduler  |              320 |
 | Postgres   |              384 |
@@ -245,9 +247,9 @@ Per-service default caps total 3712 MiB with browser services and 2048 MiB witho
 | Lighthouse |             1536 |
 | Proxy      |              128 |
 
-The worker service runs supervisord and one `php artisan queue:work` program per pool in `config/workers.php`: one dedicated `notifications`, one shared `icons,reports`, and one dedicated `broadcasts`. The [Rust check engine](#rust-check-engine) runs every check. `WORKER_MEMORY_LIMIT` sets the worker service cap (it lives in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once). A fresh installation writes `WORKER_MEMORY_LIMIT=400m`, the budget of these pools; an upgrade keeps the value you have. Install and upgrade refuse before maintenance and migrations when the enabled services' caps exceed the host's RAM minus a 512 MiB reserve for the kernel, Docker and system services, or when `WORKER_MEMORY_LIMIT` is below the budget of the configured pools. Both refusals print the values to set.
+The worker service runs supervisord and one `php artisan queue:work` program per pool in `config/workers.php`: one shared `icons,reports`, and one dedicated `broadcasts`. The [Rust check engine](#rust-check-engine) runs every check and sends notifications. `WORKER_MEMORY_LIMIT` sets the worker service cap (it lives in `.env.prod`; releases up to v0.26.0 called it `HORIZON_MEMORY_LIMIT`, and the upgrade renames it once). A fresh installation writes `WORKER_MEMORY_LIMIT=320m`, the budget of these pools; an upgrade keeps the value you have. Install and upgrade refuse before maintenance and migrations when the enabled services' caps exceed the host's RAM minus a 512 MiB reserve for the kernel, Docker and system services, or when `WORKER_MEMORY_LIMIT` is below the budget of the configured pools. Both refusals print the values to set.
 
-The worker cap follows a budget for the fixed pools: supervisord and every queue worker count as one idle process of 64 MiB, plus 64 MiB for running jobs and 25% headroom. Measured on a development stack (2026-12-15), the worker's processes held 305 MiB RSS: supervisord 30 MiB and three workers of 90 to 96 MiB, against 678 MiB with the former check pools. Alerts have their own worker, so a running manual backup or Oh Dear import never delays them; icon refreshes wait behind it. The scheduler starts `php artisan schedule:run` at every minute boundary, like `schedule:work` but with no PHP process kept in memory between runs: a run that is still busy does not hold back the next minute's run, a run is stopped after an hour, and a failed run is logged with its exit status without stopping the scheduler. On stop it starts no new run and waits for the running ones. Each queue worker gets 1245 seconds to finish its job after SIGTERM, and the worker container 1275 seconds to stop. A worker exits after a job that took it above its pool's `--memory` threshold or after a job timeout; supervisord starts it again. The worker also refuses to start when `WORKER_MEMORY_LIMIT` is below the budget of its pools; `php artisan heptapod:worker-memory` runs the same check. `heptapod:system-health` reports anon plus kernel memory as a percentage of the worker cgroup limit (excluding reclaimable file cache): above 80% warns; absent/expired telemetry or an unavailable cgroup limit is shown as not-configured, never healthy.
+The worker cap follows a budget for the fixed pools: supervisord and every queue worker count as one idle process of 64 MiB, plus 64 MiB for running jobs and 25% headroom. Measured on a development stack (2026-12-15), the worker's processes held 210 MiB RSS (cgroup 147 MiB): supervisord 30 MiB and two workers of 88 to 89 MiB, against 319 MiB (cgroup 225 MiB) with the former delivery worker and 678 MiB with the former check pools. No queue worker sends alerts, so a running manual backup or Oh Dear import never delays them; icon refreshes wait behind it. The scheduler starts `php artisan schedule:run` at every minute boundary, like `schedule:work` but with no PHP process kept in memory between runs: a run that is still busy does not hold back the next minute's run, a run is stopped after an hour, and a failed run is logged with its exit status without stopping the scheduler. On stop it starts no new run and waits for the running ones. Each queue worker gets 1245 seconds to finish its job after SIGTERM, and the worker container 1275 seconds to stop. A worker exits after a job that took it above its pool's `--memory` threshold or after a job timeout; supervisord starts it again. The worker also refuses to start when `WORKER_MEMORY_LIMIT` is below the budget of its pools; `php artisan heptapod:worker-memory` runs the same check. `heptapod:system-health` reports anon plus kernel memory as a percentage of the worker cgroup limit (excluding reclaimable file cache): above 80% warns; absent/expired telemetry or an unavailable cgroup limit is shown as not-configured, never healthy.
 
 The pre-live capacity proof used a shared 2-vCPU/4-GiB cgroup with 100 real dispatched uptime checks per minute, a 100-section/1000-row page audited by the Lighthouse service, and a four-page/100-site PDF. The shared-cgroup peak was 2766 MiB with zero OOM kills. Uptime queue p95 was 3.858 seconds at baseline and 4.037 seconds under concurrent load (maximum 4.374 seconds), below the 60-second queue-wait budget without starvation. Crawl jobs and the new Reverb/broadcast worker under that concurrent load are not measured.
 
@@ -323,7 +325,7 @@ The nightly backup runs in the scheduler container and its memory does not grow 
 
 Restore into an empty database, not over live tables. For recovery on an existing instance, recreate the database only after preserving its own backup. Never use `down -v` on production.
 
-For releases that change queued job contracts, stop the writers and allow pending jobs to finish under the old image before upgrading. The supported upgrade drains currently running workers; it does not promise compatibility for every queued payload. Do not flush or retry jobs as routine upgrade steps. An explicit `WORKER_MEMORY_LIMIT` or `HORIZON_MEMORY_LIMIT` below the budget of the worker pools (400m) makes the upgrade refuse before maintenance and name the required value.
+For releases that change queued job contracts, stop the writers and allow pending jobs to finish under the old image before upgrading. The supported upgrade drains currently running workers; it does not promise compatibility for every queued payload. Do not flush or retry jobs as routine upgrade steps. An explicit `WORKER_MEMORY_LIMIT` or `HORIZON_MEMORY_LIMIT` below the budget of the worker pools (320m) makes the upgrade refuse before maintenance and name the required value.
 
 Upgrade to a published release tag. Read that release's notes, export an off-host backup, then run the upgrade in the installation directory. Public images need no registry login.
 
@@ -724,7 +726,9 @@ limit. User documentation: `docs/checks/mail-delivery.md`.
 The app image also contains `heptapod-engine`, the Rust check engine. It claims due checks, runs every check type and
 records results, incidents, alerts and live updates. `compose.prod.yaml` runs it as the `engine` service
 (`HEPTAPOD_ROLE=engine`, no PHP process). It ships in the app image, not as its own image, so it always runs the revision
-of the PHP code whose schema it mirrors. Notification delivery, reports, backups and maintenance stay in PHP.
+of the PHP code whose schema it mirrors. It also sends the notifications PHP approves (see
+[Notifications stall or a channel keeps failing](#notifications-stall-or-a-channel-keeps-failing)). Reports, backups
+and maintenance stay in PHP.
 
 Earlier releases listed the engine's check types in `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` and ran the others in PHP
 (a `dispatcher` service and check worker pools). An upgrade removes the key from `.env.prod` after its snapshot of the old
@@ -750,6 +754,14 @@ Ownership and failures:
   log; a failure is logged and the engine runs on. A timeout or an engine stop ends the subprocess with every process
   it started. It skips when another evaluation is running, and uses about 55 MiB (no CLI OPcache) inside the engine's
   cap. The engine mounts the storage and backup volumes like the scheduler, so it reads the same free disk space.
+- Notifications: after an event is recorded, the engine runs `php artisan heptapod:dispatch-notifications --once` as a
+  short subprocess like the fallback evaluation, at most every five seconds and for at most 170 seconds; only one PHP
+  subprocess runs at a time. It then sends the approved deliveries, up to eight at a time, each within 75 seconds, and
+  records each outcome for the next decide run. HTTP channels go through the same address guard as before
+  (`HEPTAPOD_DELIVERY_PRIVATE_HOSTS`); mail uses the `MAIL_*` settings, with `MAIL_MAILER=smtp` or `log`. While the
+  app is down for maintenance it neither decides nor sends. If the engine stops, approved sends wait: after their
+  90-second lease the scheduler's decide run approves them again without counting an attempt, and
+  `notifications_stalled` opens after ten minutes. Sends in flight at a stop finish and record their outcome first.
 - `upgrade.sh` stops the engine with the workers before its backup and starts it with them after the migrations, waiting
   for its healthcheck (a successful dispatcher tick in the last 60 s). `rollback.sh` stops it with the other roles and
   starts it again only if the restored generation ran it, with the restored `.env.prod`.
@@ -782,7 +794,8 @@ What to watch:
 Memory: the engine's container is capped at 256 MiB, which the install and upgrade memory preflight counts. It used
 8.5 MiB on average (11.6 MiB peak) running uptime, performance and DNS for 12 checks every minute, and its crawl
 benchmark (2,000 pages, 20,000 assets) runs within a hard 128 MiB cap. It runs up to 16 fast checks, one crawl and one
-Lighthouse audit at a time.
+Lighthouse audit at a time. Its PHP subprocesses run one at a time: a decide run peaked at 95 MiB RSS on a development
+stack (2026-12-15, OPcache off), so a crawl and a decide run together stay below the cap.
 
 ## Running on a PaaS: roles, env, storage
 
@@ -791,7 +804,7 @@ Use the same production app image for every role. Set `HEPTAPOD_ROLE` to `web`
 check engine, see above), or `all-in-one-worker`.
 Unknown roles exit nonzero. Only the web service sets `RUN_MIGRATIONS=1`; other
 roles start after migrations complete. The consolidated role uses Debian
-supervisord like the `worker` role, with a required 480 MiB memory/swap cap; it refuses to start below that and 1275-second stop grace.
+supervisord like the `worker` role, with a required 400 MiB memory/swap cap; it refuses to start below that and 1275-second stop grace.
 It runs the worker pools plus the scheduler command of the separate roles, not the check engine;
 it does not include the HTTP server. Observe every process, not only PID 1: `supervisorctl -c /app/docker/prod/supervisord.conf status` must show each one `RUNNING`. Supervisord restarts long-running children after every exit, including a queue worker's normal exit after `queue:restart`, its memory threshold or a job timeout. Children must remain up for five seconds and get three startup retries, absorbing short failures before FATAL. The image owns its init process through Debian tini, including when the platform does not inject an init. Compose's additional init remains supported. A supervisor eventlistener consumes PROCESS_STATE_FATAL, writes a temporary marker and requests graceful shutdown through supervisorctl. All programs share one supervisor group, so shutdown signals them together: the drain budget is the maximum child window (1245 seconds), not their sum. The consolidated role needs 1275 seconds of outer stop grace, including listener and exit overhead; `docker stop -t` overrides Compose's configured grace. The role wrapper forwards termination signals, waits for the existing child stop windows, then exits70 for a fatal marker or returns the normal supervisor exit code. Running jobs retain their 1245-second drain window; fatal recovery does not SIGKILL them. Compose's inherited `restart: unless-stopped` then restarts the worker container; `on-failure` also works with exit70. Configure an equivalent restart/backoff policy on a PaaS. Its platform kill timeout must be at least 1275 seconds. The role healthcheck remains an additional signal and is not the restart mechanism.
 The separate Compose roles keep their measured caps. Run `reverb` as a separate, restartable service with port 8080 reachable only on the private app network; the `all-in-one-worker` role does not include it. Give all app roles the same Reverb app ID/key/secret and internal publishing settings (`REVERB_HOST=reverb`, `REVERB_PORT=8080`, `REVERB_SCHEME=http`, `BROADCAST_CONNECTION=reverb`). The web image's Caddyfile routes `/app/*` to `reverb:8080`; provide that DNS/network alias on a PaaS or replace the Caddyfile with an equivalent private upstream. Without it, the WebSocket endpoint returns 502 and clients poll. Platform templates are a separate release.

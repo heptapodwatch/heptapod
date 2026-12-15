@@ -23,5 +23,13 @@ interface ChannelType
 
     public function send(ChannelRecipient $recipient, Notification $notification): DeliveryResult;
 
+    /**
+     * What the engine sends for this notification, rendered now for the recipient without any transport, or the outcome
+     * when the channel refuses before transmitting. Null: the channel sends only in PHP (a community channel).
+     *
+     * @return array<string, mixed>|DeliveryResult|null
+     */
+    public function enginePayload(ChannelRecipient $recipient, Notification $notification): array|DeliveryResult|null;
+
     public function supportsIdempotencyKey(): bool;
 }

@@ -12,6 +12,7 @@ use Heptapod\Contracts\DnsResolver;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\TargetResolver;
 use Heptapod\Contracts\LiveConnectionTerminator;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Sleeper;
 use Heptapod\Jobs\RefreshSiteIcon;
 use Heptapod\Models\Incident;
@@ -23,6 +24,7 @@ use Heptapod\Testing\FixtureOnlyDnsResolver;
 use Heptapod\Testing\FixtureOnlyNetwork;
 use Heptapod\Testing\FixtureOnlyTargetResolver;
 use Heptapod\Testing\OffsetDatabaseClock;
+use Heptapod\Testing\PhpDeliveryHandOff;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\SessionGuard;
@@ -102,6 +104,8 @@ abstract class TestCase extends BaseTestCase
         $this->app->instance(ControlProbe::class, FakeControlProbe::healthy());
         $this->app->instance(LiveConnectionTerminator::class, new FakeLiveConnectionTerminator);
         $this->app->instance(Sleeper::class, new FakeSleeper);
+        // The engine sends what PHP approves; tests send through the PHP parity reference of its bytes instead.
+        $this->app->instance(DeliveryHandOff::class, new PhpDeliveryHandOff);
     }
 
     public function call(mixed $method, mixed $uri, mixed $parameters = [], mixed $cookies = [], mixed $files = [], mixed $server = [], mixed $content = null): TestResponse

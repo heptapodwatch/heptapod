@@ -60,7 +60,7 @@ final readonly class DeliveryPlan
     public function apply(Delivery $delivery, Event $event, DeliveryDecision $decision, CarbonImmutable $at, bool $claimed): void
     {
         $returned = $claimed ? ['attempts' => max(0, $delivery->attempts - 1)] : [];
-        $released = ['claim_token' => null, 'lease_until' => null];
+        $released = ['claim_token' => null, 'lease_until' => null, 'send_payload' => null];
         match ($decision->kind) {
             DeliveryDecisionKind::Send => throw new \LogicException('A Send decision starts sending; it is not applied.'),
             DeliveryDecisionKind::Suppress => $delivery->update([...$released, 'suppressed' => true, 'suppression_reason' => $decision->reason,

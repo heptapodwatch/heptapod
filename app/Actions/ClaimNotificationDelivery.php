@@ -10,7 +10,6 @@ use Heptapod\Enums\DeliveryDecisionKind;
 use Heptapod\Events\Notifications\DeliveryPlan;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +19,9 @@ use Illuminate\Support\Str;
 final readonly class ClaimNotificationDelivery
 {
     public const string SystemProbeReason = 'system_probe';
+
+    /** A claim's lease: 60 s of sending plus 30 s of acknowledgement and reclaim grace. The engine renews it when it takes a send. */
+    public const int LeaseSeconds = 90;
 
     /** A one-off client address already had its one attempt (SendClientMessage). */
     public const string OneOffAttempted = 'one_off_attempted';
@@ -42,7 +44,7 @@ final readonly class ClaimNotificationDelivery
             throw new \LogicException('A delivery moves to Sending only inside the transaction that locked it.');
         }
         $delivery->update(['state' => DeliveryState::Sending, 'claim_token' => (string) Str::uuid(),
-            'lease_until' => $at->addSeconds(SendNotification::LeaseSeconds), 'attempts' => $delivery->attempts + 1]);
+            'lease_until' => $at->addSeconds(self::LeaseSeconds), 'attempts' => $delivery->attempts + 1, 'send_payload' => null]);
     }
 
     public function __construct(private DeliveryPlan $plan) {}
@@ -64,11 +66,17 @@ final readonly class ClaimNotificationDelivery
                     })->orWhere(fn (Builder $q) => $q->where('state', DeliveryState::Sending->value)->where('lease_until', '<=', $at->format('Y-m-d H:i:s.uP')));
                 });
             // System probe rows are claimed only by ClaimSystemProbe; recovery waits are woken by their own scans.
-            $query->getQuery()->whereRaw('(last_reason IS NULL OR last_reason NOT IN (?, ?))', [UptimeAlertEpisode::WaitingReason, self::SystemProbeReason]);
+            // A send the engine made waits for its completion (CompleteEngineOutcomes), never for a reclaim.
+            $query->getQuery()->whereRaw('(last_reason IS NULL OR last_reason NOT IN (?, ?))', [UptimeAlertEpisode::WaitingReason, self::SystemProbeReason])
+                ->whereNull('send_outcome');
             NotificationLocks::forUpdateSkipLocked($query->getQuery());
             $delivery = $query->first();
             if ($delivery === null) {
                 return null;
+            }
+            if ($delivery->send_payload !== null) {
+                // The engine never took this approval before its lease ran out: that attempt never happened.
+                $delivery->update(['attempts' => $delivery->attempts - 1, 'send_payload' => null]);
             }
             $destination = $delivery->destination()->getQuery()->firstOrFail();
             $event = $delivery->event()->getQuery()->firstOrFail();
@@ -76,7 +84,7 @@ final readonly class ClaimNotificationDelivery
             // provider accepted, an exception, an expired lease) ends here instead of sending again. The channel is locked above.
             if ($delivery->attempts > 0 && self::isOneOffAttempt($delivery, $event)) {
                 $delivery->update(['suppressed' => true, 'suppression_reason' => self::OneOffAttempted, 'suppression_evaluated_at' => $at,
-                    'claim_token' => null, 'lease_until' => null]);
+                    'claim_token' => null, 'lease_until' => null, 'send_payload' => null]);
                 app(ArchiveNotificationChannel::class)($destination, ArchiveNotificationChannel::Archived, null);
                 $delivery->announceChanges();
 

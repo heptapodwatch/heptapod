@@ -1,3 +1,5 @@
+mod notify;
+mod php;
 mod runner;
 mod scheduler_watch;
 mod telemetry;

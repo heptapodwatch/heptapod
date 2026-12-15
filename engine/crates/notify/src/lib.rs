@@ -2,6 +2,7 @@
 
 pub mod http;
 pub mod mail;
+pub mod payload;
 pub mod rendered;
 
 pub use rendered::RenderedAlert;

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\NotificationSuppression;
 use Heptapod\Contracts\SuppressionSubject;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\MaintenancePeriod;
@@ -61,7 +61,7 @@ final readonly class HandleDeferredUptimeOpening
                 throw new \LogicException('Unsupported delayed-opener suppression: '.$decision->reason);
             }
             $delivery->fill(['state' => DeliveryState::Pending, 'next_attempt_at' => $until, 'last_reason' => 'deferred_by_'.$decision->reason,
-                'claim_token' => null, 'lease_until' => null])->save();
+                'claim_token' => null, 'lease_until' => null, 'send_payload' => null])->save();
             $delivery->announceChanges();
 
             return true;
@@ -217,10 +217,11 @@ final readonly class HandleDeferredUptimeOpening
             'digest' => $delivery->digest,
         ]);
         if ($catchUpDelivery->wasRecentlyCreated) {
-            DB::afterCommit(static fn () => SendNotification::dispatch($catchUpDelivery->id));
+            DB::afterCommit(static fn () => app(DeliveryHandOff::class)->wake());
         }
         $delivery->update(['suppressed' => true, 'suppression_reason' => 'superseded_by_maintenance_catch_up',
-            'suppression_evaluated_at' => $at, 'deferred_maintenance_period_id' => null, 'blocking_maintenance_period_id' => null, 'claim_token' => null, 'lease_until' => null]);
+            'suppression_evaluated_at' => $at, 'deferred_maintenance_period_id' => null, 'blocking_maintenance_period_id' => null, 'claim_token' => null, 'lease_until' => null,
+            'send_payload' => null]);
         $delivery->announceChanges();
     }
 }

@@ -11,6 +11,7 @@ COPY --chmod=0644 config/outbound-metadata.json /src/config/outbound-metadata.js
 COPY --chmod=0644 config/credential-parameters.json /src/config/credential-parameters.json
 COPY --chmod=0644 resources/public_suffix_list.dat /src/resources/public_suffix_list.dat
 COPY --chmod=0644 addons/dns/config/cloudflare-proxy-ranges.json /src/addons/dns/config/cloudflare-proxy-ranges.json
+COPY --chmod=0644 addons/channels/resources/mail/lockup.png /src/addons/channels/resources/mail/lockup.png
 COPY --chmod=0644 docker/lighthouse/audit-budget.json /src/docker/lighthouse/audit-budget.json
 COPY --chmod=0644 docker/lighthouse/proxy/policy-cases.json /src/docker/lighthouse/proxy/policy-cases.json
 COPY --chmod=0644 engine/Cargo.toml engine/Cargo.lock ./

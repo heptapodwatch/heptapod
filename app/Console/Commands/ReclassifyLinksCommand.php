@@ -74,7 +74,10 @@ final class ReclassifyLinksCommand extends Command
         $blockers = [];
         // A live lease may still be talking to a provider; an expired lease is an abandoned claim that gets retried, so it is cancellable.
         // TODO: S4 moves this to the app clock (C10–C13).
-        $sending = DB::table('deliveries')->where('state', DeliveryState::Sending->value)->where('lease_until', '>', app(DatabaseClock::class)->now()->format('Y-m-d H:i:s.uP'))->count();
+        // A send the engine made and PHP has not completed is in flight too, whatever its lease says.
+        $sending = DB::table('deliveries')->where('state', DeliveryState::Sending->value)
+            ->where(static fn (QueryBuilder $live): QueryBuilder => $live->where('lease_until', '>', app(DatabaseClock::class)->now()->format('Y-m-d H:i:s.uP'))->orWhereNotNull('send_outcome'))
+            ->count();
         if ($sending > 0) {
             $blockers[] = trans_choice('reclassify_links.deliveries_sending', $sending, ['count' => $sending]);
         }
@@ -142,7 +145,7 @@ final class ReclassifyLinksCommand extends Command
                 // NotificationLocks: the deliveries in ascending id before their updates (archive and claim take them in that order).
                 NotificationLocks::deliveries(array_map(static fn (Delivery $delivery): int => $delivery->id, $deliveries));
                 foreach ($deliveries as $delivery) {
-                    $delivery->update(['suppressed' => true, 'suppression_reason' => self::SuppressionReason, 'suppression_evaluated_at' => $at]);
+                    $delivery->update(['suppressed' => true, 'suppression_reason' => self::SuppressionReason, 'suppression_evaluated_at' => $at, 'send_payload' => null]);
                 }
                 $reclassifier->apply($locked);
                 $resultBefore = $check->latest_run_result;
@@ -237,7 +240,8 @@ final class ReclassifyLinksCommand extends Command
     {
         // TODO: S4 moves this to the app clock (C10–C13).
         $delivery->whereIn('deliveries.state', [DeliveryState::Pending->value, DeliveryState::Failed->value])->orWhere(static fn (QueryBuilder $abandoned): QueryBuilder => $abandoned
-            ->where('deliveries.state', DeliveryState::Sending->value)->where('deliveries.lease_until', '<=', app(DatabaseClock::class)->now()->format('Y-m-d H:i:s.uP')));
+            ->where('deliveries.state', DeliveryState::Sending->value)->whereNull('deliveries.send_outcome')
+            ->where('deliveries.lease_until', '<=', app(DatabaseClock::class)->now()->format('Y-m-d H:i:s.uP')));
     }
 
     /** The check accepted this run's result (not a deferred incomplete observation or a later run), so the policy change may update it. */

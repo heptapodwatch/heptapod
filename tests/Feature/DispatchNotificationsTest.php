@@ -5,12 +5,14 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
+use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\PlanNotificationEvent;
 use Heptapod\Addons\Channels\TemplateMail;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
+use Heptapod\Console\Commands\DispatchNotificationsCommand;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -18,13 +20,13 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\ChromiumRenderer;
 use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
+use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Enums\NotificationMode;
-use Heptapod\Jobs\DispatchNotifications;
 use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckSnooze;
@@ -38,14 +40,15 @@ use Heptapod\Models\User;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\FakeChromiumRenderer;
+use Heptapod\Testing\RecordingDeliveryHandOff;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Mail\Transport\ArrayTransport;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mime\Email;
@@ -852,6 +855,32 @@ it('overlapping independent dispatchers plan one pair and send once while provid
     });
 });
 
+it('lets the next decide run start at once after a decide run is killed mid-pass', function (): void {
+    $signal = sys_get_temp_dir().'/decide-hold-'.Str::uuid();
+    $held = notificationProcess(['decide-hold', $signal]);
+    try {
+        $held->start();
+        $deadline = hrtime(true) + 15_000_000_000;
+        while (! file_exists($signal) && $held->isRunning() && hrtime(true) < $deadline) {
+            usleep(10000);
+        }
+        expect(file_exists($signal))->toBeTrue($held->getErrorOutput().$held->getOutput())
+            ->and(DB::scalar('SELECT pg_try_advisory_lock(?)', [DispatchNotificationsCommand::LockKey]))->toBeFalse();
+        // The engine's timeout or stop kills the whole process group: no finally block runs.
+        $held->signal(SIGKILL);
+        $held->wait();
+
+        $started = hrtime(true);
+        $this->artisan('heptapod:dispatch-notifications', ['--once' => true])->assertSuccessful();
+        expect((hrtime(true) - $started) / 1e9)->toBeLessThan(5.0);
+    } finally {
+        $held->stop(0, SIGKILL);
+        if (file_exists($signal)) {
+            unlink($signal);
+        }
+    }
+});
+
 it('recovers a SIGKILL after delivery claim commit and sends through the dispatcher after lease expiry', function (): void {
     committedNotificationEvent(function (Event $event): void {
         app(PlanNotificationEvent::class)($event->id);
@@ -1089,27 +1118,30 @@ it('routes and sends past an event whose routing throws, then fails the run', fu
         ->and(Delivery::query()->where('event_id', $healthy->id)->sole()->state)->toBe(DeliveryState::Sent);
 });
 
-it('continues a burst at once when a run routed a full batch', function (): void {
-    Queue::fake([DispatchNotifications::class]);
+it('continues a burst in the same run when a pass routed a full batch', function (): void {
+    $handOff = new RecordingDeliveryHandOff;
+    app()->instance(DeliveryHandOff::class, $handOff);
     $event = notificationIncidentEvent();
     DB::insert("INSERT INTO events (site_id, check_id, incident_id, type, occurred_at, payload, suppressed, suppression_evaluated_at,
             site_name, site_url, client_name, client_id, check_type)
         SELECT ?, ?, ?, 'incident.still_down', CURRENT_TIMESTAMP, '{}'::jsonb, false, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?
         FROM generate_series(1, ?) AS n", [$event->site_id, $event->check_id, $event->incident_id,
         $event->site_name, $event->site_url, $event->client_name, $event->client_id, $event->check_type?->value, DispatchNotifications::Batch]);
+    DB::flushQueryLog();
+    DB::enableQueryLog();
     dispatchNotifications();
-    Queue::assertPushed(DispatchNotifications::class, 1);
-    expect(Event::query()->whereNull('notification_routed_at')->count())->toBe(1);
-    Queue::fake([DispatchNotifications::class]);
-    Cache::lock('laravel_unique_job:'.DispatchNotifications::class.':')->forceRelease();
-    dispatchNotifications();
-    Queue::assertNotPushed(DispatchNotifications::class);
-    expect(Event::query()->whereNull('notification_routed_at')->count())->toBe(0);
+    $routingScans = array_filter(DB::getQueryLog(), static fn (array $q): bool => str_contains($q['query'], '"notification_routed_at" is null'));
+    DB::disableQueryLog();
+    // Two passes: the full first batch and the one event left; no wake for a later run.
+    expect(Event::query()->whereNull('notification_routed_at')->count())->toBe(0)
+        ->and($routingScans)->toHaveCount(2)
+        ->and($handOff->wakes)->toBe(0);
 });
 
 it('dispatches due alerts before bounded housekeeping and bounds overlap expiry on the schedule', function (): void {
     $this->freezeTime();
-    Queue::fake([SendNotification::class, DispatchNotifications::class]);
+    $handOff = new RecordingDeliveryHandOff;
+    app()->instance(DeliveryHandOff::class, $handOff);
     $destination = notificationWebhook();
     $dueEvent = notificationIncidentEvent(['notification_routed_at' => now()]);
     $dueDelivery = Delivery::query()->create([
@@ -1142,29 +1174,27 @@ it('dispatches due alerts before bounded housekeeping and bounds overlap expiry 
     // Even if reminders fail via invalid config, due alerts were already dispatched first.
     config(['notifications.renotify_intervals_seconds' => ['bad']]);
     expect(fn () => app()->call(new DispatchNotifications()->handle(...)))->toThrow(LogicException::class);
-    Queue::assertPushed(SendNotification::class, fn (SendNotification $job): bool => $job->deliveryId === $dueDelivery->id);
+    expect($handOff->handedOff)->toBe([$dueDelivery->id]);
 
-    // With valid config and 105 open incidents, housekeeping processes one bounded batch and queues continuation.
+    // With valid config and 105 open incidents, housekeeping processes one bounded batch and the run continues.
     config(['notifications.renotify_intervals_seconds' => [3600]]);
-    Queue::fake([SendNotification::class, DispatchNotifications::class]);
-    app()->call(new DispatchNotifications()->handle(...));
-    Queue::assertPushed(DispatchNotifications::class, static fn (DispatchNotifications $job): bool => $job->continuation);
-
-    // Second pass (continuation) finishes the remaining 5 open incidents without restarting the completed digest sweep.
-    Queue::fake([SendNotification::class, DispatchNotifications::class]);
     DB::flushQueryLog();
     DB::enableQueryLog();
-    app()->call(new DispatchNotifications(continuation: true)->handle(...));
-    $continuationQueries = DB::getQueryLog();
+    app()->call(new DispatchNotifications()->handle(...));
+    $queries = array_column(DB::getQueryLog(), 'query');
     DB::disableQueryLog();
-    Queue::assertNotPushed(DispatchNotifications::class);
-    expect(array_filter($continuationQueries, static fn (array $q): bool => str_contains($q['query'], 'notification_destinations')))->toBe([]);
+    // The continuation pass finishes the remaining 5 open incidents without restarting the completed digest sweep.
+    $passes = array_keys(array_filter($queries, static fn (string $query): bool => str_contains($query, '"notification_routed_at" is null')));
+    $continuation = array_slice($queries, $passes[1] ?? throw new LogicException('Expected a continuation pass.'));
+    expect($passes)->toHaveCount(2)
+        ->and(array_filter($continuation, static fn (string $query): bool => str_contains($query, 'notification_destinations')))->toBe([])
+        ->and($handOff->wakes)->toBe(0);
 
-    // The scheduled DispatchNotifications job sets an explicit bounded overlap expiry (not the 24h default).
+    // The scheduled decide run sets an explicit bounded overlap expiry (not the 24h default).
     $schedule = app(Schedule::class);
     $scheduled = array_values(array_filter(
         $schedule->events(),
-        static fn (Illuminate\Console\Scheduling\Event $event): bool => str_contains((string) $event->description, DispatchNotifications::class),
+        static fn (Illuminate\Console\Scheduling\Event $event): bool => str_contains((string) $event->command, 'heptapod:dispatch-notifications --once'),
     ));
     expect($scheduled)->toHaveCount(1)
         ->and($scheduled[0]->expiresAt)->toBe(10);

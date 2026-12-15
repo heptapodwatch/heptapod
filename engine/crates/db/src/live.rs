@@ -10,7 +10,6 @@ use sha2::Sha256;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex as AsyncMutex;
-use uuid::Uuid;
 
 use crate::config::{RedisConfig, ReverbConfig};
 
@@ -154,8 +153,10 @@ pub struct LiveSignalPublisher {
     redis: Option<RedisConfig>,
     reverb: Option<ReverbConfig>,
     cache_conn: Arc<AsyncMutex<Option<redis::aio::MultiplexedConnection>>>,
-    queue_conn: Arc<AsyncMutex<Option<redis::aio::MultiplexedConnection>>>,
 }
+
+/// PHP `EngineDeliveryHandOff::WakeKey`, in the cache store: set to ask for a notification decide run.
+pub const NOTIFICATIONS_WAKE_KEY: &str = "heptapod:notifications:wake";
 
 impl std::fmt::Debug for LiveSignalPublisher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -172,7 +173,6 @@ impl LiveSignalPublisher {
             redis,
             reverb,
             cache_conn: Arc::new(AsyncMutex::new(None)),
-            queue_conn: Arc::new(AsyncMutex::new(None)),
         }
     }
 
@@ -181,7 +181,6 @@ impl LiveSignalPublisher {
             redis: None,
             reverb: None,
             cache_conn: Arc::new(AsyncMutex::new(None)),
-            queue_conn: Arc::new(AsyncMutex::new(None)),
         }
     }
 
@@ -220,20 +219,39 @@ impl LiveSignalPublisher {
         });
     }
 
-    /// Wakes Laravel's `DispatchNotifications` job on the `notifications` queue (matching
-    /// `OutboxRecorded` listener) guarded by Laravel's `ShouldBeUniqueUntilProcessing` cache lock.
-    pub fn wake_notification_dispatcher_background(&self) {
+    /// Asks for a notification decide run, as PHP's `DeliveryHandOff::wake()` does after it records an event: the
+    /// engine's notification loop reads the flag and runs `php artisan heptapod:dispatch-notifications --once`.
+    pub fn wake_notifications_background(&self) {
         if self.redis.is_none() {
             return;
         }
         let publisher = self.clone();
         tokio::spawn(async move {
             if let Some(redis_cfg) = &publisher.redis
-                && let Err(err) = publisher.wake_notification_dispatcher(redis_cfg).await
+                && let Err(err) = publisher.wake_notifications(redis_cfg).await
             {
-                tracing::warn!(error = %err, "failed to enqueue DispatchNotifications wake-up");
+                tracing::warn!(error = %err, "failed to wake the notification decide run");
             }
         });
+    }
+
+    async fn wake_notifications(&self, redis_cfg: &RedisConfig) -> Result<(), redis::RedisError> {
+        let mut conn = self.get_cache_conn(redis_cfg).await?;
+        // Laravel's `Cache::forever()` value: a PHP-serialized ISO-8601 string, like the PHP side writes.
+        let stamp = Utc::now().format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
+        let set: Result<(), redis::RedisError> = tokio::time::timeout(
+            Duration::from_secs(2),
+            conn.set(
+                redis_cfg.cache_key(NOTIFICATIONS_WAKE_KEY),
+                format!("s:{}:\"{stamp}\";", stamp.len()),
+            ),
+        )
+        .await
+        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis wake timeout")))?;
+        if set.is_err() {
+            *self.cache_conn.lock().await = None;
+        }
+        set
     }
 
     async fn get_cache_conn(
@@ -253,72 +271,6 @@ impl LiveSignalPublisher {
         .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
         *guard = Some(conn.clone());
         Ok(conn)
-    }
-
-    async fn get_queue_conn(
-        &self,
-        redis_cfg: &RedisConfig,
-    ) -> Result<redis::aio::MultiplexedConnection, redis::RedisError> {
-        let mut guard = self.queue_conn.lock().await;
-        if let Some(conn) = guard.as_ref() {
-            return Ok(conn.clone());
-        }
-        let client = redis::Client::open(redis_cfg.queue_connection_info())?;
-        let conn = tokio::time::timeout(
-            Duration::from_secs(2),
-            client.get_multiplexed_async_connection(),
-        )
-        .await
-        .map_err(|_| {
-            redis::RedisError::from((redis::ErrorKind::Io, "redis queue connect timeout"))
-        })??;
-        *guard = Some(conn.clone());
-        Ok(conn)
-    }
-
-    async fn wake_notification_dispatcher(
-        &self,
-        redis_cfg: &RedisConfig,
-    ) -> Result<(), redis::RedisError> {
-        // Laravel's cache lock_connection is `default` (REDIS_DB), matching the queue connection.
-        let lock_key = redis_cfg.cache_key(DISPATCH_NOTIFICATIONS_UNIQUE_LOCK);
-        let mut queue_conn = self.get_queue_conn(redis_cfg).await?;
-        let acquired: Option<String> = tokio::time::timeout(
-            Duration::from_secs(2),
-            redis::cmd("SET")
-                .arg(&lock_key)
-                .arg("rust-engine")
-                .arg("NX")
-                .arg("EX")
-                .arg(120)
-                .query_async(&mut queue_conn),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis lock timeout")))?
-        .inspect_err(|_| {
-            if let Ok(mut g) = self.queue_conn.try_lock() {
-                *g = None;
-            }
-        })?;
-
-        if acquired.is_none() {
-            return Ok(());
-        }
-
-        let payload = dispatch_notifications_job_payload(&Uuid::new_v4().to_string()).to_string();
-
-        let queue_key = redis_cfg.queue_key("notifications");
-        let push_res: Result<(), redis::RedisError> = tokio::time::timeout(
-            Duration::from_secs(2),
-            queue_conn.rpush::<_, _, ()>(&queue_key, payload),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis rpush timeout")))?;
-        if push_res.is_err() {
-            let mut g = self.queue_conn.lock().await;
-            *g = None;
-        }
-        push_res
     }
 
     async fn record_change(
@@ -529,52 +481,9 @@ fn md5_hex(input: &[u8]) -> String {
     hex::encode(digest)
 }
 
-/// Laravel's `ShouldBeUnique` lock of `DispatchNotifications`, which the PHP worker releases when the job starts.
-const DISPATCH_NOTIFICATIONS_UNIQUE_LOCK: &str =
-    "laravel_unique_job:Heptapod\\Jobs\\DispatchNotifications:";
-
-/// Laravel's RedisQueue payload of `DispatchNotifications` (no continuation). The fixture
-/// `tests/Fixtures/rust-engine-dispatch-notifications-job.json` pins it and the lock key; a Pest test
-/// (`NotificationWakeTest`) runs that fixture on a real PHP worker.
-fn dispatch_notifications_job_payload(job_uuid: &str) -> serde_json::Value {
-    serde_json::json!({
-        "uuid": job_uuid,
-        "displayName": "Heptapod\\Jobs\\DispatchNotifications",
-        "job": "Illuminate\\Queue\\CallQueuedHandler@call",
-        "maxTries": null,
-        "maxExceptions": null,
-        "failOnTimeout": false,
-        "backoff": null,
-        "timeout": 60,
-        "retryUntil": null,
-        "data": {
-            "commandName": "Heptapod\\Jobs\\DispatchNotifications",
-            "command": "O:35:\"Heptapod\\Jobs\\DispatchNotifications\":2:{s:12:\"continuation\";b:0;s:5:\"queue\";s:13:\"notifications\";}"
-        },
-        "id": job_uuid,
-        "attempts": 0
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dispatch_notifications_payload_matches_the_php_round_trip_fixture() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../tests/Fixtures/rust-engine-dispatch-notifications-job.json"
-        ))
-        .expect("fixture is JSON");
-        assert_eq!(
-            dispatch_notifications_job_payload("00000000-0000-4000-8000-000000000000"),
-            fixture["payload"]
-        );
-        assert_eq!(
-            DISPATCH_NOTIFICATIONS_UNIQUE_LOCK,
-            fixture["unique_lock_key"]
-        );
-    }
 
     #[test]
     fn md5_matches_rfc1321_vectors() {

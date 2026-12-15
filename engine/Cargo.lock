@@ -1073,6 +1073,7 @@ dependencies = [
  "heptapod-core",
  "heptapod-db",
  "heptapod-http",
+ "heptapod-notify",
  "redis",
  "serde",
  "serde_json",
@@ -1080,6 +1081,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

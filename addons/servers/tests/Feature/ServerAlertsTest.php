@@ -26,7 +26,6 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\AlertReminders;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
-use Heptapod\Jobs\SendNotification;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
 use Heptapod\Models\Delivery;
@@ -917,7 +916,7 @@ it('ends an opening reclaimed after its worker died once its issue resolved, and
     alertsReport($this, $token);
     expect(alertsDeliveries('resolved')->sole()->state)->toBe('pending');
 
-    $this->travel(SendNotification::LeaseSeconds + 1)->seconds();
+    $this->travel(ClaimNotificationDelivery::LeaseSeconds + 1)->seconds();
     dispatchNotifications();
     $this->travel(5)->minutes();
     dispatchNotifications();

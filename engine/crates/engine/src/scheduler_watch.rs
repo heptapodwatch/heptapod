@@ -2,13 +2,11 @@
 //! evaluation is stale, the engine runs that PHP evaluation itself (`heptapod:evaluate-system-issues --fallback`), so
 //! `scheduler_stale` still opens and its System alert goes out. The rule is the one the former PHP dispatcher applied.
 
-use std::process::Stdio;
 use std::time::{Duration as StdDuration, Instant};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use heptapod_db::RedisConfig;
-use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::watch;
 
 use crate::runner::MAINTENANCE_CACHE_KEY;
@@ -136,87 +134,13 @@ fn php_array_string<'a>(serialized: &'a str, key: &str) -> Option<&'a str> {
     php_string(serialized.get(start..)?)
 }
 
-/// Kills the evaluation's whole process group when dropped while armed: on the timeout, and when the daemon stops and
-/// aborts this task. Killing only `php` would leave anything it started running and holding the log pipes.
-struct ProcessGroupKill(Option<u32>);
-
-impl Drop for ProcessGroupKill {
-    fn drop(&mut self) {
-        let Some(pgid) = self.0 else {
-            return;
-        };
-        // procps `kill` from the app image: signalling a group needs no unsafe libc call.
-        match std::process::Command::new("kill")
-            .args(["-KILL", "--", &format!("-{pgid}")])
-            .stderr(Stdio::null())
-            .status()
-        {
-            Ok(status) if status.success() => {
-                tracing::warn!(pgid, "stopped the fallback evaluation's process group");
-            }
-            Ok(_) => {}
-            Err(err) => {
-                tracing::error!(error = %err, pgid, "could not stop the fallback evaluation's process group")
-            }
-        }
-    }
-}
-
 async fn run_fallback_evaluation() -> Result<()> {
-    let mut child = tokio::process::Command::new("php")
-        .args([
-            "artisan",
-            "heptapod:evaluate-system-issues",
-            "--fallback",
-            "--no-interaction",
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .kill_on_drop(true)
-        .spawn()
-        .context("could not start php artisan heptapod:evaluate-system-issues")?;
-    let mut group = ProcessGroupKill(child.id());
-    let stdout = child.stdout.take().context("missing stdout pipe")?;
-    let stderr = child.stderr.take().context("missing stderr pipe")?;
-    let log_lines = async {
-        let mut out = BufReader::new(stdout).lines();
-        let mut err = BufReader::new(stderr).lines();
-        let (mut out_open, mut err_open) = (true, true);
-        while out_open || err_open {
-            tokio::select! {
-                line = out.next_line(), if out_open => match line {
-                    Ok(Some(line)) => tracing::info!(target: "scheduler_watch", "{line}"),
-                    _ => out_open = false,
-                },
-                line = err.next_line(), if err_open => match line {
-                    Ok(Some(line)) => tracing::warn!(target: "scheduler_watch", "{line}"),
-                    _ => err_open = false,
-                },
-            }
-        }
-    };
-    let status = tokio::time::timeout(FALLBACK_TIMEOUT, async {
-        log_lines.await;
-        child.wait().await
-    })
-    .await;
-    match status {
-        Ok(status) => {
-            let status = status?;
-            // The group leader exited after closing its output: nothing is left to stop.
-            group.0 = None;
-            if !status.success() {
-                bail!("evaluation exited with {status}");
-            }
-            Ok(())
-        }
-        Err(_) => bail!(
-            "evaluation still running after {} s; stopped",
-            FALLBACK_TIMEOUT.as_secs()
-        ),
-    }
+    crate::php::run_artisan(
+        &["heptapod:evaluate-system-issues", "--fallback"],
+        FALLBACK_TIMEOUT,
+        "scheduler_watch",
+    )
+    .await
 }
 
 #[cfg(test)]

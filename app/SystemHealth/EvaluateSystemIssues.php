@@ -362,7 +362,8 @@ final readonly class EvaluateSystemIssues
     /**
      * The oldest event the dispatcher has not routed, or the oldest delivery it should have handed out, waits too long.
      * A delivery in backoff is not due yet, so a dead channel alone never counts as a stall. A claim keeps next_attempt_at
-     * and only renews the lease, so a send that throws after every claim still ages from the time it fell due.
+     * and only renews the lease, so a send that throws after every claim still ages from the time it fell due, and so do an
+     * approval the engine never takes and an engine outcome no decide run completes.
      *
      * @return array<string, string|null>|null
      */

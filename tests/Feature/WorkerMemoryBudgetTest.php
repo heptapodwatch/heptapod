@@ -30,8 +30,8 @@ function shippedWorkerCapBytes(): int
 it('ships the worker cap at exactly the budget of its pools, in .env.prod.example and as the compose fallback', function (): void {
     preg_match('/^WORKER_MEMORY_LIMIT=(\d+)m$/m', (string) file_get_contents(base_path('.env.prod.example')), $shipped);
     $capMiB = (int) $shipped[1];
-    // supervisord and three workers (delivery, icons-reports, broadcasts) at 64 MiB, 64 MiB of jobs, 25% headroom.
-    expect($capMiB)->toBe((int) ceil((4 * 64 + 64) * 1.25))
+    // supervisord and two workers (icons-reports, broadcasts) at 64 MiB, 64 MiB of jobs, 25% headroom.
+    expect($capMiB)->toBe((int) ceil((3 * 64 + 64) * 1.25))
         ->and(shippedWorkerCapBytes())->toBe($capMiB * 1024 * 1024);
     file_put_contents($this->cgroup.'/memory.max', ($capMiB * 1024 * 1024)."\n");
     $this->artisan('heptapod:worker-memory')->assertSuccessful();
@@ -42,7 +42,7 @@ it('ships the worker cap at exactly the budget of its pools, in .env.prod.exampl
 it('refuses an added permanent worker without a matching budget', function (): void {
     file_put_contents($this->cgroup.'/memory.max', shippedWorkerCapBytes()."\n");
     config(['workers.pools.extra' => ['connection' => 'redis', 'queue' => ['extra'], 'processes' => 1, 'memory' => 128, 'tries' => 1, 'timeout' => 60]]);
-    $this->artisan('heptapod:worker-memory')->expectsOutputToContain('the worker pools need at least 480m')->assertFailed();
+    $this->artisan('heptapod:worker-memory')->expectsOutputToContain('the worker pools need at least 400m')->assertFailed();
 });
 
 it('counts the consolidated role processes that share the worker container', function (): void {
@@ -58,7 +58,6 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
     $artisan = base_path('artisan');
 
     expect(array_map(static fn (array $program): string => $program['command'].' x'.$program['numprocs'], array_filter($programs, static fn (string $section): bool => str_starts_with($section, 'program:'), ARRAY_FILTER_USE_KEY)))->toBe([
-        'program:delivery' => "php {$artisan} queue:work redis --name=delivery --queue=notifications --memory=256 --timeout=1230 --tries=1 --sleep=3 --json x1",
         'program:icons-reports' => "nice -n 10 php {$artisan} queue:work redis --name=icons-reports --queue=icons,reports --memory=256 --timeout=1230 --tries=1 --sleep=3 --json x1",
         'program:broadcasts' => "php {$artisan} queue:work redis-broadcasts --name=broadcasts --queue=broadcasts --memory=128 --timeout=45 --tries=3 --sleep=0 --backoff=1,5,15 --json x1",
     ])->and(array_unique(array_column($programs, 'stopwaitsecs')))->toBe(['1245'])
@@ -66,7 +65,7 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
         // only the kill after stopwaitsecs takes the whole process group.
         ->and(array_unique(array_column($programs, 'stopasgroup')))->toBe(['false'])
         ->and(array_unique(array_column($programs, 'killasgroup')))->toBe(['true'])
-        ->and($programs['group:workers']['programs'])->toBe('delivery,icons-reports,broadcasts');
+        ->and($programs['group:workers']['programs'])->toBe('icons-reports,broadcasts');
 
     $this->artisan('heptapod:worker-memory', ['--all-in-one' => true, '--programs' => $path])->assertSuccessful();
     $programs = parse_ini_file($path, true, INI_SCANNER_RAW);
@@ -74,7 +73,7 @@ it('renders one supervisord program per pool with that pool\'s queue:work option
         ->and($programs['program:scheduler']['command'])->toBe('sh '.base_path('docker/prod/scheduler.sh'))
         // The loop drains its in-flight runs only when SIGTERM reaches it alone.
         ->and($programs['program:scheduler']['stopasgroup'])->toBe('false')
-        ->and($programs['group:workers']['programs'])->toBe('delivery,icons-reports,broadcasts,scheduler');
+        ->and($programs['group:workers']['programs'])->toBe('icons-reports,broadcasts,scheduler');
 });
 
 it('never lets production switch the engine dispatch off', function (): void {

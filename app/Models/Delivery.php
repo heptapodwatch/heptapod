@@ -50,6 +50,8 @@ use Illuminate\Support\Facades\DB;
  * @property int|null $deferred_maintenance_period_id
  * @property int|null $digest_event_id
  * @property bool $folded_with_recovery
+ * @property string|null $send_payload the content PHP approved for the engine (APP_KEY-encrypted JSON) until it takes it
+ * @property string|null $send_outcome the engine's transport outcome (JSON) until the decide run completes it
  */
 #[DateFormat('Y-m-d H:i:s.uP')]
 #[Guarded(['id'])]

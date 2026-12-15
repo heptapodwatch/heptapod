@@ -152,8 +152,8 @@ services:
         networks: [backend, browser]
         cap_drop: [ALL]
         security_opt: [no-new-privileges:true]
-        mem_limit: 480m
-        memswap_limit: 480m
+        mem_limit: 400m
+        memswap_limit: 400m
         # compose.prod.yaml's json-file logging does not reach a service defined here. Podman's journald default
         # drops lines when journald rate-limits, and the FATAL proof reads them back.
         logging:

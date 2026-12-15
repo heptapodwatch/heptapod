@@ -86,4 +86,10 @@ final readonly class CommunityChannel implements ChannelType
 
         return new DeliveryResult(DeliveryState::Sent);
     }
+
+    /** A vendor channel is PHP code: it always sends in PHP. */
+    public function enginePayload(ChannelRecipient $recipient, Notification $notification): null
+    {
+        return null;
+    }
 }

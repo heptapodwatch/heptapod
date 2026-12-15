@@ -44,7 +44,8 @@ final readonly class ArchiveNotificationChannel
             $pending = Delivery::query()->where('destination_id', $locked->id)->where('suppressed', false);
             $pending->getQuery()->where(static function (Builder $rows) use ($at): void {
                 $rows->whereIn('state', [DeliveryState::Pending->value, DeliveryState::Failed->value])->orWhere(static function (Builder $expired) use ($at): void {
-                    $expired->where('state', DeliveryState::Sending->value)->where(static function (Builder $lease) use ($at): void {
+                    // A send the engine made waits for its completion, which records it, whatever its lease says.
+                    $expired->where('state', DeliveryState::Sending->value)->whereNull('send_outcome')->where(static function (Builder $lease) use ($at): void {
                         $lease->whereNull('lease_until')->orWhere('lease_until', '<=', $at->format('Y-m-d H:i:s.uP'));
                     });
                 });
@@ -55,7 +56,7 @@ final readonly class ArchiveNotificationChannel
             /** @var list<int> $eventIds */
             $eventIds = (clone $pending)->pluck('event_id')->all();
             $suppressed = $pending->getQuery()->update(['suppressed' => true, 'suppression_reason' => $suppression,
-                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), 'claim_token' => null, 'lease_until' => null]);
+                'suppression_evaluated_at' => $at->format('Y-m-d H:i:s.uP'), 'claim_token' => null, 'lease_until' => null, 'send_payload' => null]);
             $recurring->getQuery()->update(['digest_recurrence_ended_at' => $at->format('Y-m-d H:i:s.uP')]);
             Delivery::announceEvents($eventIds);
             $audit = activity('audit')->performedOn($locked)->event('notification.channel_archived')

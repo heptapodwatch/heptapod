@@ -44,7 +44,7 @@ final class DiagnosticsFixtureJob implements \Illuminate\Contracts\Queue\ShouldQ
 {
     use \Illuminate\Foundation\Queue\Queueable;
     public int $tries = 1;
-    public function __construct() { $this->onQueue('notifications'); }
+    public function __construct() { $this->onQueue('reports'); }
     public function handle(): void { throw new \RuntimeException('SENTINEL_WORKER_EXCEPTION https://user:SENTINEL_WORKER_URL@example.test Authorization: Bearer SENTINEL_WORKER_HEADER'); }
 }
 PHP
