@@ -8,8 +8,6 @@ use Heptapod\Actions\CreateApiToken;
 use Heptapod\Actions\RecordDeployAlerts;
 use Heptapod\Actions\StartDeploy;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\InstanceFeature;
@@ -34,6 +32,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Spectator\Validation\ResponseValidator;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 

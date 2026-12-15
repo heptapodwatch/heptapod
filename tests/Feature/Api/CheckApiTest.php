@@ -7,8 +7,6 @@ use Heptapod\Actions\UpdateCheckConfig;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Checks\History\RollupReader;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -33,6 +31,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 use Spectator\Exceptions\ResponseValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-03T12:00:00Z'));

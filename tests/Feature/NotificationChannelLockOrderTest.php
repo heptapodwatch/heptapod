@@ -17,9 +17,6 @@ use Heptapod\Actions\HandleDeferredUptimeOpening;
 use Heptapod\Actions\RequestRoutingReconciliation;
 use Heptapod\Actions\SendClientMessage;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\RecordedRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
@@ -54,6 +51,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\RecordedRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/ClientMessageRace.php';
 
@@ -457,7 +457,7 @@ it('keeps an incident the recorder opens in a window waiting until that window\'
             $at = Carbon\CarbonImmutable::now("UTC");
             $claim = Heptapod\Testing\ClaimedRun::start($check, $at->subSecond());
             $timings = array_fill_keys(["namelookup_time", "connect_time", "appconnect_time", "starttransfer_time", "pretransfer_time", "redirect_time", "total_time", "header_size", "size_download", "speed_download"], null);
-            app(Heptapod\Checks\Recording\ResultRecorder::class)->record(new Heptapod\Checks\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
+            app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Failed, "uptime.failed", [], new Heptapod\Addons\Uptime\UptimeMetrics(null, null, null, null, null, 0.2, $timings, $at->toIso8601String()))));
             echo "recorded";
             PHP, $check->id);
@@ -940,7 +940,7 @@ it('records an uptime check error that releases a grouped dependent opening whil
             $at = Carbon\CarbonImmutable::now("UTC");
             $claim = Heptapod\Testing\ClaimedRun::start($check, $at->subSecond());
             $timings = array_fill_keys(["namelookup_time", "connect_time", "appconnect_time", "starttransfer_time", "pretransfer_time", "redirect_time", "total_time", "header_size", "size_download", "speed_download"], null);
-            app(Heptapod\Checks\Recording\ResultRecorder::class)->record(new Heptapod\Checks\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
+            app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Errored, "checks.engine.errored", [], new Heptapod\Addons\Uptime\UptimeMetrics(null, null, null, null, null, 0.2, $timings, $at->toIso8601String()),
                     error: new Heptapod\Contracts\CheckError(RuntimeException::class, "probe failed"))));
             echo "recorded";
@@ -1323,7 +1323,7 @@ it('groups a dependent failure under a new uptime outage while the archive suppr
             $at = Carbon\CarbonImmutable::now("UTC");
             $claim = Heptapod\Testing\ClaimedRun::start($check, $at->subSecond());
             $timings = array_fill_keys(["namelookup_time", "connect_time", "appconnect_time", "starttransfer_time", "pretransfer_time", "redirect_time", "total_time", "header_size", "size_download", "speed_download"], null);
-            app(Heptapod\Checks\Recording\ResultRecorder::class)->record(new Heptapod\Checks\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
+            app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun($check->id, $claim->claimToken, $claim->startedAt, $at,
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Failed, "uptime.failed", [], new Heptapod\Addons\Uptime\UptimeMetrics(503, null, null, null, null, 0.2, $timings, $at->toIso8601String()),
                     availabilityFailure: Heptapod\Contracts\AvailabilityFailure::Http5xx)));
             echo "recorded";

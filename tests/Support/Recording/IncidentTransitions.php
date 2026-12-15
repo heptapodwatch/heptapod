@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Heptapod\Incidents;
+namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckResult;
@@ -11,6 +11,7 @@ use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Events\EventOutbox;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
+use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Event;

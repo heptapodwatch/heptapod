@@ -6,8 +6,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
@@ -31,6 +29,8 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\TransportInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 
@@ -39,7 +39,7 @@ function recordFoldUptimeRun(Check $check, RunResult $result, CarbonImmutable $a
     test()->travelTo($at);
     $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
     $context = ClaimedRun::start($check, $at->subSecond());
-    app(TransactionalResultRecorder::class)->record(new RecordableRun(
+    app(ResultRecorder::class)->record(new RecordableRun(
         $check->id,
         $context->claimToken,
         $context->startedAt,

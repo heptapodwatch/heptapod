@@ -9,8 +9,6 @@ use Heptapod\Addons\Crawl\CrawlMetrics;
 use Heptapod\Addons\Crawl\CrawlPersistence;
 use Heptapod\Addons\Crawl\LinkClassificationPolicy;
 use Heptapod\Checks\CheckFreshness;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
@@ -35,6 +33,8 @@ use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-21T12:00:00Z'));

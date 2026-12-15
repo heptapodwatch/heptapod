@@ -14,8 +14,6 @@ use Heptapod\Checks\History\RetentionPolicy;
 use Heptapod\Checks\History\RollupReader;
 use Heptapod\Checks\InstanceMailCanaryAddress;
 use Heptapod\Checks\PostgresDatabaseClock;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Checks\RouteCronPingUrl;
 use Heptapod\Checks\SnoozeNotificationSuppression;
 use Heptapod\Contracts\ApiDocumentPart;
@@ -173,7 +171,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(CronPingUrl::class, RouteCronPingUrl::class);
         $this->app->bind(MailCanaryAddress::class, InstanceMailCanaryAddress::class);
         $this->app->scoped(CanaryMailRelaySecret::class);
-        $this->app->bind(ResultRecorder::class, TransactionalResultRecorder::class);
         $this->app->bind(OhDearClientFactory::class, SdkOhDearClientFactory::class);
         $this->app->bind(SiteDeploys::class, SiteDeployMarkers::class);
         // Core's own experimental part of the API document, served only while deploys are on.

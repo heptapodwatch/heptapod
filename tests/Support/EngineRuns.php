@@ -16,9 +16,6 @@ use Heptapod\Addons\Sitemap\SitemapIssueSummary;
 use Heptapod\Addons\Sitemap\SitemapMetrics;
 use Heptapod\Addons\Sitemap\SitemapPersistence;
 use Heptapod\Addons\Sitemap\SitemapSnapshot;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\RecordedRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AddonEvent;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
@@ -28,6 +25,9 @@ use Heptapod\Contracts\Findings\FindingsCoverage;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Testing\ClaimedRun;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\RecordedRun;
+use Tests\Support\Recording\ResultRecorder;
 
 /** Finishes the run of the claim an uptime check holds as the engine does: one response with $status, accepted by the recorder. */
 function finishUptimeClaim(Check $check, int $status = 200): RecordedRun

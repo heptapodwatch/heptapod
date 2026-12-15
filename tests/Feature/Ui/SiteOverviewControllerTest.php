@@ -9,8 +9,6 @@ use Heptapod\Addons\Dns\DnsPersistence;
 use Heptapod\Addons\Dns\DnsSnapshot;
 use Heptapod\Addons\Domain\DomainMetrics;
 use Heptapod\Addons\Domain\DomainSnapshot;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -39,6 +37,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../../Support/NotificationChannels.php';
 

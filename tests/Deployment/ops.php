@@ -9,8 +9,6 @@ use Heptapod\Actions\DisableCheck;
 use Heptapod\Actions\FetchSiteIcon;
 use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\AvailabilityFailure;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -30,6 +28,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Psr\Http\Message\ResponseInterface;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require '/app/vendor/autoload.php';
 $app = require '/app/bootstrap/app.php';

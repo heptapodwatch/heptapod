@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Heptapod\Checks\Recording;
+namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckOutcome;

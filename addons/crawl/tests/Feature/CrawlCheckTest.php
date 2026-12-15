@@ -9,9 +9,6 @@ use Heptapod\Addons\Crawl\LinkClassificationPolicy;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
-use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
@@ -42,6 +39,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../../../../tests/Support/NotificationChannels.php';
 require_once __DIR__.'/../../../../tests/Support/EngineRuns.php';
@@ -546,7 +545,7 @@ it('leaves no crawl row of a deleted site, nor of a crawl still running during t
     $outcome = crawlOutcome($live, ['https://fixtures.test/crawl-addon/missing' => [404]]);
     app(RequestSiteDeletion::class)($check->site);
 
-    $recorded = app(TransactionalResultRecorder::class)->record(new RecordableRun($check->id, $live->claimToken, $live->startedAt, $live->startedAt->addSecond(), $outcome));
+    $recorded = app(ResultRecorder::class)->record(new RecordableRun($check->id, $live->claimToken, $live->startedAt, $live->startedAt->addSecond(), $outcome));
     app()->call(Queue::pushed(PurgeDeletedSite::class)->sole()->handle(...));
 
     expect($recorded->accepted)->toBeFalse()

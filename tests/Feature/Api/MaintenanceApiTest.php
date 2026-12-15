@@ -7,8 +7,6 @@ use Heptapod\Actions\CreateApiToken;
 use Heptapod\Actions\CreateMaintenanceWindow;
 use Heptapod\Actions\EmitMaintenanceCatchUps;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
@@ -27,6 +25,8 @@ use Heptapod\Testing\ApiSpec;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 beforeEach(function (): void {
     app()->singleton(ApiSpec::class);

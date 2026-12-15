@@ -7,8 +7,6 @@ use Heptapod\Actions\CancelCheckRun;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\History\CheckDataMaintenance;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -34,6 +32,8 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\Process\Process;
 use Tests\Support\QueryPlanWork;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/EngineRuns.php';
 
@@ -252,7 +252,7 @@ it('serializes a real concurrent cancellation ahead of result recording', functi
             app(Heptapod\Actions\CancelCheckRun::class)($check);
         } else {
             $at = Carbon\CarbonImmutable::parse(getenv('RUN_RACE_STARTED'));
-            app(Heptapod\Checks\Recording\ResultRecorder::class)->record(new Heptapod\Checks\Recording\RecordableRun(
+            app(Tests\Support\Recording\ResultRecorder::class)->record(new Tests\Support\Recording\RecordableRun(
                 $check->id, getenv('RUN_RACE_TOKEN'), $at, $at->addSecond(),
                 new Heptapod\Contracts\CheckOutcome(Heptapod\Contracts\RunResult::Errored, 'checks.engine.errored', [], null,
                     error: new Heptapod\Contracts\CheckError(RuntimeException::class, 'failed'))));

@@ -18,8 +18,6 @@ use Heptapod\Checks\DatabaseClock;
 use Heptapod\Checks\Execution\ClaimService;
 use Heptapod\Checks\Execution\RunOrigin;
 use Heptapod\Checks\NoResultFreshness;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\SnoozeNotificationSuppression;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
@@ -58,6 +56,8 @@ use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/SystemIssueRecipients.php';
 

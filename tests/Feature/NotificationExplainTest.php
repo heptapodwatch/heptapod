@@ -7,8 +7,6 @@ use Heptapod\Actions\PlanNotificationEvent;
 use Heptapod\Actions\SetNotificationDestinationEnabled;
 use Heptapod\Actions\SnoozeCheck;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
@@ -28,6 +26,8 @@ use Heptapod\Settings\InstanceSettings;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 

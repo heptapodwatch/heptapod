@@ -10,8 +10,6 @@ use Heptapod\Addons\Domain\DomainPersistence;
 use Heptapod\Addons\Domain\DomainSnapshot;
 use Heptapod\Addons\Domain\DomainUpcomingSource;
 use Heptapod\Checks\History\AddonHistoryRetention;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -27,6 +25,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->use(RefreshDatabase::class);

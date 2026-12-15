@@ -7,8 +7,6 @@ use Database\Seeders\DatabaseSeeder;
 use Heptapod\Addons\Crawl\CrawlMetrics;
 use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -20,6 +18,8 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\Vite;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 it('labels Activity failures by check cause and merges a check error with its recovery', function (string $locale, array $labels, string $merged): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));

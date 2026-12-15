@@ -6,8 +6,6 @@ namespace Database\Seeders\Support;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Cron\CronCheck;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\NoResultReason;
@@ -15,6 +13,8 @@ use Heptapod\Models\Check;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 /** Fixture ownership setup only: a synthetic outcome per run (ReviewOutcomes), accepted by the real recorder with every transition. */
 trait RecordsReviewRuns

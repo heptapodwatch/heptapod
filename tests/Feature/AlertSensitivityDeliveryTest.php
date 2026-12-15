@@ -5,8 +5,6 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Dns\DnsMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
-use Heptapod\Checks\Recording\RecordableRun;
-use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
@@ -20,6 +18,8 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\Recording\RecordableRun;
+use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 

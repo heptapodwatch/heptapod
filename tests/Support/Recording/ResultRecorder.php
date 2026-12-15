@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Heptapod\Checks\Recording;
+namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
 use Heptapod\Checks\CauseSummary;
@@ -29,7 +29,6 @@ use Heptapod\Events\LiveSignal;
 use Heptapod\Events\Notifications\AlertConfirmation;
 use Heptapod\Events\Notifications\NotificationLocks;
 use Heptapod\Events\RecordedRunSignal;
-use Heptapod\Incidents\IncidentTransitions;
 use Heptapod\Incidents\UptimeDependencies;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -42,7 +41,13 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 
-final readonly class TransactionalResultRecorder implements ResultRecorder
+/**
+ * Tests and the dev review seeders record synthetic engine outcomes here, inside their own transaction. Production records
+ * only in the engine (engine/crates/db/src/recorder.rs): this mirrors it, and a recording rule that production must run
+ * goes there first. Rules both can share live in SQL functions both call (heptapod_end_start_only_deploys, the uptime
+ * recovery wake).
+ */
+final readonly class ResultRecorder
 {
     public function __construct(
         private CheckRegistry $registry,
