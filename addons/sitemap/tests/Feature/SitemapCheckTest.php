@@ -11,6 +11,7 @@ use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\CheckHeadline;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\CheckRunPresentationInput;
@@ -193,7 +194,7 @@ it('preserves fenced staging, rollback, absent staging and idempotent publicatio
     $store->discard($run->id, $other->claimToken);
     expect(DB::table('sitemap_snapshots')->sole()->claim_token)->toBe($other->claimToken);
     expect(DB::table('sitemap_snapshots')->value('run_ended_at'))->toContain('.123456');
-    expect(fn () => sitemapOutcome($other))->toThrow(LogicException::class, 'Cannot stage an accepted');
+    expect(fn (): CheckOutcome => sitemapOutcome($other))->toThrow(LogicException::class, 'Cannot stage an accepted');
     expect(fn () => $store->stage($context, 'other', [[]]))->toThrow(InvalidArgumentException::class);
 });
 

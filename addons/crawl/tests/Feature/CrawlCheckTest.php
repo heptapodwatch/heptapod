@@ -13,6 +13,7 @@ use Heptapod\Checks\Recording\RecordableRun;
 use Heptapod\Checks\Recording\ResultRecorder;
 use Heptapod\Checks\Recording\TransactionalResultRecorder;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\Findings\FindingStatus;
@@ -555,7 +556,7 @@ it('leaves no crawl row of a deleted site, nor of a crawl still running during t
         ->and(DB::table('crawl_findings')->count())->toBe(0);
 
     // A crawl still running after the deletion cannot stage a snapshot for the gone check: the foreign key refuses it.
-    expect(fn () => crawlOutcome($live))->toThrow(QueryException::class, 'crawl_snapshots_check_id_foreign');
+    expect(fn (): CheckOutcome => crawlOutcome($live))->toThrow(QueryException::class, 'crawl_snapshots_check_id_foreign');
     expect(DB::table('crawl_snapshots')->count())->toBe(0);
 });
 
