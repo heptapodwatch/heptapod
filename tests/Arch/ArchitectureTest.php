@@ -185,7 +185,7 @@ arch('production code never uses test support', function (string $target): void 
 
 // The deployment proofs run their PHP inside the production app container, so they may not name a Tests class either.
 test('deployment proofs never use test support', function (): void {
-    foreach (glob(dirname(__DIR__).'/Deployment/*.php') ?: [] as $file) {
+    foreach (glob(__DIR__.'/../Deployment/*.php') ?: [] as $file) {
         expect(preg_match('/(?<!\w)Tests\\\\/', (string) file_get_contents($file)))->toBe(0, basename($file).' uses a Tests class the production image does not autoload.');
     }
 });
