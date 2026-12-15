@@ -34,7 +34,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Testing\TestResponse;
-use Laravel\Fortify\Features;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -141,12 +140,5 @@ abstract class TestCase extends BaseTestCase
             ?? throw new \LogicException('The incident permalink must redirect.');
 
         return $this->get($target.($query === [] ? '' : '&'.http_build_query($query)), $headers);
-    }
-
-    protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
-    {
-        if (! Features::enabled($feature)) {
-            $this->markTestSkipped($message ?? "Fortify feature [{$feature}] is not enabled.");
-        }
     }
 }

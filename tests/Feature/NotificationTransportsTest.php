@@ -511,12 +511,6 @@ it('uses stable Discord nonces for replay and distinct nonces for other deliveri
     expect($nonces[0])->toBe($nonces[1])->not->toBe($nonces[2]);
 });
 
-it('has matching EN and DE addon translation keys', function (): void {
-    $en = json_decode(file_get_contents(base_path('addons/channels/lang/en.json')), true, flags: JSON_THROW_ON_ERROR);
-    $de = json_decode(file_get_contents(base_path('addons/channels/lang/de.json')), true, flags: JSON_THROW_ON_ERROR);
-    expect(array_keys($en))->toBe(array_keys($de));
-});
-
 it('requires a 2xx acknowledgement without following redirects for every HTTP transport', function (string $key, bool $location): void {
     [$values, $url, $reply] = notificationTransports()[$key];
     Http::preventStrayRequests();

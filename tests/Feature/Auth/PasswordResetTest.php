@@ -12,14 +12,9 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
-use Laravel\Fortify\Features;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
-
-beforeEach(function (): void {
-    $this->skipUnlessFortifyHas(Features::resetPasswords());
-});
 
 test('reset password link screen can be rendered', function (): void {
     $response = $this->get(route('password.request'));

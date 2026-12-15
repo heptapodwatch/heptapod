@@ -63,8 +63,6 @@ test('a remembered sign-in still works once its session is gone', function (): v
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function (): void {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-
     Features::twoFactorAuthentication([
         'confirm' => true,
         'confirmPassword' => true,

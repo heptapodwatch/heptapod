@@ -35,10 +35,6 @@ use Heptapod\SystemHealth\SystemIssueKind;
  */
 final class ArchDrift
 {
-    /** Controllers that dispatch jobs instead of delegating to an action. @var list<array{file: string, method: string, call: string}> */
-    public const array ControllerDispatch = [
-    ];
-
     /** Controllers and commands that write models or open transactions themselves. @var list<array{file: string, method: string, call: string}> */
     public const array ControllerWrites = [
         ['file' => 'app/Console/Commands/PruneHistoryCommand.php', 'method' => 'handle', 'call' => 'transaction'],
@@ -97,10 +93,6 @@ final class ArchDrift
         'auth/forgot-password' => 'Fortify guest view callback (FortifyServiceProvider), outside the app shell.',
         'auth/verify-email' => 'Fortify guest view callback (FortifyServiceProvider), outside the app shell.',
         'auth/confirm-password' => 'Fortify guest view callback (FortifyServiceProvider), outside the app shell.',
-    ];
-
-    /** Controllers with non-resource public methods: [class => methods]. @var array<string, list<string>> */
-    public const array NonResourceControllerMethods = [
     ];
 
     /**
