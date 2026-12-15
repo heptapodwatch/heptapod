@@ -9,12 +9,12 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clients } from '@/fixtures/design';
 import Members from '@/pages/settings/members';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
     Head: () => null,
-    usePage: () => ({ props: { csrfToken: 'token', timezone: 'UTC' } }),
+    usePage: () => ({ props: { timezone: 'UTC' } }),
 }));
 vi.mock('react-i18next', () => {
     const t = (key: string) => key;
@@ -128,7 +128,7 @@ it('lets the server validate the invite email and shows its error at the field',
 
 it('names a client picked for a first assignment and marks only a gone one unavailable', async () => {
     const [acme, northwind] = clients;
-    stubPickerFetch({ clients: [acme!, northwind!] });
+    stubPickerServer({ clients: [acme!, northwind!] });
     render(
         <Members
             roster={{

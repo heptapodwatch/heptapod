@@ -1,22 +1,13 @@
-import {
-    filterDefaults,
-    filterValues,
-    filtersActive,
-    ListFilterBar,
-    withFilterValues,
-} from '@/components/list-filter-bar';
+import { filtersActive, ListFilterBar } from '@/components/list-filter-bar';
 import {
     ListSortSelect,
     ListTable,
     type ListSort,
 } from '@/components/list-table';
-import {
-    useLiveSearch,
-    type LiveSearchVisitOptions,
-} from '@/hooks/use-live-search';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { PageHeader } from '@/components/page-header';
 import { PageContainer } from '@/components/page-container';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import { Plus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -49,11 +40,12 @@ export default function ClientsIndex({
     const { t } = useTranslation();
     const format = useFormat();
     const state = filters.state?.value;
-    const { search, changeSearch, cancelPendingSearch } = useLiveSearch(
-        filters.search?.value ?? '',
-        (search, options) => visit({ search }, sort, options),
-    );
-    const draftFilters = withFilterValues(filters, { search: search || null });
+    const list = useListFilters(filters, {
+        url: clientsIndex.url(),
+        nested: true,
+        sort,
+        only: ['clients', 'clients_pagination', 'filters', 'sort'],
+    });
     // The list's server sorts (ClientsReader::Sorts), shared by its headers and the FilterBar's Sort.
     const sortColumns = {
         client: { header: t('Client'), sort: { key: 'name' } },
@@ -67,34 +59,6 @@ export default function ClientsIndex({
             sort: { key: 'open_incidents', firstDirection: 'descending' },
         },
     } satisfies Record<string, { header: string; sort: ListSort }>;
-    const visit = (
-        changes: Record<string, string | null>,
-        nextSort = sort,
-        searchOptions: LiveSearchVisitOptions = {},
-    ) => {
-        cancelPendingSearch();
-        router.get(
-            clientsIndex.url(),
-            {
-                filter: Object.fromEntries(
-                    Object.entries({
-                        ...filterValues(draftFilters),
-                        ...changes,
-                    }).filter(
-                        ([key, value]) =>
-                            value && value !== filters[key]?.default,
-                    ),
-                ),
-                sort: nextSort,
-            },
-            {
-                ...searchOptions,
-                only: ['clients', 'clients_pagination', 'filters', 'sort'],
-                preserveState: true,
-                preserveScroll: true,
-            },
-        );
-    };
     useLiveReload(['state.changed'], ['clients', 'clients_pagination']);
     const buffered = useBufferedPage(
         clients,
@@ -187,18 +151,16 @@ export default function ClientsIndex({
                     }
                 />
                 <ListFilterBar
-                    filters={draftFilters}
-                    onChange={(changes) =>
-                        Object.hasOwn(changes, 'search')
-                            ? changeSearch(changes.search ?? '')
-                            : visit(changes)
-                    }
-                    onClearFilters={() => visit(filterDefaults(filters))}
+                    filters={list.filters}
+                    onChange={list.change}
+                    onClearFilters={list.clear}
                     sort={
                         <ListSortSelect
                             columns={Object.values(sortColumns)}
                             sort={sort}
-                            onSort={(nextSort) => visit({}, nextSort)}
+                            onSort={(nextSort) =>
+                                list.visit({}, { sort: nextSort })
+                            }
                         />
                     }
                 />
@@ -305,7 +267,7 @@ export default function ClientsIndex({
                                 )
                             }
                             filtered={{
-                                active: filtersActive(draftFilters),
+                                active: filtersActive(list.filters),
                                 title: t('No matching clients'),
                                 description: t(
                                     'Clear filters to see all clients.',
@@ -319,7 +281,7 @@ export default function ClientsIndex({
                     })}
                     pagination={clients_pagination}
                     sort={sort}
-                    onSort={(nextSort) => visit({}, nextSort)}
+                    onSort={(nextSort) => list.visit({}, { sort: nextSort })}
                 />
             </PageContainer>
         </>

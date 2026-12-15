@@ -7,8 +7,6 @@ import {
     waitFor,
     within,
 } from '@testing-library/react';
-import { http } from '@inertiajs/core';
-import type { HttpResponse } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -16,7 +14,7 @@ import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import ClientSettings from '@/pages/clients/settings';
 import { clients } from '@/fixtures/design';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 import '@/lib/i18n';
 
 vi.hoisted(() => {
@@ -48,14 +46,11 @@ vi.mock('@inertiajs/react', async (importOriginal) => ({
 
 /** The move-blockers check's answer: the sites that cannot move right now. */
 let blockedSites: unknown[] = [];
-/** The real Inertia useHttp over a fake transport: what the server answers is all that is faked. */
-function fakeTransport(): Promise<HttpResponse> {
-    return Promise.resolve({
-        status: 200,
-        data: JSON.stringify({ sites: blockedSites }),
-        headers: {},
-    });
-}
+/** The real Inertia useHttp over a fake server: what the server answers is all that is faked. */
+const moveBlockers = async () => ({
+    ok: true,
+    json: async () => ({ sites: blockedSites }),
+});
 
 const iconSite = (id: number, name: string, host: string) => ({
     id,
@@ -72,14 +67,16 @@ const iconSite = (id: number, name: string, host: string) => ({
 
 beforeEach(() => {
     blockedSites = [];
-    stubPickerFetch({
-        clients: [{ ...clients[1]!, is_internal: true, name: 'No client' }],
-        sites: [
-            iconSite(101, 'Saved site', 'saved.example.test'),
-            iconSite(102, 'Another site', 'another.example.test'),
-        ],
-    });
-    http.setClient({ request: fakeTransport });
+    stubPickerServer(
+        {
+            clients: [{ ...clients[1]!, is_internal: true, name: 'No client' }],
+            sites: [
+                iconSite(101, 'Saved site', 'saved.example.test'),
+                iconSite(102, 'Another site', 'another.example.test'),
+            ],
+        },
+        moveBlockers,
+    );
     vi.setSystemTime(new Date('2026-11-07T12:00:00Z'));
     vi.stubGlobal(
         'ResizeObserver',

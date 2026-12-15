@@ -17,7 +17,8 @@ vi.mock('react-i18next', () => {
         key.replace(/{{(\w+)}}/g, (_, name: string) => values[name] ?? name);
     return { useTranslation: () => ({ t, i18n: { language: 'en', t } }) };
 });
-vi.mock('@inertiajs/react', () => ({
+vi.mock('@inertiajs/react', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@inertiajs/react')>()),
     usePage: () => ({
         props: { timezone: 'UTC', auth: { canManageChannels: true } },
     }),

@@ -1,3 +1,4 @@
+import { EmailPreview } from '@/components/email-preview';
 import { router, usePage } from '@inertiajs/react';
 import { Send } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -96,23 +97,18 @@ export function SendToClientSheet({
     const previewRequest = useHttpRequest<{ draft: string }, Preview>({
         draft: '',
     });
+    const channelsRequest = useHttpRequest<
+        Record<string, never>,
+        Heptapod.Data.Ui.NotificationSettingsPageData
+    >();
 
     useEffect(() => {
         if (!open) return;
-        const controller = new AbortController();
+        let active = true;
         setLoadFailed(false);
-        void fetch(clientChannelsData.url(client.id), {
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
-            signal: controller.signal,
-        })
-            .then(async (response) => {
-                if (!response.ok)
-                    throw new Error(
-                        `Client channels failed: ${response.status}`,
-                    );
-                const page =
-                    (await response.json()) as Heptapod.Data.Ui.NotificationSettingsPageData;
+        channelsRequest.get(clientChannelsData.url(client.id)).then(
+            (page) => {
+                if (!active) return;
                 const mail = page.channels.filter(
                     (channel) => channel.channel === 'mail',
                 );
@@ -120,13 +116,17 @@ export function SendToClientSheet({
                 // A resend of a failed one-off goes only to that address; otherwise start with the first mail channel.
                 if (!resend?.one_off && mail[0])
                     form.setData('channel_ids', [mail[0].id]);
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
+            },
+            (error: unknown) => {
+                if (!active) return;
                 console.error(error);
                 setLoadFailed(true);
-            });
-        return () => controller.abort();
+            },
+        );
+        return () => {
+            active = false;
+            channelsRequest.cancel();
+        };
         // The sheet loads the client's channels once per opening.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, client.id]);
@@ -461,14 +461,11 @@ export function SendToClientSheet({
                         <Spinner />
                     ) : (
                         <div className="space-y-2">
-                            <p className="text-sm font-medium break-words">
-                                {preview.subject}
-                            </p>
-                            <iframe
-                                sandbox=""
-                                srcDoc={preview.html}
+                            <EmailPreview
+                                subject={preview.subject}
+                                html={preview.html}
                                 title={t('client_messages.sheet.preview')}
-                                className="h-[28rem] w-full rounded-lg border bg-white"
+                                className="h-[28rem]"
                             />
                         </div>
                     )}

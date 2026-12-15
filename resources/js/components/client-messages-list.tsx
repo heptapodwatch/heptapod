@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { EmptyState } from '@/components/empty-state';
+import { EmailPreview } from '@/components/email-preview';
 import { ListFooter } from '@/components/list-footer';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import { StatusBadge } from '@/components/monitoring';
 import {
     SendToClientSheet,
@@ -60,7 +62,12 @@ export function ClientMessagesList({
     const [canSend, setCanSend] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [failed, setFailed] = useState(false);
+    // The read in flight; aborting it marks its answer stale.
     const controllerRef = useRef<AbortController | null>(null);
+    const { get: getPage, cancel: cancelPage } = useHttpRequest<
+        Record<string, never>,
+        Page
+    >();
     const [opened, setOpened] = useState<ClientMessageRow | null>(null);
     const [resend, setResend] = useState<{
         subject: ClientMessageSubject;
@@ -73,6 +80,7 @@ export function ClientMessagesList({
             if (before !== null && controllerRef.current !== null) return;
             if (before === null) {
                 controllerRef.current?.abort();
+                cancelPage();
                 setLoadingMore(false);
             }
             const controller = new AbortController();
@@ -80,21 +88,11 @@ export function ClientMessagesList({
             if (before !== null) setLoadingMore(true);
             setFailed(false);
             try {
-                const response = await fetch(
+                const page = await getPage(
                     messagesIndex.url(client.id, {
                         query: before === null ? {} : { before },
                     }),
-                    {
-                        headers: { Accept: 'application/json' },
-                        credentials: 'same-origin',
-                        signal: controller.signal,
-                    },
                 );
-                if (!response.ok)
-                    throw new Error(
-                        `Client messages failed: ${response.status}`,
-                    );
-                const page = (await response.json()) as Page;
                 if (controller.signal.aborted) return;
                 setRows((current) => {
                     if (before === null) return page.rows;
@@ -118,15 +116,16 @@ export function ClientMessagesList({
                 }
             }
         },
-        [client.id],
+        [client.id, getPage, cancelPage],
     );
     useEffect(() => {
         void load(null);
         return () => {
             controllerRef.current?.abort();
             controllerRef.current = null;
+            cancelPage();
         };
-    }, [load]);
+    }, [load, cancelPage]);
 
     const resendRow = (row: ClientMessageRow) => {
         const source = row.resend;
@@ -315,35 +314,29 @@ function SentMessageDialog({
         html: string;
     } | null>(null);
     const [failed, setFailed] = useState(false);
+    const { get: getMessage, cancel: cancelMessage } = useHttpRequest<
+        Record<string, never>,
+        { subject: string; html: string }
+    >();
     useEffect(() => {
-        const controller = new AbortController();
-        void fetch(
+        let active = true;
+        getMessage(
             messageShow.url({ client: clientId, message: row.event_id }),
-            {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-                signal: controller.signal,
+        ).then(
+            (sent) => {
+                if (active) setMessage(sent);
             },
-        )
-            .then(async (response) => {
-                if (!response.ok)
-                    throw new Error(
-                        `Client message failed: ${response.status}`,
-                    );
-                setMessage(
-                    (await response.json()) as {
-                        subject: string;
-                        html: string;
-                    },
-                );
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
+            (error: unknown) => {
+                if (!active) return;
                 console.error(error);
                 setFailed(true);
-            });
-        return () => controller.abort();
-    }, [clientId, row.event_id]);
+            },
+        );
+        return () => {
+            active = false;
+            cancelMessage();
+        };
+    }, [clientId, row.event_id, getMessage, cancelMessage]);
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
@@ -360,17 +353,12 @@ function SentMessageDialog({
                 ) : message === null ? (
                     <Spinner />
                 ) : (
-                    <>
-                        <p className="text-sm font-medium break-words">
-                            {message.subject}
-                        </p>
-                        <iframe
-                            sandbox=""
-                            srcDoc={message.html}
-                            title={t('client_messages.list.sent_title')}
-                            className="h-[60vh] w-full rounded-lg border bg-white"
-                        />
-                    </>
+                    <EmailPreview
+                        subject={message.subject}
+                        html={message.html}
+                        title={t('client_messages.list.sent_title')}
+                        className="h-[60vh]"
+                    />
                 )}
             </DialogContent>
         </Dialog>

@@ -8,10 +8,10 @@ import {
     within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest';
-import { router, http } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { addSitePage, clients as fixtureClients } from '@/fixtures/design';
 import AddSite from '@/pages/sites/create';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 let userId = 1;
@@ -80,7 +80,6 @@ beforeEach(() => {
         },
     );
     Element.prototype.scrollIntoView = vi.fn();
-    document.cookie = 'XSRF-TOKEN=test';
     clients = [...fixtureClients];
     appFetch = vi.fn().mockResolvedValue({
         ok: true,
@@ -90,7 +89,7 @@ beforeEach(() => {
             status: 200,
         }),
     });
-    stubPickerFetch({ clients }, appFetch);
+    stubPickerServer({ clients }, appFetch);
 });
 afterEach(async () => {
     cleanup();
@@ -599,17 +598,17 @@ it('stops writing the draft after another tab removed it until the next edit her
 });
 
 it('creates a client in a sheet with the normal form and selects it in place', async () => {
-    const request = vi.spyOn(http.getClient(), 'request').mockResolvedValue({
-        status: 201,
-        headers: { 'content-type': 'application/json' },
-        data: JSON.stringify({
-            ...clients[0],
-            id: 987,
-            name: 'New Studio',
-        }),
-    });
+    const created = { ...clients[0]!, id: 987, name: 'New Studio' };
+    const probe = appFetch.getMockImplementation()!;
+    appFetch.mockImplementation((url: string, init: RequestInit) =>
+        url === '/clients'
+            ? Promise.resolve({ status: 201, json: async () => created })
+            : probe(url, init),
+    );
+    const creations = () =>
+        appFetch.mock.calls.filter(([url]) => url === '/clients');
     // The server knows the client once it is created.
-    clients.push({ ...clients[0]!, id: 987, name: 'New Studio' });
+    clients.push(created);
     render(<AddSite {...options} />);
     await enterAddress();
     fireEvent.click(clientField()!);
@@ -620,20 +619,20 @@ it('creates a client in a sheet with the normal form and selects it in place', a
     fireEvent.click(
         screen.getByRole('option', { name: 'clients.create_inline' }),
     );
-    expect(request).not.toHaveBeenCalled();
+    expect(creations()).toHaveLength(0);
     expect(
         (screen.getByLabelText('Client name') as HTMLInputElement).value,
     ).toBe('New Studio');
     fireEvent.click(screen.getByRole('button', { name: 'Add client' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(request).toHaveBeenCalledWith(
+    expect(appFetch).toHaveBeenCalledWith(
+        '/clients',
         expect.objectContaining({
-            url: '/clients',
-            method: 'post',
+            method: 'POST',
             headers: expect.objectContaining({ Accept: 'application/json' }),
         }),
     );
-    expect(JSON.parse(request.mock.calls[0]![0].data as string)).toEqual({
+    expect(JSON.parse(creations()[0]![1].body as string)).toEqual({
         name: 'New Studio',
         short_name: '',
         locale: 'en',

@@ -1,3 +1,4 @@
+import { http, xhrHttpClient } from '@inertiajs/core';
 import type { RenderOptions } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -5,7 +6,11 @@ import { afterEach, beforeEach, vi } from 'vitest';
 // Freeze module initialization as well as each test; hooks may opt into fake timers.
 vi.useFakeTimers({ toFake: ['Date'] });
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    vi.useRealTimers();
+    // A test's stubServer answers only that test.
+    http.setClient(xhrHttpClient);
+});
 
 // The app loads one catalog per locale and page catalogs with their pages; tests render components without their pages,
 // so they get every page catalog, and switch languages directly with i18n.changeLanguage().

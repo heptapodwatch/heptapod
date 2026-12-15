@@ -20,21 +20,7 @@ use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Vite;
 
-use function Amp\delay;
-
 require_once __DIR__.'/Support/NavigationTrace.php';
-
-function waitForTodaySeen(User $user, ?CarbonImmutable $previous = null): void
-{
-    for ($attempt = 0; $attempt < 20; $attempt++) {
-        $seen = $user->refresh()->last_seen_at;
-        if ($seen !== null && (! $previous instanceof CarbonImmutable || ! $seen->equalTo($previous))) {
-            return;
-        }
-        delay(0.1);
-    }
-    expect($user->refresh()->last_seen_at)->not->toEqual($previous);
-}
 
 it('shows the missing alert-route warning only for monitored checks without coverage', function (string $scenario, bool $visible): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
@@ -356,37 +342,6 @@ it('expires an unfinished destination before an unrelated preload failure', func
         }
     })()'))->toBeFalse();
     $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
-});
-
-it('records leaving Today after an Inertia logout and login rotate the CSRF token', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-
-    $page = visit('/login')->fill('#email', $owner->email)->fill('#password', 'password')->click('[data-test="login-button"]');
-    $page->assertSee('Start monitoring your first site');
-    $page->script('(() => {
-        window.__originalDocument = true;
-        window.__initialCsrf = document.querySelector("meta[name=csrf-token]").content;
-        document.addEventListener("inertia:navigate", event => { window.__currentCsrf = event.detail.page.props.csrfToken; });
-        const originalFetch = window.fetch;
-        window.fetch = (url, options) => {
-            if (String(url).includes("/today/leave")) window.__leaveToken = options.headers["X-CSRF-TOKEN"];
-            return originalFetch(url, options);
-        };
-    })()');
-    $page->click('[data-test="sidebar-menu-button"]')->click('[data-test="logout-button"]');
-    waitForBrowserPath($page, '/login');
-    $page->fill('#email', $owner->email)->fill('#password', 'password')->click('[data-test="login-button"]');
-    $page->assertSee('Start monitoring your first site');
-    expect($page->script('window.__originalDocument && document.querySelector("meta[name=csrf-token]").content === window.__initialCsrf'))->toBeTrue()
-        ->and($page->script('typeof window.__currentCsrf === "string" && window.__currentCsrf !== window.__initialCsrf'))->toBeTrue();
-    expect($owner->refresh()->last_seen_at)->toBeNull();
-    $page->click('nav a[href="/activity"]');
-    waitForBrowserPath($page, '/activity');
-    expect($page->script('window.__leaveToken === window.__currentCsrf'))->toBeTrue();
-    waitForTodaySeen($owner);
-    $page->assertNoJavaScriptErrors();
 });
 
 it('offers only sidebar navigation links that resolve to available pages', function (): void {

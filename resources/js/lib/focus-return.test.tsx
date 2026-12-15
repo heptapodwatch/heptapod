@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { http, router } from '@inertiajs/core';
 import { useState } from 'react';
-import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
     Dialog,
     DialogContent,
@@ -40,7 +40,8 @@ const responses: PageObject[] = [];
 let releaseNext: (() => void) | null = null;
 let holdNext = false;
 
-beforeAll(() => {
+// setup.ts resets the HTTP client after each test.
+beforeEach(() => {
     http.setClient({
         request: (config: { url: string }) =>
             new Promise((resolve) => {
@@ -59,6 +60,8 @@ beforeAll(() => {
                 } else answer();
             }),
     } as never);
+});
+beforeAll(() => {
     // The real core router on the check page; components swap without rendering (the test renders its own tree).
     window.history.replaceState({}, '', '/sites/1/checks/111');
     router.init({

@@ -52,6 +52,8 @@ import {
 import { useBufferedChanges } from '@/hooks/use-buffered-changes';
 import { ListFooter } from '@/components/list-footer';
 import { useFormat } from '@/hooks/use-format';
+import { useHttpRequest } from '@/hooks/use-http-request';
+import { EmailPreview } from '@/components/email-preview';
 import { type OwnRunResult } from '@/hooks/use-requested-run';
 import { incidentCauseState, runState, statusLabels } from '@/lib/status';
 import { incidentUrl } from '@/lib/incident-url';
@@ -763,10 +765,25 @@ function useAlertPreview(incidentId: number) {
     const [error, setError] = useState(false);
     const [loading, setLoading] = useState(false);
     const [open, setOpen] = useState(false);
+    // The preview in flight; aborting it marks its answer stale.
     const request = useRef<AbortController | null>(null);
-    useEffect(() => () => request.current?.abort(), []);
-    const show = async (eventId: number) => {
+    const { get: getPreview, cancel: cancelPreview } = useHttpRequest<
+        Record<string, never>,
+        unknown
+    >();
+    const stop = () => {
         request.current?.abort();
+        cancelPreview();
+    };
+    useEffect(
+        () => () => {
+            request.current?.abort();
+            cancelPreview();
+        },
+        [cancelPreview],
+    );
+    const show = async (eventId: number) => {
+        stop();
         const controller = new AbortController();
         request.current = controller;
         setOpen(true);
@@ -774,17 +791,9 @@ function useAlertPreview(incidentId: number) {
         setPreview(null);
         setError(false);
         try {
-            const response = await fetch(
+            const value = await getPreview(
                 alertPreview.url({ incident: incidentId, event: eventId }),
-                {
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
-                    signal: controller.signal,
-                },
             );
-            if (!response.ok)
-                throw new Error(`Alert preview failed: ${response.status}`);
-            const value: unknown = await response.json();
             if (
                 value === null ||
                 typeof value !== 'object' ||
@@ -813,7 +822,7 @@ function useAlertPreview(incidentId: number) {
         <Dialog
             open={open}
             onOpenChange={(next) => {
-                if (!next) request.current?.abort();
+                if (!next) stop();
                 setOpen(next);
             }}
         >
@@ -840,17 +849,12 @@ function useAlertPreview(incidentId: number) {
                     message={error ? 'Alert preview could not load.' : null}
                 />
                 {preview && (
-                    <>
-                        <p className="text-sm font-medium break-words">
-                            {preview.subject}
-                        </p>
-                        <iframe
-                            sandbox=""
-                            srcDoc={preview.html}
-                            title={t('Alert email preview')}
-                            className="h-[55vh] w-full rounded-md border bg-white"
-                        />
-                    </>
+                    <EmailPreview
+                        subject={preview.subject}
+                        html={preview.html}
+                        title={t('Alert email preview')}
+                        className="h-[55vh] rounded-md"
+                    />
                 )}
             </DialogContent>
         </Dialog>

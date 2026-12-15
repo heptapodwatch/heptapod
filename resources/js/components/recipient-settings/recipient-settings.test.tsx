@@ -14,7 +14,7 @@ import type {
     SettingsPage,
 } from '@/components/recipient-settings/model';
 import { RecipientSettings } from '@/components/recipient-settings/recipient-settings';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 
 type MutedSite = SettingsPage['muted_sites'][number];
 /** The same site as the exceptions picker finds it: its detail is client · address without scheme, whatever else is listed. */
@@ -105,11 +105,11 @@ const toast = vi.hoisted(() =>
 vi.mock('sonner', () => ({ toast }));
 
 beforeEach(() => {
-    stubPickerFetch({ sites: [pickerSite(staging)] });
     requests.length = 0;
     mockedPageUrl = null;
     writeResponse = json(200, { id: 1, enabled: true, suppressed_count: 0 });
     http.setClient({ request: fakeTransport });
+    stubPickerServer({ sites: [pickerSite(staging)] });
     toast.mockClear();
     toast.success.mockClear();
     toast.error.mockClear();
@@ -550,7 +550,7 @@ it('tells same-named sites apart in the exception picker, its chips and the chan
         'Kestrel',
         'Website (Kestrel · shop.example)',
     );
-    stubPickerFetch({
+    stubPickerServer({
         sites: [
             kestrel,
             site(4, 'https://blog.example', 'Hollis', 'Website (blog.example)'),
@@ -646,7 +646,7 @@ it('names same-named sites of one client and host apart by their address in chip
             'Kestrel · example.test/docs?lang=de',
         ),
     ];
-    stubPickerFetch({ sites: muted.map(pickerSite) });
+    stubPickerServer({ sites: muted.map(pickerSite) });
     window.history.replaceState(null, '', '?channel=7');
     render(
         <RecipientSettings
@@ -716,7 +716,7 @@ it("keeps chips apart by address even where a name looks like another site's det
         icon_backing: 'none' as const,
         identity: { label, detail },
     }));
-    stubPickerFetch({ sites: sites.map(pickerSite) });
+    stubPickerServer({ sites: sites.map(pickerSite) });
     render(
         <RecipientSettings
             page={{
@@ -748,7 +748,7 @@ it("keeps chips apart by address even where a name looks like another site's det
 });
 
 it('saves channel preference and site-mute changes in a single atomic request', async () => {
-    stubPickerFetch({
+    stubPickerServer({
         sites: [
             pickerSite(staging),
             pickerSite({

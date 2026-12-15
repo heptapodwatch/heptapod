@@ -12,7 +12,8 @@ import {
     SearchCombobox,
     SearchMultiCombobox,
 } from '@/components/search-combobox';
-import { pickerRequests, stubPickerFetch } from '@/test/picker-fetch';
+import { stubServer } from '@/test/fake-server';
+import { pickerRequests, stubPickerServer } from '@/test/picker-server';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
@@ -49,13 +50,13 @@ function Field({ initial }: { initial: string }) {
 
 it('names the chosen client by id and searches the server only while open', async () => {
     const [first, second] = clients;
-    const fetch = stubPickerFetch({ clients });
+    const server = stubPickerServer({ clients });
     render(<Field initial={String(first!.id)} />);
     const trigger = screen.getByRole('combobox', { name: 'Client' });
 
     // The page ships no client list: the chosen id is read once, in the picker's scope.
     await waitFor(() => expect(trigger.textContent).toContain(first!.name));
-    expect(pickerRequests(fetch)).toEqual([
+    expect(pickerRequests(server)).toEqual([
         `clients?archived=1&ids=${first!.id}`,
     ]);
 
@@ -70,7 +71,7 @@ it('names the chosen client by id and searches the server only while open', asyn
         },
     );
     await waitFor(() =>
-        expect(pickerRequests(fetch).at(-1)).toBe(
+        expect(pickerRequests(server).at(-1)).toBe(
             `clients?archived=1&q=${second!.name}`,
         ),
     );
@@ -78,7 +79,7 @@ it('names the chosen client by id and searches the server only while open', asyn
     expect(screen.getByRole('option', { name: 'All clients' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('option', { name: second!.name }));
     expect(trigger.textContent).toContain(second!.name);
-    expect(pickerRequests(fetch)).toHaveLength(3);
+    expect(pickerRequests(server)).toHaveLength(3);
 });
 
 function Multi({ initial }: { initial: string[] }) {
@@ -94,7 +95,7 @@ function Multi({ initial }: { initial: string[] }) {
 }
 
 it('searches when the multi picker opens by keyboard, as by click', async () => {
-    const fetch = stubPickerFetch({ clients });
+    const server = stubPickerServer({ clients });
     render(<Multi initial={[]} />);
     const trigger = screen.getByRole('combobox', { name: 'Clients' });
     trigger.focus();
@@ -102,7 +103,7 @@ it('searches when the multi picker opens by keyboard, as by click', async () => 
     expect(
         await screen.findByRole('option', { name: clients[0]!.name }),
     ).toBeTruthy();
-    expect(pickerRequests(fetch)).toEqual(['clients?']);
+    expect(pickerRequests(server)).toEqual(['clients?']);
 });
 
 it('names a large selection in batches of 500 ids', async () => {
@@ -111,28 +112,26 @@ it('names a large selection in batches of 500 ids', async () => {
         id: index + 1,
         name: `Client ${index + 1}`,
     }));
-    const fetch = stubPickerFetch({ clients: many });
+    const server = stubPickerServer({ clients: many });
     render(<Multi initial={many.map(({ id }) => String(id))} />);
     await waitFor(() =>
         expect(screen.getAllByRole('listitem')).toHaveLength(600),
     );
     expect(
-        pickerRequests(fetch).map((request) => request.split(',').length),
+        pickerRequests(server).map((request) => request.split(',').length),
     ).toEqual([500, 100]);
 });
 
 it('offers only the matches of the current query, never a slower older answer', async () => {
     const answers = new Map<string, (names: string[]) => void>();
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(
-            (input: RequestInfo | URL) =>
+            (url: string) =>
                 new Promise((resolve) => {
                     const q =
-                        new URL(
-                            String(input as string),
-                            'http://localhost',
-                        ).searchParams.get('q') ?? '';
+                        new URL(url, 'http://localhost').searchParams.get(
+                            'q',
+                        ) ?? '';
                     answers.set(q, (names) =>
                         resolve({
                             ok: true,
@@ -144,7 +143,7 @@ it('offers only the matches of the current query, never a slower older answer', 
                                 })),
                                 more: false,
                             }),
-                        } as Response),
+                        }),
                     );
                 }),
         ),

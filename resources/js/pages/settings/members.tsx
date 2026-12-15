@@ -183,8 +183,7 @@ function InviteDialog({
     onSaved: (message: string) => Promise<void>;
 }) {
     const { t } = useTranslation();
-    const { csrfToken, mailLogOnly } = usePage().props;
-    if (!csrfToken) throw new Error('Members requires a CSRF token');
+    const { mailLogOnly } = usePage().props;
     const form = useHttpRequest({
         email: returning?.email ?? '',
         role: 'Member',
@@ -199,9 +198,7 @@ function InviteDialog({
         setError('');
         let saved = false;
         try {
-            await form.submit(invite(), {
-                headers: { 'X-CSRF-TOKEN': csrfToken },
-            });
+            await form.submit(invite());
             saved = true;
             setCommitted(true);
             setRefreshing(true);
@@ -317,8 +314,6 @@ function EditMemberSheet({
     onSaved: (message: string) => Promise<void>;
 }) {
     const { t } = useTranslation();
-    const { csrfToken } = usePage().props;
-    if (!csrfToken) throw new Error('Members requires a CSRF token');
     const form = useHttpRequest<Access>({
         role: member.role ?? '',
         client_ids: member.client_ids,
@@ -366,7 +361,6 @@ function EditMemberSheet({
             const request = deactivate ? removal : form;
             await request.submit(
                 deactivate ? remove(member.id) : update(member.id),
-                { headers: { 'X-CSRF-TOKEN': csrfToken } },
             );
             committed = true;
             setSaved(true);
@@ -548,8 +542,7 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [pending, setPending] = useState<number | null>(null);
-    const { csrfToken, mailLogOnly } = usePage().props;
-    if (!csrfToken) throw new Error('Members requires a CSRF token');
+    const { mailLogOnly } = usePage().props;
     const reader = useHttpRequest<Record<string, never>, Roster>();
     const action = useHttpRequest();
     const refresh = async (success?: string) => {
@@ -566,7 +559,6 @@ export default function Members({ roster: initialRoster }: { roster: Roster }) {
             try {
                 await action.submit(
                     kind === 'resend' ? resend(id) : revoke(id),
-                    { headers: { 'X-CSRF-TOKEN': csrfToken } },
                 );
             } catch (failure: unknown) {
                 if (!(failure instanceof HttpValidationError)) throw failure;

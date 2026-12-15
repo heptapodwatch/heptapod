@@ -13,12 +13,13 @@ import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
 import { PageContainer } from '@/components/page-container';
 import { ExportButton, type ExportScope } from '@/components/export-sheet';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PendingChanges } from '@/components/pending-changes';
 import { useBufferedPage } from '@/hooks/use-buffered-changes';
 import { useFormat } from '@/hooks/use-format';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { useLiveReload } from '@/hooks/use-live';
 import {
     exportMethod as exportIncidents,
@@ -48,25 +49,12 @@ export default function IncidentsIndex({
     const buffered = useBufferedPage(incidents, page, (row) => row.key);
     const incidents_pagination = buffered.pagination;
     const sortColumns = useIncidentSortColumns();
+    const list = useListFilters(filters, {
+        url: incidentsIndex.url(),
+        nested: true,
+        sort,
+    });
     const values = filterValues(filters);
-    const apply = (changes: Record<string, string | null>, nextSort = sort) =>
-        router.get(
-            incidentsIndex.url(),
-            {
-                filter: Object.fromEntries(
-                    Object.entries({ ...values, ...changes }).filter(
-                        ([key, value]) =>
-                            value &&
-                            !(
-                                key === 'status' &&
-                                value === filters.status?.default
-                            ),
-                    ),
-                ),
-                sort: nextSort,
-            },
-            { preserveState: true, preserveScroll: true },
-        );
     const activeFilter = Object.fromEntries(
         Object.entries(values).filter(([, value]) => value),
     );
@@ -150,20 +138,20 @@ export default function IncidentsIndex({
                 }
             />
             <ListFilterBar
-                filters={filters}
+                filters={list.filters}
                 sources={{
                     clients: { kind: 'clients', scope: { browse: true } },
                 }}
                 count={incidents_pagination.open_count}
-                onChange={(changes) => apply(changes)}
-                onClearFilters={() =>
-                    router.get(incidentsIndex.url(), { sort })
-                }
+                onChange={list.change}
+                onClearFilters={list.clear}
                 sort={
                     <ListSortSelect
                         columns={Object.values(sortColumns)}
                         sort={sort}
-                        onSort={(nextSort) => apply({}, nextSort)}
+                        onSort={(nextSort) =>
+                            list.visit({}, { sort: nextSort })
+                        }
                         breakpoint="xl"
                     />
                 }
@@ -202,7 +190,7 @@ export default function IncidentsIndex({
                 })}
                 pagination={incidents_pagination}
                 sort={sort}
-                onSort={(nextSort) => apply({}, nextSort)}
+                onSort={(nextSort) => list.visit({}, { sort: nextSort })}
             />
         </PageContainer>
     );

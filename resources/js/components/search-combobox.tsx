@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import pickers from '@/actions/Heptapod/Http/Controllers/PickerController';
+import { useHttpRequest } from '@/hooks/use-http-request';
 import {
     clientComboboxOptions,
     siteComboboxOptions,
@@ -47,21 +48,6 @@ const scopeParams = (scope: PickerScope) =>
 /** The most ids one read names (PickerReader::IdLimit); larger selections read in batches. */
 const idBatch = 500;
 
-async function readPicker<K extends PickerKind>(
-    kind: K,
-    query: Record<string, string | number | boolean>,
-    signal: AbortSignal,
-): Promise<PickerRead<K>> {
-    const response = await fetch(pickers.url(kind, { query }), {
-        signal,
-        headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) {
-        throw new Error(`Picker ${kind} request failed: ${response.status}`);
-    }
-    return (await response.json()) as PickerRead<K>;
-}
-
 /**
  * The chosen sites or clients by id, read from the server when first chosen and then kept, so a choice keeps its name
  * and mark across searches. `absent` holds ids the server did not return: gone, or not visible to the user (the
@@ -77,6 +63,10 @@ export function usePickerEntities<K extends PickerKind>(
         () => new Map(),
     );
     const [absent, setAbsent] = useState<ReadonlySet<number>>(() => new Set());
+    const { get: readPicker, cancel: cancelRead } = useHttpRequest<
+        Record<string, never>,
+        PickerRead<K>
+    >();
     const remember = (entities: PickerEntities[K][]) =>
         setKnown((current) =>
             entities.every((entity) => current.get(entity.id) === entity)
@@ -98,13 +88,14 @@ export function usePickerEntities<K extends PickerKind>(
         Promise.all(
             batches.map((batch) =>
                 readPicker(
-                    kind,
-                    { ...scopeParams(scope), ids: batch.join(',') },
-                    controller.signal,
+                    pickers.url(kind, {
+                        query: { ...scopeParams(scope), ids: batch.join(',') },
+                    }),
                 ),
             ),
         ).then(
             (reads) => {
+                if (controller.signal.aborted) return;
                 const found = reads.flatMap((read) => read.options);
                 const named = new Set(found.map(({ id }) => id));
                 remember(found);
@@ -120,7 +111,10 @@ export function usePickerEntities<K extends PickerKind>(
                 if (!controller.signal.aborted) onFailure(failure);
             },
         );
-        return () => controller.abort();
+        return () => {
+            controller.abort();
+            cancelRead();
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [kind, missingKey]);
     return {
@@ -159,15 +153,19 @@ function usePickerSearch<K extends PickerKind>(
         setFailed(true);
     };
     const named = usePickerEntities(kind, chosen, scope, fail);
+    const { get: readPicker, cancel: cancelRead } = useHttpRequest<
+        Record<string, never>,
+        PickerRead<K>
+    >();
     useEffect(() => {
         if (!open) return;
         const controller = new AbortController();
         const params = scopeParams(scope);
         const read = () =>
             readPicker(
-                kind,
-                search === '' ? params : { ...params, q: search },
-                controller.signal,
+                pickers.url(kind, {
+                    query: search === '' ? params : { ...params, q: search },
+                }),
             ).then(
                 (answer) => {
                     // A read for an older query or scope never replaces the current one.
@@ -184,6 +182,7 @@ function usePickerSearch<K extends PickerKind>(
         return () => {
             clearTimeout(timer);
             controller.abort();
+            cancelRead();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, readKey]);

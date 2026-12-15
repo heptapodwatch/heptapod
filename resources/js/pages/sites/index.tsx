@@ -1,17 +1,8 @@
-import {
-    filterDefaults,
-    filterValues,
-    filtersActive,
-    ListFilterBar,
-    withFilterValues,
-} from '@/components/list-filter-bar';
-import {
-    useLiveSearch,
-    type LiveSearchVisitOptions,
-} from '@/hooks/use-live-search';
+import { filtersActive, ListFilterBar } from '@/components/list-filter-bar';
+import { useListFilters } from '@/hooks/use-list-filters';
 import { PageHeader } from '@/components/page-header';
 import { PageContainer } from '@/components/page-container';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { Link } from '@/components/link';
 import { useLiveReload } from '@/hooks/use-live';
 import { useBufferedPage } from '@/hooks/use-buffered-changes';
@@ -62,12 +53,20 @@ export default function SitesIndex({
     const { t } = useTranslation();
     const format = useFormat();
     const sortColumns = useSiteSortColumns();
-    const { search, changeSearch, cancelPendingSearch } = useLiveSearch(
-        filters.search?.value ?? '',
-        (search, options) => visit({ search }, currentSort, options),
-    );
-    const draftFilters = withFilterValues(filters, { search: search || null });
-    const hasFilters = filtersActive(draftFilters);
+    const list = useListFilters(filters, {
+        url: sitesIndex.url(),
+        nested: true,
+        sort: currentSort,
+        only: [
+            'sites',
+            'sites_history',
+            'site_deploys',
+            'sites_pagination',
+            'filters',
+            'sort',
+        ],
+    });
+    const hasFilters = filtersActive(list.filters);
     const packageOptions = advisory_packages.map((item) => ({
         value: `package:${item.package}`,
         label: item.package,
@@ -82,36 +81,6 @@ export default function SitesIndex({
         value: `tag:${tag.name}`,
         label: tag.name,
     }));
-    const visit = (
-        changes: Record<string, string | null>,
-        sort = currentSort,
-        searchOptions: LiveSearchVisitOptions = {},
-    ) => {
-        cancelPendingSearch();
-        const current = { ...filterValues(draftFilters), ...changes };
-        router.get(
-            sitesIndex.url(),
-            {
-                filter: Object.fromEntries(
-                    Object.entries(current).filter(([, value]) => value),
-                ),
-                sort,
-            },
-            {
-                ...searchOptions,
-                only: [
-                    'sites',
-                    'sites_history',
-                    'site_deploys',
-                    'sites_pagination',
-                    'filters',
-                    'sort',
-                ],
-                preserveState: true,
-                preserveScroll: true,
-            },
-        );
-    };
     const addSiteAction = can_create ? (
         <Button asChild>
             <Link href={sitesCreate.url()} data-shortcut-create>
@@ -151,7 +120,7 @@ export default function SitesIndex({
                 {(tiles.sites > 0 || hasFilters) && (
                     <div className="flex flex-col gap-6">
                         <ListFilterBar
-                            filters={draftFilters}
+                            filters={list.filters}
                             sources={{
                                 clients: {
                                     kind: 'clients',
@@ -175,14 +144,8 @@ export default function SitesIndex({
                                       }
                                     : undefined
                             }
-                            onChange={(changes) =>
-                                Object.hasOwn(changes, 'search')
-                                    ? changeSearch(changes.search ?? '')
-                                    : visit(changes)
-                            }
-                            onClearFilters={() =>
-                                visit(filterDefaults(filters))
-                            }
+                            onChange={list.change}
+                            onClearFilters={list.clear}
                             sort={
                                 <ListSortSelect
                                     // Deploys 30d sorts only while its column shows: a listed site deployed lately.
@@ -192,7 +155,7 @@ export default function SitesIndex({
                                             site_deploys.length > 0,
                                     )}
                                     sort={currentSort}
-                                    onSort={(sort) => visit({}, sort)}
+                                    onSort={(sort) => list.visit({}, { sort })}
                                 />
                             }
                         />
@@ -207,7 +170,7 @@ export default function SitesIndex({
                     hasFilters={hasFilters}
                     canCreate={can_create}
                     sort={currentSort}
-                    onSort={(sort) => visit({}, sort)}
+                    onSort={(sort) => list.visit({}, { sort })}
                 />
             </PageContainer>
         </>

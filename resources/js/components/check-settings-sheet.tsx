@@ -9,7 +9,12 @@ import { router, useForm } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { httpResponseMessage } from '@/hooks/use-http-request';
+import {
+    httpErrorMessage,
+    httpErrorStatus,
+    HttpValidationError,
+    useHttpRequest,
+} from '@/hooks/use-http-request';
 import {
     SchemaFields,
     schemaFieldViews,
@@ -33,14 +38,6 @@ type HealthProbeResult = {
     result: 'ok' | 'unauthorized' | 'invalid_format' | 'unreachable';
     component_count: number | null;
 };
-
-function csrfToken(): string {
-    const cookie = document.cookie
-        .split('; ')
-        .find((entry) => entry.startsWith('XSRF-TOKEN='));
-    if (!cookie) throw new Error('CSRF cookie missing for health settings');
-    return decodeURIComponent(cookie.slice('XSRF-TOKEN='.length));
-}
 
 type DraftCheckSettingsProps = {
     check: Heptapod.Data.Ui.CheckOptionData;
@@ -239,6 +236,10 @@ function SavedCheckSettingsSheet({
     const [probing, setProbing] = useState(false);
     const [saving, setSaving] = useState(false);
     const probeVersion = useRef(0);
+    const healthRequest = useHttpRequest<
+        Record<string, FieldValue>,
+        HealthProbeResult
+    >();
     const isSitemap = check.check_key === 'sitemap';
     const fields = Object.entries(check.config_schema.fields).flatMap(
         ([name, field]) =>
@@ -298,68 +299,42 @@ function SavedCheckSettingsSheet({
             editedValues[name] = value;
         }
     }
+    // A refused setting names its field; any other failure maps like every other request.
+    const healthFailure = (error: unknown) => {
+        if (error instanceof HttpValidationError) {
+            return t(
+                Object.keys(error.errors).some((key) =>
+                    key.startsWith('application_health_check_settings.'),
+                )
+                    ? 'api.secrets_host_change'
+                    : 'Invalid health settings',
+            );
+        }
+        if (httpErrorStatus(error) === null) {
+            console.error(error);
+            return t('Health probe unavailable');
+        }
+        return httpErrorMessage(error, t, 'Health probe unavailable');
+    };
     const testHealth = async () => {
         const version = probeVersion.current;
         setProbing(true);
         setProbeResult(null);
         setProbeMessage(null);
         try {
-            const response = await fetch(
-                healthProbe.url({ site: check.site_id, check: check.check_id }),
-                {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                        'X-XSRF-TOKEN': csrfToken(),
-                    },
-                    body: JSON.stringify(
-                        Object.fromEntries(
-                            Object.entries(form.data).filter(
-                                ([key]) =>
-                                    ![
-                                        'frequency_value',
-                                        'frequency_unit',
-                                    ].includes(key),
+            healthRequest.transform(() =>
+                Object.fromEntries(
+                    Object.entries(form.data).filter(
+                        ([key]) =>
+                            !['frequency_value', 'frequency_unit'].includes(
+                                key,
                             ),
-                        ),
                     ),
-                },
+                ),
             );
-            if (response.status === 422) {
-                const payload: { errors?: Record<string, string[]> } =
-                    await response.json();
-                if (version === probeVersion.current)
-                    setProbeMessage(
-                        t(
-                            Object.keys(payload.errors ?? {}).some((key) =>
-                                key.startsWith(
-                                    'application_health_check_settings.',
-                                ),
-                            )
-                                ? 'api.secrets_host_change'
-                                : 'Invalid health settings',
-                        ),
-                    );
-                return;
-            }
-            if (!response.ok) {
-                const payload: { message?: string; code?: string } | null =
-                    await response.json().catch(() => null);
-                if (version === probeVersion.current) {
-                    setProbeMessage(
-                        httpResponseMessage(
-                            response.status,
-                            payload,
-                            t,
-                            'Health probe unavailable',
-                        ),
-                    );
-                }
-                return;
-            }
-            const result: HealthProbeResult = await response.json();
+            const result = await healthRequest.submit(
+                healthProbe({ site: check.site_id, check: check.check_id }),
+            );
             if (
                 ![
                     'ok',
@@ -372,9 +347,8 @@ function SavedCheckSettingsSheet({
             }
             if (version === probeVersion.current) setProbeResult(result);
         } catch (error) {
-            console.error(error);
             if (version === probeVersion.current)
-                setProbeMessage(t('Health probe unavailable'));
+                setProbeMessage(healthFailure(error));
         } finally {
             setProbing(false);
         }
@@ -383,60 +357,17 @@ function SavedCheckSettingsSheet({
         setSaving(true);
         setProbeMessage(null);
         try {
-            const response = await fetch(
-                checkUpdate.url({ site: check.site_id, check: check.check_id }),
-                {
-                    method: 'PATCH',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                        'X-XSRF-TOKEN': csrfToken(),
-                    },
-                    body: JSON.stringify(form.data),
-                },
+            healthRequest.transform(() => form.data);
+            await healthRequest.submit(
+                checkUpdate({ site: check.site_id, check: check.check_id }),
             );
-            if (response.status === 422) {
-                setProbeResult(null);
-                const payload: { errors?: Record<string, string[]> } | null =
-                    await response.json().catch(() => null);
-                setProbeMessage(
-                    t(
-                        Object.keys(payload?.errors ?? {}).some((key) =>
-                            key.startsWith(
-                                'application_health_check_settings.',
-                            ),
-                        )
-                            ? 'api.secrets_host_change'
-                            : 'Invalid health settings',
-                    ),
-                );
-                return;
-            }
-            if (!response.ok) {
-                setProbeResult(null);
-                const payload: { message?: string; code?: string } | null =
-                    await response.json().catch(() => null);
-                setProbeMessage(
-                    httpResponseMessage(
-                        response.status,
-                        payload,
-                        t,
-                        'Health probe unavailable',
-                    ),
-                );
-                return;
-            }
             form.reset();
             setProbeResult(null);
             setOpen(false);
-            // A plain fetch write, outside Inertia's write invalidation (app.tsx): drop the prefetched pages here.
-            router.flushAll();
             router.reload(reloadOnly ? { only: reloadOnly } : {});
         } catch (error) {
-            console.error(error);
             setProbeResult(null);
-            setProbeMessage(t('Health probe unavailable'));
+            setProbeMessage(healthFailure(error));
         } finally {
             setSaving(false);
         }

@@ -7,9 +7,10 @@ import {
     within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { HttpClient } from '@inertiajs/core';
 import { http, router } from '@inertiajs/react';
 import { clients } from '@/fixtures/design';
-import { stubPickerFetch } from '@/test/picker-fetch';
+import { stubPickerServer } from '@/test/picker-server';
 import ImportOhDear from '@/pages/settings/import-ohdear';
 
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
@@ -79,9 +80,12 @@ const json = (data: unknown, status = 200) => ({
 
 // The clients the pickers find on the server; a created one joins them.
 let pickerClients: Heptapod.Data.Ui.ClientData[] = [];
+/** Answers every request but the pickers'; a test spies on its `request`. */
+let appClient: HttpClient;
 beforeEach(() => {
     pickerClients = [internal, ...clients];
-    stubPickerFetch({ clients: pickerClients });
+    appClient = http.getClient();
+    stubPickerServer({ clients: pickerClients });
     vi.stubGlobal(
         'ResizeObserver',
         class {
@@ -91,7 +95,6 @@ beforeEach(() => {
         },
     );
     Element.prototype.scrollIntoView = vi.fn();
-    document.cookie = 'XSRF-TOKEN=test';
 });
 afterEach(async () => {
     cleanup();
@@ -103,7 +106,7 @@ afterEach(async () => {
 it('creates a client from a group picker, selects it there, offers it in every picker and imports into it', async () => {
     const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
     const request = vi
-        .spyOn(http.getClient(), 'request')
+        .spyOn(appClient, 'request')
         .mockImplementation(async ({ url }) => {
             if (url.endsWith('/plan')) return json(plan);
             if (url === '/clients') {
@@ -195,7 +198,7 @@ it('resolves a tag conflict with a client created in the conflict picker', async
     vi.spyOn(router, 'visit').mockImplementation(() => {});
     const conflicting = { ...plan, rows: [row('shop', ['retail', 'sale'])] };
     const request = vi
-        .spyOn(http.getClient(), 'request')
+        .spyOn(appClient, 'request')
         .mockImplementation(async ({ url }) => {
             if (url.endsWith('/plan')) return json(conflicting);
             if (url === '/clients') {
@@ -239,7 +242,7 @@ it('resolves a tag conflict with a client created in the conflict picker', async
 
 it('locks every client picker and Start import while a new plan loads, and says so on Show plan', async () => {
     let planCalls = 0;
-    vi.spyOn(http.getClient(), 'request').mockImplementation(({ url }) =>
+    vi.spyOn(appClient, 'request').mockImplementation(({ url }) =>
         url.endsWith('/plan') && ++planCalls > 1
             ? new Promise(() => {})
             : Promise.resolve(json(plan)),
@@ -283,7 +286,7 @@ it('pages large import plans with ListFooter, preserves overrides across pages a
         ),
     };
     const request = vi
-        .spyOn(http.getClient(), 'request')
+        .spyOn(appClient, 'request')
         .mockImplementation(async ({ url }) => {
             if (url.endsWith('/plan')) return json(largePlan);
             return json({ url: '/settings/import/ohdear/runs/run-1' });

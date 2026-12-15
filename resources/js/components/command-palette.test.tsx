@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CommandPalette } from '@/components/command-palette';
 import { navigation } from '@/lib/navigation';
+import { stubServer } from '@/test/fake-server';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/react')>()),
@@ -34,8 +35,7 @@ beforeEach(() => {
             disconnect() {}
         },
     );
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async () =>
             Response.json({
                 sites: [],
@@ -120,8 +120,7 @@ it('shows the server results in the server order, typo matches included, while c
         icon_backing: 'none',
         client_name: 'Osterberg Haus',
     });
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async () =>
             Response.json({
                 sites: [
@@ -155,8 +154,7 @@ it('shows the server results in the server order, typo matches included, while c
 
 it('never shows the results of an earlier query while the next one waits', async () => {
     vi.useFakeTimers();
-    vi.stubGlobal(
-        'fetch',
+    stubServer(
         vi.fn(async () =>
             Response.json({
                 sites: [
