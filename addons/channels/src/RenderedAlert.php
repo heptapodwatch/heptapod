@@ -223,6 +223,45 @@ final class RenderedAlert extends Notification
         return $local->isoFormat('lll z');
     }
 
+    /**
+     * The rendered strings and message fields the engine's HTTP channels build their requests from
+     * (engine/crates/notify/src/rendered.rs). Texts are unbounded: each channel applies its own limits.
+     *
+     * @return array<string, mixed>
+     */
+    public function export(): array
+    {
+        $message = $this->message;
+        $system = $message->systemFacts !== null;
+        $durationLabel = $this->isNonUptimeCheck() ? 'notifications.field.duration' : 'notifications.field.downtime';
+
+        return [
+            'event_id' => $message->eventId, 'severity' => $message->severity->value, 'cause' => $message->cause,
+            'site_id' => $message->siteId, 'site_label' => $message->siteLabel, 'site_url' => $message->siteUrl,
+            'check_type' => $message->checkType, 'since' => $message->since->toIso8601String(),
+            'downtime_seconds' => $message->downtimeSeconds, 'link' => $message->link, 'is_test' => $message->isTest,
+            'also_affected' => $message->affectedChecks, 'rechecking' => $message->recheckingChecks,
+            'repositories' => $message->repositories, 'server' => $message->server, 'system' => $system,
+            'instance_name' => $this->instanceName,
+            'title' => $this->title(limit: PHP_INT_MAX), 'title_markdown' => $this->title(true, PHP_INT_MAX),
+            'details' => $this->details(limit: PHP_INT_MAX), 'details_markdown' => $this->details(true, PHP_INT_MAX),
+            'narrative' => $message->systemFacts ?? $this->narrativeLines(false),
+            'headline' => $this->headline(), 'changes' => $this->changes(), 'presentation_details' => $this->presentationDetails(),
+            'check_name' => $this->checkName(),
+            'check_line' => $message->checkType === null ? null : $this->translate('notifications.check', ['check' => $this->checkName()]),
+            'since_text' => $this->dateTime($message->since),
+            'since_line' => $this->translate('notifications.since', ['since' => $this->dateTime($message->since)]),
+            'duration' => $message->downtimeSeconds === null ? null : $this->duration($message->downtimeSeconds),
+            'duration_line' => $message->downtimeSeconds === null ? null : $this->durationLine(),
+            'labels' => [
+                'truncated' => $this->translate('notifications.truncated'), 'view' => $this->translate('notifications.view'),
+                'open_incident' => $this->translate('notifications.open_incident'), 'open_site' => $this->translate('notifications.open_site'),
+                'field_check' => $this->translate('notifications.field.check'), 'field_site' => $this->translate('notifications.field.site'),
+                'field_since' => $this->translate('notifications.field.since'), 'field_duration' => $this->translate($durationLabel),
+            ],
+        ];
+    }
+
     public function text(int $limit = self::RENDER_LIMITS['body']): string
     {
         $content = $this->title()."\n".$this->details();
