@@ -10,18 +10,15 @@ use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\FreshnessSnapshot;
 use Heptapod\Checks\FreshnessSuppressionState;
 use Heptapod\Checks\NoResultFreshness;
-use Heptapod\Checks\UptimeDependency;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Enums\IncidentCause;
 use Heptapod\Models\Check;
-use Heptapod\Models\Incident;
 use Heptapod\Models\SystemIssue;
 use Illuminate\Database\Eloquent\Builder;
 use LogicException;
 
 final readonly class CheckFreshnessIssues
 {
-    public function __construct(private CheckRegistry $registry, private CheckFreshness $freshness, private NoResultFreshness $noResult, private UptimeDependency $uptime) {}
+    public function __construct(private CheckRegistry $registry, private CheckFreshness $freshness, private NoResultFreshness $noResult) {}
 
     /** Invalid thresholds could turn a single slow attempt into an instance issue. Validate once at boot. */
     public function validateConfiguration(): void
@@ -83,11 +80,6 @@ final readonly class CheckFreshnessIssues
             'last_result_at' => $check->latest_run_ended_at?->toIso8601String(), 'threshold_seconds' => $this->freshness->threshold($check),
             'lost_attempts' => $check->lost_attempts, 'loss_cause' => $this->freshness->lastLoss($check)['cause'] ?? null,
             'no_result_cause' => $this->noResult->forCheck($check, $snapshot->at, $snapshot)['reason'] ?? null];
-    }
-
-    public function siteDown(int $siteId): bool
-    {
-        return $this->uptime->openIncident($siteId, IncidentCause::Failed) instanceof Incident;
     }
 
     public function resolution(SystemIssue $issue): string
