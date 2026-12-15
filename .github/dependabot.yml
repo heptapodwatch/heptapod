@@ -87,7 +87,7 @@ updates:
 
   # Tag and digest pins in the Dockerfiles. One PR per image across all Dockerfiles.
   - package-ecosystem: docker
-    directories: [/agent, /docker/dev, /docker/lighthouse, /docker/php-base, /docker/prod, /engine]
+    directories: [/agent, /docker/dev, /docker/lighthouse, /docker/prod, /engine]
     schedule:
       interval: weekly
     commit-message:
