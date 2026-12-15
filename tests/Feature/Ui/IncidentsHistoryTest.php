@@ -156,7 +156,7 @@ it('sorts every listed incident by state, start or duration in both directions, 
     $this->get('/incidents?sort=cause')->assertSessionHasErrors('sort');
 
     $started = array_column(array_slice(array_map(str_getcsv(...), explode("\n", trim($this->get('/incidents/export.csv?sort=-started')->assertOk()->streamedContent()))), 1), 7);
-    expect($started)->toBe([...$started])->and($started)->toEqual(collect($started)->sort()->values()->all());
+    expect($started)->toHaveCount(4)->and($started)->toEqual(collect($started)->sort()->values()->all());
 
     // Equal durations keep one order across pages: every incident once.
     foreach (range(1, 12) as $index) {
