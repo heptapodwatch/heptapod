@@ -9,7 +9,6 @@ pub const DEFAULT_EXPIRES_SOON_THRESHOLD_DAYS: i64 = 30;
 pub const MAX_DOMAIN_SNAPSHOT_BYTES: usize = 270_336;
 pub const DEFAULT_IANA_BOOTSTRAP_URL: &str = "https://data.iana.org/rdap/dns.json";
 pub const DEFAULT_RDAP_CACHE_TTL_SECONDS: u64 = 86_400;
-pub const RDAP_CACHE_KEY: &str = "laravel-rdap-servers";
 pub const MAX_RDAP_RESPONSE_BYTES: usize = 262_144;
 pub const RDAP_MAX_REDIRECTS: usize = 3;
 pub const RDAP_TIMEOUT_SECONDS: f64 = 10.0;

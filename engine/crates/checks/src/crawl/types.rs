@@ -371,10 +371,6 @@ impl CrawlArtifact {
         self
     }
 
-    pub fn private_storage_value(&self) -> Result<Value, serde_json::Error> {
-        serde_json::to_value(self)
-    }
-
     pub fn max_pages(&self) -> Result<usize, String> {
         match self.settings.get("max_pages").and_then(Value::as_u64) {
             Some(v) if v >= 1 => Ok(v as usize),

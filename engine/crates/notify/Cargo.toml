@@ -10,8 +10,6 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-chrono.workspace = true
-chrono-tz.workspace = true
 hex.workspace = true
 hmac.workspace = true
 lettre.workspace = true

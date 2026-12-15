@@ -75,8 +75,8 @@ const DARK: [(&str, &str); 13] = [
     ("error", "#8b96a1"),
 ];
 
-/// Renders `mail` like `TemplateMail`: the subject limit applies to every mail; body limits are the caller's
-/// ([`limits::automatic`] for automatic alert mail).
+/// Renders `mail` like `TemplateMail`: the subject limit applies to every mail; body limits are applied where the
+/// model is built.
 pub fn render(mail: &MailModel, branding: &MailBranding) -> Result<RenderedMail, RenderError> {
     let mail = limits::subject(mail.clone());
     if branding.logo_dark.is_some() && branding.logo.is_none() {

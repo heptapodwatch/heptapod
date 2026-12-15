@@ -86,39 +86,8 @@ impl CheckKey {
         }
     }
 
-    pub const fn default_interval_seconds(self) -> i32 {
-        match self {
-            Self::Uptime | Self::Performance | Self::ApplicationHealth | Self::Cron => 60,
-            Self::CertificateHealth | Self::Dns => 3600,
-            Self::BrokenLinks
-            | Self::MixedContent
-            | Self::Sitemap
-            | Self::Domain
-            | Self::Lighthouse => 86_400,
-            Self::MailDelivery => 300,
-        }
-    }
-
-    pub const fn default_failure_threshold(self) -> i32 {
-        match self {
-            Self::Uptime => 2,
-            _ => 1,
-        }
-    }
-
-    pub const fn requires_https(self) -> bool {
-        matches!(self, Self::CertificateHealth | Self::MixedContent)
-    }
-
     pub const fn guards_acceptance(self) -> bool {
         matches!(self, Self::Cron)
-    }
-
-    pub const fn can_cancel_run(self) -> bool {
-        matches!(
-            self,
-            Self::BrokenLinks | Self::MixedContent | Self::Lighthouse
-        )
     }
 
     pub const fn is_uptime_dependent(self) -> bool {
@@ -204,14 +173,6 @@ impl RunResult {
 
     pub const fn is_good(self) -> bool {
         matches!(self, Self::Succeeded | Self::Warning)
-    }
-
-    pub const fn incident_cause(self) -> Option<&'static str> {
-        match self {
-            Self::Failed => Some("failed"),
-            Self::Errored => Some("errored"),
-            Self::Succeeded | Self::Warning => None,
-        }
     }
 }
 
@@ -441,10 +402,6 @@ impl CheckError {
             message: message.into(),
         }
     }
-
-    pub fn format_stored(&self) -> String {
-        format!("{}: {}", self.exception_class, self.message)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -465,16 +422,6 @@ impl NoResultReason {
             Self::CronTasksPending => "cron_tasks_pending",
             Self::MailDeliveryAwaitingFirstMail => "mail_delivery_awaiting_first_mail",
         }
-    }
-
-    pub const fn resets_freshness(self) -> bool {
-        matches!(
-            self,
-            Self::PerformanceNoSamples
-                | Self::PerformanceUptimeIntervalTooLong
-                | Self::CronTasksPending
-                | Self::MailDeliveryAwaitingFirstMail
-        )
     }
 }
 

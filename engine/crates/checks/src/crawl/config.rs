@@ -9,7 +9,6 @@ use sha2::Sha256;
 use url::Url;
 
 use crate::crawl::types::{HTML_SCAN_VERSION, ResourceKind, php_json_encode};
-use crate::crawl::url_hygiene::CrawlWhitelist;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -357,10 +356,6 @@ pub fn hmac_sha256_hex(key: &[u8; 32], message: &[u8]) -> Result<String, String>
         HmacSha256::new_from_slice(key).map_err(|e| format!("HMAC initialization failed: {e}"))?;
     mac.update(message);
     Ok(hex::encode(mac.finalize().into_bytes()))
-}
-
-pub fn validate_whitelist_entries(entries: &[String]) -> bool {
-    entries.iter().all(|e| CrawlWhitelist::valid(e, false))
 }
 
 #[cfg(test)]

@@ -1,11 +1,10 @@
 //! The Rust mail port against the goldens of tests/Feature/MailDesignTest.php. The second snapshot of its Plain golden
-//! test holds, per mail, the model (and for an alert built from its mail context the AlertMailBuilder input) plus the
-//! same model's Branded HTML; the first mail also carries an operator branding with every branding branch.
+//! test holds, per mail, the model plus the same model's Branded HTML; the first mail also carries an operator branding with every branding branch.
 
 use heptapod_notify::mail::transport::log_text;
 use heptapod_notify::mail::{
-    AlertMailInput, MailAttachment, MailBranding, MailConfig, MailDesign, MailEnvelope, MailFrom,
-    MailModel, MailTransport, Translator, build_alert_mail, compose, limits, render, send,
+    MailAttachment, MailBranding, MailConfig, MailDesign, MailEnvelope, MailFrom, MailModel,
+    MailTransport, compose, render, send,
 };
 use serde_json::Value;
 
@@ -144,50 +143,6 @@ fn renders_every_mail_kind_branded_in_english() {
 #[test]
 fn renders_every_mail_kind_branded_in_german() {
     assert_renders_branded_html("de");
-}
-
-/// The golden's id normalisation for the incident id the snapshot fixes at 1: `#1` after a space or slash.
-fn normalise_ids(value: &mut Value) {
-    match value {
-        Value::String(text) => {
-            let pattern = regex::Regex::new(r"([ /])#[1-9][0-9]*\b").unwrap();
-            *text = pattern.replace_all(text, "${1}#{id}").into_owned();
-        }
-        Value::Array(items) => items.iter_mut().for_each(normalise_ids),
-        Value::Object(map) => map.values_mut().for_each(normalise_ids),
-        _ => {}
-    }
-}
-
-fn assert_builds_alert_models(locale: &str) {
-    let lang = Translator::load(std::path::Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../.."
-    )))
-    .unwrap();
-    let mut built = Vec::new();
-    for (name, input) in inputs(locale) {
-        let Some(alert) = input.get("alert") else {
-            continue;
-        };
-        let alert: AlertMailInput = serde_json::from_value(alert.clone()).unwrap();
-        let mail = limits::automatic(build_alert_mail(&alert, &lang).unwrap());
-        let mut actual = serde_json::to_value(&mail).unwrap();
-        normalise_ids(&mut actual);
-        assert_eq!(actual, input["model"], "{locale} {name} model");
-        built.push(name);
-    }
-    assert_eq!(built, ["alert opened", "recovery"]);
-}
-
-#[test]
-fn builds_the_uptime_alert_models_in_english() {
-    assert_builds_alert_models("en");
-}
-
-#[test]
-fn builds_the_uptime_alert_models_in_german() {
-    assert_builds_alert_models("de");
 }
 
 fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {

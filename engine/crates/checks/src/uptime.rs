@@ -177,13 +177,7 @@ impl RedisRetryBudget {
             end
             return c
         "#;
-        let client = redis::Client::open(self.redis.cache_connection_info())?;
-        let mut conn = tokio::time::timeout(
-            StdDuration::from_secs(2),
-            client.get_multiplexed_async_connection(),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
+        let mut conn = self.redis.connect_cache().await?;
 
         let full_key = self.redis.cache_key(key);
         let script = redis::Script::new(SCRIPT);
@@ -321,13 +315,7 @@ impl RedisMonitorOutageGuard {
     }
 
     async fn run_control_probe(&self) -> Result<(), redis::RedisError> {
-        let client = redis::Client::open(self.redis.cache_connection_info())?;
-        let mut conn = tokio::time::timeout(
-            StdDuration::from_secs(2),
-            client.get_multiplexed_async_connection(),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
+        let mut conn = self.redis.connect_cache().await?;
 
         let lock_key = format!("{}{}", self.redis.redis_prefix, Self::PROBE_LOCK_KEY);
         let acquired: Option<String> = redis::cmd("SET")
@@ -401,13 +389,7 @@ impl RedisMonitorOutageGuard {
             return redis.call('ZCOUNT', KEYS[1], ARGV[2], '+inf')
         "#;
 
-        let client = redis::Client::open(self.redis.cache_connection_info())?;
-        let mut conn = tokio::time::timeout(
-            StdDuration::from_secs(2),
-            client.get_multiplexed_async_connection(),
-        )
-        .await
-        .map_err(|_| redis::RedisError::from((redis::ErrorKind::Io, "redis connect timeout")))??;
+        let mut conn = self.redis.connect_cache().await?;
 
         let ts = now.timestamp();
         let cutoff = ts - Self::WINDOW_SECONDS;

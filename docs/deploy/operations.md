@@ -748,7 +748,8 @@ Ownership and failures:
   runs twice.
 - While the app is down for maintenance (`php artisan down`, every upgrade) the engine claims nothing.
 - The engine also notices a dead scheduler. From five minutes after its start it reads the scheduler's tick every
-  minute. When the tick is older than ten minutes, or the last system issue evaluation older than 15 minutes, it runs
+  minute. When the tick is older than ten minutes, or the scheduler's last successful system issue evaluation older
+  than 15 minutes, it runs
   `php artisan heptapod:evaluate-system-issues --fallback` as a short subprocess, at most every five minutes and for at
   most four minutes. That evaluation opens `scheduler_stale` and sends its System alert. Its output goes to the engine
   log; a failure is logged and the engine runs on. A timeout or an engine stop ends the subprocess with every process

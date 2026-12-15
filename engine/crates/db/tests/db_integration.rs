@@ -7,30 +7,16 @@ use heptapod_core::{
     CheckKey, CheckOutcome, CheckResult, LaravelEncrypter, NoResultReason, RunReference, RunResult,
 };
 use heptapod_db::{
-    AttemptControl, BoxFuture, DbClaimService, DbConfig, DbError, DbHistoryReader,
-    DbResultRecorder, HistoryWindow, LiveSignalPublisher, NoopFinalizer, PersistenceFinalizer,
-    RecordableRun, RunOutcome,
+    AttemptControl, BoxFuture, DbClaimService, DbError, DbHistoryReader, DbResultRecorder,
+    HistoryWindow, LiveSignalPublisher, NoopFinalizer, PersistenceFinalizer, RecordableRun,
+    RunOutcome,
 };
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-async fn test_pool() -> Option<PgPool> {
-    let cfg = DbConfig {
-        host: std::env::var("TEST_DB_HOST").unwrap_or_else(|_| "postgres".to_owned()),
-        port: std::env::var("TEST_DB_PORT")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(5432),
-        database: std::env::var("TEST_DB_DATABASE").unwrap_or_else(|_| "heptapod_test".to_owned()),
-        username: std::env::var("TEST_DB_USERNAME").unwrap_or_else(|_| "heptapod".to_owned()),
-        password: std::env::var("TEST_DB_PASSWORD").unwrap_or_else(|_| "secret".to_owned()),
-        sslmode: "disable".to_owned(),
-        statement_timeout: "30s".to_owned(),
-        pool_max_connections: 4,
-    };
-    cfg.connect_pool().await.ok()
-}
+mod common;
+use common::test_pool;
 
 /// The tests share one database, and `dispatch_due` claims every due check of a type, so a test running in parallel
 /// can claim another test's check. Each test holds this lock for its whole run.
@@ -176,9 +162,7 @@ impl PersistenceFinalizer for CountingFinalizer {
 #[tokio::test]
 async fn heartbeat_claim_start_record_incident_history_lifecycle() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
 
     let hb_id = format!("rust-test-hb-{}", Uuid::new_v4().simple());
     let hb_now = DbClaimService::record_heartbeat(&pool, &hb_id)
@@ -495,9 +479,7 @@ async fn heartbeat_claim_start_record_incident_history_lifecycle() {
 #[tokio::test]
 async fn cancellation_and_maintenance_suppression_work_against_postgres() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
 
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;
@@ -716,9 +698,7 @@ struct CatchUpCase(&'static str, bool, bool, Option<(i64, i64)>, bool);
 #[tokio::test]
 async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let catch_up_at = db_now - Duration::minutes(5);
     let seconds = |s: i64| catch_up_at + Duration::seconds(s);
@@ -782,9 +762,7 @@ async fn awaits_a_confirming_run_for_a_pending_maintenance_catch_up() {
 #[tokio::test]
 async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;
     let check_id = fixture
@@ -929,9 +907,7 @@ fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
 #[tokio::test]
 async fn records_a_lighthouse_overrun_as_a_check_error_without_an_incident() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;
     let check_id = fixture
@@ -1020,9 +996,7 @@ async fn records_a_lighthouse_overrun_as_a_check_error_without_an_incident() {
 #[tokio::test]
 async fn quietly_ends_an_incident_a_lighthouse_overrun_opened_before() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;
     let check_id = fixture
@@ -1131,9 +1105,7 @@ async fn deploy_end(pool: &PgPool, id: i64) -> DeployEnd {
 #[tokio::test]
 async fn a_passing_uptime_run_ends_the_start_only_deploys_that_failed_meanwhile() {
     let _serial = serial().await;
-    let pool = test_pool()
-        .await
-        .expect("postgres heptapod_test unreachable");
+    let pool = test_pool().await;
     let db_now = DbClaimService::db_now(&pool).await.unwrap();
     let fixture = TestFixture::create(&pool).await;
     let check_id = fixture
