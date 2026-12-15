@@ -5,6 +5,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\ReviewStatesSeeder;
 use Database\Seeders\Support\RecordsReviewRuns;
+use Database\Seeders\Support\ReviewOutcomes;
 use Heptapod\Actions\DispatchNotifications;
 use Heptapod\Actions\FetchSiteIcon;
 use Heptapod\Actions\UpdateCheckConfig;
@@ -69,10 +70,8 @@ arch('browser tests do not block the Pest HTTP event loop while waiting', functi
 });
 arch('testing fakes are only used by tests and other testing fakes')
     ->expect('Heptapod\\Testing')->toOnlyBeUsedIn(['Tests', 'Heptapod\\Testing'])
-    // Dev-only fixtures drive real addon execution under the fake HTTP seam.
     ->ignoring([
-        DemoSeeder::class, ReviewStatesSeeder::class, RecordsReviewRuns::class,
-        AgencyDemoSeeder::class, // The agency scenario uses the same dev-only fixture seams.
+        RecordsReviewRuns::class, // Dev-only fixtures claim their synthetic runs through ClaimedRun.
         LocalFixtureServiceProvider::class, // Binds the recorded Oh Dear import client only in the local environment.
     ]);
 
@@ -298,11 +297,8 @@ arch('instance features switch only through InstanceFeature')
 
 arch('core never depends on addons')
     ->expect($addonPrefixes)->toOnlyBeUsedIn($addonPrefixes)
-    // Dev-only fixtures drive real addon execution under the fake HTTP seam.
-    ->ignoring([
-        DemoSeeder::class, ReviewStatesSeeder::class, RecordsReviewRuns::class,
-        AgencyDemoSeeder::class, // The agency scenario runs real addons under dev-only fixture seams.
-    ]);
+    // Dev-only fixtures build addon outcomes, datasets and cron tasks.
+    ->ignoring([DemoSeeder::class, ReviewStatesSeeder::class, RecordsReviewRuns::class, ReviewOutcomes::class, AgencyDemoSeeder::class]);
 
 $coreNamespaces = array_map(
     fn (string $path): string => 'Heptapod\\'.pathinfo($path, PATHINFO_FILENAME),
@@ -441,7 +437,6 @@ arch('only the listed files call an execute() method, so no new path runs an add
     $allowed = array_map(static fn (string $file): string => $root.'/'.$file, [
         'app/Checks/Execution/CheckExecutor.php', // the parity reference
         'app/Jobs/RunCheck.php', // the parity reference
-        'database/seeders/Support/RecordsReviewRuns.php', // the dev review fixture
         'addons/crawl/src/BrokenLinksCheck.php', // CrawlEvaluation::execute(), inside the check
         'addons/crawl/src/MixedContentCheck.php', // CrawlEvaluation::execute(), inside the check
         'app/Http/Controllers/Notifications/NotificationChannelTestController.php', // SendTestNotification::execute()

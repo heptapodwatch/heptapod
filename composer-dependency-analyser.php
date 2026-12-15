@@ -14,11 +14,12 @@ return (new Configuration)
     ->addPathToScan(__DIR__.'/app/Testing', isDev: true)
     // Laravel resolves the S3 driver by name, not by an application class import.
     ->ignoreErrorsOnPackage('league/flysystem-aws-s3-v3', [ErrorType::UNUSED_DEPENDENCY])
-    // Dev-only fixtures drive real addon execution under fake external seams.
+    // Dev-only fixtures record synthetic addon outcomes and datasets.
     ->addPathToScan(__DIR__.'/database/seeders/DemoSeeder.php', isDev: true)
     ->addPathToScan(__DIR__.'/database/seeders/AgencyDemoSeeder.php', isDev: true)
     ->addPathToScan(__DIR__.'/database/seeders/ReviewStatesSeeder.php', isDev: true)
     ->addPathToScan(__DIR__.'/database/seeders/Support/RecordsReviewRuns.php', isDev: true)
+    ->addPathToScan(__DIR__.'/database/seeders/Support/ReviewOutcomes.php', isDev: true)
     // These packages are invoked through Artisan or registered by package discovery.
     ->ignoreErrorsOnPackage('laravel/tinker', [ErrorType::UNUSED_DEPENDENCY])
     ->ignoreErrorsOnPackage('laravel/reverb', [ErrorType::UNUSED_DEPENDENCY])
