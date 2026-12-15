@@ -32,7 +32,6 @@ $dynamicPrefixes = [
     'incidents.resolution.' => 'IncidentResolutionReason::labelKey()',
     'explanation.' => 't(`explanation.lane.${lane.key}`) and t(`explanation.kind.${recipient_kind}`)',
     'reminders.reason.' => 't(`reminders.reason.${reason}`)',
-    'sites.not_ok_' => 't(`sites.not_ok_${state}`)',
     'site.checks.' => 't(`site.checks.${state}`)',
     'add_site.purpose.' => 't(`add_site.purpose.${purpose}`)',
     'icons.' => 'FetchSiteIcon returns \'icons.\'.$failure->kind->value',

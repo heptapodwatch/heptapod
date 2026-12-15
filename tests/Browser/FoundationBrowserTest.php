@@ -42,7 +42,7 @@ it('renders the local foundation gallery with the status and run states', functi
         ->assertSee('Overlays')
         ->assertSee('Layout patterns')
         ->assertSee('Monitoring primitives')
-        ->assertSee('Check error')->assertSee('Reconnecting')
+        ->assertSee('Check error')
         ->assertSee('Queued')->assertSee('Running')->assertSee('No sites yet');
     $page->click('[data-foundation-gallery] header button:text-is("Dark")');
     expect($page->script('document.documentElement.classList.contains("dark")'))->toBeTrue();

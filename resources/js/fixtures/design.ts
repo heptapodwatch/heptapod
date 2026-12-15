@@ -82,7 +82,7 @@ export const states: SiteState[] = [
     'maintenance',
 ];
 
-export const snapshotNow = Date.now();
+const snapshotNow = Date.now();
 const incidentStartedAt = new Date(snapshotNow - 840000).toISOString();
 
 const names = [

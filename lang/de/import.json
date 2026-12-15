@@ -131,7 +131,6 @@
     "The import stopped because the person who started it no longer has access to imports. Sites already imported were kept. Start again from a new plan.": "Der Import wurde abgebrochen, weil die Person, die ihn gestartet hat, keinen Zugriff mehr auf Importe hat. Bereits importierte Websites bleiben erhalten. Beginnen Sie erneut mit einem neuen Plan.",
     "The import stopped because of an error on this server, not at Oh Dear. Sites already imported were kept. The server log has the details (import run :run).": "Der Import wurde wegen eines Fehlers auf diesem Server abgebrochen, nicht bei Oh Dear. Bereits importierte Websites bleiben erhalten. Details stehen im Server-Log (Importlauf :run).",
     "Follow-up checklist": "Nächste Schritte",
-    "Notification channels are not imported. Set up the team’s notification channels for the imported sites.": "Benachrichtigungskanäle werden nicht importiert. Richten Sie für die importierten Websites die Benachrichtigungskanäle des Teams ein.",
     "Cron tasks: update each task to ping its new Heptapod URL.": "Cron-Aufgaben: Lassen Sie jede Aufgabe ihre neue Heptapod-URL aufrufen.",
     "No cron tasks were imported.": "Es wurden keine Cron-Aufgaben importiert.",
     "Status pages and check history are not imported.": "Statusseiten und Prüfverlauf werden nicht importiert.",

@@ -11,7 +11,6 @@
     "dns.resolver_unavailable": "The recursive resolver was unavailable. Complete authoritative answers were used.",
     "dns.changed": "DNS records have changed.",
     "dns.failed": "DNS records are missing or nameservers are out of sync.",
-    "dns.initial": "Initial DNS records.",
     "dns.issue.records_missing": ":types records are missing.",
     "dns.issue.resolves_to_nothing": "The hostname resolves to nothing.",
     "dns.issue.nameservers_missing": "No authoritative nameservers were found.",
