@@ -29,7 +29,7 @@ final class InstanceSettings extends Settings
 
     public AlertReminders $alert_reminders;
 
-    /** When this instance started classifying ReclassifiedCheckError outcomes as Check errors. */
+    /** When this instance started classifying reclassified_check_error outcomes as Check errors. */
     public string $check_error_reclassified_at;
 
     // The layout of alert, system and client mail; account mail is always Branded, client messages choose per send.

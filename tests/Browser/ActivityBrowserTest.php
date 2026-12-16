@@ -41,7 +41,7 @@ it('labels Activity failures by check cause and merges a check error with its re
             $claim = ClaimedRun::start($check->refresh(), $ended->subSecond());
             $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
             $outcome = $result === RunResult::Errored
-                ? new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Probe deadline exceeded'))
+                ? new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'Probe deadline exceeded'))
                 : new CheckOutcome($result, $key === CheckKey::Uptime ? 'uptime.'.$result->value : 'events.failed', [],
                     $key === CheckKey::Uptime ? new UptimeMetrics(null, null, null, null, null, 0.2, $curl, $ended->toIso8601String()) : new CrawlMetrics(1, 1, 0, $result === RunResult::Failed ? 1 : 0, 0, 0),
                     $key === CheckKey::Uptime ? new UptimeEvidence($result === RunResult::Failed ? 503 : 200, $result === RunResult::Failed ? ['status'] : []) : null);

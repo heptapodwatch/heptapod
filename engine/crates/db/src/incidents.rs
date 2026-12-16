@@ -1,5 +1,7 @@
 use chrono::{DateTime, Duration, Utc};
-use heptapod_core::{CheckKey, CheckResult, RedactionContext, RunResult, SuppressionSubject};
+use heptapod_core::{
+    CheckKey, CheckResult, RedactionContext, RunErrorCode, RunResult, SuppressionSubject,
+};
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgRow;
 use sqlx::{AssertSqlSafe, FromRow, Postgres, Row, Transaction};
@@ -12,7 +14,8 @@ use crate::internal::{
 use crate::live::format_iso_micros;
 use crate::outbox::{EventSiteSnapshot, OutboxRecordParams, record_outbox_event};
 
-const RECLASSIFIED_CHECK_ERROR_CLASS: &str = "Heptapod\\Contracts\\ReclassifiedCheckError";
+/// What rows before `RunErrorCode` stored as `error.class` for a reclassified check error.
+const LEGACY_RECLASSIFIED_CHECK_ERROR_CLASS: &str = "Heptapod\\Contracts\\ReclassifiedCheckError";
 
 pub(crate) const DEPENDENT_CHECK_TYPES: [&str; 4] =
     ["lighthouse", "sitemap", "broken_links", "mixed_content"];
@@ -544,7 +547,8 @@ fn is_reclassified_on_upgrade(run_error: Option<&str>, from_cause: &str, to_caus
     let Ok(val) = serde_json::from_str::<Value>(raw) else {
         return false;
     };
-    val.get("class").and_then(Value::as_str) == Some(RECLASSIFIED_CHECK_ERROR_CLASS)
+    val.get("code").and_then(Value::as_str) == Some(RunErrorCode::ReclassifiedCheckError.as_str())
+        || val.get("class").and_then(Value::as_str) == Some(LEGACY_RECLASSIFIED_CHECK_ERROR_CLASS)
 }
 
 async fn resolve_legacy_requires_complete_recovery(
@@ -1041,4 +1045,28 @@ async fn update_incident_evidence(
         .execute(&mut **tx)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_reclassified_check_error_from_its_code_and_from_a_legacy_class() {
+        let current = r#"{"code":"reclassified_check_error","message":"Response exceeded the uptime inspection limit."}"#;
+        let legacy = r#"{"class":"Heptapod\\Contracts\\ReclassifiedCheckError","message":"Response exceeded the uptime inspection limit."}"#;
+        for error in [current, legacy] {
+            assert!(is_reclassified_on_upgrade(Some(error), "failed", "errored"));
+            assert!(!is_reclassified_on_upgrade(
+                Some(error),
+                "errored",
+                "errored"
+            ));
+        }
+        assert!(!is_reclassified_on_upgrade(
+            Some(r#"{"code":"runtime_error","message":"failed"}"#),
+            "failed",
+            "errored"
+        ));
+    }
 }

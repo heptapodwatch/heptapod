@@ -7,12 +7,12 @@ use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PublicRequestProfile;
 use Psr\Http\Message\RequestInterface;
@@ -22,10 +22,10 @@ final class FakeOutboundHttp implements OutboundHttp
     /** @var FakeResponses<FetchResult> */
     private readonly FakeResponses $responses;
 
-    /** @var ?\Closure(FetchRequest, CheckContext): FetchResult */
+    /** @var ?\Closure(FetchRequest, OutboundContext): FetchResult */
     private ?\Closure $callback = null;
 
-    /** @var list<array{request: FetchRequest, context: CheckContext}> */
+    /** @var list<array{request: FetchRequest, context: OutboundContext}> */
     public array $requests = [];
 
     public function __construct()
@@ -40,7 +40,7 @@ final class FakeOutboundHttp implements OutboundHttp
         return $this;
     }
 
-    /** @param \Closure(FetchRequest, CheckContext): FetchResult $callback */
+    /** @param \Closure(FetchRequest, OutboundContext): FetchResult $callback */
     public function respondUsing(\Closure $callback): self
     {
         $this->callback = $callback;
@@ -48,14 +48,14 @@ final class FakeOutboundHttp implements OutboundHttp
         return $this;
     }
 
-    public function fetch(FetchRequest $request, CheckContext $context): FetchResult
+    public function fetch(FetchRequest $request, OutboundContext $context): FetchResult
     {
         $this->requests[] = ['request' => $request, 'context' => $context];
 
         return $this->callback instanceof \Closure ? ($this->callback)($request, $context) : $this->responses->get('fetch', [$request]);
     }
 
-    public function clientConfig(FetchRequest $request, CheckContext $context, ?float $selectTimeoutSeconds = null): array
+    public function clientConfig(FetchRequest $request, OutboundContext $context, ?float $selectTimeoutSeconds = null): array
     {
         if ($selectTimeoutSeconds !== null && (! is_finite($selectTimeoutSeconds) || $selectTimeoutSeconds < 0)) {
             throw new \InvalidArgumentException('HTTP select timeout must be finite and nonnegative.');

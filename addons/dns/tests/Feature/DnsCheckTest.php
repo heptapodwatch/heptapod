@@ -12,8 +12,6 @@ use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
-use Heptapod\Contracts\ExternalNetworkException;
-use Heptapod\Contracts\ExternalTimeoutException;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -255,13 +253,13 @@ it('applies baseline resets to the next poll even when a pre-reset observation f
     expect(Event::query()->where('type', 'dns.records_changed')->count())->toBe(1);
 });
 
-it('records resolver errors without removed events and retains the baseline across pruning', function (string $exception): void {
+it('records resolver errors without removed events and retains the baseline across pruning', function (string $code): void {
     $check = dnsCheck();
     dnsReplies([dnsA()]);
     $first = dnsRun($check);
     $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now('UTC'));
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now('UTC'),
-        new CheckOutcome(RunResult::Errored, 'causes.error', [], null, error: new CheckError($exception, 'DNS unavailable'))));
+        new CheckOutcome(RunResult::Errored, 'causes.error', [], null, error: new CheckError($code, 'DNS unavailable'))));
     $error = $check->runs()->orderByDesc('id')->firstOrFail();
     expect($error->result)->toBe(RunResult::Errored)->and($error->metrics)->toBeNull();
     expect(DB::table('dns_history_items')->count())->toBe(1);
@@ -277,7 +275,7 @@ it('records resolver errors without removed events and retains the baseline acro
     expect($history->initial)->toBeFalse()
         ->and(json_decode($history->diff, true, flags: JSON_THROW_ON_ERROR)['A']['added'][0]['ip'])->toBe('192.0.2.2')
         ->and(Event::query()->where('type', 'dns.records_changed')->count())->toBe(1);
-})->with([ExternalTimeoutException::class, ExternalNetworkException::class]);
+})->with(['external_timeout', 'external_network']);
 
 it('rejects a stale DNS observation without publishing its baseline or change event', function (): void {
     $check = dnsCheck();

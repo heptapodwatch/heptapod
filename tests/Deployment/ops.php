@@ -7,6 +7,7 @@ use GuzzleHttp\Client as HttpClient;
 use Heptapod\Actions\CreateSite;
 use Heptapod\Actions\DisableCheck;
 use Heptapod\Actions\FetchSiteIcon;
+use Heptapod\Actions\NormaliseSiteUrl;
 use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Contracts\CheckKey;
@@ -256,7 +257,7 @@ if (in_array('--notification-pause-only', $argv, true)) {
 verify(gethostbyname('outbound.fixture.test') === '11.123.197.2', 'Outbound fixture must resolve through NSS to its isolated local address');
 $clientRecord = Client::query()->firstOrCreate(['slug' => 'web-probe-acceptance'], ['name' => 'Web probe acceptance']);
 $fixtureUrl = 'http://outbound.fixture.test';
-$site = Site::query()->firstOrCreate(['client_id' => $clientRecord->id, 'url' => $fixtureUrl], ['paused_at' => now(), 'badge_id' => (string) Str::uuid()]);
+$site = Site::query()->firstOrCreate(['client_id' => $clientRecord->id, 'url' => $fixtureUrl], ['url_key' => app(NormaliseSiteUrl::class)->key($fixtureUrl), 'paused_at' => now(), 'badge_id' => (string) Str::uuid()]);
 $check = Check::query()->firstOrCreate(['site_id' => $site->id, 'type' => CheckKey::ApplicationHealth], [
     'enabled' => false, 'interval_seconds' => 60, 'next_run_at' => now(),
     'config' => app(CheckRegistry::class)->get(CheckKey::ApplicationHealth)->definition()->configSchema->validateConfig([

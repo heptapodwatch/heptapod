@@ -5,7 +5,7 @@ use std::pin::Pin;
 use chrono::{DateTime, Duration, Utc};
 use heptapod_core::{
     CheckKey, CheckOutcome, CheckResult, CheckSchedule, LaravelEncrypter, NoResultReason,
-    RedactionContext, RunReference, RunResult, SecretRedactor, SuppressionSubject,
+    RedactionContext, RunErrorCode, RunReference, RunResult, SecretRedactor, SuppressionSubject,
 };
 use serde_json::{Map, Value, json};
 use sqlx::postgres::PgRow;
@@ -485,7 +485,7 @@ impl DbResultRecorder {
 
         let error_json = outcome.error.as_ref().map(|err| {
             json!({
-                "class": err.exception_class,
+                "code": err.code.as_str(),
                 "message": err.message,
             })
             .to_string()
@@ -1482,8 +1482,9 @@ fn project_summary(
         && let Some(raw_err) = error_json
         && let Ok(err_val) = serde_json::from_str::<Value>(raw_err)
     {
-        let err_class = err_val.get("class").and_then(Value::as_str);
-        if err_class == Some("Illuminate\\Validation\\ValidationException") {
+        if err_val.get("code").and_then(Value::as_str)
+            == Some(RunErrorCode::ValidationFailed.as_str())
+        {
             key = "causes.engine.result_invalid".to_owned();
             params_map.clear();
         } else if key == "checks.engine.errored"

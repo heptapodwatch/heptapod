@@ -55,7 +55,7 @@ function recordRedirectCause(string $siteUrl, string $targetUrl): array
     $check->site->update(['url' => $siteUrl, 'friendly_name' => 'Redaction shop']);
     $claim = ClaimedRun::start($check, CarbonImmutable::now()->subSecond());
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $claim->claimToken, $claim->startedAt, CarbonImmutable::now(),
-        new CheckOutcome(RunResult::Errored, 'crawl.start_redirect_off_site', ['start_redirect_target_url' => $targetUrl], null, error: new CheckError(RuntimeException::class, 'Start URL redirects off site.'))));
+        new CheckOutcome(RunResult::Errored, 'crawl.start_redirect_off_site', ['start_redirect_target_url' => $targetUrl], null, error: new CheckError('runtime_error', 'Start URL redirects off site.'))));
     dispatchNotifications();
     $owner = User::factory()->owner()->create();
     test()->actingAs($owner);
@@ -198,7 +198,8 @@ it('masks the site URL query secret in a maintenance catch-up alert', function (
 });
 
 it('redacts every retained payload on site deletion exactly as one event at a time does', function (): void {
-    $site = Site::factory()->create(['url' => 'https://deploy:url-pass-1@shop.example/start?token=url-token-2',
+    // An address with credentials has no canonical key; the address of a site saved before they were refused.
+    $site = Site::factory()->create(['url' => 'https://deploy:url-pass-1@shop.example/start?token=url-token-2', 'url_key' => hash('sha256', 'legacy'),
         'crawler_headers' => [['name' => 'Authorization', 'value' => 'Bearer crawler-secret-3']]]);
     $uptime = Check::factory()->for($site)->create(['type' => CheckKey::Uptime,
         'config_secrets' => ['http_client_headers' => [['name' => 'X-Api-Key', 'value' => 'uptime-secret-4']]]]);

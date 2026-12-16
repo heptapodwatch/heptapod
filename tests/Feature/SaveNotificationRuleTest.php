@@ -49,7 +49,7 @@ function lateRuleObservation(Check $check, RunResult $result = RunResult::Failed
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $at, $at,
         new CheckOutcome($result, 'uptime.status', [], $result === RunResult::Errored ? null : new UptimeMetrics(null, null, null, null, null, 0.01,
             array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null), '2026-10-20'),
-            error: $result === RunResult::Errored ? new CheckError('RuntimeException', 'Controlled check error') : null)));
+            error: $result === RunResult::Errored ? new CheckError('runtime_error', 'Controlled check error') : null)));
 }
 
 /**

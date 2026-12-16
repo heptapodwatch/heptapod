@@ -45,7 +45,7 @@ function recordApplicationHealth(Check $check, ?array $payload): void
     $context = ClaimedRun::start($check->refresh(), CarbonImmutable::now()->subSecond());
     $outcome = $payload === null
         ? new CheckOutcome(RunResult::Errored, 'application_health.unreachable', [], new ApplicationHealthMetrics(0, 0, 0, null, null),
-            new ApplicationHealthEvidence('unreachable', null, null, [], 'connect'), error: new CheckError(RuntimeException::class, 'Outbound HTTP failed: connect.'))
+            new ApplicationHealthEvidence('unreachable', null, null, [], 'connect'), error: new CheckError('runtime_error', 'Outbound HTTP failed: connect.'))
         : ReviewOutcomes::applicationHealth($context, $payload['checkResults']);
     if (! app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now(), $outcome))->accepted) {
         throw new LogicException('Application health run was rejected.');

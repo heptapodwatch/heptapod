@@ -32,8 +32,7 @@ pub struct DbHistoryReader;
 
 impl DbHistoryReader {
     /// Reads accepted `check_runs` rows with non-null metrics across `[from, until)` plus up to 7
-    /// extra windows, ordered ascending by `(ended_at, id)`. Exact parity with PHP
-    /// `DatabaseHistoryReader::read()`.
+    /// extra windows, ordered ascending by `(ended_at, id)`.
     pub async fn read_runs(
         pool: &PgPool,
         site_id: i64,

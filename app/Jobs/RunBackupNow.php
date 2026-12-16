@@ -7,7 +7,7 @@ namespace Heptapod\Jobs;
 use Heptapod\Actions\MarkBackupRunning;
 use Heptapod\Actions\ReconcileQueuedWork;
 use Heptapod\Actions\RecordBackupOutcome;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\Timeout;
@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Spatie\Backup\Events\BackupHasFailed;
 use Throwable;
 
-#[Timeout(ExecutionBudget::WorkerTimeout)]
+#[Timeout(WorkerPool::LongJobTimeout)]
 #[Tries(1)]
 final class RunBackupNow implements ShouldQueue
 {

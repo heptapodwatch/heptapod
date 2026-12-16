@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Actions\MarkBackupRunning;
 use Heptapod\Actions\ReconcileQueuedWork;
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 use Heptapod\Jobs\RunBackupNow;
 use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
@@ -130,7 +130,7 @@ it('does not leave a manual backup stuck in queued after a dispatch failure or a
 
     // A lost queued job is kept while a worker could still be alive, then expires past the hard cutoff and unblocks future backups.
     $this->travel(6)->minutes();
-    DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(ExecutionBudget::WorkerTimeout + ExecutionBudget::RetryAfter - 1)]);
+    DB::table('backup_runs')->where('id', $second)->update(['requested_at' => now('UTC')->subSeconds(WorkerPool::LongJobTimeout + WorkerPool::RetryAfter - 1)]);
     $this->actingAs($owner)->postJson(route('system.backups.store'))->assertConflict();
     expect(DB::table('backup_runs')->where('id', $second)->value('state'))->toBe('queued');
 

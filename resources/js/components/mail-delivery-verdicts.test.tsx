@@ -23,6 +23,10 @@ const mail = (
     spf,
     dkim,
     dmarc,
+    spf_domain: null,
+    dkim_domains: null,
+    from_domain: null,
+    dmarc_policy: null,
 });
 
 it('shows pass as OK, fail as Warning, other protocol words as recorded and anything else as Not reported', async () => {

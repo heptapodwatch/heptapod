@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Tests\Support\Recording;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\ReclassifiedCheckError;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\IncidentCause;
 use Heptapod\Events\EventOutbox;
@@ -28,12 +28,7 @@ final readonly class IncidentTransitions
     /** The same observation that an earlier release recorded as Failed now reported as a Check error. */
     private function reclassifiedOnUpgrade(CheckRun $run, IncidentCause $fromCause, IncidentCause $toCause): bool
     {
-        if ($fromCause !== IncidentCause::Failed || $toCause !== IncidentCause::Errored || $run->error === null) {
-            return false;
-        }
-        $error = json_decode($run->error, true, flags: JSON_THROW_ON_ERROR);
-
-        return is_array($error) && ($error['class'] ?? null) === ReclassifiedCheckError::class;
+        return $fromCause === IncidentCause::Failed && $toCause === IncidentCause::Errored && CheckError::codeOf($run->error) === 'reclassified_check_error';
     }
 
     public function apply(Check $check, CheckRun $run, CheckResult $from, bool $incomplete = false, bool $confirmedIncompleteFailure = false, bool $verifiedNothing = false, bool $timeBudgetReached = false): ?Incident

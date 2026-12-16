@@ -69,7 +69,7 @@ it('keeps visible sites bounded with production-scale statistics', function (): 
     $sites = [];
     foreach ($clients as $client) {
         foreach (range(1, 10) as $index) {
-            $sites[] = ['client_id' => $client->id, 'url' => "https://site-{$client->id}-{$index}.example", 'badge_id' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now()];
+            $sites[] = ['client_id' => $client->id, 'url' => "https://site-{$client->id}-{$index}.example", 'url_key' => hash('sha256', "site-{$client->id}-{$index}.example"), 'badge_id' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now()];
         }
     }
     foreach (array_chunk($sites, 500) as $batch) {

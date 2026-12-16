@@ -389,16 +389,83 @@ pub struct AddonEvent {
     pub presentation_params: Option<Value>,
 }
 
+/// Why a run errored, stored as `check_runs.error.code`. Rows before these codes stored a PHP class name as
+/// `error.class`; PHP's `CheckError::codeOf` maps the ones it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunErrorCode {
+    /// A check error that releases before `instance.check_error_reclassified_at` recorded as Failed: an incident
+    /// opened before that release changes cause silently instead of alerting again.
+    ReclassifiedCheckError,
+    /// A result or configuration that fails its validation; as a run's cause it reads "result invalid".
+    ValidationFailed,
+    UnexpectedValue,
+    InvalidArgument,
+    LogicError,
+    RuntimeError,
+    Overflow,
+    ExternalTimeout,
+    ExternalNetwork,
+    FetchFailed,
+    TargetUnavailable,
+    CrawlTargetUnavailable,
+    CrawlArtifactTooLarge,
+    CrawlStartRedirectOffSite,
+    CrawlStartRedirectOriginChanged,
+    DnsResolverStatus,
+    DnsNameserverRefused,
+    DomainHostIsIp,
+    DomainWithoutIcannSuffix,
+    HttpWhoisUnsupported,
+    LighthouseAuditFailed,
+    LighthouseServiceUnavailable,
+    LighthouseScopeReleaseFailed,
+    LighthouseBusy,
+    LighthouseAuditIncomplete,
+}
+
+impl RunErrorCode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ReclassifiedCheckError => "reclassified_check_error",
+            Self::ValidationFailed => "validation_failed",
+            Self::UnexpectedValue => "unexpected_value",
+            Self::InvalidArgument => "invalid_argument",
+            Self::LogicError => "logic_error",
+            Self::RuntimeError => "runtime_error",
+            Self::Overflow => "overflow",
+            Self::ExternalTimeout => "external_timeout",
+            Self::ExternalNetwork => "external_network",
+            Self::FetchFailed => "fetch_failed",
+            Self::TargetUnavailable => "target_unavailable",
+            Self::CrawlTargetUnavailable => "crawl_target_unavailable",
+            Self::CrawlArtifactTooLarge => "crawl_artifact_too_large",
+            Self::CrawlStartRedirectOffSite => "crawl_start_redirect_off_site",
+            Self::CrawlStartRedirectOriginChanged => "crawl_start_redirect_origin_changed",
+            Self::DnsResolverStatus => "dns_resolver_status",
+            Self::DnsNameserverRefused => "dns_nameserver_refused",
+            Self::DomainHostIsIp => "domain_host_is_ip",
+            Self::DomainWithoutIcannSuffix => "domain_without_icann_suffix",
+            Self::HttpWhoisUnsupported => "http_whois_unsupported",
+            Self::LighthouseAuditFailed => "lighthouse_audit_failed",
+            Self::LighthouseServiceUnavailable => "lighthouse_service_unavailable",
+            Self::LighthouseScopeReleaseFailed => "lighthouse_scope_release_failed",
+            Self::LighthouseBusy => "lighthouse_busy",
+            Self::LighthouseAuditIncomplete => "lighthouse_audit_incomplete",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckError {
-    pub exception_class: String,
+    pub code: RunErrorCode,
     pub message: String,
 }
 
 impl CheckError {
-    pub fn new(exception_class: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn new(code: RunErrorCode, message: impl Into<String>) -> Self {
         Self {
-            exception_class: exception_class.into(),
+            code,
             message: message.into(),
         }
     }

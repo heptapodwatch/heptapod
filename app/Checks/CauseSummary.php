@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Checks;
 
+use Heptapod\Contracts\CheckError;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckSummaryPresenter;
 use Heptapod\Contracts\EngineMessage;
@@ -11,7 +12,6 @@ use Heptapod\Contracts\SecretRedactor;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Support\RedactionContext;
-use Illuminate\Queue\TimeoutExceededException;
 
 /** Projects retained addon summaries through their shared presenter after output-boundary redaction. */
 final class CauseSummary
@@ -29,12 +29,10 @@ final class CauseSummary
         $params ??= [];
         if ($run instanceof CheckRun && in_array($key, ['checks.engine.errored', 'causes.error'], true) && $run->error !== null) {
             $error = json_decode($run->error, true, flags: JSON_THROW_ON_ERROR);
-            $class = is_array($error) && is_string($error['class'] ?? null) ? $error['class'] : null;
-            // Old timeout rows did not retain the job budget. Only newly recorded timeout summaries prove it.
-            $retainedTimeout = $class === TimeoutExceededException::class;
-            if (! $retainedTimeout && $class !== null && isset(EngineMessage::Classes[$class])) {
+            $code = CheckError::codeOf($run->error);
+            if ($code !== null && isset(EngineMessage::ErrorCodes[$code])) {
                 // Also covers retained runs that stored the framework text as their `causes.error` message.
-                $key = EngineMessage::Classes[$class];
+                $key = EngineMessage::ErrorCodes[$code];
                 $params = [];
             } elseif ($key === 'checks.engine.errored' && is_array($error) && is_string($error['message'] ?? null)) {
                 $key = 'causes.error';

@@ -345,8 +345,8 @@ it('uses bounded query plans for recovery, summary and retained good runs', func
         SELECT ?, ?, 'failed', ?::timestamptz, ?::timestamptz, ?::timestamptz, '{}'::jsonb, ?::timestamptz, ?::timestamptz
         FROM generate_series(1, 5000)", [$otherCheck->id, $otherCheck->site_id, now()->toIso8601String(), now()->toIso8601String(),
         now()->toIso8601String(), now()->toIso8601String(), now()->toIso8601String()]);
-    DB::insert("INSERT INTO sites (client_id, url, badge_id, created_at, updated_at)
-        SELECT ?, 'https://unrelated-' || n || '.example', gen_random_uuid(), ?::timestamptz, ?::timestamptz
+    DB::insert("INSERT INTO sites (client_id, url, url_key, badge_id, created_at, updated_at)
+        SELECT ?, 'https://unrelated-' || n || '.example', encode(sha256(convert_to('unrelated-' || n || '.example', 'UTF8')), 'hex'), gen_random_uuid(), ?::timestamptz, ?::timestamptz
         FROM generate_series(1, 2000) n", [$otherClient->id, now()->toIso8601String(), now()->toIso8601String()]);
     DB::insert("INSERT INTO check_runs (check_id, check_type, result, started_at, ended_at, summary, summary_params, metrics, evidence)
         SELECT ?, 'uptime', 'succeeded', ?::timestamptz - (n + 1) * INTERVAL '1 second',
@@ -595,7 +595,7 @@ it('exports a stable incident snapshot without skipping or duplicating rows when
     $base = CarbonImmutable::parse('2026-10-05T12:00:00Z');
     $siteRows = [];
     for ($index = 0; $index < 505; $index++) {
-        $siteRows[] = ['client_id' => $client->id, 'url' => "https://export-snap-{$index}.example.test", 'friendly_name' => "Snap {$index}",
+        $siteRows[] = ['client_id' => $client->id, 'url' => "https://export-snap-{$index}.example.test", 'url_key' => hash('sha256', "export-snap-{$index}.example.test"), 'friendly_name' => "Snap {$index}",
             'badge_id' => (string) Str::uuid(), 'created_at' => $base, 'updated_at' => $base];
     }
     DB::table('sites')->insert($siteRows);

@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Support\RecordsReviewRuns;
 use Database\Seeders\Support\ReviewOutcomes;
+use Heptapod\Actions\NormaliseSiteUrl;
 use Heptapod\Actions\Notifications\SaveNotificationChannel;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Checks\CheckEnablement;
@@ -81,6 +82,7 @@ final class DemoSeeder extends Seeder
                 $site = Site::query()->create([
                     'client_id' => $clients[($index - 1) % 24]->id,
                     'url' => sprintf('https://demo-%02d.example', $index),
+                    'url_key' => app(NormaliseSiteUrl::class)->key(sprintf('https://demo-%02d.example', $index)),
                     'friendly_name' => match ($index) {
                         1 => 'Shop', 2 => 'Backup', 3 => 'API', 4 => 'Cinema', default => sprintf('Site %02d', $index),
                     },
@@ -104,7 +106,7 @@ final class DemoSeeder extends Seeder
                     }
                     if ($index === 4 && $withIncidents) {
                         $this->evaluate($uptime, $now->subMinutes(10), new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-                            error: new CheckError(\RuntimeException::class, 'Demo worker timeout')));
+                            error: new CheckError('runtime_error', 'Demo worker timeout')));
                         $this->evaluate($uptime, $now->subMinutes(9), $up(0.24));
                     }
                     if ($index === 2 && $scenario === 'attention') {
@@ -144,7 +146,7 @@ final class DemoSeeder extends Seeder
                     if ($lighthouse instanceof Check) {
                         if (in_array($index, [5, 8], true)) {
                             $this->evaluate($lighthouse, $now->subHours(2), new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null,
-                                error: new CheckError(\RuntimeException::class, 'Demo browser unavailable')));
+                                error: new CheckError('runtime_error', 'Demo browser unavailable')));
                         } else {
                             if ($index === 9) {
                                 $lighthouse->update(['config' => $registry->get(CheckKey::Lighthouse)->definition()->configSchema->validateConfig([

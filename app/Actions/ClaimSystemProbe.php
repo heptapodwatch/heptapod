@@ -52,8 +52,7 @@ final readonly class ClaimSystemProbe
             $refused = $channel->removed_at === null ? SystemIssueMailer::ineligibility($channel)
                 : ($channel->removed_reason === ArchiveNotificationChannel::RecipientDeleted ? 'recipient_deleted' : 'destination_archived');
             if ($refused !== null) {
-                $delivery->update(['state' => DeliveryState::Pending, 'suppressed' => true, 'suppression_reason' => $refused, 'suppression_evaluated_at' => $at,
-                    'claim_token' => null, 'lease_until' => null]);
+                $delivery->releaseClaim(['state' => DeliveryState::Pending, 'suppressed' => true, 'suppression_reason' => $refused, 'suppression_evaluated_at' => $at]);
 
                 return null;
             }

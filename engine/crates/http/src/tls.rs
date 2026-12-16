@@ -324,7 +324,7 @@ impl GuardedTlsFetcher {
             Some(reason)
         };
 
-        // Match StreamCertificateFetcher: OpenSSL captures the peer chain on a name mismatch
+        // As OpenSSL does, capture the peer chain on a name mismatch
         // (chain & dates valid) while chain/date rejections only explain the failure.
         let explains_only =
             !verified && !matches!(failure_reason, Some(TlsFailureReason::NameMismatch));

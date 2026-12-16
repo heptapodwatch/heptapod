@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use heptapod_core::{
     AddonEvent, AvailabilityFailure, CheckContext, CheckError, CheckOutcome, Clock, FetchFailure,
-    FetchFailureKind, HeaderPair, RunResult, SecretRedactor,
+    FetchFailureKind, HeaderPair, RunErrorCode, RunResult, SecretRedactor,
 };
 use heptapod_db::{AttemptControl, BoxFuture, DbError, PersistenceFinalizer, RunOutcome};
 use heptapod_http::GuardedHttpClient;
@@ -52,19 +52,6 @@ const MAX_HEADER_NAME_CHARS: usize = 255;
 const MAX_HEADER_VALUE_CHARS: usize = 4096;
 const MAX_CONTINENT_CHARS: usize = 100;
 const SCORE_DROP_WARNING_THRESHOLD: i64 = 10;
-
-const LIGHTHOUSE_AUDIT_FAILED_CLASS: &str = "Heptapod\\Addons\\Lighthouse\\LighthouseAuditFailed";
-const LIGHTHOUSE_SERVICE_UNAVAILABLE_CLASS: &str =
-    "Heptapod\\Addons\\Lighthouse\\LighthouseServiceUnavailable";
-const LIGHTHOUSE_SCOPE_RELEASE_FAILED_CLASS: &str =
-    "Heptapod\\Addons\\Lighthouse\\LighthouseScopeReleaseFailed";
-const LIGHTHOUSE_BUSY_CLASS: &str = "Heptapod\\Addons\\Lighthouse\\LighthouseBusyException";
-const LIGHTHOUSE_INCOMPLETE_CLASS: &str =
-    "Heptapod\\Addons\\Lighthouse\\LighthouseAuditIncompleteException";
-const TARGET_AVAILABILITY_CLASS: &str = "Heptapod\\Contracts\\TargetAvailabilityException";
-const FETCH_EXCEPTION_CLASS: &str = "Heptapod\\Contracts\\Http\\FetchException";
-const UNEXPECTED_VALUE_CLASS: &str = "UnexpectedValueException";
-const RUNTIME_EXCEPTION_CLASS: &str = "RuntimeException";
 
 #[derive(Debug, Error)]
 pub enum LighthouseError {
@@ -620,7 +607,7 @@ impl LighthouseCheck {
                     BTreeMap::new(),
                     None,
                 );
-                outcome.error = Some(CheckError::new(UNEXPECTED_VALUE_CLASS, message));
+                outcome.error = Some(CheckError::new(RunErrorCode::UnexpectedValue, message));
                 return Ok(outcome);
             }
         };
@@ -799,7 +786,7 @@ fn map_render_error_to_outcome(
             let mut outcome =
                 CheckOutcome::new(RunResult::Errored, failure.code.summary_key(), params, None);
             outcome.error = Some(CheckError::new(
-                LIGHTHOUSE_AUDIT_FAILED_CLASS,
+                RunErrorCode::LighthouseAuditFailed,
                 "Lighthouse audit did not complete.",
             ));
             // An audit over its budget hit our limit, not a site failure: a Check error without an incident or alert.
@@ -814,7 +801,7 @@ fn map_render_error_to_outcome(
                 None,
             );
             outcome.error = Some(CheckError::new(
-                LIGHTHOUSE_SERVICE_UNAVAILABLE_CLASS,
+                RunErrorCode::LighthouseServiceUnavailable,
                 "Lighthouse service could not be reached.",
             ));
             outcome
@@ -827,7 +814,7 @@ fn map_render_error_to_outcome(
                 None,
             );
             outcome.error = Some(CheckError::new(
-                LIGHTHOUSE_SCOPE_RELEASE_FAILED_CLASS,
+                RunErrorCode::LighthouseScopeReleaseFailed,
                 "Lighthouse proxy scope could not be released.",
             ));
             outcome
@@ -836,7 +823,7 @@ fn map_render_error_to_outcome(
             let mut outcome =
                 CheckOutcome::new(RunResult::Errored, "lighthouse.busy", BTreeMap::new(), None);
             outcome.error = Some(CheckError::new(
-                LIGHTHOUSE_BUSY_CLASS,
+                RunErrorCode::LighthouseBusy,
                 "Lighthouse was busy; the audit did not run",
             ));
             outcome
@@ -849,7 +836,7 @@ fn map_render_error_to_outcome(
                 None,
             );
             outcome.error = Some(CheckError::new(
-                LIGHTHOUSE_INCOMPLETE_CLASS,
+                RunErrorCode::LighthouseAuditIncomplete,
                 "Lighthouse audit did not complete.",
             ));
             outcome
@@ -874,7 +861,10 @@ fn map_render_error_to_outcome(
                 CheckOutcome::new(RunResult::Errored, summary_key, summary_params, None);
             outcome.availability_failure = AvailabilityFailure::from_status(failure.status)
                 .or_else(|| AvailabilityFailure::from_failure_kind(failure.kind));
-            outcome.error = Some(CheckError::new(TARGET_AVAILABILITY_CLASS, failure.detail()));
+            outcome.error = Some(CheckError::new(
+                RunErrorCode::TargetUnavailable,
+                failure.detail(),
+            ));
             outcome
         }
         RenderError::Fetch(failure) => {
@@ -885,7 +875,7 @@ fn map_render_error_to_outcome(
             };
             let mut outcome =
                 CheckOutcome::new(RunResult::Errored, summary_key, summary_params, None);
-            outcome.error = Some(CheckError::new(FETCH_EXCEPTION_CLASS, failure.detail()));
+            outcome.error = Some(CheckError::new(RunErrorCode::FetchFailed, failure.detail()));
             outcome
         }
         RenderError::InvalidServiceResponse(message) => {
@@ -897,7 +887,7 @@ fn map_render_error_to_outcome(
                 BTreeMap::new(),
                 None,
             );
-            outcome.error = Some(CheckError::new(UNEXPECTED_VALUE_CLASS, redacted));
+            outcome.error = Some(CheckError::new(RunErrorCode::UnexpectedValue, redacted));
             outcome
         }
         RenderError::HttpConfig(err) => {
@@ -912,7 +902,7 @@ fn map_render_error_to_outcome(
                 BTreeMap::new(),
                 None,
             );
-            outcome.error = Some(CheckError::new(RUNTIME_EXCEPTION_CLASS, redacted));
+            outcome.error = Some(CheckError::new(RunErrorCode::RuntimeError, redacted));
             outcome
         }
         RenderError::Cancelled | RenderError::Db(_) | RenderError::InvalidConfig(_) => {
@@ -923,7 +913,7 @@ fn map_render_error_to_outcome(
                 None,
             );
             outcome.error = Some(CheckError::new(
-                RUNTIME_EXCEPTION_CLASS,
+                RunErrorCode::RuntimeError,
                 "Check execution did not complete.",
             ));
             outcome

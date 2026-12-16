@@ -246,7 +246,7 @@ pub fn extract_links(
     (effective_base, out)
 }
 
-/// Static DOM mixed-content scanner matching `CrawlObserver::scanMixedContent`.
+/// Static DOM mixed-content scanner.
 /// Returns `true` if scan finished cleanly, `false` if `COMPARISON_LIMIT` was hit.
 pub fn scan_mixed_content(
     source_url: &str,

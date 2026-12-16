@@ -56,8 +56,8 @@ impl TestFixture {
 
         let site_id: i64 = sqlx::query_scalar(
             r#"
-            INSERT INTO sites (client_id, url, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
-            VALUES ($1, $2, $3, '', $4, 'none', NOW(), NOW())
+            INSERT INTO sites (client_id, url, url_key, friendly_name, group_name, badge_id, icon_backing, created_at, updated_at)
+            VALUES ($1, $2::text, encode(sha256(convert_to($2::text, 'UTF8')), 'hex'), $3, '', $4, 'none', NOW(), NOW())
             RETURNING id
             "#,
         )
@@ -799,7 +799,7 @@ async fn reruns_soon_after_a_run_that_cannot_confirm_a_catch_up() {
         None,
     );
     outcome.error = Some(heptapod_core::CheckError::new(
-        "RuntimeException",
+        heptapod_core::RunErrorCode::RuntimeError,
         "Resolver timed out",
     ));
     let recorded = recorder
@@ -886,7 +886,7 @@ async fn record_run_with(
     assert!(recorded.accepted);
 }
 
-/// The Lighthouse addon's outcome for an audit that ended with `code` (LighthouseCheck::execute in PHP).
+/// The Lighthouse check's outcome for an audit that ended with `code`.
 fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
     let mut outcome = CheckOutcome::new(
         RunResult::Errored,
@@ -895,7 +895,7 @@ fn lighthouse_audit_failure(code: &str) -> CheckOutcome {
         None,
     );
     outcome.error = Some(heptapod_core::CheckError::new(
-        "Heptapod\\Addons\\Lighthouse\\LighthouseAuditFailed",
+        heptapod_core::RunErrorCode::LighthouseAuditFailed,
         "Lighthouse audit did not complete.",
     ));
     outcome.monitor_outage = code == "audit_budget_exceeded";

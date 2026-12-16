@@ -7,8 +7,8 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchRequest;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Http\TargetResolver;
@@ -21,11 +21,11 @@ beforeEach(function (): void {
     config(['heptapod.version' => '1.2.3']);
 });
 
-function profileContext(): CheckContext
+function profileContext(): OutboundContext
 {
     $at = CarbonImmutable::now();
 
-    return new CheckContext(1, 1, 1, 'profile-token', 'http://fixtures.test', $at, $at->addSeconds(10), [], []);
+    return new OutboundContext('http://fixtures.test', $at->addSeconds(10));
 }
 
 it('keeps DNS lookups within the check deadline for normal fetches and public probes across redirects', function (): void {

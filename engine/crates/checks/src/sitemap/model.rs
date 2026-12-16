@@ -654,7 +654,7 @@ impl SitemapIssueSummary {
     }
 }
 
-/// Deduplicates and sorts issues identically to PHP `SitemapCheck::canonicalIssues`.
+/// Deduplicates and sorts issues into their stored order.
 pub fn canonical_issues(issues: Vec<SitemapIssue>, diagnostics: bool) -> Vec<SitemapIssue> {
     let mut unique: BTreeMap<String, SitemapIssue> = BTreeMap::new();
     for issue in issues {

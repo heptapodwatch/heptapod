@@ -617,7 +617,7 @@ it('names same-named digest sites as the settings UI does, after URL normalisati
     $urls = [10 => 'https://example.test/shop', 11 => 'https://example.test:443/shop', 12 => 'https://example.test/a%7Eb', 13 => 'https://example.test/a~b', 14 => 'https://example.test:8443/a~b'];
     $sourceIds = [];
     foreach ($urls as $url) {
-        $site = Site::factory()->for($client)->create(['friendly_name' => 'Website', 'url' => $url]);
+        $site = Site::factory()->for($client)->create(['friendly_name' => 'Website', 'url' => $url, 'url_key' => hash('sha256', $url)]);
         $event = Event::factory()->create(['check_id' => Check::factory()->for($site)->create(['type' => CheckKey::Performance])->id,
             'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning, 'payload' => []]);
         $sourceIds[$site->id] = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'digest' => true,

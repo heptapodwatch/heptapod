@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::Duration;
-use heptapod_core::{AddonEvent, CheckContext, CheckError, CheckOutcome, Clock, RunResult};
+use heptapod_core::{
+    AddonEvent, CheckContext, CheckError, CheckOutcome, Clock, RunErrorCode, RunResult,
+};
 use heptapod_db::{DbError, PersistenceFinalizer, RunOutcome};
 use heptapod_http::{TargetAddressPolicy, TargetResolver};
 use serde_json::{Value, json};
@@ -36,12 +38,6 @@ pub use resolver::{
 };
 
 const DEADLINE_MARGIN_SECONDS: i64 = 5;
-const EXTERNAL_TIMEOUT_CLASS: &str = "Heptapod\\Contracts\\ExternalTimeoutException";
-const EXTERNAL_NETWORK_CLASS: &str = "Heptapod\\Contracts\\ExternalNetworkException";
-const DNS_RESOLVER_STATUS_CLASS: &str = "Heptapod\\Addons\\Dns\\DnsResolverStatusException";
-const UNEXPECTED_VALUE_CLASS: &str = "UnexpectedValueException";
-const VALIDATION_EXCEPTION_CLASS: &str = "Illuminate\\Validation\\ValidationException";
-const INVALID_ARGUMENT_CLASS: &str = "InvalidArgumentException";
 
 #[derive(Debug, Error)]
 pub enum DnsError {
@@ -79,7 +75,7 @@ impl ExecutionAbort {
                     BTreeMap::new(),
                     None,
                 );
-                outcome.error = Some(CheckError::new(UNEXPECTED_VALUE_CLASS, msg));
+                outcome.error = Some(CheckError::new(RunErrorCode::UnexpectedValue, msg));
                 outcome
             }
             Self::Validation(msg) => {
@@ -89,7 +85,7 @@ impl ExecutionAbort {
                     BTreeMap::new(),
                     None,
                 );
-                outcome.error = Some(CheckError::new(VALIDATION_EXCEPTION_CLASS, msg));
+                outcome.error = Some(CheckError::new(RunErrorCode::ValidationFailed, msg));
                 outcome
             }
             Self::UnexpectedValue(msg) => {
@@ -99,7 +95,7 @@ impl ExecutionAbort {
                     BTreeMap::new(),
                     None,
                 );
-                outcome.error = Some(CheckError::new(UNEXPECTED_VALUE_CLASS, msg));
+                outcome.error = Some(CheckError::new(RunErrorCode::UnexpectedValue, msg));
                 outcome
             }
             Self::Resolve(err) => resolve_error_to_outcome(err),
@@ -117,7 +113,7 @@ fn resolve_error_to_outcome(err: DnsResolveError) -> CheckOutcome {
                 _ => "causes.engine.dns_query_timeout",
             };
             let mut outcome = CheckOutcome::new(RunResult::Errored, summary, BTreeMap::new(), None);
-            outcome.error = Some(CheckError::new(EXTERNAL_TIMEOUT_CLASS, msg));
+            outcome.error = Some(CheckError::new(RunErrorCode::ExternalTimeout, msg));
             outcome
         }
         DnsResolveError::Status(status) => {
@@ -130,7 +126,7 @@ fn resolve_error_to_outcome(err: DnsResolveError) -> CheckOutcome {
             };
             let msg = format!("DNS resolver returned {status}.");
             let mut outcome = CheckOutcome::new(RunResult::Errored, summary, BTreeMap::new(), None);
-            outcome.error = Some(CheckError::new(DNS_RESOLVER_STATUS_CLASS, msg));
+            outcome.error = Some(CheckError::new(RunErrorCode::DnsResolverStatus, msg));
             outcome
         }
         DnsResolveError::NameserverRefused(_) => {
@@ -141,10 +137,7 @@ fn resolve_error_to_outcome(err: DnsResolveError) -> CheckOutcome {
                 BTreeMap::new(),
                 None,
             );
-            outcome.error = Some(CheckError::new(
-                "Heptapod\\Addons\\Dns\\DnsNameserverRefusedException",
-                msg,
-            ));
+            outcome.error = Some(CheckError::new(RunErrorCode::DnsNameserverRefused, msg));
             outcome
         }
         DnsResolveError::Network(msg) => {
@@ -162,7 +155,7 @@ fn resolve_error_to_outcome(err: DnsResolveError) -> CheckOutcome {
                 _ => "checks.engine.errored",
             };
             let mut outcome = CheckOutcome::new(RunResult::Errored, summary, BTreeMap::new(), None);
-            outcome.error = Some(CheckError::new(EXTERNAL_NETWORK_CLASS, msg));
+            outcome.error = Some(CheckError::new(RunErrorCode::ExternalNetwork, msg));
             outcome
         }
         DnsResolveError::InvalidArgument(msg) => {
@@ -172,7 +165,7 @@ fn resolve_error_to_outcome(err: DnsResolveError) -> CheckOutcome {
                 BTreeMap::new(),
                 None,
             );
-            outcome.error = Some(CheckError::new(INVALID_ARGUMENT_CLASS, msg));
+            outcome.error = Some(CheckError::new(RunErrorCode::InvalidArgument, msg));
             outcome
         }
     }

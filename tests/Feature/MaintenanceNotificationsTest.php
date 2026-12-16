@@ -369,7 +369,7 @@ function maintenanceDnsRun(Check $check, RunResult $result): void
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $claim->claimToken, $claim->startedAt, CarbonImmutable::now('UTC'),
         match ($result) {
             RunResult::Failed => new CheckOutcome(RunResult::Failed, 'dns.issue.records_missing', ['types' => 'AAAA'], new DnsMetrics(1, 1, false)),
-            RunResult::Errored => new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Resolver timed out')),
+            RunResult::Errored => new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'Resolver timed out')),
             default => new CheckOutcome(RunResult::Succeeded, 'dns.succeeded', [], new DnsMetrics(1, 0, false)),
         }));
 }

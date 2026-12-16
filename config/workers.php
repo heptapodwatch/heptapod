@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Heptapod\Checks\Execution\ExecutionBudget;
+use Heptapod\Checks\Execution\WorkerPool;
 
 return [
 
@@ -15,7 +15,7 @@ return [
 
     'pools' => [
         // Password reset mail goes first, then icons; backups, imports and site purges run here; icon jobs keep their own 60 s timeout.
-        'icons-reports' => ['connection' => 'redis', 'queue' => ['mail', 'icons', 'reports'], 'processes' => 1, 'memory' => 256, 'tries' => 1, 'timeout' => ExecutionBudget::WorkerTimeout, 'nice' => 10],
+        'icons-reports' => ['connection' => 'redis', 'queue' => ['mail', 'icons', 'reports'], 'processes' => 1, 'memory' => 256, 'tries' => 1, 'timeout' => WorkerPool::LongJobTimeout, 'nice' => 10],
         'broadcasts' => ['connection' => 'redis-broadcasts', 'queue' => ['broadcasts'], 'processes' => 1, 'memory' => 128, 'tries' => 3, 'sleep' => 0, 'backoff' => [1, 5, 15], 'timeout' => 45],
     ],
 

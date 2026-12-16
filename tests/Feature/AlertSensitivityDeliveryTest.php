@@ -51,7 +51,7 @@ function sensitivityRun(Check $check, RunResult $result): void
     $outcome = match (true) {
         $check->type === CheckKey::Uptime => new CheckOutcome($result, $result === RunResult::Failed ? 'uptime.status' : 'uptime.succeeded', [],
             new UptimeMetrics($result === RunResult::Failed ? 503 : 200, null, null, null, null, 0.1, $curl, now()->toIso8601String())),
-        $result === RunResult::Errored => new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Resolver timed out')),
+        $result === RunResult::Errored => new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'Resolver timed out')),
         $result === RunResult::Failed => new CheckOutcome($result, 'dns.issue.records_missing', ['types' => 'AAAA'], new DnsMetrics(1, 1, false)),
         default => new CheckOutcome($result, 'dns.succeeded', [], new DnsMetrics(1, 0, false)),
     };

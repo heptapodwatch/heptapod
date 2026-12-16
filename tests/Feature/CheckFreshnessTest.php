@@ -321,8 +321,8 @@ it('records proven timeout and memory causes and exposes them on the check heade
     $check->update(['run_started_at' => $started]);
     $attempt->update(['phase' => 'running', 'started_at' => $started]);
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $check->claim_token, $started, now()->toImmutable(), $cause === 'timed_out'
-        ? new CheckOutcome(RunResult::Errored, 'causes.engine.job_timed_out', ['seconds' => 615], null, error: new CheckError(TimeoutExceededException::class, 'The job timed out.'))
-        : new CheckOutcome(RunResult::Errored, 'causes.engine.worker_memory_exhausted', [], null, error: new CheckError(RuntimeException::class, 'Check worker ran out of memory.'))));
+        ? new CheckOutcome(RunResult::Errored, 'causes.engine.job_timed_out', ['seconds' => 615], null, error: new CheckError('runtime_error', 'The job timed out.'))
+        : new CheckOutcome(RunResult::Errored, 'causes.engine.worker_memory_exhausted', [], null, error: new CheckError('runtime_error', 'Check worker ran out of memory.'))));
 
     expect($check->refresh()->awaiting_result_since)->toBeNull();
     $this->withToken($owner->createToken('freshness', ['monitors:read'])->plainTextToken)

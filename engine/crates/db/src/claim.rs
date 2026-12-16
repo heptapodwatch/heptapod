@@ -104,7 +104,7 @@ impl DbClaimService {
         Ok(now)
     }
 
-    /// Exact parity with PHP `ClaimService::dispatchDue()` scoped to `owned_types`.
+    /// Claims due checks of `owned_types`.
     pub async fn dispatch_due(
         &self,
         owned_types: &[CheckKey],

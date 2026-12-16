@@ -7,7 +7,7 @@ use std::time::Duration as StdDuration;
 use chrono::{DateTime, Duration, Utc};
 use heptapod_core::{
     AvailabilityFailure, CheckContext, CheckError, CheckOutcome, Clock, FetchFailureKind,
-    HeaderPair, RunResult, SecretRedactor, TlsFailureReason,
+    HeaderPair, RunErrorCode, RunResult, SecretRedactor, TlsFailureReason,
 };
 use heptapod_db::{AttemptControl, BoxFuture, DbError, RedisConfig};
 use heptapod_http::{
@@ -34,8 +34,6 @@ const CHECK_ERROR_ISSUES: &[&str] = &[
     "bot_protection",
     "monitor_outage",
 ];
-
-const RECLASSIFIED_CHECK_ERROR_CLASS: &str = "Heptapod\\Contracts\\ReclassifiedCheckError";
 
 #[derive(Debug, Error)]
 pub enum UptimeError {
@@ -240,7 +238,8 @@ impl MonitorOutageGuard for NoopMonitorOutageGuard {
     }
 }
 
-/// Redis-backed port of `MonitorOutageDetector` (burst ZSETs, cached verdict, and background control probes).
+/// Monitor outage detection (burst ZSETs, cached verdict, and background control probes); PHP's
+/// `MonitorOutageDetector` reads the same Redis keys for the System issue.
 #[derive(Debug, Clone)]
 pub struct RedisMonitorOutageGuard {
     redis: RedisConfig,
@@ -1428,7 +1427,7 @@ impl UptimeCheck {
                 }
                 _ => "Response exceeded the uptime inspection limit.",
             };
-            Some(CheckError::new(RECLASSIFIED_CHECK_ERROR_CLASS, msg))
+            Some(CheckError::new(RunErrorCode::ReclassifiedCheckError, msg))
         } else {
             None
         };
@@ -2098,7 +2097,7 @@ pub fn certificate_failure_summary(
         return tls_reason_summary(reason, &cert_result.hostname, None, None, None);
     }
 
-    // Match PHP CertificateFetchResult::failureSummary: DNS SANs only when SAN exists, else CN.
+    // DNS SANs only when SAN exists, else CN.
     let hosts: Vec<&str> = if !leaf.subject_alt_names.is_empty() {
         leaf.subject_alt_names
             .iter()

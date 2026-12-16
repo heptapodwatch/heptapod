@@ -6,9 +6,9 @@ namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchRequest;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Queries\UpdateStatusReader;
@@ -34,7 +34,7 @@ final readonly class CheckForUpdates
         $request = new FetchRequest($url, headers: ['Accept' => 'application/vnd.github+json'],
             maxWireBytes: 32768, maxDecodedBytes: 32768, redirects: RedirectPolicy::Untrusted, maxRedirects: 2,
             timeoutSeconds: 10, publicTargetsOnly: true);
-        $context = new CheckContext(0, 0, 0, 'update-check', $url, $now, $now->addSeconds(10), [], []);
+        $context = new OutboundContext($url, $now->addSeconds(10));
         $result = $this->http->fetch($request, $context);
         $release = null;
         if (! $result->failure instanceof FetchFailure && $result->status === 200) {
@@ -77,7 +77,7 @@ final readonly class CheckForUpdates
      *
      * @return array{page_full: bool, items: list<array{tag: string, published_at: string, headline: string|null, before: list<string>, security: list<string>, body: string, body_truncated: bool}>}|null
      */
-    private function releases(string $latestUrl, string $latestTag, CheckContext $context): ?array
+    private function releases(string $latestUrl, string $latestTag, OutboundContext $context): ?array
     {
         if (! str_ends_with($latestUrl, '/latest')) {
             return null;

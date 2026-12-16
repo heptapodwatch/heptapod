@@ -327,7 +327,7 @@ it('reads a full visit and a live reload within a fixed query budget', function 
 it('uses the same display name in SQL projections, incidents and notification events', function (string $url, ?string $friendlyName, string $expected): void {
     $user = User::factory()->create();
     $user->assignRole('Owner');
-    $site = Site::factory()->create(['url' => $url, 'friendly_name' => $friendlyName]);
+    $site = Site::factory()->create(['url' => $url, 'url_key' => hash('sha256', $url), 'friendly_name' => $friendlyName]);
     $check = Check::factory()->for($site)->create();
     $incident = Incident::factory()->for($check)->create();
     $event = Event::factory()->for($check)->for($incident)->create(['type' => 'incident.opened']);

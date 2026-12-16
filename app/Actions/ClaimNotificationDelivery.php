@@ -83,8 +83,7 @@ final readonly class ClaimNotificationDelivery
             // A one-off client address gets exactly one attempt. An earlier attempt that never completed (a crash after the
             // provider accepted, an exception, an expired lease) ends here instead of sending again. The channel is locked above.
             if ($delivery->attempts > 0 && self::isOneOffAttempt($delivery, $event)) {
-                $delivery->update(['suppressed' => true, 'suppression_reason' => self::OneOffAttempted, 'suppression_evaluated_at' => $at,
-                    'claim_token' => null, 'lease_until' => null, 'send_payload' => null]);
+                $delivery->releaseClaim(['suppressed' => true, 'suppression_reason' => self::OneOffAttempted, 'suppression_evaluated_at' => $at]);
                 app(ArchiveNotificationChannel::class)($destination, ArchiveNotificationChannel::Archived, null);
                 $delivery->announceChanges();
 

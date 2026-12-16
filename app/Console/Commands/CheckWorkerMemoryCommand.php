@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Heptapod\Console\Commands;
 
-use Heptapod\Checks\Execution\ExecutionBudget;
 use Heptapod\Checks\Execution\WorkerMemoryBudget;
 use Heptapod\Checks\Execution\WorkerPool;
 use Illuminate\Console\Attributes\Description;
@@ -68,7 +67,7 @@ final class CheckWorkerMemoryCommand extends Command
                 'process_name=%(program_name)s-%(process_num)d',
                 "numprocs={$pool->processes}",
                 $workerIni,
-                'stopwaitsecs='.ExecutionBudget::StopGrace,
+                'stopwaitsecs='.WorkerPool::StopGrace,
                 // queue:work exits 12 after a job left it above --memory; supervisord restarts it like any exit.
                 'exitcodes=0,12',
                 // SIGTERM goes to the worker alone: it finishes its job, whose subprocesses (a backup's pg_dump) must

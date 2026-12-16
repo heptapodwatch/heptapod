@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use heptapod_core::{
-    CheckError, CheckKey, CheckOutcome, Clock, LaravelEncrypter, RunResult, SecretRedactor,
+    CheckError, CheckKey, CheckOutcome, Clock, LaravelEncrypter, RunErrorCode, RunResult,
+    SecretRedactor,
 };
 use heptapod_db::{
     AttemptControl, DbClaimService, DbError, DbResultRecorder, LiveSignalPublisher, NoopFinalizer,
@@ -34,11 +35,6 @@ use crate::mail_delivery::{MailDeliveryError, execute_mail_delivery};
 use crate::performance::{PerformanceCheck, PerformanceError};
 use crate::sitemap::{SitemapError, execute_sitemap};
 use crate::uptime::{UptimeCheck, UptimeError};
-
-const FETCH_EXCEPTION_CLASS: &str = "Heptapod\\Contracts\\Http\\FetchException";
-const VALIDATION_EXCEPTION_CLASS: &str = "Illuminate\\Validation\\ValidationException";
-const LOGIC_EXCEPTION_CLASS: &str = "LogicException";
-const RUNTIME_EXCEPTION_CLASS: &str = "RuntimeException";
 
 #[derive(Debug, Error)]
 pub enum CheckRunnerError {
@@ -153,7 +149,7 @@ impl CheckRunner {
             context.acceptance_revision = Some(cron_current_revision(&self.pool, check_id).await?);
         }
 
-        // Match CheckExecutor.php:96-102 & SecretMinimum::tooShort(): refuse trimmed credential
+        // As PHP's SecretMinimum::tooShort() validates on save: refuse trimmed credential
         // values shorter than 4 chars before any outbound request (uptime payload & header names excluded).
         let has_short_secret = has_short_credential_in_config(&context.config)
             || context
@@ -169,7 +165,7 @@ impl CheckRunner {
                 None,
             );
             outcome.error = Some(CheckError::new(
-                VALIDATION_EXCEPTION_CLASS,
+                RunErrorCode::ValidationFailed,
                 "Secrets must be at least 4 characters.",
             ));
             let recordable = RecordableRun {
@@ -270,7 +266,7 @@ impl CheckRunner {
                             ended_at: self.clock.now(),
                             outcome: Some(RunOutcome::Completed(Box::new(
                                 generic_errored_outcome(
-                                    RUNTIME_EXCEPTION_CLASS,
+                                    RunErrorCode::RuntimeError,
                                     &err.to_string(),
                                     &iter_ctx.secrets,
                                     std::slice::from_ref(&iter_ctx.url),
@@ -318,12 +314,12 @@ impl CheckRunner {
                         params.insert("message".to_owned(), Value::String(msg.to_owned()));
                         let mut err_outcome =
                             CheckOutcome::new(RunResult::Errored, "causes.error", params, None);
-                        err_outcome.error = Some(CheckError::new(LOGIC_EXCEPTION_CLASS, msg));
+                        err_outcome.error = Some(CheckError::new(RunErrorCode::LogicError, msg));
                         Some(RunOutcome::Completed(Box::new(err_outcome)))
                     }
                     Err(UptimeError::HttpConfig(err)) => {
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -345,7 +341,7 @@ impl CheckRunner {
                     }
                     Err(PerformanceError::Db(err @ DbError::HistoryOverflow { .. })) => {
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            "OverflowException",
+                            RunErrorCode::Overflow,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -381,7 +377,7 @@ impl CheckRunner {
                         Err(err) => {
                             finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
                             Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                                RUNTIME_EXCEPTION_CLASS,
+                                RunErrorCode::RuntimeError,
                                 &err.to_string(),
                                 &context.secrets,
                                 std::slice::from_ref(&context.url),
@@ -414,7 +410,7 @@ impl CheckRunner {
                         Err(err) => {
                             finalizer = Box::new(crate::crawl::CrawlPersistenceFinalizer);
                             Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                                RUNTIME_EXCEPTION_CLASS,
+                                RunErrorCode::RuntimeError,
                                 &err.to_string(),
                                 &context.secrets,
                                 std::slice::from_ref(&context.url),
@@ -454,7 +450,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(crate::sitemap::SitemapPersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -487,7 +483,7 @@ impl CheckRunner {
                         let mut policy_outcome =
                             CheckOutcome::new(RunResult::Errored, key, params, None);
                         policy_outcome.error =
-                            Some(CheckError::new(FETCH_EXCEPTION_CLASS, failure.detail()));
+                            Some(CheckError::new(RunErrorCode::FetchFailed, failure.detail()));
                         Some(RunOutcome::Completed(Box::new(policy_outcome)))
                     }
                     Err(CertificateHealthError::Db(err)) => {
@@ -497,7 +493,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(CertificatePersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -531,7 +527,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(ApplicationHealthPersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -566,7 +562,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(DnsPersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -601,7 +597,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(DomainPersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -642,7 +638,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(LighthousePersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -673,7 +669,7 @@ impl CheckRunner {
                     Err(err) => {
                         finalizer = Box::new(CronPersistenceFinalizer);
                         Some(RunOutcome::Completed(Box::new(generic_errored_outcome(
-                            RUNTIME_EXCEPTION_CLASS,
+                            RunErrorCode::RuntimeError,
                             &err.to_string(),
                             &context.secrets,
                             std::slice::from_ref(&context.url),
@@ -700,11 +696,12 @@ impl CheckRunner {
         if let Some(refused) = context.policy_refusals.first()
             && let Some(RunOutcome::Completed(prev)) = outcome
         {
-            // One boundary owns policy refusal classification, matching CheckExecutor.php.
+            // One boundary owns policy refusal classification.
             let (key, params) = refused.policy_summary();
             let mut policy_outcome = CheckOutcome::new(RunResult::Errored, key, params, None);
             policy_outcome.evidence = prev.evidence;
-            policy_outcome.error = Some(CheckError::new(FETCH_EXCEPTION_CLASS, refused.detail()));
+            policy_outcome.error =
+                Some(CheckError::new(RunErrorCode::FetchFailed, refused.detail()));
             outcome = Some(RunOutcome::Completed(Box::new(policy_outcome)));
         }
 
@@ -738,7 +735,7 @@ impl CheckRunner {
         claim_token: Uuid,
         message: &str,
     ) -> Result<Option<RecordedRun>, CheckRunnerError> {
-        // PHP `CheckExecutor::failed` parity: only a started attempt of the current claim records, from its real start.
+        // Only a started attempt of the current claim records, from its real start.
         let run_started_at: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar(
             "SELECT run_started_at FROM checks WHERE id = $1 AND claim_token = $2",
         )
@@ -752,7 +749,7 @@ impl CheckRunner {
             return Ok(None);
         };
         let now = self.clock.now();
-        let outcome = generic_errored_outcome(RUNTIME_EXCEPTION_CLASS, message, &[], &[]);
+        let outcome = generic_errored_outcome(RunErrorCode::RuntimeError, message, &[], &[]);
         let recordable = RecordableRun {
             check_id,
             claim_token,
@@ -854,12 +851,12 @@ fn config_invalid_outcome(message: &str, secrets: &[String], urls: &[String]) ->
         BTreeMap::new(),
         None,
     );
-    outcome.error = Some(CheckError::new(VALIDATION_EXCEPTION_CLASS, redacted));
+    outcome.error = Some(CheckError::new(RunErrorCode::ValidationFailed, redacted));
     outcome
 }
 
 fn generic_errored_outcome(
-    class: &str,
+    code: RunErrorCode,
     message: &str,
     secrets: &[String],
     urls: &[String],
@@ -871,7 +868,7 @@ fn generic_errored_outcome(
         BTreeMap::new(),
         None,
     );
-    outcome.error = Some(CheckError::new(class, redacted));
+    outcome.error = Some(CheckError::new(code, redacted));
     outcome
 }
 

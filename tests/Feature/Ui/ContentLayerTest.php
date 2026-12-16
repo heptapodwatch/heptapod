@@ -125,7 +125,7 @@ it('shows one incident opening across threshold failures and labels only inciden
         $context = ClaimedRun::start($check, now()->subSecond());
         app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), is_int($response)
             ? ReviewOutcomes::uptime($context, 0.2, $response)
-            : new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, $response))));
+            : new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', $response))));
         $check->refresh();
         $this->travel(1)->minutes();
     };

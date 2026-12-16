@@ -18,13 +18,13 @@ use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriComparator;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\ConnectionFailureReason;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
 use Heptapod\Contracts\Http\FetchResult;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\PrivateTargetGuard;
 use Heptapod\Contracts\Http\PublicRequestProfile;
@@ -39,7 +39,7 @@ use Psr\Http\Message\UriInterface;
 
 final readonly class GuzzleOutboundHttp implements OutboundHttp
 {
-    /** @var \WeakMap<CheckContext, TargetAddressScope> */
+    /** @var \WeakMap<OutboundContext, TargetAddressScope> */
     private \WeakMap $targetScopes;
 
     public function __construct(private PrivateTargetGuard $guard)
@@ -47,7 +47,7 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
         $this->targetScopes = new \WeakMap;
     }
 
-    public function fetch(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] CheckContext $context): FetchResult
+    public function fetch(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] OutboundContext $context): FetchResult
     {
         $transfers = [];
         $effectiveUrl = null;
@@ -64,17 +64,13 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                 throw $this->invalidRequest($exception);
             }
         } catch (FetchException $exception) {
-            if (! $request->refusalIsFinding) {
-                $context->policyRefusals->record($exception->failure);
-            }
-
             return new FetchResult(status: $exception->failure->status, failure: $exception->failure, transfers: $transfers);
         }
 
         return GuzzleFetchResult::response($request, $response, $transfers, $effectiveUrl, $certificateLeaf);
     }
 
-    public function clientConfig(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] CheckContext $context, ?float $selectTimeoutSeconds = null): array
+    public function clientConfig(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] OutboundContext $context, ?float $selectTimeoutSeconds = null): array
     {
         if ($selectTimeoutSeconds !== null && (! is_finite($selectTimeoutSeconds) || $selectTimeoutSeconds < 0)) {
             throw new \InvalidArgumentException('HTTP select timeout must be finite and nonnegative.');
@@ -91,7 +87,7 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
      * @param  array{Cert: string}|null  $certificateLeaf
      * @return array{handler: HandlerStack, http_errors: false, headers: array<array<string>>}
      */
-    private function config(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] CheckContext $context, array &$transfers, ?string &$effectiveUrl, ?array &$certificateLeaf, ?float $selectTimeoutSeconds = null): array
+    private function config(#[\SensitiveParameter] FetchRequest $request, #[\SensitiveParameter] OutboundContext $context, array &$transfers, ?string &$effectiveUrl, ?array &$certificateLeaf, ?float $selectTimeoutSeconds = null): array
     {
         $this->validateHeaders($request->headers);
         try {
@@ -162,15 +158,11 @@ final readonly class GuzzleOutboundHttp implements OutboundHttp
                 return Create::rejectionFor($this->failure($exception));
             }
 
-            return $promise->then(static fn (ResponseInterface $response): ResponseInterface => $request->acceptsStatus($response->getStatusCode()) ? $response : new Response($response->getStatusCode()), function (#[\SensitiveParameter] mixed $reason) use ($context, $request): never {
+            return $promise->then(static fn (ResponseInterface $response): ResponseInterface => $request->acceptsStatus($response->getStatusCode()) ? $response : new Response($response->getStatusCode()), function (#[\SensitiveParameter] mixed $reason): never {
                 if (! $reason instanceof \Throwable) {
                     throw new \LogicException('HTTP handler rejected without an exception.');
                 }
-                $failure = $this->failure($reason);
-                if ($failure instanceof FetchException && ! $request->refusalIsFinding) {
-                    $context->policyRefusals->record($failure->failure);
-                }
-                throw $failure;
+                throw $this->failure($reason);
             });
         }, 'outbound_policy');
 

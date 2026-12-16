@@ -458,7 +458,7 @@ async fn build_outcome<S: CertificateStore + ?Sized>(
 }
 
 /// Ensures `parsed_chain` contains a parsed leaf when `chain_pem` was supplied directly (e.g. from
-/// fakes/fixtures), matching PHP `CertificateFetchResult::failureSummary`.
+/// fakes/fixtures), so the failure summary can name its hosts.
 fn ensure_parsed_leaf_for_summary(fetched: &CertificateFetchResult) -> CertificateFetchResult {
     if !fetched.parsed_chain.is_empty() {
         return fetched.clone();

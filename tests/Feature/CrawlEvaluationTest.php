@@ -253,7 +253,7 @@ it('marks a start redirect target as untrusted and resolves the waiting freshnes
     $target = 'https://other.test/';
 
     $run = recordCrawlRun($check, new CheckOutcome(RunResult::Errored, $summary, ['start_redirect_target_url' => $target], null,
-        error: new CheckError(RuntimeException::class, 'The start URL redirects elsewhere.')));
+        error: new CheckError('runtime_error', 'The start URL redirects elsewhere.')));
 
     expect(app(CheckFreshness::class)->state($check->refresh(), now())->state)->toBe('fresh');
     $this->artisan('heptapod:evaluate-system-issues')->assertSuccessful();

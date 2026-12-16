@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Heptapod\Actions;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\CheckContext;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchRequest;
+use Heptapod\Contracts\Http\OutboundContext;
 use Heptapod\Contracts\Http\OutboundHttp;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Illuminate\Filesystem\Filesystem;
@@ -25,7 +25,7 @@ final readonly class RefreshPublicSuffixList
         $result = $this->http->fetch(new FetchRequest(
             $url, maxWireBytes: 2097152, maxDecodedBytes: 2097152,
             redirects: RedirectPolicy::Off, timeoutSeconds: 30,
-        ), new CheckContext(0, 0, 0, '', $url, $now, $now->addSeconds(30), [], []));
+        ), new OutboundContext($url, $now->addSeconds(30)));
         if ($result->failure instanceof FetchFailure) {
             throw new FetchException($result->failure);
         }

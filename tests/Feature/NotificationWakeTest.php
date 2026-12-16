@@ -43,7 +43,7 @@ it('wakes the engine\'s decide run once a recorded event commits, never for one 
     $context = ClaimedRun::start($check, CarbonImmutable::now('UTC')->subSecond());
     $clientId = $check->site->client_id;
     $run = new RecordableRun($check->id, $context->claimToken, $context->startedAt, CarbonImmutable::now('UTC'),
-        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError(LogicException::class, 'Engine error')));
+        new CheckOutcome(RunResult::Errored, 'checks.engine.errored', [], null, error: new CheckError('logic_error', 'Engine error')));
     DB::commit();
     // RefreshDatabase runs afterCommit before its wrapping transaction commits.
     // Use the production manager here to exercise real commit and rollback boundaries.

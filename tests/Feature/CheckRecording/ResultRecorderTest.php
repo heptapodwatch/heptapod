@@ -39,7 +39,6 @@ use Heptapod\Testing\ClaimedRun;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as DomainEvents;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\RecordedRun;
 use Tests\Support\Recording\ResultRecorder;
@@ -52,7 +51,7 @@ beforeEach(function (): void {
 function recorderOutcome(RunResult $result, int $status = 503): CheckOutcome
 {
     if ($result === RunResult::Errored) {
-        return new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError(RuntimeException::class, 'Probe deadline exceeded'));
+        return new CheckOutcome($result, 'checks.engine.errored', [], null, error: new CheckError('runtime_error', 'Probe deadline exceeded'));
     }
     $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
 
@@ -195,7 +194,7 @@ it('records invalid metrics as an engine error with the exact validation field',
     $run = CheckRun::query()->sole();
     expect($run->result)->toBe(RunResult::Errored)->and($run->metrics)->toBeNull();
     $error = json_decode($run->error, true, flags: JSON_THROW_ON_ERROR);
-    expect($error['class'])->toBe(ValidationException::class)
+    expect($error['code'])->toBe('validation_failed')
         ->and(json_decode($error['message'], true, flags: JSON_THROW_ON_ERROR))->toHaveKey('values.total_time_in_seconds');
     expect(Incident::query()->sole()->cause)->toBe(IncidentCause::Errored)
         ->and(app(SiteState::class)->derive($check->site))->toBe(SiteStatus::CheckError);
