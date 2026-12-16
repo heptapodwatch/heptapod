@@ -7,6 +7,15 @@ description: Upgrade Heptapod safely with scripts/upgrade.sh, follow drain progr
 
 Upgrades run on the server with `scripts/upgrade.sh`. The script validates disk space and configuration, creates a pre-upgrade backup, runs migrations, swaps containers, and verifies every service before leaving maintenance mode.
 
+## Supported versions
+
+Upgrades start from v0.38.0 or later. On an older release, upgrade in two steps:
+
+1. Upgrade to v0.42.0, the last release that upgrades from any older one.
+2. Upgrade to the release you want.
+
+The upgrade script reads the installed release and refuses an older one before it backs up, stops or changes anything. It prints the command for the v0.42.0 step. The same floor applies to rollbacks: `scripts/rollback.sh` returns only to a release that this upgrade started from.
+
 ## Before you upgrade
 
 1. Read the release notes for every version between your installed release and the target under **System → Updates & backups** or on the [GitHub releases page](https://github.com/heptapodwatch/heptapod/releases).
@@ -32,10 +41,9 @@ sudo ./scripts/upgrade.sh --to vX.Y.Z
 What `scripts/upgrade.sh` does:
 
 - Checks free disk space (at least 12 GiB plus twice the current database size), worker memory budgets (`heptapod:worker-memory`), and `.env.prod` configuration while the current stack stays online. If the release images are already pulled, the disk floor is 6 GiB instead of 12 GiB.
-- Removes `HEPTAPOD_RUST_ENGINE_CHECK_TYPES` from `.env.prod`, with one printed line: the Rust check engine runs every check type. A rollback restores the previous `.env.prod`.
 - Downloads and checksum-verifies the release bundle, unpacks it into `releases/<tag>`, pulls and verifies the release images, and pins immutable image digests in `.env.prod`.
-- Turns on maintenance mode, stops `worker`, `scheduler`, `engine` and an older release's `dispatcher` gracefully, and creates a local pre-upgrade encrypted backup (retaining the latest `HEPTAPOD_UPGRADE_BACKUP_KEEP` archives, default `3`).
-- Runs database migrations, starts the new containers (removing the old `dispatcher` container), waits until every service and supervised worker pool is `RUNNING`, and leaves maintenance mode.
+- Turns on maintenance mode, stops `worker`, `scheduler` and `engine` gracefully, and creates a local pre-upgrade encrypted backup (retaining the latest `HEPTAPOD_UPGRADE_BACKUP_KEEP` archives, default `3`).
+- Runs database migrations, starts the new containers, waits until every service and supervised worker pool is `RUNNING`, and leaves maintenance mode.
 - Prunes obsolete labeled images and older release folders, keeping the current and previous releases. Docker volumes are never removed.
 
 ## Upgrade a Git checkout
