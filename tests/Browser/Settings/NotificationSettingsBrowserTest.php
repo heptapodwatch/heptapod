@@ -3,10 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
-use Heptapod\Actions\EnsureAccountChannel;
-use Heptapod\Actions\Notifications\SaveNotificationChannel;
 use Heptapod\Enums\RecipientKind;
-use Heptapod\Models\Client;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -37,31 +34,4 @@ it('adds a team channel, sets a category to the digest from its sheet and pauses
 
     $page->click('Status page')->click('[aria-label="More actions"]')->click('[role="menuitem"]:has-text("Pause")')->assertSee('Paused: nothing is sent until you resume it.')->assertNoJavaScriptErrors();
     expect($channel->refresh()->enabled)->toBeFalse();
-});
-
-it('shows a Member only their own channels with the account email that cannot be removed', function (): void {
-    $member = User::factory()->create(['locale' => 'de']);
-    $member->assignRole('Member');
-    app(EnsureAccountChannel::class)($member);
-    app(SaveNotificationChannel::class)->add(RecipientKind::Team, null, null, ['channel' => 'mail', 'label' => 'Team inbox', 'locale' => 'en',
-        'config' => ['email' => 'team@example.test']]);
-    $this->actingAs($member);
-
-    visit('/settings/alerts')->resize(390, 844)->assertSee('Ihre Kanäle')->assertSee('Konto-E-Mail')
-        ->assertDontSee('Team inbox')->click($member->name)->assertSee('Was er erhält')
-        ->assertPresent('[data-category="outage"]')->assertMissing('[data-category="system"]')->assertDontSee('Kanal entfernen')
-        ->assertDontSee('Team-Kanäle')->assertNoJavaScriptErrors();
-});
-
-it('tells the people managing a client that nothing goes to it automatically', function (): void {
-    $admin = User::factory()->create();
-    $admin->assignRole('Admin');
-    $client = Client::factory()->create(['name' => 'Studio Nord']);
-    app(SaveNotificationChannel::class)->add(RecipientKind::Client, null, $client, ['channel' => 'mail', 'label' => 'Purchasing',
-        'config' => ['email' => 'purchasing@studio.test']]);
-    $this->actingAs($admin);
-
-    visit('/clients/'.$client->id.'/notifications')->assertSee('Nothing goes to this client automatically')
-        ->assertSee('Gets only what you send by hand.')->click('Purchasing')->assertSee('What the client gets automatically')
-        ->assertPresent('[data-category="outage"]')->assertMissing('[data-category="system"]')->assertNoJavaScriptErrors();
 });

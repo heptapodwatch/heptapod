@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import pickers from '@/actions/Heptapod/Http/Controllers/PickerController';
 import { useHttpRequest } from '@/hooks/use-http-request';
@@ -170,8 +171,12 @@ function usePickerSearch<K extends PickerKind>(
                 (answer) => {
                     // A read for an older query or scope never replaces the current one.
                     if (controller.signal.aborted) return;
-                    named.remember(answer.options);
-                    setFound({ key: readKey, read: answer });
+                    // Commit now: Radix's popper re-measures inside a ResizeObserver callback with flushSync, which would
+                    // otherwise render a pending answer there and grow the open popover mid-callback ("ResizeObserver loop").
+                    flushSync(() => {
+                        named.remember(answer.options);
+                        setFound({ key: readKey, read: answer });
+                    });
                 },
                 (failure: unknown) => {
                     if (!controller.signal.aborted) fail(failure);

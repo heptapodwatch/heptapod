@@ -18,7 +18,7 @@ final class BrowserResponseFraming
         }
 
         // TODO: Remove after a Pest browser release includes #254 or an Amp release newer than 3.4.6 includes #392.
-        // Then rerun the ordered InvitationBrowserTest → MembersBrowserTest pair.
+        // Then rerun BrowserResponseFramingTest without this listener.
         // https://github.com/pestphp/pest-plugin-browser/pull/254
         // https://github.com/amphp/http-server/pull/392
         // Pest's Amp bridge chunks empty keep-alive responses; close these bodyless responses instead.
