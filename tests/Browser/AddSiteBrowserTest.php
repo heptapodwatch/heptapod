@@ -99,7 +99,7 @@ it('reopens the check settings sheet on its validation errors after submission',
         ->fill('input[name="uptime.timeout"]', '0')
         ->click('button:text-is("Apply")')
         ->click('button[type="submit"]')
-        ->assertSee('The values.timeout field must be at least 1.')
+        ->assertSee('The Timeout field must be at least 1.')
         ->assertVisible('[role="dialog"] input[name="uptime.timeout"]');
     $page->assertNoJavaScriptErrors();
 });

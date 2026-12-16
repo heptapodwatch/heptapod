@@ -62,20 +62,20 @@ it('validates creates clears the one-time disclosure and revokes through the rea
     $user->assignRole('Owner');
     $client = Client::factory()->create(['name' => 'Browser token client']);
     $this->actingAs($user);
-    $page = visit('/settings/profile')->resize(1440, 900)->click('API tokens')->assertSee('No API tokens yet.')->click('Create token');
+    $page = visit('/settings/profile')->resize(1440, 900)->click('API tokens')->assertSee('No API tokens yet.')->click('Add token');
     // Mask credential pixels before issuance, including automatic failure screenshots. No trace is enabled.
     $page->script('const style = document.createElement("style"); style.textContent = "#one-time-secret { opacity: 0 !important; }"; document.head.append(style); Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async () => { throw new DOMException("Denied", "NotAllowedError"); }}});');
-    // Client access is required before any request, so choose it first; the overlong name then reaches the server.
+    // The sheet refuses an overlong name before any request; a past expiry reaches the server.
     $page->click('One client')->click('#token-client')->click('[role="option"]:has-text("'.$client->name.'")')
-        ->fill('token-name', str_repeat('x', 256))->keys('token-name', 'Enter')->assertSee('The name field must not be greater than 255 characters.');
+        ->fill('token-name', str_repeat('x', 256))->assertDisabled('[data-sheet-form] button[type="submit"]');
     $page->fill('token-name', 'Browser scoped read')->click('Custom date')->fill('token-expiry', '2000-01-02T03:04')->keys('token-name', 'Enter')->assertSee('The expires at field must be a date after now.')
         ->fill('token-expiry', '2030-01-02T03:04')->keys('token-name', 'Enter')->assertSee('Copy your token now');
     try {
         expect($page->script('(() => { const value = document.querySelector("#one-time-secret").value; return value.length > 40 && !JSON.stringify(history.state).includes(value) && !JSON.stringify(localStorage).includes(value) && !JSON.stringify(sessionStorage).includes(value); })()'))->toBeTrue();
-        $page->click('Copy')->assertSee('Copy failed. Select the token and copy it manually.')->screenshot(filename: 'api-tokens-secret-masked-1440');
+        $page->click('Copy')->assertSee('Could not copy automatically. Select and copy the value manually.')->screenshot(filename: 'api-tokens-secret-masked-1440');
         $page->resize(390, 844)->screenshot(filename: 'api-tokens-secret-masked-390');
         $page->script('Object.defineProperty(navigator, "clipboard", {configurable: true, value: undefined});');
-        $page->click('Copy')->assertSee('Copy failed. Select the token and copy it manually.');
+        $page->click('Copy')->assertSee('Could not copy automatically. Select and copy the value manually.');
         $page->script('Object.defineProperty(navigator, "clipboard", {configurable: true, value: {writeText: async value => { window.__copyMatched = value === document.querySelector("#one-time-secret").value; }}});');
         $page->click('Copy')->assertSee('Copied');
         expect($page->script('window.__copyMatched === true'))->toBeTrue();
@@ -110,7 +110,7 @@ it('does not redisclose an issued token after navigation and history return', fu
     $user = User::factory()->create();
     $user->assignRole('Member');
     $this->actingAs($user);
-    $page = visit('/settings/api-tokens')->click('Create token');
+    $page = visit('/settings/api-tokens')->click('Add token');
     $page->script('const style = document.createElement("style"); style.textContent = "#one-time-secret { opacity: 0 !important; }"; document.head.append(style);');
     $page->fill('token-name', 'Navigation token')->click('All clients you can access, including future clients')->keys('token-name', 'Enter')->assertSee('Copy your token now');
     try {

@@ -14,19 +14,22 @@ it('discards a draft and saves profile preferences across reloads', function ():
     $this->actingAs($user);
 
     $page = visit('/settings/profile')->assertSee('Language and time')->assertDontSee('Theme');
-    $page->fill('name', 'Discard Me')->select('locale', 'de')->select('timezone', 'Europe/Berlin')
+    $page->fill('name', 'Discard Me')->click('#locale')->click('[role="option"]:has([lang="de"])')
+        ->click('#timezone')->click('[role="option"]:has-text("Berlin")')
         ->assertEnabled('[data-test="update-profile-button"]')
         ->click('Discard')->assertValue('name', 'Profile User')
-        ->assertValue('locale', 'en')->assertValue('timezone', 'UTC')
+        ->assertSeeIn('#locale', 'English')->assertDontSeeIn('#timezone', 'Berlin')
         ->assertSee('No unsaved changes')->assertDisabled('[data-test="update-profile-button"]');
     expect($user->refresh()->name)->toBe('Profile User');
 
-    $page->fill('name', '  Saved User  ')->select('locale', 'de')->select('timezone', 'Europe/Berlin')
-        ->click('Save')->assertSee('Profil aktualisiert.')
+    $page->fill('name', '  Saved User  ')->click('#locale')->click('[role="option"]:has([lang="de"])')
+        ->click('#timezone')->click('[role="option"]:has-text("Berlin")')
+        // A toast under the pointer stays until the pointer leaves it, and it covers the savebar's Discard.
+        ->click('Save')->assertSee('Profil aktualisiert.')->click('#name')
         ->assertDisabled('[data-test="update-profile-button"]')->assertValue('name', 'Saved User');
     $page->fill('name', 'Another draft')->click('Verwerfen')->assertValue('name', 'Saved User');
     $page->refresh()->assertValue('name', 'Saved User')
-        ->assertValue('locale', 'de')->assertValue('timezone', 'Europe/Berlin')
+        ->assertSeeIn('#locale', 'Deutsch')->assertSeeIn('#timezone', 'Berlin')
         ->assertSee('Sprache und Zeit')->assertNoJavaScriptErrors();
 });
 
