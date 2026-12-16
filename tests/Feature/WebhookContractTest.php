@@ -7,7 +7,6 @@ use Heptapod\Actions\DeleteSite;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\SuppressionComponent;
 use Heptapod\Models\Check;
@@ -53,10 +52,8 @@ beforeEach(function (): void {
 
 function webhookContractChannel(string $locale): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['label' => 'Golden receiver', 'channel' => 'webhook', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig([
-            'url' => 'https://receiver.example.test/hook', 'secret' => 'golden-webhook-secret']),
-    ]);
+    return NotificationDestination::factory()->channel('webhook', [
+        'url' => 'https://receiver.example.test/hook', 'secret' => 'golden-webhook-secret'])->create(['label' => 'Golden receiver', 'locale' => $locale]);
 }
 
 function webhookContractSite(string $path, string $name = 'Golden shop'): Site

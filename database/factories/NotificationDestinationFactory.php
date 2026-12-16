@@ -7,6 +7,7 @@ namespace Database\Factories;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Enums\NotificationMode;
 use Heptapod\Enums\RecipientKind;
+use Heptapod\Models\Client;
 use Heptapod\Models\NotificationDestination;
 use Heptapod\Models\NotificationPreference;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -27,6 +28,26 @@ final class NotificationDestinationFactory extends Factory
             'recipient_kind' => RecipientKind::Team, 'label' => fake()->word(), 'channel' => 'mail', 'locale' => 'en', 'enabled' => true,
             'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => fake()->safeEmail()]),
         ];
+    }
+
+    /**
+     * A $key channel with $values as the channel validates and stores them.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function channel(string $key, array $values): static
+    {
+        return $this->state(fn (): array => ['channel' => $key, 'config' => app(ChannelRegistry::class)->get($key)->configSchema()->validateConfig($values)]);
+    }
+
+    /** $client's mail channel "Office" with the client defaults, as adding a client contact creates it. */
+    public function forClient(Client $client, string $email): static
+    {
+        return $this->channel('mail', ['email' => $email])
+            ->state(['recipient_kind' => RecipientKind::Client, 'client_id' => $client->id, 'user_id' => null, 'label' => 'Office', 'locale' => null])
+            ->afterCreating(static function (NotificationDestination $channel): void {
+                NotificationPreference::writeInitialGrid($channel->id, NotificationPreference::defaults(RecipientKind::Client));
+            });
     }
 
     #[\Override]

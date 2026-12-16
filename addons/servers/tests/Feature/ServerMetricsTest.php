@@ -12,8 +12,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
-require_once __DIR__.'/../Pest.php';
-
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-27T07:00:00Z'));
     $owner = User::factory()->create();

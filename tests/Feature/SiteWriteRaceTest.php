@@ -38,6 +38,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 require_once __DIR__.'/../Support/SiteWriteRace.php';
 
@@ -386,15 +387,12 @@ it('refuses a maintenance edit or deletion that a concurrent lifecycle change ma
 function siteWriteRaceAction(string $application, string $code, array $environment = []): Process
 {
     $script = <<<PHP
-        require 'vendor/autoload.php';
-        \$app = require 'bootstrap/app.php';
-        \$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
         Illuminate\\Support\\Facades\\DB::statement("SET application_name = '{$application}'");
         {$code}
         echo 'done';
         PHP;
 
-    return new Process([PHP_BINARY, '-r', $script], base_path(), [...siteWriteRaceEnvironment(), ...$environment], timeout: 30);
+    return RaceProcess::php($script, [...siteWriteRaceEnvironment(), ...$environment]);
 }
 
 /**

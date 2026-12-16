@@ -312,8 +312,7 @@ it('requires 32 characters for a newly entered webhook secret while a stored sho
     $store('   '.str_repeat('s', 31).'   ')->assertUnprocessable()->assertJsonValidationErrors('values.secret');
     $store(str_repeat('s', 32))->assertCreated();
 
-    $legacy = NotificationDestination::factory()->create(['channel' => 'webhook',
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(['url' => $url, 'secret' => 'legacy-secret'])]);
+    $legacy = NotificationDestination::factory()->channel('webhook', ['url' => $url, 'secret' => 'legacy-secret'])->create();
     $this->patchJson(route('notification-channels.update', $legacy), ['label' => 'Renamed', 'config' => ['url' => $url, 'secret' => '********']])->assertOk();
     $this->patchJson(route('notification-channels.update', $legacy), ['config' => ['url' => $url, 'secret' => '']])->assertOk();
     $this->patchJson(route('notification-channels.update', $legacy), ['config' => ['secret' => 'renewed-but-short']])

@@ -4,11 +4,9 @@ use Carbon\CarbonImmutable;
 use Heptapod\Models\User;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Support\Facades\Notification;
-use Laravel\Fortify\Features;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
-    $this->skipUnlessFortifyHas(Features::emailVerification());
 });
 
 test('sends verification notification', function (): void {

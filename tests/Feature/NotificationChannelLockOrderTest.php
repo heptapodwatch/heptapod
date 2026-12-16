@@ -51,6 +51,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\RecordedRun;
 use Tests\Support\Recording\ResultRecorder;
@@ -61,17 +62,14 @@ require_once __DIR__.'/../Support/ClientMessageRace.php';
  * One lock order for every path that touches a channel and its deliveries: channel first, then delivery. Archiving a
  * channel holds the channel and suppresses its deliveries; claim and completion therefore lock the channel before the
  * delivery. Each case runs the real action in a second process while this connection archives the same channel, and
- * starts the archive's delivery update only once the other process waits on a lock. Not a Gate test: subprocesses and
- * committed data (scripts/check-gate-tests.php). A deadlock surfaces as SQLSTATE 40P01 on either side.
+ * starts the archive's delivery update only once the other process waits on a lock. A deadlock surfaces as SQLSTATE 40P01
+ * on either side.
  */
 
 /** Runs $script in a PHP process against the test database; RACE_DELIVERY and RACE_TOKEN are passed through. */
 function channelLockProcess(string $script, int $deliveryId, string $token = ''): Process
 {
     $boot = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Illuminate\Support\Facades\Queue::fake();
         Illuminate\Support\Facades\Mail::fake();
         try {
@@ -82,11 +80,7 @@ function channelLockProcess(string $script, int $deliveryId, string $token = '')
         }
         PHP;
 
-    return new Process([PHP_BINARY, '-r', $boot.$script.$end], base_path(), [
-        'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-        'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'BROADCAST_CONNECTION' => 'null', 'FILESYSTEM_DISK' => 'local',
-        'RACE_DELIVERY' => (string) $deliveryId, 'RACE_TOKEN' => $token,
-    ], timeout: 30);
+    return RaceProcess::php($boot.$script.$end, ['FILESYSTEM_DISK' => 'local', 'RACE_DELIVERY' => (string) $deliveryId, 'RACE_TOKEN' => $token]);
 }
 
 /**
@@ -102,17 +96,9 @@ function archiveWhile(NotificationDestination $channel, Process $process, bool $
     try {
         DB::table('notification_destinations')->where('id', $channel->id)->lockForUpdate()->first();
         $process->start();
-        $deadline = hrtime(true) + 20_000_000_000;
-        do {
-            DB::select('SELECT pg_stat_clear_snapshot()');
-            $waiting = (int) DB::scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'");
-            if ($waiting > 0 || ! $process->isRunning()) {
-                break;
-            }
-            usleep(10000);
-        } while (hrtime(true) < $deadline);
+        $waited = RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $process);
         if ($expectWait) {
-            expect($waiting)->toBeGreaterThan(0, $process->getOutput().$process->getErrorOutput());
+            expect($waited)->toBeTrue(RaceProcess::output($process));
         } else {
             // A claim never waits on a busy channel: it gives up at once and leaves the delivery for the next pass.
             expect($process->isRunning())->toBeFalse($process->getOutput().$process->getErrorOutput());
@@ -249,10 +235,7 @@ it('claims a delivery on another channel at once while one channel is held, then
         DB::table('notification_destinations')->where('id', $busy->id)->lockForUpdate()->first();
         $process->start();
         // A blocking claim would wait here until this hold ends.
-        $deadline = hrtime(true) + 5_000_000_000;
-        while ($process->isRunning() && hrtime(true) < $deadline) {
-            usleep(20000);
-        }
+        RaceProcess::await(fn (): bool => ! $process->isRunning());
         DB::rollBack();
         $process->wait();
         expect($process->isSuccessful())->toBeTrue($process->getOutput().$process->getErrorOutput());
@@ -323,13 +306,7 @@ it('deletes a client-wide window over two sites while a send to the same channel
         DB::beginTransaction();
         DB::table('sites')->where('id', $high->id)->lock('FOR NO KEY UPDATE')->first();
         $deletion->start();
-        $deadline = hrtime(true) + 20_000_000_000;
-        do {
-            DB::select('SELECT pg_stat_clear_snapshot()');
-            $waiting = (int) DB::scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'");
-            usleep(10000);
-        } while ($waiting === 0 && $deletion->isRunning() && hrtime(true) < $deadline);
-        expect($waiting)->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $completed = 'completed';
         try {
             app(CompleteNotificationDelivery::class)($sending->id, $token, new DeliveryResult(DeliveryState::Sent));
@@ -359,22 +336,6 @@ it('deletes a client-wide window over two sites while a send to the same channel
         ($fixture['cleanup'])();
     }
 });
-
-/** Waits until another session of this test database waits on a lock, or $process ends; returns the waiting count. */
-function channelLockAwaitWaiter(Process $process): int
-{
-    $deadline = hrtime(true) + 20_000_000_000;
-    do {
-        DB::select('SELECT pg_stat_clear_snapshot()');
-        $waiting = (int) DB::scalar("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND wait_event_type = 'Lock'");
-        if ($waiting > 0 || ! $process->isRunning()) {
-            return $waiting;
-        }
-        usleep(10000);
-    } while (hrtime(true) < $deadline);
-
-    return $waiting;
-}
 
 /**
  * A muted window that has ended with one open certificate incident opened in it, and a team channel that hears
@@ -425,7 +386,7 @@ it('emits a maintenance catch-up while the recorder holds its check and writes i
         DB::beginTransaction();
         DB::table('checks')->where('id', $setup['check']->id)->lockForUpdate()->first();
         $catchUp->start();
-        expect(channelLockAwaitWaiter($catchUp))->toBeGreaterThan(0, $catchUp->getOutput().$catchUp->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $catchUp))->toBeTrue(RaceProcess::output($catchUp));
         $recorded = 'recorded';
         try {
             DB::table('incidents')->where('id', $setup['incident']->id)->update(['evidence' => json_encode(['status_code' => 500], JSON_THROW_ON_ERROR)]);
@@ -465,7 +426,7 @@ it('keeps an incident the recorder opens in a window waiting until that window\'
         DB::beginTransaction();
         NotificationLocks::maintenanceWindows([$window->id], exclusive: true);
         $recorder->start();
-        expect(channelLockAwaitWaiter($recorder))->toBeGreaterThan(0, $recorder->getOutput().$recorder->getErrorOutput())
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $recorder))->toBeTrue(RaceProcess::output($recorder))
             ->and(DB::table('incidents')->where('check_id', $check->id)->exists())->toBeFalse();
         DB::commit();
         $recorder->wait();
@@ -574,7 +535,7 @@ it('applies a routing change that marks an open outage while planning holds that
         DB::beginTransaction();
         NotificationLocks::incidents([$setup['incident']->id]);
         $routing->start();
-        expect(channelLockAwaitWaiter($routing))->toBeGreaterThan(0, $routing->getOutput().$routing->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $routing))->toBeTrue(RaceProcess::output($routing));
         $planned = 'planned';
         try {
             DB::table('deliveries')->insert(['event_id' => $setup['opening']->id, 'destination_id' => $setup['channel']->id, 'state' => 'pending',
@@ -623,7 +584,7 @@ it('archives a client whose sites\' outages have crossed ids while routing recon
         DB::beginTransaction();
         NotificationLocks::incidents([$low->id]);
         $archive->start();
-        expect(channelLockAwaitWaiter($archive))->toBeGreaterThan(0, $archive->getOutput().$archive->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $archive))->toBeTrue(RaceProcess::output($archive));
         $routed = 'routed';
         try {
             app(RequestRoutingReconciliation::class)->lockEpisodes($channel);
@@ -663,7 +624,7 @@ it('scopes a team channel to a client while that client is archived, without a d
         DB::beginTransaction();
         NotificationLocks::clients([$client->id]);
         $edit->start();
-        expect(channelLockAwaitWaiter($edit))->toBeGreaterThan(0, $edit->getOutput().$edit->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $edit))->toBeTrue(RaceProcess::output($edit));
         $archived = 'archived';
         try {
             app(ArchiveClient::class)($client);
@@ -736,7 +697,7 @@ it('deletes a profile while a catch-up holds an incident it noted and adds a del
         DB::beginTransaction();
         NotificationLocks::incidents([$setup['incident']->id]);
         $deletion->start();
-        expect(channelLockAwaitWaiter($deletion))->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $planned = 'planned';
         try {
             DB::table('deliveries')->insert(['event_id' => $opening->id, 'destination_id' => $setup['channel']->id, 'state' => 'pending',
@@ -780,7 +741,7 @@ it('deletes a site with a closed incident its member noted while that member\'s 
         NotificationLocks::users([$setup['member']->id], exclusive: true);
         NotificationLocks::incidents([$setup['incident']->id]);
         $deletion->start();
-        expect(channelLockAwaitWaiter($deletion))->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $deleted = 'deleted';
         try {
             app(DeleteProfile::class)($setup['member']);
@@ -820,7 +781,7 @@ it('saves an incident note while its author\'s profile deletion runs, waiting on
         DB::beginTransaction();
         NotificationLocks::users([$setup['member']->id], exclusive: true);
         $note->start();
-        expect(channelLockAwaitWaiter($note))->toBeGreaterThan(0, $note->getOutput().$note->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $note))->toBeTrue(RaceProcess::output($note));
         $free = DB::table('incidents')->where('id', $other->id)->lock('FOR NO KEY UPDATE SKIP LOCKED')->value('id');
         app(DeleteProfile::class)($setup['member']);
         DB::commit();
@@ -857,7 +818,7 @@ it('sends a client message about an incident its sender noted while the sender\'
         DB::beginTransaction();
         NotificationLocks::users([$setup['member']->id], exclusive: true);
         $send->start();
-        expect(channelLockAwaitWaiter($send))->toBeGreaterThan(0, $send->getOutput().$send->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $send))->toBeTrue(RaceProcess::output($send));
         $deleted = 'deleted';
         try {
             app(DeleteProfile::class)($setup['member']);
@@ -897,7 +858,7 @@ it('mutes a site on a channel while its actor\'s profile deletion archives that 
         DB::beginTransaction();
         NotificationLocks::users([$fixture['owner']->id], exclusive: true);
         $mute->start();
-        expect(channelLockAwaitWaiter($mute))->toBeGreaterThan(0, $mute->getOutput().$mute->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $mute))->toBeTrue(RaceProcess::output($mute));
         $deleted = 'archived';
         try {
             app(ArchiveNotificationChannel::class)($channel, ArchiveNotificationChannel::RecipientDeleted, null);
@@ -950,7 +911,7 @@ it('records an uptime check error that releases a grouped dependent opening whil
         DB::beginTransaction();
         DB::table('checks')->where('id', $dependentCheck->id)->lockForUpdate()->first();
         $recorder->start();
-        expect(channelLockAwaitWaiter($recorder))->toBeGreaterThan(0, $recorder->getOutput().$recorder->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $recorder))->toBeTrue(RaceProcess::output($recorder));
         $recorded = 'recorded';
         try {
             NotificationLocks::sites([$site->id]);
@@ -996,7 +957,7 @@ it('wakes the openings a stopped window blocks while a claim re-defers one of th
         DB::beginTransaction();
         NotificationLocks::maintenanceWindows([$first->id, $second->id], exclusive: true);
         $claim->start();
-        expect(channelLockAwaitWaiter($claim))->toBeGreaterThan(0, $claim->getOutput().$claim->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $claim))->toBeTrue(RaceProcess::output($claim));
         $woken = 'woken';
         try {
             HandleDeferredUptimeOpening::wakeWindow($first->id, $wakeAt);
@@ -1059,7 +1020,7 @@ it('deletes a client-wide window while a send of an outage opened in it complete
         NotificationLocks::sites([$sendingSite->id]);
         NotificationLocks::incidents([$outage->id]);
         $deletion->start();
-        expect(channelLockAwaitWaiter($deletion))->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $completed = 'completed';
         try {
             app(CompleteNotificationDelivery::class)($sending->id, $token, new DeliveryResult(DeliveryState::Sent));
@@ -1156,7 +1117,7 @@ it('deletes a site while one of its alert channels is archived, without a deadlo
         DB::beginTransaction();
         NotificationLocks::deliveries([$setup['low']->id]);
         $deletion->start();
-        expect(channelLockAwaitWaiter($deletion))->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $archived = 'archived';
         try {
             app(ArchiveNotificationChannel::class)($channel, ArchiveNotificationChannel::Archived, null);
@@ -1195,7 +1156,7 @@ it('archives a channel with an older recurring digest and a newer queued alert w
         DB::beginTransaction();
         NotificationLocks::deliveries([$setup['low']->id]);
         $archive->start();
-        expect(channelLockAwaitWaiter($archive))->toBeGreaterThan(0, $archive->getOutput().$archive->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $archive))->toBeTrue(RaceProcess::output($archive));
         $deleted = 'deleted';
         try {
             app(DeleteSite::class)($site);
@@ -1232,7 +1193,7 @@ it('deletes a site while its maintenance recurrence generates windows, without a
         DB::beginTransaction();
         NotificationLocks::maintenanceRecurrences([$recurrence->id], exclusive: true);
         $deletion->start();
-        expect(channelLockAwaitWaiter($deletion))->toBeGreaterThan(0, $deletion->getOutput().$deletion->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $deletion))->toBeTrue(RaceProcess::output($deletion));
         $generated = 'generated';
         try {
             app(GenerateMaintenancePeriods::class)($recurrence, now()->addDays(3)->toImmutable());
@@ -1333,7 +1294,7 @@ it('groups a dependent failure under a new uptime outage while the archive suppr
         DB::beginTransaction();
         NotificationLocks::deliveries([$low->id]);
         $recorder->start();
-        expect(channelLockAwaitWaiter($recorder))->toBeGreaterThan(0, $recorder->getOutput().$recorder->getErrorOutput());
+        expect(RaceProcess::await(fn (): bool => RaceProcess::lockWaiters() > 0, $recorder))->toBeTrue(RaceProcess::output($recorder));
         $archived = 'archived';
         try {
             NotificationLocks::deliveries([$high->id]);

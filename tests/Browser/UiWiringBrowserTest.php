@@ -126,29 +126,6 @@ it('labels the live performance series in milliseconds and explains missing hist
     $page->click('button[aria-label="Check settings"]')->assertSee('Check settings')->assertDontSee('Configuration');
 })->with([false, true]);
 
-it('navigates from Today attention to the selected site and all sites', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $user = User::factory()->create();
-    $user->assignRole('Owner');
-    $this->actingAs($user);
-    $site = Site::factory()->create(['friendly_name' => 'First warning']);
-    Check::factory()->for($site)->create(['type' => CheckKey::Performance, 'latest_run_result' => CheckResult::Warning]);
-    foreach (range(2, 11) as $index) {
-        $other = Site::factory()->create(['friendly_name' => "Warning $index"]);
-        Check::factory()->for($other)->create(['type' => CheckKey::Performance, 'latest_run_result' => CheckResult::Warning]);
-    }
-
-    $sitePage = visit('/dashboard');
-    traceTodayNavigation($sitePage, 'a[href="/sites/'.$site->id.'"]', '/sites/'.$site->id);
-    $sitePage->assertPathIs('/sites/'.$site->id)->assertSee('First warning')->assertNoJavaScriptErrors();
-    $sitesPage = visit('/dashboard');
-    traceTodayNavigation($sitesPage, 'a[href="/sites"].underline', '/sites');
-    $sitesPage->assertPathIs('/sites')->assertSee('First warning')->assertNoJavaScriptErrors();
-    $mobile = visit('/dashboard')->resize(390, 844);
-    expect($mobile->script('document.documentElement.scrollWidth <= innerWidth'))->toBeTrue();
-    $mobile->assertSee('First warning')->assertNoJavaScriptErrors();
-});
-
 it('renders the live stream state in the topbar instead of the sidebar', function (): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
     $user = User::factory()->create();

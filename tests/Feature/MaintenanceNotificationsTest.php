@@ -17,7 +17,6 @@ use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryInbox;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -43,7 +42,7 @@ use Heptapod\Testing\ClaimedRun;
 use Heptapod\Testing\OffsetDatabaseClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 
@@ -60,10 +59,9 @@ beforeEach(function (): void {
 
 function maintenanceDestination(): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['channel' => 'webhook',
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig([
-            'url' => 'https://receiver.test/maintenance', 'secret' => 'secret-for-maintenance',
-        ])]);
+    return NotificationDestination::factory()->channel('webhook', [
+        'url' => 'https://receiver.test/maintenance', 'secret' => 'secret-for-maintenance',
+    ])->create();
 }
 
 function maintenanceRule(NotificationDestination $destination, string $type): void
@@ -284,17 +282,13 @@ it('serializes catch-up against two independent schedulers', function (): void {
     maintenanceRule(maintenanceDestination(), 'site.down');
     DB::commit();
     $code = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse('2026-10-04T00:30:00Z'));
         app(Heptapod\Actions\EmitMaintenanceCatchUps::class)();
         PHP;
     $processes = [];
     try {
         for ($i = 0; $i < 2; $i++) {
-            $process = new Process([PHP_BINARY, '-r', $code], base_path(),
-                ['APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database')], timeout: 20);
+            $process = RaceProcess::php($code);
             $process->start();
             $processes[] = $process;
         }

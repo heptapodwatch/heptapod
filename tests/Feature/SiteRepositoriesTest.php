@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Enums\RecipientKind;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
@@ -145,12 +144,9 @@ it('sends repository links to team and personal webhooks and never to a client w
     $client = Client::factory()->create();
     $site = Site::factory()->for($client)->create();
     $site->repositories()->create(['url' => 'https://github.com/acme/shop', 'label' => 'Shop', 'position' => 0]);
-    $channel = NotificationDestination::factory()->create([
-        'recipient_kind' => $kind, 'channel' => 'webhook',
-        'user_id' => $kind === RecipientKind::User ? User::factory()->owner()->create()->id : null,
-        'client_id' => $kind === RecipientKind::Client ? $client->id : null,
-        'config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(['url' => 'https://receiver.example.test/hook', 'secret' => 'webhook-secret']),
-    ]);
+    $channel = NotificationDestination::factory()->channel('webhook', ['url' => 'https://receiver.example.test/hook', 'secret' => 'webhook-secret'])->create([
+        'recipient_kind' => $kind, 'user_id' => $kind === RecipientKind::User ? User::factory()->owner()->create()->id : null,
+        'client_id' => $kind === RecipientKind::Client ? $client->id : null]);
     $event = Event::factory()->create(['site_id' => $site->id, 'check_id' => Check::factory()->for($site)->create(['type' => CheckKey::Performance])->id,
         'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning, 'payload' => []]);
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);

@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Heptapod\Models\Site;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
+});
 
 /** Inserts a site as a release without the address key wrote it. */
 function siteWithoutUrlKey(string $url, string $name): int

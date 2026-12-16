@@ -1,6 +1,5 @@
 <?php
 
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Schema\Field;
 use Heptapod\Contracts\Schema\FieldPresentation;
 use Heptapod\Contracts\Schema\FieldType;
@@ -147,7 +146,7 @@ it('validates trimmed secret length without changing the stored bytes', function
     $check = Check::factory()->create(['config' => headerSchema()->validateConfig(['secret' => ' abcd ', 'http_client_headers' => [['name' => 'Authorization', 'value' => ' abcd ']], 'timeout' => 5])])->refresh();
     expect($check->executionConfig()['secret'])->toBe(' abcd ')
         ->and($check->executionConfig()['http_client_headers'][0]['value'])->toBe(' abcd ');
-    $destination = NotificationDestination::factory()->create(['config' => app(ChannelRegistry::class)->get('webhook')->configSchema()->validateConfig(['url' => 'https://hooks.example/receiver', 'secret' => ' abcd '])]);
+    $destination = NotificationDestination::factory()->channel('webhook', ['url' => 'https://hooks.example/receiver', 'secret' => ' abcd '])->create();
     expect($destination->refresh()->destinationConfig()->string('secret'))->toBe(' abcd ');
 });
 

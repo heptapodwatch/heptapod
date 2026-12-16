@@ -8,7 +8,6 @@ use Heptapod\Addons\Uptime\UptimeEvidence;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\NotificationCategory;
@@ -65,10 +64,7 @@ it('folds a late Down opener sent after confirmed recovery into one message per 
 
     $mailEn = NotificationDestination::factory()->create(['label' => 'Ops EN', 'locale' => 'en', 'timezone' => 'UTC']);
     $mailDe = NotificationDestination::factory()->create(['label' => 'Ops DE', 'locale' => 'de', 'timezone' => 'UTC']);
-    $slack = NotificationDestination::factory()->create([
-        'label' => 'Ops Slack', 'channel' => 'slack', 'locale' => 'en', 'timezone' => 'UTC',
-        'config' => app(ChannelRegistry::class)->get('slack')->configSchema()->validateConfig(['channel' => 'C123', 'token' => 'xoxb-late-fold-token']),
-    ]);
+    $slack = NotificationDestination::factory()->channel('slack', ['channel' => 'C123', 'token' => 'xoxb-late-fold-token'])->create(['label' => 'Ops Slack', 'locale' => 'en', 'timezone' => 'UTC']);
     $webhook = notificationWebhook();
     $webhook->update(['locale' => 'en', 'timezone' => 'UTC']);
 

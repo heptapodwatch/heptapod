@@ -24,7 +24,6 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-require_once __DIR__.'/../Pest.php';
 require_once __DIR__.'/../../../../tests/Support/SystemIssueRecipients.php';
 
 beforeEach(function (): void {

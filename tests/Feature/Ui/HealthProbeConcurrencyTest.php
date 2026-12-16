@@ -9,7 +9,7 @@ use Heptapod\Models\User;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('limits concurrent health save requests before any outbound probe is dispatched', function (): void {
     $owner = User::factory()->create(['id' => random_int(10000000, 999999999)]);
@@ -27,10 +27,7 @@ it('limits concurrent health save requests before any outbound probe is dispatch
     Cache::store('redis')->put($marker, 0, 60);
     DB::commit();
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
         $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
-        $kernel->bootstrap();
         $fake = new Heptapod\Testing\FakeOutboundHttp;
         $fake->respondUsing(static function (Heptapod\Contracts\Http\FetchRequest $request): Heptapod\Contracts\Http\FetchResult {
             Illuminate\Support\Facades\Cache::increment(getenv('HEALTH_MARKER'));
@@ -51,11 +48,8 @@ it('limits concurrent health save requests before any outbound probe is dispatch
     $processes = [];
     try {
         for ($index = 0; $index < 8; $index++) {
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-                'CACHE_STORE' => 'redis', 'CACHE_PREFIX' => config('cache.prefix'), 'QUEUE_CONNECTION' => 'sync', 'HEALTH_USER' => (string) $owner->id,
-                'HEALTH_SITE' => (string) $site->id, 'HEALTH_CHECK' => (string) $check->id, 'HEALTH_MARKER' => $marker,
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['CACHE_STORE' => 'redis', 'CACHE_PREFIX' => (string) config('cache.prefix'), 'HEALTH_USER' => (string) $owner->id,
+                'HEALTH_SITE' => (string) $site->id, 'HEALTH_CHECK' => (string) $check->id, 'HEALTH_MARKER' => $marker]);
             $process->start();
             $processes[] = $process;
         }

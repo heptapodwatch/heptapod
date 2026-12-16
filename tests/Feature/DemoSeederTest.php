@@ -33,6 +33,8 @@ it('seeds an agency attention scenario through accepted runs and the real record
     $this->seed(DemoSeeder::class);
     expect(Client::query()->count())->toBe(25)
         ->and(Site::query()->count())->toBe(74);
+    // The dev engine checks every seeded site; only reserved hosts keep it off real servers.
+    expect(Site::query()->pluck('url')->reject(fn (string $url): bool => (bool) preg_match('~\.(example|test)$~', (string) parse_url($url, PHP_URL_HOST)))->all())->toBe([]);
     $states = Site::query()->get()->map(fn (Site $site): string => app(SiteState::class)->derive($site)->value)->countBy();
     expect($states->sortKeys()->all())->toBe([
         'check-error' => 4, 'disabled' => 1, 'down' => 1, 'failed' => 2, 'maintenance' => 1,
@@ -133,4 +135,11 @@ it('does not seed checks for an uninstalled demo addon', function (): void {
     app()->instance(CheckRegistry::class, $registry);
     $this->seed(DemoSeeder::class);
     expect(Check::query()->distinct()->pluck('type')->all())->toBe([CheckKey::Uptime]);
+});
+
+it('rejects unknown and production demo scenarios without inserting sites', function (): void {
+    $this->artisan('heptapod:seed-demo', ['--scenario' => 'missing'])->assertFailed();
+    app()->instance('env', 'production');
+    expect(fn () => $this->artisan('heptapod:seed-demo')->run())->toThrow(LogicException::class);
+    expect(Site::query()->count())->toBe(0);
 });

@@ -50,7 +50,6 @@ use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 use Tests\TestCase;
 
-require_once __DIR__.'/../Pest.php';
 require_once __DIR__.'/../../../../tests/Support/NotificationChannels.php';
 require_once __DIR__.'/../../../../tests/Support/SystemIssueRecipients.php';
 

@@ -12,7 +12,6 @@ use Heptapod\Actions\PlanNotificationEvent;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Actions\SetNotificationDestinationEnabled;
 use Heptapod\Addons\Channels\TemplateMail;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryHandOff;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
@@ -94,8 +93,7 @@ function deadMailTransport(): SystemIssue
 /** A team Slack channel with System on. */
 function systemSlackChannel(): NotificationDestination
 {
-    $channel = NotificationDestination::factory()->create(['label' => 'Ops Slack', 'channel' => 'slack', 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get('slack')->configSchema()->validateConfig(['channel' => 'C123', 'token' => 'xoxb-system-token'])]);
+    $channel = NotificationDestination::factory()->channel('slack', ['channel' => 'C123', 'token' => 'xoxb-system-token'])->create(['label' => 'Ops Slack', 'locale' => 'en']);
     systemIssueCell($channel, NotificationMode::Immediate);
 
     return $channel;
@@ -786,8 +784,7 @@ it('opens channel_failing for one mail address that keeps failing while other ma
         }
     };
     Mail::mailer()->setSymfonyTransport($failing);
-    $broken = NotificationDestination::factory()->create(['label' => 'Broken inbox',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'broken@example.test'])]);
+    $broken = NotificationDestination::factory()->channel('mail', ['email' => 'broken@example.test'])->create(['label' => 'Broken inbox']);
     notificationRule($broken);
     notificationIncidentEvent();
     dispatchNotifications();

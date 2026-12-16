@@ -13,7 +13,8 @@ test('the login form shows validation and signs in to the intended page with rem
     $instance = app(InstanceSettings::class);
     $instance->name = 'Agency & Partners Monitoring';
     $instance->save();
-    $user = User::factory()->create();
+    // The device cookie chooses the sign-in page's language; after sign-in the account's language applies.
+    $user = User::factory()->create(['locale' => $locale]);
     $user->assignRole('Owner');
 
     $page = visit('/login', ['viewport' => ['width' => $width, 'height' => 900]]);
@@ -75,7 +76,7 @@ test('users complete the two factor login challenge through the OTP input', func
         ->assertValue('code', $code)
         ->click('Continue')
         ->assertPathIs('/status')
-        ->assertSee('Add a URL to begin collecting results.')
+        ->assertSee('No sites monitored yet')
         ->assertNoJavaScriptErrors();
 
     $this->assertAuthenticatedAs($user);

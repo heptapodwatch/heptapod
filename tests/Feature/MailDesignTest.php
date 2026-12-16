@@ -12,10 +12,8 @@ use Heptapod\Contracts\Mail\MailBranding;
 use Heptapod\Contracts\Mail\MailDesign;
 use Heptapod\Contracts\Mail\MailLogo;
 use Heptapod\Contracts\Mail\MailModel;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunResult;
-use Heptapod\Enums\RecipientKind;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Client;
@@ -25,7 +23,6 @@ use Heptapod\Models\Event;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Invitation;
 use Heptapod\Models\NotificationDestination;
-use Heptapod\Models\NotificationPreference;
 use Heptapod\Models\Site;
 use Heptapod\Models\SystemIssue;
 use Heptapod\Models\User;
@@ -162,8 +159,7 @@ function mailDesignCaptureModels(): ArrayObject
 
 function mailDesignChannel(string $locale): NotificationDestination
 {
-    return NotificationDestination::factory()->create(['label' => 'Golden inbox', 'channel' => 'mail', 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@golden.example'])]);
+    return NotificationDestination::factory()->channel('mail', ['email' => 'ops@golden.example'])->create(['label' => 'Golden inbox', 'locale' => $locale]);
 }
 
 function mailDesignSite(string $path): Site
@@ -207,12 +203,7 @@ function mailDesignFindings(Client $client, int $count): Check
 
 function mailDesignClientChannel(Client $client, string $address): NotificationDestination
 {
-    $channel = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client->id, 'user_id' => null,
-        'channel' => 'mail', 'label' => 'Office', 'locale' => null, 'enabled' => true,
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => $address])]);
-    NotificationPreference::writeInitialGrid($channel->id, NotificationPreference::defaults(RecipientKind::Client));
-
-    return $channel;
+    return NotificationDestination::factory()->forClient($client, $address)->create();
 }
 
 /** @return list<Email> */

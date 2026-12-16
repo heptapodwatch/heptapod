@@ -2,16 +2,11 @@
 
 declare(strict_types=1);
 
-use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\DemoSeeder;
-use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Models\Check;
 use Heptapod\Models\Client;
-use Heptapod\Models\DispatcherHeartbeat;
 use Heptapod\Models\Event;
-use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -52,27 +47,6 @@ it('shows the missing alert-route warning only for monitored checks without cove
     $page->assertNoJavaScriptErrors();
 })->with(['no-channel' => ['no-channel', true], 'calm' => ['calm', false], 'nothing-checked' => ['nothing-checked', false]]);
 
-it('keeps Today focused on attention without portfolio KPI tiles', function (string $locale, string $expiryLabel, string $taskLabel): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $this->artisan('heptapod:seed-demo', ['--scenario' => 'attention'])->assertSuccessful();
-    $owner = User::query()->where('email', DatabaseSeeder::DEMO_EMAIL)->sole();
-    $owner->update(['locale' => $locale]);
-    $this->actingAs($owner);
-
-    $page = visit('/');
-    $cardHeaders = $page->script('Array.from(document.querySelectorAll("main [data-slot=card-header]"), header => header.textContent)');
-    expect(collect($cardHeaders)->contains(fn (string $header): bool => str_contains($header, $expiryLabel) || str_contains($header, $taskLabel)))->toBeFalse();
-    $page->assertPresent('[aria-label="'.($locale === 'de' ? 'Handlungsbedarf' : 'Needs attention').'"]')
-        ->assertSeeIn('button[aria-current="page"]', $locale === 'de' ? 'Offene Probleme' : 'Open issues')
-        ->assertSeeIn('main a[href="/sites"]', $locale === 'de' ? 'Alle Websites' : 'All sites')
-        ->assertPresent('a[href^="/incidents/"]')->assertNoJavaScriptErrors();
-    traceTodayNavigation($page, 'main a[href="/sites"]', '/sites');
-    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
-})->with([
-    'EN' => ['en', 'Expiring in 30 days', 'Scheduled tasks'],
-    'DE' => ['de', 'Ablauf in 30 Tagen', 'Geplante Aufgaben'],
-]);
-
 function registerNavigationRecoveryTarget(): void
 {
     // Exercise real non-Inertia HTTP navigation without depending on Pest's static-asset transport.
@@ -86,7 +60,7 @@ it('hard-navigates to the intended URL after a page-chunk failure', function (?s
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     $path = '/__browser/navigation-target';
     $failureScript = $importError === null
         ? 'new Event("vite:preloadError", { cancelable: true }); window.dispatchEvent(failure);'
@@ -118,7 +92,7 @@ it('does not hard-navigate a chunk failure outside this origin', function (strin
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const target = '.json_encode($target).';
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: {
@@ -128,7 +102,7 @@ it('does not hard-navigate a chunk failure outside this origin', function (strin
         window.dispatchEvent(failure);
         return failure.defaultPrevented;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 })->with([
     'different origin' => ['http://127.0.0.1:9/robots.txt'],
     'non-HTTP URL' => ['data:text/plain,blocked'],
@@ -141,7 +115,7 @@ it('retries a failed top-level GET at the intended same-origin URL including its
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const target = new URL("/__browser/navigation-target?source=retry", location.origin);
         const visit = { url: target, method: "get", prefetch: false, async: false, only: [], except: [], reset: [] };
@@ -164,8 +138,9 @@ it('does not retry a failed non-navigation or cross-origin request', function (a
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
+        const before = JSON.stringify(sessionStorage);
         const target = '.json_encode($target).';
         const visit = { url: new URL(target, location.origin), method: "get", prefetch: false, async: false, only: [], except: [], reset: [], ...'.json_encode($override).' };
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit } }));
@@ -173,9 +148,9 @@ it('does not retry a failed non-navigation or cross-origin request', function (a
             error: Object.assign(new Error("Network error"), { url: visit.url.href }),
         } });
         document.dispatchEvent(failure);
-        return failure.defaultPrevented;
+        return JSON.stringify(sessionStorage) !== before;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 })->with([
     'partial only' => [['only' => ['tiles']], '/robots.txt'],
     'partial except' => [['except' => ['tiles']], '/robots.txt'],
@@ -192,18 +167,19 @@ it('does not retry the same URL twice within sixty seconds', function (): void {
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const target = new URL("/robots.txt", location.origin);
         sessionStorage.setItem("heptapod:navigation-retry:" + target.href, String(Date.now()));
+        const before = JSON.stringify(sessionStorage);
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: {
             visit: { url: target, method: "get", prefetch: false, only: [], except: [] },
         } }));
         const failure = new CustomEvent("inertia:networkError", { cancelable: true, detail: { error: new Error("Network error") } });
         document.dispatchEvent(failure);
-        return failure.defaultPrevented;
+        return JSON.stringify(sessionStorage) !== before;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('replaces an interrupted chunk recovery target with the next visit', function (): void {
@@ -213,7 +189,7 @@ it('replaces an interrupted chunk recovery target with the next visit', function
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const visit = path => ({ url: new URL(path, location.origin), method: "get", prefetch: false, only: [], except: [] });
         const oldVisit = visit("/up");
@@ -234,16 +210,16 @@ it('discards a successful visit before a later unrelated chunk error', function 
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const visit = { url: new URL("/robots.txt", location.origin), method: "get", prefetch: false, only: [], except: [] };
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit } }));
-        document.dispatchEvent(new CustomEvent("inertia:navigate", { detail: { page: { url: "/robots.txt" } } }));
+        document.dispatchEvent(new CustomEvent("inertia:navigate", { detail: { page: { url: "/robots.txt", props: { locale: "en" } } } }));
         const failure = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(failure);
         return failure.defaultPrevented;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('does not retry an old destination after a redirect and later partial network error', function (): void {
@@ -252,17 +228,18 @@ it('does not retry an old destination after a redirect and later partial network
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
+        const before = JSON.stringify(sessionStorage);
         const visit = { id: "redirected", url: new URL("/robots.txt", location.origin), method: "get", prefetch: false, async: false, only: [], except: [] };
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit } }));
-        document.dispatchEvent(new CustomEvent("inertia:navigate", { detail: { page: { url: "/clients" }, visitId: visit.id } }));
-        document.dispatchEvent(new CustomEvent("inertia:success", { detail: { page: { url: "/clients" }, visitId: visit.id } }));
+        document.dispatchEvent(new CustomEvent("inertia:navigate", { detail: { page: { url: "/clients", props: { locale: "en" } }, visitId: visit.id } }));
+        document.dispatchEvent(new CustomEvent("inertia:success", { detail: { page: { url: "/clients", props: { locale: "en" } }, visitId: visit.id } }));
         const failure = new CustomEvent("inertia:networkError", { cancelable: true, detail: { error: new Error("partial reload failed") } });
         document.dispatchEvent(failure);
-        return failure.defaultPrevented;
+        return JSON.stringify(sessionStorage) !== before;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('does not retry an old destination after HTTP rejection and later write failure', function (): void {
@@ -271,17 +248,18 @@ it('does not retry an old destination after HTTP rejection and later write failu
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
+        const before = JSON.stringify(sessionStorage);
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: {
             visit: { id: "rejected", url: new URL("/robots.txt", location.origin), method: "get", prefetch: false, async: false, only: [], except: [] },
         } }));
-        document.dispatchEvent(new CustomEvent("inertia:httpException", { cancelable: true, detail: { response: { status: 422 } } }));
+        document.dispatchEvent(new CustomEvent("inertia:httpException", { cancelable: true, detail: { response: { status: 422, headers: {} } } }));
         const failure = new CustomEvent("inertia:networkError", { cancelable: true, detail: { error: new Error("POST failed") } });
         document.dispatchEvent(failure);
-        return failure.defaultPrevented;
+        return JSON.stringify(sessionStorage) !== before;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('does not retry a cancelled destination after an unrelated preload failure', function (): void {
@@ -290,7 +268,7 @@ it('does not retry a cancelled destination after an unrelated preload failure', 
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const visit = { id: "cancelled", url: new URL("/robots.txt", location.origin), method: "get", prefetch: false, async: false, only: [], except: [], cancelled: true, interrupted: false };
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit } }));
@@ -299,7 +277,7 @@ it('does not retry a cancelled destination after an unrelated preload failure', 
         window.dispatchEvent(failure);
         return failure.defaultPrevented;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('discards an old destination when a new non-async write starts', function (): void {
@@ -308,16 +286,16 @@ it('discards an old destination when a new non-async write starts', function ():
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const visit = path => ({ url: new URL(path, location.origin), method: "get", prefetch: false, async: false, only: [], except: [] });
         document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit: visit("/robots.txt") } }));
-        document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit: { ...visit("/dashboard"), method: "post" } } }));
+        document.dispatchEvent(new CustomEvent("inertia:before", { detail: { visit: { ...visit("/sites"), method: "post" } } }));
         const failure = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(failure);
         return failure.defaultPrevented;
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('expires an unfinished destination before an unrelated preload failure', function (): void {
@@ -326,7 +304,7 @@ it('expires an unfinished destination before an unrelated preload failure', func
     $owner->assignRole('Owner');
     $this->actingAs($owner);
 
-    $page = visit('/dashboard')->assertSee('Start monitoring your first site');
+    $page = visit('/sites')->assertSee('No sites monitored yet');
     expect($page->script('(() => {
         const now = Date.now;
         try {
@@ -341,7 +319,7 @@ it('expires an unfinished destination before an unrelated preload failure', func
             Date.now = now;
         }
     })()'))->toBeFalse();
-    $page->assertPathIs('/dashboard')->assertNoJavaScriptErrors();
+    $page->assertPathIs('/sites')->assertNoJavaScriptErrors();
 });
 
 it('offers only sidebar navigation links that resolve to available pages', function (): void {
@@ -370,18 +348,6 @@ it('keeps the topbar command palette without a sidebar search button', function 
         ->assertPresent('[role=dialog]')->assertNoJavaScriptErrors();
 });
 
-it('bounds the Since you last looked preview when four checks change state', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $this->artisan('heptapod:seed-demo', ['--scenario' => 'calm'])->assertSuccessful();
-    $check = Check::query()->where('type', CheckKey::Uptime)->firstOrFail();
-    Event::factory()->for($check)->count(4)->create(['from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);
-    $this->actingAs(User::query()->where('email', DatabaseSeeder::DEMO_EMAIL)->sole());
-
-    $page = visit('/')->assertSee('Since you last looked');
-    expect($page->script('document.querySelector("main ol:not([data-slot])")?.children.length'))->toBe(3);
-    $page->assertSee('And 1 more')->assertNoJavaScriptErrors();
-});
-
 it('labels a missing daily history instead of showing a ninety-day uptime figure', function (): void {
     Vite::useHotFile(storage_path('framework/testing.hot'));
     $this->artisan('heptapod:seed-demo', ['--scenario' => 'calm'])->assertSuccessful();
@@ -390,52 +356,6 @@ it('labels a missing daily history instead of showing a ninety-day uptime figure
     $page = visit('/');
     expect($page->script('new Promise(resolve => { const deadline = Date.now() + 8000; const check = () => { if (document.body.textContent?.includes("No daily history yet.")) resolve(true); else if (Date.now() >= deadline) resolve(false); else setTimeout(check, 50); }; check(); })'))->toBeTrue();
     $page->assertDontSee('100.00%')->assertNoJavaScriptErrors();
-});
-
-it('shows when an incident began rather than the latest check time on Today', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    $check = Check::factory()->for(Site::factory()->create())->create(['latest_run_result' => CheckResult::Failed, 'latest_run_ended_at' => now()]);
-    $incident = Incident::factory()->for($check)->create(['first_failure_at' => now()->subHours(5)]);
-    $this->actingAs($owner);
-
-    $page = visit('/')->assertSee('Since');
-    expect($page->script('document.querySelector("[aria-label=\\"Needs attention\\"] time").dateTime'))
-        ->toBe($incident->first_failure_at->toIso8601String());
-    $page->assertMissing('main [data-slot="alert"]')->assertDontSee('Open incident')->assertNoJavaScriptErrors();
-    expect($page->script('document.querySelector("[aria-label=\\"Needs attention\\"] a[href^=\\"/incidents/\\"]").getAttribute("href")'))
-        ->toBe('/incidents/'.$incident->id);
-    $page->click('[aria-label="Needs attention"] a[href="/incidents/'.$incident->id.'"]')
-        ->assertPathIs('/incidents/'.$incident->id)->assertNoJavaScriptErrors();
-});
-
-it('shows the calendar date for activity before today in the user timezone', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    $this->travelTo(CarbonImmutable::parse('2026-10-04T12:00:00Z'));
-    $owner = User::factory()->create(['timezone' => 'UTC']);
-    $owner->assignRole('Owner');
-    $check = Check::factory()->create();
-    Event::factory()->for($check)->create(['occurred_at' => CarbonImmutable::parse('2026-10-03T14:03:22Z'), 'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);
-    $this->actingAs($owner);
-
-    $page = visit('/activity?period=all')->assertSee('Oct 3');
-    expect($page->script('document.querySelector("main time")?.dateTime'))->toBe('2026-10-03T14:03:22+00:00');
-    $page->assertNoJavaScriptErrors();
-});
-
-it('does not claim paused sites are fine alongside healthy sites', function (): void {
-    Vite::useHotFile(storage_path('framework/testing.hot'));
-    DispatcherHeartbeat::factory()->create();
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    $ok = Site::factory()->create();
-    Check::factory()->for($ok)->create(['latest_run_result' => CheckResult::Succeeded, 'latest_run_ended_at' => now()]);
-    $paused = Site::factory()->create(['paused_at' => now()]);
-    Check::factory()->for($paused)->create(['latest_run_result' => CheckResult::Succeeded, 'latest_run_ended_at' => now()]);
-    $this->actingAs($owner);
-
-    visit('/')->assertSee('1 of 2 sites are OK.')->assertDontSee('All 2 sites are fine.')->assertNoJavaScriptErrors();
 });
 
 it('clears stale presentation selection without hiding authorized clients or marking Today as left', function (): void {

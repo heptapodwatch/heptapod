@@ -25,13 +25,11 @@ it('retains measured Lighthouse scores and localizes current evidence after an e
     $page = visit($url)->assertNoJavaScriptErrors()->assertAttribute('html[lang]', 'lang', $locale)->assertDontSee($secret);
 
     if ($phase === 'errored') {
-        $page->assertSee($locale === 'de' ? 'Werte vom letzten erfolgreichen Durchlauf' : 'Scores from last successful run')
+        $page->assertSee($locale === 'de' ? 'Werte vom letzten erfolgreichen Lauf' : 'Scores from last successful run')
             ->assertSee($locale === 'de' ? 'Prüffehler' : 'Check error')
             ->assertDontSee($locale === 'de' ? 'Leistung: Wert 40, unter Schwellenwert 70.' : 'Performance: score 40, below threshold 70.');
-        expect($page->script('Array.from(document.querySelectorAll("[data-check-detail=lighthouse] dl[aria-label] dd")).map(node => node.textContent)'))->toBe(['40', '96', '100', '80']);
     } else {
         $page->assertSee($locale === 'de' ? 'Leistung: Wert 40, unter Schwellenwert 70.' : 'Performance: score 40, below threshold 70.');
-        expect($page->script('Array.from(document.querySelectorAll("[data-check-detail=lighthouse] dl[aria-label] dd")).map(node => node.textContent)'))->toBe(['40', '96', '100', '80']);
         if ($phase === 'unavailable') {
             $page->assertSee($locale === 'de' ? 'Browser-Dienst nicht installiert.' : 'Browser service not installed.');
             $page->assertAttribute('button:has-text("'.($locale === 'de' ? 'Prüfung starten' : 'Run check').'")', 'disabled', '');

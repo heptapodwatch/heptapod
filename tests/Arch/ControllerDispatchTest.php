@@ -14,9 +14,7 @@ test('controllers never dispatch jobs directly', function (): void {
         }
         $relative = substr($file->getPathname(), strlen($root) + 1);
         foreach (ArchDrift::calls($file->getPathname(), ['dispatch', 'dispatchsync', 'dispatchnow', 'dispatchafterresponse', 'dispatchif', 'dispatchunless'], false) as $call) {
-            if (! ArchDrift::allowed(ArchDrift::ControllerDispatch, $relative, $call['method'], $call['call'])) {
-                $violations[] = "{$relative}:{$call['line']} {$call['method']}() calls {$call['call']}; dispatch through an action instead.";
-            }
+            $violations[] = "{$relative}:{$call['line']} {$call['method']}() calls {$call['call']}; dispatch through an action instead.";
         }
     }
     expect($violations)->toBeEmpty();

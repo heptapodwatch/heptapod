@@ -9,12 +9,12 @@ use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 /*
  * Writes race a change that was not yet committed when they authorized. The change runs in this connection and holds its
  * transaction open while a second process sends the request; the change commits once the request waits on one of its
- * locks (or has already answered). Not a Gate test: a subprocess and committed data (scripts/check-gate-tests.php). The
- * commit makes the next test start from a freshly migrated database (Tests\TestCase).
+ * locks (or has already answered). The commit makes the next test start from a freshly migrated database (Tests\TestCase).
  */
 
 /** The advisory key a paused request (site-write-request.php) waits for; a change that pauses it takes the key first. */
@@ -63,8 +63,7 @@ function siteWriteRaceRequest(string $method, string $uri, array $body = [], str
 /** @return array<string, string> the environment of a process booted against this test database */
 function siteWriteRaceEnvironment(): array
 {
-    return ['APP_ENV' => 'testing', 'DB_DATABASE' => (string) config('database.connections.pgsql.database'), 'DB_URL' => '',
-        'CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'database', 'BROADCAST_CONNECTION' => 'null'];
+    return [...RaceProcess::environment(), 'QUEUE_CONNECTION' => 'database'];
 }
 
 /**
@@ -73,20 +72,17 @@ function siteWriteRaceEnvironment(): array
  */
 function siteWriteRaceBlocked(Process $process, string $application, ?int $blocker = null): string
 {
-    $deadline = hrtime(true) + 20_000_000_000;
-    do {
-        DB::select('SELECT pg_stat_clear_snapshot()');
+    $statement = null;
+    RaceProcess::await(static function () use ($application, $blocker, &$statement): bool {
         $waiting = DB::table('pg_stat_activity')->where('application_name', $application);
         $waiting = $blocker === null ? $waiting->whereRaw('cardinality(pg_blocking_pids(pid)) > 0') : $waiting->whereRaw('? = ANY(pg_blocking_pids(pid))', [$blocker]);
         $statement = $waiting->value('query');
-        if (is_string($statement)) {
-            return $statement;
-        }
-        usleep(10000);
-    } while (hrtime(true) < $deadline && $process->isRunning());
-    expect(false)->toBeTrue($application.' never waited: '.$process->getOutput().$process->getErrorOutput());
 
-    return '';
+        return is_string($statement);
+    }, $process);
+    expect($statement)->toBeString($application.' never waited: '.RaceProcess::output($process));
+
+    return (string) $statement;
 }
 
 /** @return array{status: int, headers: array<string, string>, body: mixed, follow_up_status?: int} the answer of a finished site-write-request.php process */
@@ -119,17 +115,13 @@ function siteWriteRace(Closure $change, string $method, string $uri, array $body
         $change();
         $parent = (int) DB::scalar('SELECT pg_backend_pid()');
         $request->start();
-        $deadline = hrtime(true) + 20_000_000_000;
-        do {
-            DB::select('SELECT pg_stat_clear_snapshot()');
+        $blocked = null;
+        $waited = RaceProcess::await(static function () use ($parent, &$blocked): bool {
             $blocked = DB::table('pg_stat_activity')->where('application_name', 'site_write_race')
                 ->whereRaw('? = ANY(pg_blocking_pids(pid))', [$parent])->value('query');
-            $waited = $blocked !== null;
-            if ($waited || ! $request->isRunning()) {
-                break;
-            }
-            usleep(10000);
-        } while (hrtime(true) < $deadline);
+
+            return $blocked !== null;
+        }, $request);
         expect($waited || ! $request->isRunning())->toBeTrue('The request neither waited on the change nor answered: '.$request->getErrorOutput());
         DB::commit();
 

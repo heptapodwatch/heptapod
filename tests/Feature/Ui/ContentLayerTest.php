@@ -13,7 +13,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SuppressionComponent;
 use Heptapod\Events\EventPresenter;
@@ -174,7 +173,7 @@ it('uses the same concrete redacted run cause in UI, mail and chat', function (a
     $rendered = new RenderedAlert($message, 'en', 'UTC', 'Heptapod', 'https://heptapod.example');
     expect($rendered->title())->not->toContain('●', '✓');
     expect($rendered->details())->toStartWith($expected)->not->toContain('query-private-secret');
-    $mailbox = NotificationDestination::factory()->create(['locale' => 'en', 'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@example.test'])]);
+    $mailbox = NotificationDestination::factory()->channel('mail', ['email' => 'ops@example.test'])->create(['locale' => 'en']);
     $mail = app(AlertPreviewRenderer::class)->render(app(NotificationMessage::class)->build($event, $mailbox), 'en', 'UTC', 'Heptapod', 'https://heptapod.example');
     expect(html_entity_decode($mail['html'], ENT_QUOTES))->toContain($expected)->not->toContain('query-private-secret');
 })->with([

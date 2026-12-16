@@ -30,8 +30,8 @@ use Illuminate\Support\Facades\Event as FrameworkEvent;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
-use Symfony\Component\Process\Process;
 use Tests\Support\QueryPlanWork;
+use Tests\Support\RaceProcess;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 
@@ -243,9 +243,6 @@ it('serializes a real concurrent cancellation ahead of result recording', functi
     DB::select('SELECT pg_advisory_lock(?)', [$key]);
     $locked = true;
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Illuminate\Support\Facades\DB::statement("SET application_name = '".getenv('RUN_RACE_NAME')."'");
         $check = Heptapod\Models\Check::findOrFail((int) getenv('RUN_RACE_CHECK'));
         if (getenv('RUN_RACE_ACTION') === 'cancel') {
@@ -262,24 +259,10 @@ it('serializes a real concurrent cancellation ahead of result recording', functi
     $processes = [];
     try {
         foreach (['cancel', 'record'] as $action) {
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-                'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync',
-                'RUN_RACE_NAME' => $name.'_'.$action, 'RUN_RACE_ACTION' => $action,
-                'RUN_RACE_CHECK' => (string) $check->id, 'RUN_RACE_TOKEN' => $check->claim_token,
-                'RUN_RACE_STARTED' => $started->format('Y-m-d H:i:s.uP'),
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['RUN_RACE_NAME' => $name.'_'.$action, 'RUN_RACE_ACTION' => $action, 'RUN_RACE_CHECK' => (string) $check->id, 'RUN_RACE_TOKEN' => $check->claim_token, 'RUN_RACE_STARTED' => $started->format('Y-m-d H:i:s.uP')]);
             $process->start();
             $processes[] = $process;
-            $deadline = hrtime(true) + 15_000_000_000;
-            do {
-                $waiting = DB::scalar('SELECT wait_event_type FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = ?', [$name.'_'.$action, 'Lock']);
-                if ($waiting !== null) {
-                    break;
-                }
-                usleep(10000);
-            } while (hrtime(true) < $deadline && $process->isRunning());
-            expect($waiting)->toBe('Lock', $process->getOutput().$process->getErrorOutput());
+            expect(RaceProcess::await(fn (): bool => RaceProcess::waitsOnLock($name.'_'.$action), $process))->toBeTrue(RaceProcess::output($process));
         }
         DB::select('SELECT pg_advisory_unlock(?)', [$key]);
         $locked = false;

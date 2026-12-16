@@ -2,20 +2,40 @@
 
 declare(strict_types=1);
 
-/** Gate is opt-in by file. This scan rejects known nondeterministic test APIs, not production code. */
+/**
+ * Every blocking test file (the Feature and Unit suites of phpunit.xml, minus their quarantine excludes) and the helpers
+ * it includes must avoid known nondeterministic test APIs. scripts/test-determinism-exceptions.json lists the
+ * files that still use one, with the exact reasons; an entry that no longer applies fails, so the list can only shrink.
+ */
 $root = dirname(__DIR__);
 $config = simplexml_load_file($root.'/phpunit.xml');
 if ($config === false) {
     throw new RuntimeException('Cannot read phpunit.xml.');
 }
-$suites = $config->xpath('/phpunit/testsuites/testsuite[@name="Gate"]');
-if ($suites === false || count($suites) !== 1 || count($suites[0]->directory) !== 0) {
-    throw new RuntimeException('Gate must be exactly one explicit file list, without directories.');
+$files = [];
+$excluded = [];
+foreach (['Feature', 'Unit'] as $suite) {
+    foreach ($config->xpath("/phpunit/testsuites/testsuite[@name='{$suite}']/directory") ?: [] as $directory) {
+        foreach (glob($root.'/'.$directory, GLOB_ONLYDIR) ?: [] as $absolute) {
+            foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($absolute, FilesystemIterator::SKIP_DOTS)) as $file) {
+                if (str_ends_with($file->getPathname(), 'Test.php')) {
+                    $files[] = substr($file->getPathname(), strlen($root) + 1);
+                }
+            }
+        }
+    }
+    foreach ($config->xpath("/phpunit/testsuites/testsuite[@name='{$suite}']/exclude") ?: [] as $exclude) {
+        $excluded[] = (string) $exclude;
+    }
 }
-$files = array_map(strval(...), iterator_to_array($suites[0]->file, false));
-if ($files === [] || count($files) !== count(array_unique($files))) {
-    throw new RuntimeException('Gate must contain a nonempty, unique file list.');
+$files = array_values(array_diff(array_unique($files), $excluded));
+sort($files);
+if ($files === []) {
+    throw new RuntimeException('No blocking test files found.');
 }
+$exceptionsPath = 'scripts/test-determinism-exceptions.json';
+/** @var array<string, list<string>> $exceptions */
+$exceptions = json_decode((string) file_get_contents($root.'/'.$exceptionsPath), true, flags: JSON_THROW_ON_ERROR);
 $failures = [];
 $checked = [];
 $testRoot = static function (string $absolute) use ($root): ?string {
@@ -36,7 +56,7 @@ $scan = function (string $path, bool $inheritedClock = false) use (&$scan, &$fai
     $checked[$path] = true;
     $absolute = realpath($root.'/'.$path);
     if ($absolute === false || $testRoot($absolute) === null || ! str_ends_with($absolute, '.php')) {
-        throw new RuntimeException('Invalid Gate test path: '.$path);
+        throw new RuntimeException('Invalid test path: '.$path);
     }
     $source = file_get_contents($absolute);
     if ($source === false) {
@@ -60,7 +80,7 @@ $scan = function (string $path, bool $inheritedClock = false) use (&$scan, &$fai
         'wall clock API' => '/\b(?:time|microtime|date|gmdate)\s*\(|\bnew\s+\\\\?(?:DateTime|DateTimeImmutable)\b/i',
         'production database clock' => '/\bPostgresDatabaseClock\b|\bCheckSchedule\s*::\s*databaseNow\b/i',
         'clock reset or silent quarantine' => '/->\s*(?:travelBack|skip\w*|todo|markTestSkipped|markTestIncomplete)\s*\(|\b(?:markTestSkipped|markTestIncomplete)\s*\(|::\s*setTestNow\s*\(\s*(?:null|false)?\s*\)/i',
-        'subprocess or native network client' => '/\bnew\s+\\\\?(?:(?:Symfony\\\\Component\\\\Process\\\\)?Process|NativeTargetResolver|CurlHandle|SoapClient)\b|\b(?:exec|shell_exec|proc_open|popen|system|passthru|pcntl_fork|pcntl_exec)\s*\(|\bProcess\s*::\s*\w+\s*\(/i',
+        'subprocess or native network client' => '/\bnew\s+\\\\?(?:(?:Symfony\\\\Component\\\\Process\\\\)?Process|NativeTargetResolver|CurlHandle|SoapClient)\b|\b(?:exec|shell_exec|proc_open|popen|system|passthru|pcntl_fork|pcntl_exec)\s*\(|\b(?:Race)?Process\s*::\s*\w+\s*\(/i',
         'unbounded file URL read' => '/\b(?:file_get_contents|fopen)\s*\(\s*[\x22\x27]https?:/i',
     ];
     foreach ($rules as $reason => $pattern) {
@@ -92,8 +112,8 @@ $scan = function (string $path, bool $inheritedClock = false) use (&$scan, &$fai
     preg_match_all('/require_once\s+__DIR__\.\x27([^\x27]+)\x27\s*;/', $source, $includes);
     foreach ($includes[1] as $include) {
         $resolved = realpath(dirname($absolute).$include);
-        if ($resolved === false || $testRoot($resolved) !== $testRoot($absolute)) {
-            throw new RuntimeException('Missing Gate helper: '.$include);
+        if ($resolved === false || $testRoot($resolved) === null) {
+            throw new RuntimeException('Missing test helper: '.$include);
         }
         $scan(substr($resolved, strlen($root) + 1), $fixedClock);
     }
@@ -101,8 +121,24 @@ $scan = function (string $path, bool $inheritedClock = false) use (&$scan, &$fai
 foreach (['tests/Pest.php', ...$files] as $file) {
     $scan($file);
 }
-if ($failures !== []) {
-    fwrite(STDERR, "Gate determinism guard failed:\n".implode("\n", $failures)."\n");
+$found = [];
+foreach ($failures as $failure) {
+    [$path, $reason] = explode(': ', $failure, 2);
+    $found[$path][] = $reason;
+}
+$problems = [];
+foreach ($found as $path => $reasons) {
+    foreach (array_diff($reasons, $exceptions[$path] ?? []) as $reason) {
+        $problems[] = $path.': '.$reason;
+    }
+}
+foreach ($exceptions as $path => $reasons) {
+    foreach (array_diff($reasons, $found[$path] ?? []) as $reason) {
+        $problems[] = $path.': stale exception "'.$reason.'"; remove it from '.$exceptionsPath;
+    }
+}
+if ($problems !== []) {
+    fwrite(STDERR, "Test determinism guard failed:\n".implode("\n", $problems)."\n");
     exit(1);
 }
-echo 'Gate determinism guard: '.count($files).' explicit files, '.count($checked)." files including helpers; no forbidden APIs.\n";
+echo 'Test determinism guard: '.count($files).' test files, '.count($checked).' files including helpers; '.count($exceptions)." files with listed exceptions.\n";

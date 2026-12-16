@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Models\Check;
 use Heptapod\Models\Client;
@@ -124,10 +123,7 @@ it('sends Block Kit with clickable links, Mattermost-compatible fallback text an
 
     $url = $channel === 'slack' ? 'https://slack.com/api/chat.postMessage' : 'https://mattermost.example.test/hooks/sample-token';
     $rawConfig = $channel === 'slack' ? ['channel' => 'C01234567', 'token' => 'xoxb-example'] : ['url' => $url];
-    $destination = NotificationDestination::factory()->create([
-        'channel' => $channel, 'locale' => $locale,
-        'config' => app(ChannelRegistry::class)->get($channel)->configSchema()->validateConfig($rawConfig),
-    ]);
+    $destination = NotificationDestination::factory()->channel($channel, $rawConfig)->create(['locale' => $locale]);
     Delivery::query()->create(['event_id' => $opener->id, 'destination_id' => $destination->id, 'state' => DeliveryState::Sent,
         'attempts' => 1, 'sent_at' => $opener->occurred_at, 'next_attempt_at' => $opener->occurred_at, 'suppression_evaluated_at' => $opener->occurred_at]);
     $delivery = Delivery::query()->create(['event_id' => $resolved->id, 'destination_id' => $destination->id,
@@ -196,10 +192,7 @@ it('bounds oversized Slack webhook content within Block Kit limits without break
         'payload' => ['summary' => 'causes.error', 'summary_params' => ['message' => str_repeat('🚨 & <https://evil.test|T> ', 400)]],
     ]);
     $url = 'https://hooks.slack.example.test/services/T000/B000/XXX';
-    $destination = NotificationDestination::factory()->create([
-        'channel' => 'slackWebhook', 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get('slackWebhook')->configSchema()->validateConfig(['url' => $url]),
-    ]);
+    $destination = NotificationDestination::factory()->channel('slackWebhook', ['url' => $url])->create(['locale' => 'en']);
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $destination->id,
         'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 
@@ -249,10 +242,7 @@ it('keeps 2048-byte site URLs and URLs with Markdown delimiters clickable in bot
         'payload' => ['summary' => 'causes.error', 'summary_params' => ['message' => str_repeat('Timeout waiting for upstream. ', 40)]],
     ]);
     $webhookUrl = 'https://mattermost.example.test/hooks/sample-token';
-    $destination = NotificationDestination::factory()->create([
-        'channel' => 'slackWebhook', 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get('slackWebhook')->configSchema()->validateConfig(['url' => $webhookUrl]),
-    ]);
+    $destination = NotificationDestination::factory()->channel('slackWebhook', ['url' => $webhookUrl])->create(['locale' => 'en']);
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $destination->id,
         'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 

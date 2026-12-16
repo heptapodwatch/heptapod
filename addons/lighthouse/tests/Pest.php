@@ -13,12 +13,8 @@ use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
 use Heptapod\Models\Site;
 use Heptapod\Testing\ClaimedRun;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
-use Tests\TestCase;
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in(__DIR__.'/Feature');
 
 /** @param array<string, mixed> $config */
 function lighthouseCheck(array $config = []): Check

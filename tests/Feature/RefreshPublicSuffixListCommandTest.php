@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
 use Heptapod\Contracts\Http\FetchRequest;
@@ -12,6 +13,7 @@ use Heptapod\Testing\FakeOutboundHttp;
 use Illuminate\Filesystem\Filesystem;
 
 beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
     $this->pslResources = sys_get_temp_dir().'/heptapod-psl-'.bin2hex(random_bytes(8)).'/resources';
     mkdir($this->pslResources, 0777, true);
     file_put_contents($this->pslResources.'/public_suffix_list.dat', 'original list');

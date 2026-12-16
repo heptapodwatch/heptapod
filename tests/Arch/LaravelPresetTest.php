@@ -187,9 +187,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
         ->toOnlyBeUsedIn(['Heptapod\Http', 'Heptapod\Providers']),
 
     expect('Heptapod\Http\Controllers')
-        ->not->toHavePublicMethodsBesides(ResourceControllerMethods)
-        // Each drift class keeps its exact extra methods in ArchDrift and is checked by the rule below.
-        ->ignoring(array_keys(ArchDrift::NonResourceControllerMethods)),
+        ->not->toHavePublicMethodsBesides(ResourceControllerMethods),
 
     expect([
         'dd',
@@ -212,9 +210,3 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
 ]);
 
 arch()->preset()->heptapodLaravel();
-
-foreach (ArchDrift::NonResourceControllerMethods as $controller => $extra) {
-    arch('drift controller '.class_basename($controller).' adds only its listed non-resource methods')
-        ->expect($controller)
-        ->not->toHavePublicMethodsBesides([...ResourceControllerMethods, ...$extra]);
-}

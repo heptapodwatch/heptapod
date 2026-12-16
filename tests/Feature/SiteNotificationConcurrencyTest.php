@@ -10,7 +10,7 @@ use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Tests\Support\RaceProcess;
 
 it('serializes two digest ticks on the same slot', function (string $scenario): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-05T00:30:00Z'));
@@ -35,9 +35,6 @@ it('serializes two digest ticks on the same slot', function (string $scenario): 
     $locked = true;
     DB::commit();
     $script = <<<'PHP'
-        require 'vendor/autoload.php';
-        $app = require 'bootstrap/app.php';
-        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
         Carbon\CarbonImmutable::setTestNow('2026-10-05T08:00:00Z');
         Illuminate\Support\Facades\DB::statement("SET application_name = '".getenv('NOTIFY_CONNECTION')."'");
         app(Heptapod\Actions\EmitNotificationDigests::class)();
@@ -46,21 +43,10 @@ it('serializes two digest ticks on the same slot', function (string $scenario): 
     $processes = [];
     try {
         foreach (['first', 'second'] as $index) {
-            $process = new Process([PHP_BINARY, '-r', $script], base_path(), [
-                'APP_ENV' => 'testing', 'DB_DATABASE' => config('database.connections.pgsql.database'), 'DB_URL' => '',
-                'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'NOTIFY_CONNECTION' => $name.'_'.$index,
-            ], timeout: 30);
+            $process = RaceProcess::php($script, ['NOTIFY_CONNECTION' => $name.'_'.$index]);
             $process->start();
             $processes[] = $process;
-            $deadline = hrtime(true) + 20_000_000_000;
-            do {
-                $wait = DB::scalar("SELECT wait_event FROM pg_stat_activity WHERE application_name = ? AND wait_event_type = 'Lock'", [$name.'_'.$index]);
-                if ($wait !== null) {
-                    break;
-                }
-                usleep(10000);
-            } while (hrtime(true) < $deadline && $process->isRunning());
-            expect($wait)->not->toBeNull($process->getOutput().$process->getErrorOutput());
+            expect(RaceProcess::await(fn (): bool => RaceProcess::waitsOnLock($name.'_'.$index), $process))->toBeTrue(RaceProcess::output($process));
         }
         DB::select('SELECT pg_advisory_unlock(?)', [$gate]);
         $locked = false;

@@ -9,7 +9,6 @@ use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\EmitNotificationDigests;
 use Heptapod\Actions\EnsureAccountChannel;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryResult;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\NotificationCategory;
@@ -43,8 +42,7 @@ function archiveClientChannel(): NotificationDestination
 {
     $client = Event::factory()->create()->client_id;
 
-    return NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client, 'locale' => null,
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'client@example.test'])]);
+    return NotificationDestination::factory()->channel('mail', ['email' => 'client@example.test'])->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $client, 'locale' => null]);
 }
 
 it('suppresses queued work, ends digest recurrence and keeps history when a channel is archived', function (string $kind): void {

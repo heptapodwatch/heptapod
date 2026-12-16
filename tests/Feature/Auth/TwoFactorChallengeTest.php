@@ -11,10 +11,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use PragmaRX\Google2FA\Google2FA;
 
-beforeEach(function (): void {
-    $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
-});
-
 test('two factor challenge redirects to login when not authenticated', function (): void {
     $response = $this->get(route('two-factor.login'));
 

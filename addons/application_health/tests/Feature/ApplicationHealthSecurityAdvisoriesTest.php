@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Models\Check;
@@ -196,8 +195,7 @@ it('names the advisories in the alert mail as code in HTML and as plain names in
         $payload['finishedAt'] = time();
         runAdvisories($check, $payload);
     }
-    $channel = NotificationDestination::factory()->create(['channel' => 'mail', 'locale' => 'en',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'ops@example.test'])]);
+    $channel = NotificationDestination::factory()->channel('mail', ['email' => 'ops@example.test'])->create(['locale' => 'en']);
     $event = Event::query()->where('check_id', $check->id)->where('type', 'incident.opened')->sole();
     $delivery = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
 

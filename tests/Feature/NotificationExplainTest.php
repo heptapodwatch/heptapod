@@ -10,7 +10,6 @@ use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\Notifications\ChannelRegistry;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Enums\NotificationCategory;
@@ -269,9 +268,8 @@ it('masks other recipients addresses for Members and hides checks they cannot se
     $this->actingAs($member);
 
     // A client contact migrated without a name is labelled with its address (migration 2026_10_30_000003).
-    $contact = NotificationDestination::factory()->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $check->site->client_id,
-        'locale' => null, 'label' => 'contact@client.test',
-        'config' => app(ChannelRegistry::class)->get('mail')->configSchema()->validateConfig(['email' => 'contact@client.test'])]);
+    $contact = NotificationDestination::factory()->channel('mail', ['email' => 'contact@client.test'])->create(['recipient_kind' => RecipientKind::Client, 'client_id' => $check->site->client_id,
+        'locale' => null, 'label' => 'contact@client.test']);
 
     $response = $this->getJson(route('notifications.explain', ['check_id' => $check->id, 'category' => 'expiring', 'at' => '2026-10-28T10:00:00+00:00']))->assertOk();
     $rows = collect($response->json('recipients'))->keyBy('channel_id');

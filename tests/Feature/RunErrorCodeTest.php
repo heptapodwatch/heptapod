@@ -20,6 +20,10 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\Recording\RecordableRun;
 use Tests\Support\Recording\ResultRecorder;
 
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-10-05T12:00:00Z'));
+});
+
 // Rows before the engine's error codes stored a PHP class name as `error.class`; both forms must read the same.
 
 it('shows a result that failed its validation as an invalid result, from its code and from a legacy class', function (string $error): void {

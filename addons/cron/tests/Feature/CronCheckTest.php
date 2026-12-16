@@ -24,8 +24,6 @@ use Illuminate\Validation\ValidationException;
 use OhDear\PhpSdk\Dto\CronCheckDefinition;
 use Tests\Support\Recording\Staging\CronStaging;
 
-require_once __DIR__.'/../Pest.php';
-
 function cronPilotContext(Check $check, int $runId = 101, ?string $claimToken = null): CheckContext
 {
     return new CheckContext(

@@ -6,15 +6,6 @@ use Illuminate\Notifications\Notification;
 use Tests\Arch\ArchDrift;
 
 // The drift lists may only shrink: an entry whose call or method is gone must be deleted with the fix.
-test('every controller dispatch drift entry still matches a call', function (): void {
-    foreach (ArchDrift::ControllerDispatch as $entry) {
-        $calls = ArchDrift::calls(dirname(__DIR__, 2).'/'.$entry['file'], [$entry['call']], false);
-        expect(array_any($calls, static fn (array $call): bool => $call['method'] === $entry['method']))
-            ->toBeTrue("Stale arch-drift entry {$entry['file']} {$entry['method']}() {$entry['call']}: remove it from ArchDrift::ControllerDispatch.");
-    }
-    expect(ArchDrift::ControllerDispatch)->toBeArray();
-});
-
 test('every controller write drift entry still matches a call', function (array $entry): void {
     $calls = ArchDrift::calls(dirname(__DIR__, 2).'/'.$entry['file'], [$entry['call']], true);
 
@@ -27,18 +18,6 @@ test('every read snapshot transaction allowance still matches its exact call', f
     $calls = ArchDrift::calls(dirname(__DIR__, 2).'/'.$entry['file'], ['transaction'], true);
     expect(array_any($calls, static fn (array $call): bool => $call['method'] === $entry['method']))->toBeTrue();
 })->with(array_map(static fn (array $entry): array => [$entry], ArchDrift::ReadSnapshotTransactions));
-
-test('every non-resource controller drift entry still declares its public methods', function (): void {
-    foreach (ArchDrift::NonResourceControllerMethods as $controller => $methods) {
-        $public = array_map(static fn (ReflectionMethod $method): string => $method->getName(),
-            new ReflectionClass($controller)->getMethods(ReflectionMethod::IS_PUBLIC));
-        foreach ($methods as $method) {
-            expect(in_array($method, $public, true))
-                ->toBeTrue("Stale arch-drift entry {$controller} {$method}(): remove it from ArchDrift::NonResourceControllerMethods.");
-        }
-    }
-    expect(ArchDrift::NonResourceControllerMethods)->toBeArray();
-});
 
 test('every class drift entry still violates the rule it is listed for', function (string $class, string $rule): void {
     $reflection = new ReflectionClass($class);
