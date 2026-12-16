@@ -195,8 +195,6 @@ dc exec -T app php artisan backup:run --no-interaction --disable-notifications -
 mkdir "$upgrade_root/scripts"
 cp scripts/upgrade.sh scripts/rollback.sh scripts/check-disk.sh scripts/lifecycle-lock.sh scripts/release-image.sh scripts/image-reference.sh scripts/retain-diagnostics.sh scripts/diagnostics-filter.jq scripts/upgrade-backup-retention.sh scripts/upgrade-backup-retention.php scripts/worker-memory-preflight.sh "$upgrade_root/scripts/"
 cp "$envfile" "$upgrade_root/.env.prod"
-# A release before the engine ran every check listed its types; the upgrade removes exactly that line.
-printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' >> "$upgrade_root/.env.prod"
 # scripts/image-reference.sh reads the published-image defaults from the checkout's compose.prod.yaml; the preflight the
 # release defaults from .env.prod.example.
 cp compose.prod.yaml .env.prod.example "$upgrade_root/"
@@ -242,11 +240,10 @@ dc run --rm --no-deps -e HEPTAPOD_ROLE=web worker php -r 'require "vendor/autolo
 wait "$lock_pid"
 if ! wait "$upgrade_pid"; then cat "$upgrade_root/upgrade.log" >&2; exit 1; fi
 cat "$upgrade_root/upgrade.log"
-# Besides the pin, the upgrade only removes the former engine list, with one line.
+# Besides the pin, the upgrade leaves .env.prod as it was.
 grep -v '^APP_IMAGE=' "$envfile" > "$upgrade_root/before-unmanaged.env"
 grep -Ev "^APP_IMAGE=|^$" "$upgrade_root/.env.prod" > "$upgrade_root/after-unmanaged.env"
 cmp "$upgrade_root/before-unmanaged.env" "$upgrade_root/after-unmanaged.env"
-[ "$(grep -cx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' "$upgrade_root/upgrade.log")" = 1 ]
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' "$upgrade_root/.env.prod"
 grep -q 'media objects are NOT in the backup' "$upgrade_root/upgrade.log"
 dc exec -T app sh -ec 'find /backups -type f -name "pre-upgrade-*.zip" | grep -q .'
@@ -267,7 +264,7 @@ for attempt in $(seq 1 30); do
 done
 [ "$advertised" = "$engine_types" ] || { echo "Engine advertises '$advertised', expected '$engine_types'" >&2; exit 1; }
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=dispatcher)" ]
-echo 'PASS: an upgrade removes the former engine list; the worker runs no check pool, no dispatcher container exists, and the engine heartbeats every check type'
+echo 'PASS: the worker runs no check pool, no dispatcher container exists, and the engine heartbeats every check type'
 # Read authoritative charges with one small helper, without RSS sampling overhead.
 # Report-only: memory.peak already holds each cgroup's maximum since boot, so one read
 # after the upgrade covers the boot, probe and upgrade load without a timed sampling loop.

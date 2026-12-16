@@ -39,6 +39,7 @@ Git checkouts: run git fetch --tags && git checkout TAG first; HEAD selects the
 release. --build makes a source build of the checkout instead.
 
 --resume finishes the recorded interrupted upgrade without preparing it again.
+Upgrades start from v0.38.0 or later; an older install upgrades to v0.42.0 first.
 Requires Docker Compose v5, flock, jq and Linux coreutils sync; bundle
 downloads also need curl and tar.
 HELP
@@ -150,6 +151,94 @@ if [ "$bundle_install" = true ] && [ "$resume" = false ] && [ -z "$staged_revisi
     export HEPTAPOD_LIFECYCLE_LOCK_FD=9
     exec "$PWD/releases/$target_tag/scripts/upgrade.sh" --staged "$bundle_revision"
 fi
+# A staged run of a bundle install: current names this release, swapped by the previous release's upgrade.sh or by an
+# earlier run of this one. Until this run changes anything, every exit points current back at the deployed release, so
+# that release's own scripts run next (for example ./scripts/upgrade.sh --to v0.42.0). The previous release's script
+# does not record what current named before; the deployed release is the one .heptapod/upgrade/deployed-release names,
+# or, before a first bundle upgrade committed, the one whose REVISION the pinned app image carries.
+bundle_swap_pending=false
+deployed_bundle_release() {
+    deployed_tag=$(cat "$state/deployed-release" 2>/dev/null || true)
+    if printf '%s\n' "$deployed_tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' && [ "$deployed_tag" != "${release_dir##*/}" ] && [ -f "releases/$deployed_tag/MANIFEST" ]; then
+        printf '%s\n' "$deployed_tag"
+        return 0
+    fi
+    deployed_image=$(env_prod_value APP_IMAGE 2>/dev/null || true)
+    [ -n "$deployed_image" ] || return 0
+    deployed_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$deployed_image" 2>/dev/null || true)
+    [ -n "$deployed_revision" ] || return 0
+    deployed_matches=
+    for revision_file in releases/v*/REVISION; do
+        deployed_tag=${revision_file#releases/}
+        deployed_tag=${deployed_tag%/REVISION}
+        if [ "$deployed_tag" != "${release_dir##*/}" ] && [ -f "releases/$deployed_tag/MANIFEST" ] && [ "$(cat "$revision_file")" = "$deployed_revision" ]; then
+            deployed_matches="$deployed_matches $deployed_tag"
+        fi
+    done
+    # Two releases of one revision leave the choice open: no revert.
+    # shellcheck disable=SC2086 # one tag per word
+    [ "$(set -- $deployed_matches; echo "$#")" != 1 ] || printf '%s\n' "${deployed_matches# }"
+}
+revert_bundle_swap() {
+    bundle_swap_pending=false
+    revert_tag=$(deployed_bundle_release)
+    if [ -n "$revert_tag" ] && link_release_entries "releases/$revert_tag" && swap_current "$revert_tag" && [ "$(readlink current)" = "releases/$revert_tag" ]; then
+        echo "Nothing was changed: current points at releases/$revert_tag, the deployed release, again; the unpacked releases/${release_dir##*/} stays." >&2
+    else
+        echo "WARNING: current points at $(readlink current || echo 'an unreadable link'), not at the deployed release${revert_tag:+ releases/$revert_tag}; the running stack is unchanged. Point it back with ln -sfn releases/<deployed tag> current, then run the command again: https://heptapod.watch/docs/running-it/updating/" >&2
+    fi
+}
+if [ "$bundle_install" = true ] && [ -n "$staged_revision" ]; then
+    bundle_swap_pending=true
+    trap 'status=$?; trap - EXIT; [ "$status" = 0 ] || [ "$bundle_swap_pending" != true ] || revert_bundle_swap; exit "$status"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+fi
+# Upgrades start from v0.38.0, the first release whose engine runs every check; older installs step through v0.42.0,
+# the last release that upgrades from any older one. The installed release is the version the old stack reports: the
+# HEPTAPOD_VERSION pin in .env.prod, else the version label of its pinned app image, else, in a Git checkout, the
+# release tag below that image's revision. A resume continues an upgrade that already passed this check.
+upgrade_floor=v0.38.0
+upgrade_stepping_stone=v0.42.0
+# Prints vX.Y.Z for a release version with or without v, also as git describe output (-N-gSHA, -dirty); else nothing.
+release_of_version() {
+    printf '%s\n' "$1" | sed -En 's/^v?([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$/v\1/p'
+}
+if [ "$resume" = false ]; then
+    [ -f .env.prod ] || { echo "Missing $PWD/.env.prod; upgrades need an installed instance. See https://heptapod.watch/docs/running-it/updating/" >&2; exit 1; }
+    for key in HEPTAPOD_VERSION APP_IMAGE; do
+        env_prod_value "$key" > /dev/null || { echo "Ambiguous $key in .env.prod; find its assignments with grep -n $key .env.prod and keep one. See https://heptapod.watch/docs/running-it/configuration/" >&2; exit 1; }
+    done
+    source_version=$(env_prod_value HEPTAPOD_VERSION)
+    source_release=$(release_of_version "$source_version")
+    source_image=$(env_prod_value APP_IMAGE)
+    if [ -z "$source_release" ] && [ -n "$source_image" ]; then
+        source_version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$source_image" || true)
+        source_release=$(release_of_version "$source_version")
+        if [ -z "$source_release" ] && [ "$bundle_install" = false ]; then
+            source_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$source_image" || true)
+            if [ -n "$source_revision" ]; then
+                source_release=$(release_of_version "$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' "$source_revision" 2>/dev/null || true)")
+            fi
+        fi
+    fi
+    # A bundle install's refusal reports through revert_bundle_swap whether current is back on the deployed release.
+    if [ "$bundle_install" = true ]; then
+        step_command="./scripts/upgrade.sh --to $upgrade_stepping_stone"
+        unchanged=
+    else
+        step_command="git fetch --tags && git checkout $upgrade_stepping_stone && ./scripts/upgrade.sh"
+        unchanged=' Nothing was changed.'
+    fi
+    if [ -z "$source_release" ]; then
+        echo "Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image ${source_image:-(none pinned in .env.prod)} reports ${source_version:-no version}. This release upgrades from $upgrade_floor or later.$unchanged On a Git checkout, run git fetch --tags and run this again. If the installed release is older than $upgrade_floor, upgrade to $upgrade_stepping_stone first: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
+        exit 1
+    fi
+    if release_tag_older "$source_release" "$upgrade_floor"; then
+        echo "Installed release $source_release is older than $upgrade_floor, the oldest release this one upgrades from.$unchanged Upgrade to $upgrade_stepping_stone first, then run this again: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
+        exit 1
+    fi
+fi
 if [ "$resume" = true ]; then
     COMPOSE_PROJECT_NAME=$(cat "$previous/project")
     export COMPOSE_PROJECT_NAME
@@ -213,15 +302,23 @@ done
 case "$profiles" in
     *'*'*) echo 'Wildcard COMPOSE_PROFILES is not supported; select browser or disabled explicitly.' >&2; exit 1 ;;
 esac
+valid=false
+case ",$profiles," in
+    *,browser,*) [ "$browser" != true ] || valid=true ;;
+    *) [ "$browser" != false ] || valid=true ;;
+esac
+if [ "$browser_mentions" != 1 ] || [ "$profile_mentions" != 1 ] || [ "$valid" != true ]; then
+    echo 'Inconsistent browser configuration: set HEPTAPOD_BROWSER_ENABLED=true with browser in COMPOSE_PROFILES, or false without browser. Configure both keys in .env.prod.' >&2
+    exit 1
+fi
 # shellcheck source=scripts/check-disk.sh
 . "$release_dir/scripts/check-disk.sh"
 # Published release images already in the local store (pulled beforehand, or by a refused earlier run) need no pull
-# space: only the backup share and the database copies are reserved. A legacy install without browser keys runs Lighthouse.
+# space: only the backup share and the database copies are reserved.
 disk_minimum_kb=12582912
 if [ "$build" = false ] && [ "$resume" = false ]; then
     release_checkout "$staged_revision"
-    if [ "$browser" = false ]; then disk_browser=false; else disk_browser=true; fi
-    if release_images_present "$disk_browser"; then
+    if release_images_present "$browser"; then
         disk_minimum_kb=6291456
         required_kb=$disk_minimum_kb
         echo "Disk preflight: the release images for $release_sha are already present locally; reserving 6 GiB backup headroom plus 2 x the database size, no image pull space."
@@ -230,34 +327,6 @@ if [ "$build" = false ] && [ "$resume" = false ]; then
     fi
 fi
 if [ "$resume" = false ]; then require_deployment_disk "$required_kb" "$disk_minimum_kb"; fi
-# Releases up to v0.26.0 read HORIZON_MEMORY_LIMIT. Only one plain assignment of one of the two cap keys carries over
-# unambiguously; refuse anything else before .env.prod changes.
-cap_assignments() { grep -cE "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" .env.prod || [ "$?" = 1 ]; }
-cap_lines=$(($(cap_assignments HORIZON_MEMORY_LIMIT) + $(cap_assignments WORKER_MEMORY_LIMIT)))
-plain_cap_lines=$(grep -cE '^(HORIZON|WORKER)_MEMORY_LIMIT=' .env.prod || [ "$?" = 1 ])
-if [ "$cap_lines" -gt 1 ] || [ "$plain_cap_lines" != "$cap_lines" ]; then
-    echo 'Ambiguous worker memory cap in .env.prod: keep a single WORKER_MEMORY_LIMIT=<size> line (no export, no HORIZON_MEMORY_LIMIT), then run the upgrade again.' >&2
-    exit 1
-fi
-if [ "$browser_mentions" = 0 ] && [ "$profile_mentions" = 0 ]; then
-    # Legacy installations always ran Lighthouse. Preserve that behavior explicitly.
-    umask 077
-    chmod 600 .env.prod
-    printf '\nHEPTAPOD_BROWSER_ENABLED=true\nCOMPOSE_PROFILES=browser\n' >> .env.prod
-    browser=true
-else
-    valid=false
-    case ",$profiles," in
-        *,browser,*) [ "$browser" != true ] || valid=true ;;
-        *) [ "$browser" != false ] || valid=true ;;
-    esac
-    if [ "$browser_mentions" != 1 ] || [ "$profile_mentions" != 1 ] || [ "$valid" != true ]; then
-        echo 'Inconsistent browser configuration: set HEPTAPOD_BROWSER_ENABLED=true with browser in COMPOSE_PROFILES, or false without browser. Configure both keys in .env.prod.' >&2
-        exit 1
-    fi
-fi
-# Validate the old dotenv before changing it; legacy installs have no Reverb credentials.
-missing_reverb_keys=
 for key in REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET; do
     value=$(printf '%s\n' "$resolved" | sed -n "s/^$key=//p")
     file_value=$(printf '%s\n' "$file_resolved" | sed -n "s/^$key=//p")
@@ -267,38 +336,23 @@ for key in REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET; do
         exit 1
     fi
     if [ -z "$file_value" ]; then
-        if [ "$mentions" -ne 0 ]; then
-            echo "Compose resolves $key empty but .env.prod mentions it; remove the definition to generate a value" >&2
-            exit 1
-        fi
-        missing_reverb_keys="$missing_reverb_keys $key"
+        echo "Missing $key in .env.prod; rerun ./scripts/install.sh with your original flags to generate it, then run the upgrade again." >&2
+        exit 1
     fi
 done
-if [ -n "$missing_reverb_keys" ]; then
-    command -v openssl >/dev/null
-    umask 077
-    chmod 600 .env.prod
-    for key in $missing_reverb_keys; do
-        printf '\n%s=%s\n' "$key" "$(openssl rand -hex 32)" >> .env.prod
-    done
-fi
 # The EXIT handler resumes only while no candidate code has touched persistent data.
 upgrade_exit() {
     status=$?
     trap - EXIT
     [ "$status" -ne 0 ] || return 0
+    [ "$bundle_swap_pending" != true ] || revert_bundle_swap
     case "$phase" in
         recorded|candidate-ready)
-            # The engine list removal may have rewritten .env.prod after the snapshot; the old stack keeps its own values.
-            if ! cmp -s "$previous/.env.prod" .env.prod; then
-                cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod ||
-                    echo "WARNING: could not restore .env.prod; copy $previous/.env.prod back before the next start." >&2
-            fi
             rm -f "$state/phase"
             echo 'Upgrade aborted before maintenance; old stack untouched.' >&2 ;;
         freezing|frozen|pinned)
             if cp "$previous/.env.prod" .env.prod.recovery && chmod 600 .env.prod.recovery && mv .env.prod.recovery .env.prod && sync .env.prod && sync . &&
-                resume_workers && dc start scheduler && resume_legacy_dispatcher && resume_engine && write_phase resumed && dc exec -T app php artisan up; then
+                dc start worker scheduler engine && write_phase resumed && dc exec -T app php artisan up; then
                 rm -f "$state/phase"
                 echo 'Upgrade aborted before any data change; old version resumed.' >&2
             else
@@ -320,22 +374,7 @@ upgrade_exit() {
 trap upgrade_exit EXIT
 # The engine is a writer too: it claims and records checks until it stops.
 stop_writers() {
-    dc stop worker scheduler engine && stop_legacy_worker "$(cat "$previous/project")" && stop_legacy_dispatcher "$(cat "$previous/project")"
-}
-# Restarts the PHP dispatcher of a release before the engine ran every check; the swap's orphan removal deletes it.
-resume_legacy_dispatcher() {
-    legacy_containers=$(legacy_service_containers "$(cat "$previous/project")" dispatcher) || return 1
-    for legacy_container in $legacy_containers; do docker start "$legacy_container" || return 1; done
-}
-# Restarts the old engine only where the old stack ran one; releases before the engine have none.
-resume_engine() {
-    [ "$(cat "$previous/engine")" != true ] || dc start engine
-}
-# Restarts what stop_writers stopped: the legacy horizon service container(s) of a release before the rename, or worker.
-resume_workers() {
-    legacy_containers=$(legacy_worker_containers "$(cat "$previous/project")" service) || return 1
-    [ -n "$legacy_containers" ] || { dc start worker; return; }
-    for legacy_container in $legacy_containers; do docker start "$legacy_container" || return 1; done
+    dc stop worker scheduler engine
 }
 # Deployment readiness of the new workers: every supervised process RUNNING, i.e. past startsecs. The container
 # healthcheck also accepts STARTING (a worker restarts after each memory or timeout exit), which would let a
@@ -424,6 +463,8 @@ capture_diagnostics() {
     fi
 }
 if [ "$resume" = false ]; then
+    # The first change: from here on current stays on this release, whose scripts own the recorded state.
+    bundle_swap_pending=false
     guard_preparation_container "$state" "$PWD/scripts/upgrade.sh" --resume
     release_checkout "$staged_revision"
     # Replace the last completed generation only while holding the host lock.
@@ -456,26 +497,8 @@ if [ "$resume" = false ]; then
         docker tag "$old_lighthouse" "$rollback_repository/lighthouse:previous"
         printf '%s\n' "$old_lighthouse" > "$previous/lighthouse-image"
     fi
-    # Releases before the worker rename read HORIZON_MEMORY_LIMIT. Carry the cap they ran with over once, before the
-    # snapshot: a rollback runs the old image with this release's Compose model, which reads WORKER_MEMORY_LIMIT.
-    # An empty or missing value meant their 1990m default; empty here would mean this release's lower default.
-    legacy_containers=$(legacy_worker_containers "$project")
-    if grep -q '^HORIZON_MEMORY_LIMIT=' .env.prod; then
-        case "$(sed -n 's/^HORIZON_MEMORY_LIMIT=//p' .env.prod)" in
-            ''|'""'|"''") sed -i 's/^HORIZON_MEMORY_LIMIT=.*$/WORKER_MEMORY_LIMIT=1990m/' .env.prod ;;
-            *) sed -i 's/^HORIZON_MEMORY_LIMIT=/WORKER_MEMORY_LIMIT=/' .env.prod ;;
-        esac
-        sync .env.prod
-        echo "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: $(grep '^WORKER_MEMORY_LIMIT=' .env.prod)"
-    elif [ -z "$(sed -n 's/^WORKER_MEMORY_LIMIT=//p' .env.prod | tr -d "\"'")" ] && [ -n "$legacy_containers" ]; then
-        sed -i '/^WORKER_MEMORY_LIMIT=/d' .env.prod
-        printf '\nWORKER_MEMORY_LIMIT=1990m\n' >> .env.prod
-        sync .env.prod
-        echo 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.'
-    fi
     cp .env.prod "$previous/.env.prod"
     printf '%s\n' "$browser" > "$previous/browser"
-    if [ -n "$(dc ps -q engine)" ]; then echo true; else echo false; fi > "$previous/engine"
     printf '%s\n' "$release_sha" > "$previous/checkout-sha"
     dc exec -T postgres sh -ec 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select count(*)||'"'"':'"'"'||coalesce(max(id),0) from migrations"' > "$previous/migrations"
     : > "$previous/compose.files"
@@ -491,13 +514,6 @@ if [ "$resume" = false ]; then
     # Only recording a new generation may retire an earlier acceptance boundary.
     rm -f "$state/release-intent"
     write_phase recorded
-    # After the snapshot: an abort before maintenance and rollback.sh restore the pre-upgrade .env.prod, whose engine
-    # list the previous release reads. This release's engine runs every check type and reads no list.
-    if [ "$(cap_assignments HEPTAPOD_RUST_ENGINE_CHECK_TYPES)" != 0 ]; then
-        sed -i -E '/^[[:space:]]*(export[[:space:]]+)?HEPTAPOD_RUST_ENGINE_CHECK_TYPES[[:space:]]*=/d' .env.prod
-        sync .env.prod
-        echo 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.'
-    fi
     if [ "$build" = true ]; then
         release_version=
         candidate_app="$local_repository/app:$release_sha"
@@ -577,28 +593,6 @@ if [ "$browser" = true ]; then
     dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis lighthouse lighthouse-proxy
 else
     dc up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis
-fi
-# Horizon's job index and supervisor records outlive the package; nothing writes them since the old app and worker
-# are gone. Leftover keys only cost Redis memory, so a failed cleanup warns instead of failing the upgrade.
-# The scan runs inside Redis: key names such as Horizon's closure metrics contain spaces.
-horizon_cleanup='local cursor, removed = "0", 0
-repeat
-    local page = redis.call("SCAN", cursor, "MATCH", ARGV[1], "COUNT", 1000)
-    cursor = page[1]
-    for _, key in ipairs(page[2]) do removed = removed + redis.call("UNLINK", key) end
-until cursor == "0"
-return removed'
-# Horizon used the default Redis connection (REDIS_DB) with HORIZON_PREFIX; a REDIS_URL may point elsewhere.
-horizon_prefix=$(printf '%s\n' "$resolved" | sed -n 's/^HORIZON_PREFIX=//p')
-horizon_prefix=${horizon_prefix:-heptapod_horizon:}
-redis_db=$(printf '%s\n' "$resolved" | sed -n 's/^REDIS_DB=//p')
-redis_db=${redis_db:-0}
-if [ -n "$(printf '%s\n' "$resolved" | sed -n 's/^REDIS_URL=//p')" ] || ! printf '%s' "$redis_db" | grep -Eqx '[0-9]+' || ! printf '%s' "$horizon_prefix" | grep -Eqx '[A-Za-z0-9_:.-]+'; then
-    echo "WARNING: Horizon Redis cleanup skipped: REDIS_URL is set, or REDIS_DB or HORIZON_PREFIX is not a plain value. Delete the keys starting with the old HORIZON_PREFIX (default heptapod_horizon:) yourself; they are unused." >&2
-elif removed_keys=$(dc exec -T redis redis-cli -n "$redis_db" eval "$horizon_cleanup" 0 "$horizon_prefix*") && [ -n "$removed_keys" ] && [ -z "$(printf '%s' "$removed_keys" | tr -d '0-9')" ]; then
-    echo "Removed $removed_keys Horizon Redis keys."
-else
-    echo "WARNING: could not remove the Horizon Redis keys ($horizon_prefix* in Redis DB $redis_db); they are unused and only take memory." >&2
 fi
 write_phase starting-writers
 dc up -d --wait --wait-timeout 300 worker scheduler engine

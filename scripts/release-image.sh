@@ -83,30 +83,52 @@ publish_release_dir() {
     printf '%s\n' "$bundle_revision" | grep -Eq '^[a-f0-9]{40}$' || { echo "heptapod-$2.tar.gz has no valid REVISION. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
     [ "$(cat "$1/RELEASE")" = "$2" ] || { echo "heptapod-$2.tar.gz has no RELEASE file for $2. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
     validate_bundle_manifest "$1" || { echo "heptapod-$2.tar.gz does not match its MANIFEST. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
-    for release_entry in $(release_entries "$1"); do
-        if [ -e "$release_entry" ] || [ -L "$release_entry" ]; then
-            if ! [ -L "$release_entry" ] || ! owned_by_us "$release_entry" || [ "$(readlink "$release_entry")" != "current/$release_entry" ]; then
-                echo "Refusing $PWD/$release_entry: expected a symlink to current/$release_entry owned by root or you. current is unchanged. Inspect it with ls -ld -- $(shell_quote "$PWD/$release_entry") and restore the expected link before rerunning: https://heptapod.watch/docs/running-it/updating/" >&2
-                exit 1
-            fi
-        else
-            ln -s "current/$release_entry" "$release_entry"
-        fi
-    done
+    link_release_entries "$1" || exit 1
     # The unpacked files are durable before the rename publishes them.
     sync
     mv -T "$1" "releases/$2"
-    rm -f .current.tmp
-    ln -s "releases/$2" .current.tmp
-    sync releases .
-    mv -T .current.tmp current
-    sync .
-    # Root symlinks of entries the new release no longer ships.
-    for release_link in * .[!.]*; do
-        if [ -L "$release_link" ] && [ "$(readlink "$release_link")" = "current/$release_link" ] && [ ! -e "$release_link" ]; then
-            rm "$release_link"
+    swap_current "$2" || exit 1
+}
+
+# Adds the root symlink current/<entry> for each top-level entry of the release folder $1 that has none yet. Refuses,
+# before it links any, when an entry exists as something else.
+link_release_entries() {
+    for release_entry in $(release_entries "$1"); do
+        if { [ -e "$release_entry" ] || [ -L "$release_entry" ]; } && { ! [ -L "$release_entry" ] || ! owned_by_us "$release_entry" || [ "$(readlink "$release_entry")" != "current/$release_entry" ]; }; then
+            echo "Refusing $PWD/$release_entry: expected a symlink to current/$release_entry owned by root or you. current is unchanged. Inspect it with ls -ld -- $(shell_quote "$PWD/$release_entry") and restore the expected link before rerunning: https://heptapod.watch/docs/running-it/updating/" >&2
+            return 1
         fi
     done
+    for release_entry in $(release_entries "$1"); do
+        if ! [ -e "$release_entry" ] && ! [ -L "$release_entry" ]; then ln -s "current/$release_entry" "$release_entry" || return 1; fi
+    done
+}
+
+# Points current at releases/$1, then removes the root symlinks of entries that release does not ship.
+swap_current() {
+    { rm -f .current.tmp && ln -s "releases/$1" .current.tmp && sync releases . && mv -T .current.tmp current && sync .; } || return 1
+    for release_link in * .[!.]*; do
+        if [ -L "$release_link" ] && [ "$(readlink "$release_link")" = "current/$release_link" ] && [ ! -e "$release_link" ]; then
+            rm "$release_link" || return 1
+        fi
+    done
+}
+
+# The value of key $1 in .env.prod from its one assignment, in any spelling Compose reads (export, spaces around = or
+# :, matching quotes); empty without one. Fails when .env.prod assigns it more than once.
+env_prod_value() {
+    awk -v key="$1" -v quote="'" '
+        BEGIN { pattern = "^[[:space:]]*(export[[:space:]]+)?" key "[[:space:]]*[=:][[:space:]]*" }
+        $0 ~ pattern {
+            count++
+            value = $0
+            sub(pattern, "", value)
+            sub(/[[:space:]]+$/, "", value)
+            first = substr(value, 1, 1)
+            if (length(value) >= 2 && (first == "\"" || first == quote) && substr(value, length(value)) == first) value = substr(value, 2, length(value) - 2)
+        }
+        END { if (count > 1) exit 1; print value }
+    ' .env.prod
 }
 
 # The bundle holds exactly the regular files its newline-terminated MANIFEST lists, REVISION last; no
