@@ -125,6 +125,8 @@ for invalid_backup in \
     expected_error=${invalid_remainder#*|}
     sed "s|^APP_NAME=.*|APP_NAME=\"$invalid_name\"|" "$root/.env.prod.example" > .env.prod
     printf '\nBACKUP_PATH="%s"\n' "$invalid_root" >> .env.prod
+    # A supported installed release, so the upgrade reaches the backup name check.
+    printf 'HEPTAPOD_VERSION=v0.38.0\n' >> .env.prod
     cp .env.prod reserved-before.env
     if ./scripts/install.sh --domain own.example.com > reserved-install.log 2>&1; then
         echo "Installer accepted unsafe daily destination: APP_NAME=$invalid_name BACKUP_PATH=$invalid_root" >&2; exit 1
@@ -203,34 +205,42 @@ cmp missing-reverb.env .env.prod
 [ ! -s docker-operations.log ]
 cp before.env .env.prod
 printf 'PASS: a missing Reverb credential refuses before any change\n'
-# case upgrade-floor: an install below v0.38.0, by its HEPTAPOD_VERSION pin or else its app image's version label, refuses
-# before any change and names the v0.42.0 step; without a determinable version it refuses as well.
-for source in 'pin:HEPTAPOD_VERSION=v0.37.1:v0.37.1' 'label::v0.37.9-4-gabc1234-dirty' 'unknown::sha-000000000001'; do
-    source_kind=${source%%:*}
-    source_rest=${source#*:}
-    { cat before.env; [ -z "${source_rest%%:*}" ] || printf '%s\n' "${source_rest%%:*}"; } > .env.prod
+# case upgrade-floor: the installed release comes from the HEPTAPOD_VERSION pin in any dotenv spelling, else from the
+# app image's version label. Below v0.38.0, unknown (also a pre-release) or pinned twice: refused before any change,
+# with no Docker call other than reading the image labels.
+for source in \
+    'HEPTAPOD_VERSION=v0.37.1|sha-000000000001|Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Nothing was changed. Upgrade to v0.42.0 first, then run this again: git fetch --tags && git checkout v0.42.0 && ./scripts/upgrade.sh. See https://heptapod.watch/docs/running-it/updating/' \
+    'HEPTAPOD_VERSION=v0.9.0|v9.9.0|Installed release v0.9.0 is older than v0.38.0' \
+    ' export HEPTAPOD_VERSION = "0.37.1" |v9.9.0|Installed release v0.37.1 is older than v0.38.0' \
+    '|v0.37.9-4-gabc1234-dirty|Installed release v0.37.9 is older than v0.38.0' \
+    "|sha-000000000001|Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image $(sed -n 's/^APP_IMAGE=//p' before.env) reports sha-000000000001. This release upgrades from v0.38.0 or later. Nothing was changed." \
+    'HEPTAPOD_VERSION=v0.38.0-rc.1|sha-000000000001|Cannot determine the installed release' \
+    'HEPTAPOD_VERSION=v0.41.0\nHEPTAPOD_VERSION=v0.37.0|v9.9.0|Ambiguous HEPTAPOD_VERSION in .env.prod'; do
+    source_line=${source%%|*}
+    source_rest=${source#*|}
+    # The pin is the test's own fixed string.
+    # shellcheck disable=SC2059
+    { cat before.env; [ -z "$source_line" ] || printf "$source_line\n"; } > .env.prod
     cp .env.prod floor-before.env
-    : > docker-operations.log
-    if STUB_IMAGE_VERSION=${source_rest#*:} env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1; then cat floor.log >&2; echo "Upgrade from $source accepted" >&2; exit 1; fi
-    case "$source_kind" in
-        pin) grep -Fqx 'Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Nothing was changed. Upgrade to v0.42.0 first, then run this again: git fetch --tags && git checkout v0.42.0 && ./scripts/upgrade.sh. See https://heptapod.watch/docs/running-it/updating/' floor.log ;;
-        label) grep -Fq 'Installed release v0.37.9 is older than v0.38.0' floor.log ;;
-        unknown) grep -Fq "Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image $(sed -n 's/^APP_IMAGE=//p' before.env) reports sha-000000000001." floor.log ;;
-    esac
+    : > all-operations.log
+    if STUB_IMAGE_VERSION=${source_rest%%|*} env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1; then cat floor.log >&2; echo "Upgrade from $source accepted" >&2; exit 1; fi
+    grep -Fq "${source_rest#*|}" floor.log || { cat floor.log >&2; exit 1; }
     cmp floor-before.env .env.prod
-    [ ! -s docker-operations.log ]
+    if grep -Ev ' \| image inspect --format \{\{index .Config.Labels "org.opencontainers.image.(version|revision)"\}\} ' all-operations.log; then echo 'Docker used before the floor refusal' >&2; exit 1; fi
     [ "$(cat "$lifecycle_state/phase")" = committed ]
 done
 cat floor.log
-# A supported source upgrades: the v0.38.0 pin, or the release tag below a main build's revision.
-{ cat before.env; printf 'HEPTAPOD_VERSION=v0.38.0\n'; } > .env.prod
-env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1 || { cat floor.log >&2; exit 1; }
-grep -q '^Upgrade committed.' floor.log
+# A supported source upgrades: a v0.38.0 or quoted 0.41.0 pin, or the release tag below a main build's revision.
+for pin in 'HEPTAPOD_VERSION=v0.38.0' "HEPTAPOD_VERSION='0.41.0'"; do
+    { cat before.env; printf '%s\n' "$pin"; } > .env.prod
+    env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1 || { cat floor.log >&2; exit 1; }
+    grep -q '^Upgrade committed.' floor.log
+done
 cp before.env .env.prod
 STUB_IMAGE_VERSION=sha-000000000001 STUB_SOURCE_TAG=v0.38.0 env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1 || { cat floor.log >&2; exit 1; }
 grep -q '^Upgrade committed.' floor.log
 cp before.env .env.prod
-printf 'PASS: an install below v0.38.0 or of unknown version refuses before any change and names v0.42.0; v0.38.0 upgrades\n'
+printf 'PASS: an install below v0.38.0, of unknown or pre-release version, or pinned twice refuses before any change and names v0.42.0; v0.38.0 and 0.41.0 upgrade\n'
 # end case
 # Legacy upgrade must fail before maintenance. Rerunning installation appends only the missing key.
 sed '/^COMPOSE_FILE=/d' before.env > .env.prod
@@ -770,33 +780,74 @@ grep -Fxq 'release-image.sh of v9.9.20 from v9.9.20' sourced.log
 awk '$3 != $5 { print "mixed generation: " $0; bad=1 } END { exit bad }' sourced.log
 [ "$(grep -c '^bundle upgrade.sh v9.9.8 --to v9.9.9$' reexec.log)" -ge 1 ]
 printf 'PASS: each run sources only its own release'"'"'s helpers; compose name, project directory, volumes and env_file stay the same across swaps\n'
-# case upgrade-floor-bundle: the installed v0.37.1 publishes v9.9.9 and points current at it; the floor refusal of
-# v9.9.9's own upgrade.sh points current back, so the install is unchanged except for the unpacked releases/v9.9.9.
+# case upgrade-floor-bundle: the installed v0.37.1 publishes v9.9.31, which drops LICENSE and docker and ships
+# NEW_ENTRY, and points current at it. Every refusal of v9.9.31's own upgrade.sh before its first change points current
+# back at the deployed release with every root link: the one deployed-release names, else the only release whose
+# REVISION the pinned app image carries. Only the unpacked releases/v9.9.31 stays.
 cp -pR releases/v9.9.41 releases/v0.37.1
 printf 'v0.37.1\n' > releases/v0.37.1/RELEASE
 ln -sfn releases/v0.37.1 current
+printf 'v0.37.1\n' > "$lifecycle_state/deployed-release"
 sed -i 's/^HEPTAPOD_VERSION=.*/HEPTAPOD_VERSION=v0.37.1/' .env.prod
 cp .env.prod floor-before.env
 cp "$lifecycle_state/phase" floor-phase.before
 root_links() { for entry in * .[!.]*; do [ ! -L "$entry" ] || printf '%s -> %s\n' "$entry" "$(readlink "$entry")"; done; }
 root_links > floor-links.before
-: > docker-operations.log
-if STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.9 > bundle-floor.log 2>&1; then cat bundle-floor.log >&2; exit 1; fi
+grep -Fxq 'LICENSE -> current/LICENSE' floor-links.before
+# floor_refused LOG [ENV...]: --to v9.9.31 is refused, and nothing but the unpacked release changed.
+no_compose() { if grep ' | compose ' all-operations.log; then echo 'Compose ran before the floor refusal' >&2; exit 1; fi; }
+floor_refused() {
+    floor_log=$1
+    shift
+    : > all-operations.log
+    if env "$@" STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.31 > "$floor_log" 2>&1; then cat "$floor_log" >&2; exit 1; fi
+    grep -Fq "Published v9.9.31 ($bundle_revision) as releases/v9.9.31; continuing with its upgrade.sh." "$floor_log"
+    grep -Fqx 'Nothing was changed: current points at releases/v0.37.1, the deployed release, again; the unpacked releases/v9.9.31 stays.' "$floor_log" || { cat "$floor_log" >&2; exit 1; }
+    root_links | cmp floor-links.before -
+    cmp floor-before.env .env.prod
+    cmp floor-phase.before "$lifecycle_state/phase"
+    [ "$(LC_ALL=C ls -A releases | tr '\n' ' ')" = 'v0.37.1 v9.9.31 v9.9.40 v9.9.41 ' ]
+}
+floor_refused bundle-floor.log
+no_compose
 cat bundle-floor.log
-grep -Fq "Published v9.9.9 ($bundle_revision) as releases/v9.9.9; continuing with its upgrade.sh." bundle-floor.log
-grep -Fqx 'Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Nothing was changed. Upgrade to v0.42.0 first, then run this again: ./scripts/upgrade.sh --to v0.42.0. See https://heptapod.watch/docs/running-it/updating/' bundle-floor.log
+grep -Fqx 'Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Upgrade to v0.42.0 first, then run this again: ./scripts/upgrade.sh --to v0.42.0. See https://heptapod.watch/docs/running-it/updating/' bundle-floor.log
+# Never upgraded since the install: no deployed-release, so the pinned image's revision names the release.
+rm "$lifecycle_state/deployed-release"
+printf '%040d\n' 2 > releases/v0.37.1/REVISION
+floor_refused bundle-floor-revision.log STUB_BAD_REVISION=true
+no_compose
+# A version the old stack does not report (bundles before the pin) is refused the same way.
+sed -i '/^HEPTAPOD_VERSION=/d' .env.prod
+cp .env.prod floor-before.env
+floor_refused bundle-floor-unknown.log STUB_BAD_REVISION=true STUB_IMAGE_VERSION=sha-000000000002
+no_compose
+grep -Fq 'Cannot determine the installed release' bundle-floor-unknown.log
+# Two releases carry the pinned revision: no revert, and the refusal says where current points instead.
+printf '%040d\n' 1 > releases/v0.37.1/REVISION
+if STUB_IMAGE_VERSION=sha-000000000001 STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.31 > bundle-floor-stranded.log 2>&1; then exit 1; fi
+cat bundle-floor-stranded.log
+grep -Fq 'WARNING: current points at releases/v9.9.31, not at the deployed release; the running stack is unchanged.' bundle-floor-stranded.log
+if grep -q 'Nothing was changed' bundle-floor-stranded.log; then echo 'A stranded current was reported as unchanged' >&2; exit 1; fi
+ln -sfn releases/v0.37.1 current
+ln -s current/LICENSE LICENSE
+ln -s current/docker docker
+rm NEW_ENTRY
 root_links | cmp floor-links.before -
-cmp floor-before.env .env.prod
-cmp floor-phase.before "$lifecycle_state/phase"
-[ ! -s docker-operations.log ]
-[ "$(LC_ALL=C ls -A releases | tr '\n' ' ')" = 'v0.37.1 v9.9.31 v9.9.40 v9.9.41 v9.9.9 ' ]
+# Any other refusal before the first change, here the disk preflight of a supported install, reverts as well.
+printf 'v0.37.1\n' > "$lifecycle_state/deployed-release"
+printf 'HEPTAPOD_VERSION=v0.42.0\n' >> .env.prod
+cp .env.prod floor-before.env
+floor_refused bundle-floor-disk.log STUB_FREE_KB=1
+grep -Fq 'Insufficient disk space on Docker data root' bundle-floor-disk.log
 # Once the install runs a supported release, the next run publishes over the left-over folder and upgrades.
-sed -i 's/^HEPTAPOD_VERSION=.*/HEPTAPOD_VERSION=v0.42.0/' .env.prod
-STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.9 > bundle-floor.log 2>&1 || { cat bundle-floor.log >&2; exit 1; }
-[ "$(readlink current)" = releases/v9.9.9 ]
+STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.31 > bundle-floor.log 2>&1 || { cat bundle-floor.log >&2; exit 1; }
+[ "$(readlink current)" = releases/v9.9.31 ]
+[ "$(readlink NEW_ENTRY)" = current/NEW_ENTRY ]
+[ ! -L LICENSE ]
 [ "$(cat "$lifecycle_state/phase")" = committed ]
 grep -q '^Upgrade committed.' bundle-floor.log
-printf 'PASS: a bundle install below v0.38.0 refuses in the new release, points current back to its release with every root link, changes nothing else, and a later supported run republishes the same release\n'
+printf 'PASS: a bundle refusal before the first change (version floor, unknown version, disk) points current back at the deployed release with every root link and changes nothing else; when that release is not known it says where current points; a later supported run republishes the release\n'
 # end case
 for entry in $(root_entries current); do rm "$entry"; done
 rm current compose.rc.before

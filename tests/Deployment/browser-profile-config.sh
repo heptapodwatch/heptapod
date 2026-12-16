@@ -27,10 +27,12 @@ cd "$fresh"
 trap 'rm -rf "$fresh"' EXIT HUP INT TERM
 # upgrade.sh runs only from a Git checkout or a release bundle.
 git init -q && git -c user.name=fixture -c user.email=fixture@example.test commit -q --allow-empty -m fixture
+# An upgrade needs a supported installed release (v0.38.0 or later) before it reads the rest of .env.prod.
+installed_version() { [ "$1" != upgrade ] || printf 'HEPTAPOD_VERSION=v0.38.0\n'; }
 for entry in upgrade install; do
     for enabled in false true; do
         for profiles in '*' 'browser,*' '*,disabled'; do
-            printf 'APP_URL=https://monitor.example.com\nSERVER_NAME=monitor.example.com\nDB_PASSWORD=original-password\nHEPTAPOD_BROWSER_ENABLED=%s\nCOMPOSE_PROFILES="%s"\nCOMPOSE_FILE=%s\n' "$enabled" "$profiles" "$COMPOSE_FILE" > .env.prod
+            { printf 'APP_URL=https://monitor.example.com\nSERVER_NAME=monitor.example.com\nDB_PASSWORD=original-password\nHEPTAPOD_BROWSER_ENABLED=%s\nCOMPOSE_PROFILES="%s"\nCOMPOSE_FILE=%s\n' "$enabled" "$profiles" "$COMPOSE_FILE"; installed_version "$entry"; } > .env.prod
             chmod 644 .env.prod
             cp .env.prod before.env
             rm -f daemon-boundary.log
@@ -64,7 +66,7 @@ for entry in upgrade install; do
         printf 'PASS: install wildcard shell override rejected before dotenv creation\n'
     else
         # A persisted Compose selection lets upgrade reach the wildcard guard before maintenance.
-        printf 'COMPOSE_FILE=%s\n' "$COMPOSE_FILE" > .env.prod
+        printf 'COMPOSE_FILE=%s\nHEPTAPOD_VERSION=v0.38.0\n' "$COMPOSE_FILE" > .env.prod
         cp .env.prod before.env
         rm -f daemon-boundary.log
         status=0
@@ -81,7 +83,7 @@ for entry in upgrade install; do
     for enabled in false true; do
         if [ "$enabled" = false ]; then profiles=disabled; conflicting=browser; else profiles=browser; conflicting=disabled; fi
         for selection in matching conflicting; do
-            printf 'APP_KEY=base64:b3JpZ2luYWw=\nDB_PASSWORD=original-password\nBACKUP_ARCHIVE_PASSWORD=original-password\nREVERB_APP_ID=original-id\nREVERB_APP_KEY=original-key\nREVERB_APP_SECRET=original-secret\nAPP_URL=https://monitor.example.com\nSERVER_NAME=monitor.example.com\nHEPTAPOD_BROWSER_ENABLED=%s\nCOMPOSE_PROFILES=%s\nCOMPOSE_FILE=%s\n' "$enabled" "$profiles" "$COMPOSE_FILE" > .env.prod
+            { printf 'APP_KEY=base64:b3JpZ2luYWw=\nDB_PASSWORD=original-password\nBACKUP_ARCHIVE_PASSWORD=original-password\nREVERB_APP_ID=original-id\nREVERB_APP_KEY=original-key\nREVERB_APP_SECRET=original-secret\nAPP_URL=https://monitor.example.com\nSERVER_NAME=monitor.example.com\nHEPTAPOD_BROWSER_ENABLED=%s\nCOMPOSE_PROFILES=%s\nCOMPOSE_FILE=%s\n' "$enabled" "$profiles" "$COMPOSE_FILE"; installed_version "$entry"; } > .env.prod
             chmod 644 .env.prod
             cp .env.prod before.env
             rm -f daemon-boundary.log

@@ -151,6 +151,94 @@ if [ "$bundle_install" = true ] && [ "$resume" = false ] && [ -z "$staged_revisi
     export HEPTAPOD_LIFECYCLE_LOCK_FD=9
     exec "$PWD/releases/$target_tag/scripts/upgrade.sh" --staged "$bundle_revision"
 fi
+# A staged run of a bundle install: current names this release, swapped by the previous release's upgrade.sh or by an
+# earlier run of this one. Until this run changes anything, every exit points current back at the deployed release, so
+# that release's own scripts run next (for example ./scripts/upgrade.sh --to v0.42.0). The previous release's script
+# does not record what current named before; the deployed release is the one .heptapod/upgrade/deployed-release names,
+# or, before a first bundle upgrade committed, the one whose REVISION the pinned app image carries.
+bundle_swap_pending=false
+deployed_bundle_release() {
+    deployed_tag=$(cat "$state/deployed-release" 2>/dev/null || true)
+    if printf '%s\n' "$deployed_tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+' && [ "$deployed_tag" != "${release_dir##*/}" ] && [ -f "releases/$deployed_tag/MANIFEST" ]; then
+        printf '%s\n' "$deployed_tag"
+        return 0
+    fi
+    deployed_image=$(env_prod_value APP_IMAGE 2>/dev/null || true)
+    [ -n "$deployed_image" ] || return 0
+    deployed_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$deployed_image" 2>/dev/null || true)
+    [ -n "$deployed_revision" ] || return 0
+    deployed_matches=
+    for revision_file in releases/v*/REVISION; do
+        deployed_tag=${revision_file#releases/}
+        deployed_tag=${deployed_tag%/REVISION}
+        if [ "$deployed_tag" != "${release_dir##*/}" ] && [ -f "releases/$deployed_tag/MANIFEST" ] && [ "$(cat "$revision_file")" = "$deployed_revision" ]; then
+            deployed_matches="$deployed_matches $deployed_tag"
+        fi
+    done
+    # Two releases of one revision leave the choice open: no revert.
+    # shellcheck disable=SC2086 # one tag per word
+    [ "$(set -- $deployed_matches; echo "$#")" != 1 ] || printf '%s\n' "${deployed_matches# }"
+}
+revert_bundle_swap() {
+    bundle_swap_pending=false
+    revert_tag=$(deployed_bundle_release)
+    if [ -n "$revert_tag" ] && link_release_entries "releases/$revert_tag" && swap_current "$revert_tag" && [ "$(readlink current)" = "releases/$revert_tag" ]; then
+        echo "Nothing was changed: current points at releases/$revert_tag, the deployed release, again; the unpacked releases/${release_dir##*/} stays." >&2
+    else
+        echo "WARNING: current points at $(readlink current || echo 'an unreadable link'), not at the deployed release${revert_tag:+ releases/$revert_tag}; the running stack is unchanged. Point it back with ln -sfn releases/<deployed tag> current, then run the command again: https://heptapod.watch/docs/running-it/updating/" >&2
+    fi
+}
+if [ "$bundle_install" = true ] && [ -n "$staged_revision" ]; then
+    bundle_swap_pending=true
+    trap 'status=$?; trap - EXIT; [ "$status" = 0 ] || [ "$bundle_swap_pending" != true ] || revert_bundle_swap; exit "$status"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+fi
+# Upgrades start from v0.38.0, the first release whose engine runs every check; older installs step through v0.42.0,
+# the last release that upgrades from any older one. The installed release is the version the old stack reports: the
+# HEPTAPOD_VERSION pin in .env.prod, else the version label of its pinned app image, else, in a Git checkout, the
+# release tag below that image's revision. A resume continues an upgrade that already passed this check.
+upgrade_floor=v0.38.0
+upgrade_stepping_stone=v0.42.0
+# Prints vX.Y.Z for a release version with or without v, also as git describe output (-N-gSHA, -dirty); else nothing.
+release_of_version() {
+    printf '%s\n' "$1" | sed -En 's/^v?([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$/v\1/p'
+}
+if [ "$resume" = false ]; then
+    [ -f .env.prod ] || { echo "Missing $PWD/.env.prod; upgrades need an installed instance. See https://heptapod.watch/docs/running-it/updating/" >&2; exit 1; }
+    for key in HEPTAPOD_VERSION APP_IMAGE; do
+        env_prod_value "$key" > /dev/null || { echo "Ambiguous $key in .env.prod; find its assignments with grep -n $key .env.prod and keep one. See https://heptapod.watch/docs/running-it/configuration/" >&2; exit 1; }
+    done
+    source_version=$(env_prod_value HEPTAPOD_VERSION)
+    source_release=$(release_of_version "$source_version")
+    source_image=$(env_prod_value APP_IMAGE)
+    if [ -z "$source_release" ] && [ -n "$source_image" ]; then
+        source_version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$source_image" || true)
+        source_release=$(release_of_version "$source_version")
+        if [ -z "$source_release" ] && [ "$bundle_install" = false ]; then
+            source_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$source_image" || true)
+            if [ -n "$source_revision" ]; then
+                source_release=$(release_of_version "$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' "$source_revision" 2>/dev/null || true)")
+            fi
+        fi
+    fi
+    # A bundle install's refusal reports through revert_bundle_swap whether current is back on the deployed release.
+    if [ "$bundle_install" = true ]; then
+        step_command="./scripts/upgrade.sh --to $upgrade_stepping_stone"
+        unchanged=
+    else
+        step_command="git fetch --tags && git checkout $upgrade_stepping_stone && ./scripts/upgrade.sh"
+        unchanged=' Nothing was changed.'
+    fi
+    if [ -z "$source_release" ]; then
+        echo "Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image ${source_image:-(none pinned in .env.prod)} reports ${source_version:-no version}. This release upgrades from $upgrade_floor or later.$unchanged On a Git checkout, run git fetch --tags and run this again. If the installed release is older than $upgrade_floor, upgrade to $upgrade_stepping_stone first: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
+        exit 1
+    fi
+    if release_tag_older "$source_release" "$upgrade_floor"; then
+        echo "Installed release $source_release is older than $upgrade_floor, the oldest release this one upgrades from.$unchanged Upgrade to $upgrade_stepping_stone first, then run this again: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
+        exit 1
+    fi
+fi
 if [ "$resume" = true ]; then
     COMPOSE_PROJECT_NAME=$(cat "$previous/project")
     export COMPOSE_PROJECT_NAME
@@ -252,54 +340,12 @@ for key in REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET; do
         exit 1
     fi
 done
-# Upgrades start from v0.38.0, the first release whose engine runs every check; older installs step through v0.42.0,
-# the last release that upgrades from any older one. The installed release is the version the old stack reports: the
-# HEPTAPOD_VERSION pin in .env.prod, else the version label of its pinned app image, else, in a Git checkout, the
-# release tag below that image's revision. A resume continues an upgrade that already passed this check.
-upgrade_floor=v0.38.0
-upgrade_stepping_stone=v0.42.0
-# Prints the vX.Y.Z of a release tag or of git describe output for one (vX.Y.Z-N-gSHA, -dirty); nothing otherwise.
-release_of_version() {
-    printf '%s\n' "$1" | sed -En 's/^(v[0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+-g[0-9a-f]+)?(-dirty)?$/\1/p'
-}
-if [ "$resume" = false ]; then
-    source_version=$(sed -n 's/^HEPTAPOD_VERSION=//p' .env.prod)
-    source_release=$(release_of_version "$source_version")
-    source_image=$(sed -n 's/^APP_IMAGE=//p' .env.prod)
-    if [ -z "$source_release" ] && [ -n "$source_image" ]; then
-        source_version=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$source_image" || true)
-        source_release=$(release_of_version "$source_version")
-        if [ -z "$source_release" ] && [ "$bundle_install" = false ]; then
-            source_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$source_image" || true)
-            if [ -n "$source_revision" ]; then
-                source_release=$(release_of_version "$(git describe --tags --abbrev=0 --match 'v*' --exclude '*-*' "$source_revision" 2>/dev/null || true)")
-            fi
-        fi
-    fi
-    if [ "$bundle_install" = true ]; then
-        step_command="./scripts/upgrade.sh --to $upgrade_stepping_stone"
-    else
-        step_command="git fetch --tags && git checkout $upgrade_stepping_stone && ./scripts/upgrade.sh"
-    fi
-    if [ -z "$source_release" ]; then
-        echo "Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image ${source_image:-(none pinned in .env.prod)} reports ${source_version:-no version}. This release upgrades from $upgrade_floor or later. Nothing was changed. On a Git checkout, run git fetch --tags and run this again. If the installed release is older than $upgrade_floor, upgrade to $upgrade_stepping_stone first: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
-        exit 1
-    fi
-    if release_tag_older "$source_release" "$upgrade_floor"; then
-        # A bundle install's previous release already pointed current here; point it back so --to reaches that release.
-        if [ "$bundle_install" = true ] && [ "$source_release" != "${release_dir##*/}" ] && [ -f "releases/$source_release/RELEASE" ]; then
-            link_release_entries "releases/$source_release"
-            swap_current "$source_release"
-        fi
-        echo "Installed release $source_release is older than $upgrade_floor, the oldest release this one upgrades from. Nothing was changed. Upgrade to $upgrade_stepping_stone first, then run this again: $step_command. See https://heptapod.watch/docs/running-it/updating/" >&2
-        exit 1
-    fi
-fi
 # The EXIT handler resumes only while no candidate code has touched persistent data.
 upgrade_exit() {
     status=$?
     trap - EXIT
     [ "$status" -ne 0 ] || return 0
+    [ "$bundle_swap_pending" != true ] || revert_bundle_swap
     case "$phase" in
         recorded|candidate-ready)
             rm -f "$state/phase"
@@ -417,6 +463,8 @@ capture_diagnostics() {
     fi
 }
 if [ "$resume" = false ]; then
+    # The first change: from here on current stays on this release, whose scripts own the recorded state.
+    bundle_swap_pending=false
     guard_preparation_container "$state" "$PWD/scripts/upgrade.sh" --resume
     release_checkout "$staged_revision"
     # Replace the last completed generation only while holding the host lock.
