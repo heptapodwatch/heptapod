@@ -158,10 +158,8 @@ curl -fsS -D "$evidence/unpublished-up-after.headers" "http://localhost:$port/up
 dc exec -T app php -r 'require "vendor/autoload.php"; $a=require "bootstrap/app.php"; $a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if ($a->isDownForMaintenance()) { exit(1); }'
 printf 'container before=%s after=%s; backups before=%s after=%s\n' "$container_before" "$(dc ps -q app)" "$backup_before" "$(dc exec -T app sh -ec 'find /backups -type f -name "*.zip" | wc -l')" > "$evidence/unpublished-state.log"
 echo 'PASS case 1: unpublished release leaves HTTP 200 throughout, container and backup count unchanged, maintenance off'
-# A release before the engine ran every check: its engine list. The failing upgrade of case 2 removes it after its
-# snapshot; rollback.sh must bring it back.
-printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' | cat .env.prod - > engine-list.env
-cp engine-list.env .env.prod
+# The failing upgrade of case 2 pins its candidate in .env.prod; rollback.sh must bring the pre-upgrade file back.
+cp .env.prod pre-upgrade.env
 # Original case 2: a transactional failure leaves the fingerprint unchanged, allowing Mode A.
 cat > release-layer/migrations/2099_01_01_000001_transactional_failure.php <<'PHP'
 <?php
@@ -191,9 +189,8 @@ run_ok image-only-rollback sh "$evidence/generated-image-recovery.sh"
 [ "$(docker inspect --format '{{.Image}}' "$(dc ps -q app)")" = "$image_a" ]
 curl -fsS "http://localhost:$port/login" > /dev/null
 echo 'PASS original case 2: transactional failure is data-neutral; Mode A allowed with unchanged fingerprint'
-grep -qx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' "$evidence/transactional-upgrade.log"
-cmp engine-list.env .env.prod
-echo 'PASS: rollback.sh restores the pre-upgrade .env.prod with its engine list'
+cmp pre-upgrade.env .env.prod
+echo 'PASS: rollback.sh restores the pre-upgrade .env.prod'
 rm release-layer/migrations/*.php
 # A completed migration changes the fingerprint before a nontransactional failure writes a probe table.
 cat > release-layer/migrations/2099_01_01_000001_completed.php <<'PHP'
@@ -303,58 +300,7 @@ PHP
 publish_fixture_release release-b > "$evidence/publish-b.log" 2>&1
 cat "$evidence/publish-b.log"
 docker create --name "$COMPOSE_PROJECT_NAME-retention-guard" --entrypoint true "$image_a" > "$evidence/retention-guard.log"
-# Releases up to v0.26.0 ran the queue workers as the Compose service horizon, read HORIZON_MEMORY_LIMIT and kept
-# Horizon's records in Redis. The stand-in drains for 20 seconds after SIGTERM, longer than the 10 seconds
-# up --remove-orphans would give it, and records how its stop ended before the swap removes the container.
-# Releases before the engine ran every check ran the PHP dispatcher as the Compose service dispatcher.
-cat > legacy-horizon.yaml <<'YAML'
-services:
-    horizon:
-        extends: { file: compose.prod.yaml, service: redis }
-        entrypoint: ['sh', '-c', 'trap "sleep 20; exit 0" TERM; while :; do sleep 1; done']
-        volumes: !reset []
-        healthcheck: { disable: true }
-    dispatcher:
-        extends: { file: compose.prod.yaml, service: redis }
-        entrypoint: ['sh', '-c', 'trap "exit 0" TERM; while :; do sleep 1; done']
-        volumes: !reset []
-        healthcheck: { disable: true }
-YAML
-dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml up -d --no-deps horizon dispatcher
-legacy_horizon=$(dc -f compose.prod.yaml -f test.yaml -f legacy-horizon.yaml ps -q horizon)
-[ -n "$legacy_horizon" ]
-# Their default cap was 1990m, no profile value: the engine default leaves the pools of such an install as they are.
-sed -i 's/^WORKER_MEMORY_LIMIT=.*/HORIZON_MEMORY_LIMIT=1990m/' .env.prod
-legacy_cap=$(sed -n 's/^HORIZON_MEMORY_LIMIT=//p' .env.prod)
-[ "$legacy_cap" = 1990m ]
-# Horizon names closure job metrics after the closure, so a key can contain spaces.
-dc exec -T redis sh -ec 'for key in job:1 recent_jobs supervisors "job:Closure (routes/console.php:12)"; do redis-cli set "heptapod_horizon:$key" legacy > /dev/null; done'
-[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 4 ]
-mkdir "$fresh/legacy-stop-bin"
-cat > "$fresh/legacy-stop-bin/docker" <<'SH'
-#!/bin/sh
-case "$*" in
-    'stop --time 1275 '*)
-        status=0
-        "$REAL_DOCKER" "$@" || status=$?
-        printf 'stop=%s exit=%s\n' "$status" "$("$REAL_DOCKER" inspect --format '{{.State.ExitCode}}' "$4")" > "$LEGACY_STOP_RECORD"
-        exit "$status" ;;
-esac
-exec "$REAL_DOCKER" "$@"
-SH
-chmod +x "$fresh/legacy-stop-bin/docker"
-run_ok successful-upgrade env PATH="$fresh/legacy-stop-bin:$PATH" LEGACY_STOP_RECORD="$fresh/legacy-stop" ./scripts/upgrade.sh
-grep -qx "Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=$legacy_cap" "$evidence/successful-upgrade.log"
-[ "$(grep -c '^HORIZON_MEMORY_LIMIT=' .env.prod || true)" = 0 ]
-[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=dispatcher)" ]
-grep -q '^Stopping the legacy horizon worker container' "$evidence/successful-upgrade.log"
-# A kill after the 10-second orphan grace would end the 20-second trap with exit 137.
-grep -qx 'stop=0 exit=0' "$fresh/legacy-stop"
-[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter label=com.docker.compose.service=horizon)" ]
-grep -qx 'Removed 4 Horizon Redis keys.' "$evidence/successful-upgrade.log"
-[ "$(dc exec -T redis sh -c 'redis-cli --scan --pattern "heptapod_horizon:*" | wc -l')" = 0 ]
-[ "$(docker inspect --format '{{.HostConfig.Memory}}' "$(dc ps -q worker)")" = "$((${legacy_cap%m} * 1024 * 1024))" ]
-echo "PASS case 3a: legacy horizon worker drained 20 s after SIGTERM and exited 0 before its removal; the legacy dispatcher container is gone; HORIZON_MEMORY_LIMIT=$legacy_cap renamed and applied to the worker; 4 Horizon Redis keys removed"
+run_ok successful-upgrade ./scripts/upgrade.sh
 grep -Eq '^APP_IMAGE=.+@sha256:[a-f0-9]{64}$' .env.prod
 [ "$(docker image inspect --format '{{.Id}}' "$rollback_repository/app:previous")" = "$image_a" ]
 for failed_image in "$transactional_image" "$failing_image"; do

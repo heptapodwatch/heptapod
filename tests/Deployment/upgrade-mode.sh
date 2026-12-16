@@ -34,13 +34,8 @@ case "$*" in
     'ps -q') [ -z "${STUB_BIND_SOURCE:-}" ] || echo bind-container ;;
     'inspect --format {{range .Mounts}}'*) printf '%s\n' "${STUB_BIND_SOURCE:-}" ;;
     'inspect --format {{.Image}} '*) printf 'sha256:%064d\n' 2 ;;
-    'ps -aq --filter '*'com.docker.compose.service=horizon')
-        case "${STUB_LEGACY_HORIZON:-false}" in
-            true) echo legacy-horizon ;;
-            two) printf 'legacy-a\nlegacy-b\n' ;;
-        esac ;;
-    'ps -aq --filter '*'com.docker.compose.service=dispatcher') [ "${STUB_LEGACY_DISPATCHER:-false}" = false ] || echo legacy-dispatcher ;;
-    'inspect --format {{.State.Running}} legacy-'*) [ "${STUB_LEGACY_INSPECT_FAIL:-false}" = false ] || { echo 'Error: inspection failed' >&2; exit 1; }; echo true ;;
+    # The version label of the installed app image: a release tag, git describe output, or sha-<short> of a main build.
+    'image inspect --format {{index .Config.Labels "org.opencontainers.image.version"}} '*) echo "${STUB_IMAGE_VERSION-v9.9.0}" ;;
 esac
 if [ "$1" = compose ]; then
     shift
@@ -81,7 +76,8 @@ cat > "$fresh/bin/git" <<'SH'
 [ "${STUB_NO_GIT:-false}" = false ] || exit 128
 case "$1" in
     rev-parse) printf '%040d\n' 1 ;;
-    describe) echo fixture ;;
+    # STUB_SOURCE_TAG: the release tag below the installed image's revision; none without it.
+    describe) case "$*" in *--abbrev=0*) [ -n "${STUB_SOURCE_TAG:-}" ] || exit 128; echo "$STUB_SOURCE_TAG" ;; *) echo fixture ;; esac ;;
     tag) [ "$2" != --points-at ] || printf '%s\n' ${STUB_TAGS:-} ;;
     cat-file) case " ${STUB_LIGHTWEIGHT_TAGS:-} " in *" ${3#refs/tags/} "*) echo commit ;; *) echo tag ;; esac ;;
     status) [ "${STUB_DIRTY:-false}" = false ] || echo ' M tracked-file' ;;
@@ -197,29 +193,45 @@ PATH="$fresh/no-jq:$fresh/bin" env -u COMPOSE_FILE ./scripts/upgrade.sh > missin
 grep -q '^compose.prod.yaml | --env-file .env.prod up -d --remove-orphans --wait --wait-timeout 300 app reverb postgres redis lighthouse lighthouse-proxy$' docker-operations.log
 cmp before.env .env.prod
 printf 'PASS: missing optional jq warns at both capture points; upgrade completes without configuration changes\n'
-# An RC installation lacks every Reverb setting; upgrade must supply the
-# private credentials before maintenance and keep them byte-identical on reruns.
-sed '/^REVERB_/d; /^BROADCAST_CONNECTION=/d' before.env > .env.prod
-cp .env.prod rc.env
-: > docker-operations.log
-env -u COMPOSE_FILE ./scripts/upgrade.sh
-head -c "$(wc -c < rc.env | tr -d ' ')" .env.prod | cmp rc.env -
-for key in REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET; do
-    value=$(sed -n "s/^$key=//p" .env.prod)
-    [ "${#value}" = 64 ]
-done
-model | jq -e '.services.app.environment | .BROADCAST_CONNECTION == "reverb" and .REVERB_HOST == "reverb" and .REVERB_PORT == "8080" and .REVERB_SCHEME == "http"' >/dev/null
-cp .env.prod before.env
-env -u COMPOSE_FILE ./scripts/upgrade.sh
-cmp before.env .env.prod
+# A missing Reverb credential refuses before any change; the installer generates it.
 sed '/^REVERB_APP_SECRET=/d' before.env > .env.prod
-existing_id=$(sed -n 's/^REVERB_APP_ID=//p' .env.prod)
-existing_key=$(sed -n 's/^REVERB_APP_KEY=//p' .env.prod)
-env -u COMPOSE_FILE ./scripts/upgrade.sh
-[ "$(sed -n 's/^REVERB_APP_ID=//p' .env.prod)" = "$existing_id" ]
-[ "$(sed -n 's/^REVERB_APP_KEY=//p' .env.prod)" = "$existing_key" ]
-[ "${#existing_id}" = 64 ]
-[ "$(sed -n 's/^REVERB_APP_SECRET=//p' .env.prod | wc -c | tr -d ' ')" = 65 ]
+cp .env.prod missing-reverb.env
+: > docker-operations.log
+if env -u COMPOSE_FILE ./scripts/upgrade.sh > missing-reverb.log 2>&1; then cat missing-reverb.log >&2; exit 1; fi
+grep -q '^Missing REVERB_APP_SECRET in .env.prod; rerun ./scripts/install.sh' missing-reverb.log
+cmp missing-reverb.env .env.prod
+[ ! -s docker-operations.log ]
+cp before.env .env.prod
+printf 'PASS: a missing Reverb credential refuses before any change\n'
+# case upgrade-floor: an install below v0.38.0, by its HEPTAPOD_VERSION pin or else its app image's version label, refuses
+# before any change and names the v0.42.0 step; without a determinable version it refuses as well.
+for source in 'pin:HEPTAPOD_VERSION=v0.37.1:v0.37.1' 'label::v0.37.9-4-gabc1234-dirty' 'unknown::sha-000000000001'; do
+    source_kind=${source%%:*}
+    source_rest=${source#*:}
+    { cat before.env; [ -z "${source_rest%%:*}" ] || printf '%s\n' "${source_rest%%:*}"; } > .env.prod
+    cp .env.prod floor-before.env
+    : > docker-operations.log
+    if STUB_IMAGE_VERSION=${source_rest#*:} env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1; then cat floor.log >&2; echo "Upgrade from $source accepted" >&2; exit 1; fi
+    case "$source_kind" in
+        pin) grep -Fqx 'Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Nothing was changed. Upgrade to v0.42.0 first, then run this again: git fetch --tags && git checkout v0.42.0 && ./scripts/upgrade.sh. See https://heptapod.watch/docs/running-it/updating/' floor.log ;;
+        label) grep -Fq 'Installed release v0.37.9 is older than v0.38.0' floor.log ;;
+        unknown) grep -Fq "Cannot determine the installed release: .env.prod has no HEPTAPOD_VERSION=vX.Y.Z, and the app image $(sed -n 's/^APP_IMAGE=//p' before.env) reports sha-000000000001." floor.log ;;
+    esac
+    cmp floor-before.env .env.prod
+    [ ! -s docker-operations.log ]
+    [ "$(cat "$lifecycle_state/phase")" = committed ]
+done
+cat floor.log
+# A supported source upgrades: the v0.38.0 pin, or the release tag below a main build's revision.
+{ cat before.env; printf 'HEPTAPOD_VERSION=v0.38.0\n'; } > .env.prod
+env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1 || { cat floor.log >&2; exit 1; }
+grep -q '^Upgrade committed.' floor.log
+cp before.env .env.prod
+STUB_IMAGE_VERSION=sha-000000000001 STUB_SOURCE_TAG=v0.38.0 env -u COMPOSE_FILE ./scripts/upgrade.sh > floor.log 2>&1 || { cat floor.log >&2; exit 1; }
+grep -q '^Upgrade committed.' floor.log
+cp before.env .env.prod
+printf 'PASS: an install below v0.38.0 or of unknown version refuses before any change and names v0.42.0; v0.38.0 upgrades\n'
+# end case
 # Legacy upgrade must fail before maintenance. Rerunning installation appends only the missing key.
 sed '/^COMPOSE_FILE=/d' before.env > .env.prod
 cp .env.prod legacy.env
@@ -306,111 +318,6 @@ STUB_HOST_AGENT_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > host-agent-
 if grep -q 'up -d --no-deps --force-recreate host-agent' docker-operations.log; then echo 'The host agent started without its token' >&2; exit 1; fi
 grep -q 'exec -T app php artisan up$' docker-operations.log
 echo 'PASS: the upgrade starts the host agent alone after maintenance ends, waits on nothing, and a failed start is one warning line'
-# An install of a Horizon release without either memory key ran at that release's 1990m default; the upgrade keeps it.
-cp .env.prod with-cap.env
-sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod
-env -u COMPOSE_FILE ./scripts/upgrade.sh > no-cap.log 2>&1 || { cat no-cap.log >&2; exit 1; }
-if grep -q '^WORKER_MEMORY_LIMIT=' .env.prod || grep -q 'No worker memory cap' no-cap.log; then echo 'Cap written without a legacy horizon worker' >&2; exit 1; fi
-STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-cap.log 2>&1 || { cat legacy-cap.log >&2; exit 1; }
-[ "$(grep -c '^WORKER_MEMORY_LIMIT=' .env.prod)" = 1 ] && grep -qx 'WORKER_MEMORY_LIMIT=1990m' .env.prod
-grep -qx 'No worker memory cap in .env.prod: wrote WORKER_MEMORY_LIMIT=1990m, the default of the running release, so the worker and a rollback keep that budget.' legacy-cap.log
-grep -qx 'WORKER_MEMORY_LIMIT=1990m' "$lifecycle_state/previous/.env.prod"
-mv with-cap.env .env.prod
-printf 'PASS: an upgrade from a Horizon release without a memory key writes WORKER_MEMORY_LIMIT=1990m into .env.prod and the rollback snapshot; otherwise nothing\n'
-# case empty-legacy-cap: an empty HORIZON_MEMORY_LIMIT ran at the 1990m default; renaming it empty would give 1640m.
-cp .env.prod with-cap.env
-sed '/^WORKER_MEMORY_LIMIT=/d' with-cap.env > .env.prod
-printf 'HORIZON_MEMORY_LIMIT=\n' >> .env.prod
-STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > empty-cap.log 2>&1 || { cat empty-cap.log >&2; exit 1; }
-grep -qx 'Renamed HORIZON_MEMORY_LIMIT to WORKER_MEMORY_LIMIT in .env.prod: WORKER_MEMORY_LIMIT=1990m' empty-cap.log
-grep -qx 'WORKER_MEMORY_LIMIT=1990m' .env.prod && ! grep -q '^HORIZON_MEMORY_LIMIT' .env.prod
-grep -qx 'WORKER_MEMORY_LIMIT=1990m' "$lifecycle_state/previous/.env.prod"
-mv with-cap.env .env.prod
-printf 'PASS: an empty HORIZON_MEMORY_LIMIT becomes WORKER_MEMORY_LIMIT=1990m in .env.prod and the rollback snapshot\n'
-# end case
-# case ambiguous-cap: ambiguous cap assignments refuse before any change to .env.prod (here: no Reverb keys yet).
-cp .env.prod with-cap.env
-for variant in duplicate export both; do
-    sed '/^WORKER_MEMORY_LIMIT=/d; /^REVERB_APP_/d' with-cap.env > .env.prod
-    case "$variant" in
-        duplicate) printf 'HORIZON_MEMORY_LIMIT=1990m\nHORIZON_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
-        export) printf 'export HORIZON_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
-        both) printf 'HORIZON_MEMORY_LIMIT=1990m\nWORKER_MEMORY_LIMIT=2990m\n' >> .env.prod ;;
-    esac
-    cp .env.prod ambiguous-before.env
-    : > docker-operations.log
-    if STUB_LEGACY_HORIZON=true env -u COMPOSE_FILE ./scripts/upgrade.sh > ambiguous-cap.log 2>&1; then cat ambiguous-cap.log >&2; echo "Ambiguous cap ($variant) was accepted" >&2; exit 1; fi
-    grep -q '^Ambiguous worker memory cap in .env.prod' ambiguous-cap.log
-    cmp ambiguous-before.env .env.prod
-    # The last completed upgrade's phase stays as it was: no new generation was recorded.
-    [ "$(cat "$lifecycle_state/phase")" = committed ]
-    if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
-done
-mv with-cap.env .env.prod
-printf 'PASS: duplicate, exported or doubled worker memory cap assignments refuse before any change to .env.prod\n'
-# end case
-# case legacy-dispatcher: the PHP dispatcher of an older release stops with the other writers before the backup.
-: > all-operations.log
-STUB_LEGACY_DISPATCHER=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-dispatcher.log 2>&1 || { cat legacy-dispatcher.log >&2; exit 1; }
-awk '
-    /php artisan down/ { down=1 }
-    / \| stop --time 15 legacy-dispatcher / { if (!down || backup) exit 1; stopped=1 }
-    /php artisan backup:run/ { backup=1 }
-    /up -d --remove-orphans/ { if (!stopped) exit 1; up=1 }
-    END { if (!up) exit 1 }
-' all-operations.log
-printf 'PASS: an upgrade stops the legacy PHP dispatcher with the writers before its backup, then removes it as an orphan\n'
-# end case
-# case engine-key: the engine runs every check type; an upgrade removes a former engine list in any form, with one line,
-# after the snapshot, so the snapshot and an abort keep the pre-upgrade .env.prod for the previous release.
-cp .env.prod with-engine.env
-if grep -q 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES' with-engine.env; then echo 'The installer wrote an engine list' >&2; exit 1; fi
-for listed in 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime,dns\n' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=\n' 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\nexport HEPTAPOD_RUST_ENGINE_CHECK_TYPES=dns\n'; do
-    cp with-engine.env .env.prod
-    # The format is the test's own fixed string.
-    # shellcheck disable=SC2059
-    printf "$listed" >> .env.prod
-    cp .env.prod engine-before.env
-    env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-key.log 2>&1 || { cat engine-key.log >&2; exit 1; }
-    cmp with-engine.env .env.prod
-    [ "$(grep -cx 'Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES from .env.prod: the Rust check engine now runs every check type.' engine-key.log)" = 1 ]
-    cmp engine-before.env "$lifecycle_state/previous/.env.prod"
-done
-# Without the key the file stays as it is and nothing is printed.
-cp with-engine.env .env.prod
-env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-key.log 2>&1 || { cat engine-key.log >&2; exit 1; }
-cmp with-engine.env .env.prod
-if grep -q 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES' engine-key.log; then exit 1; fi
-# A refusal of the candidate preflight puts the pre-upgrade .env.prod back: the old stack keeps its list.
-printf 'HEPTAPOD_RUST_ENGINE_CHECK_TYPES=uptime\n' | cat with-engine.env - > .env.prod
-cp .env.prod engine-before.env
-: > docker-operations.log
-if STUB_WORKER_MEMORY_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > engine-refused.log 2>&1; then cat engine-refused.log >&2; exit 1; fi
-grep -q '^Removed HEPTAPOD_RUST_ENGINE_CHECK_TYPES' engine-refused.log && grep -q 'Upgrade aborted before maintenance; old stack untouched.' engine-refused.log
-cmp engine-before.env .env.prod
-if grep -q 'php artisan down' docker-operations.log; then exit 1; fi
-mv with-engine.env .env.prod
-printf 'PASS: an upgrade removes a former engine list in any form with one line, leaves a file without it unchanged, and the snapshot and an abort keep the pre-upgrade .env.prod\n'
-# end case
-# case legacy-inspect-failure: a failed inspection of the legacy horizon container stops the upgrade before any orphan removal.
-: > docker-operations.log
-if STUB_LEGACY_HORIZON=true STUB_LEGACY_INSPECT_FAIL=true env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-inspect.log 2>&1; then cat legacy-inspect.log >&2; echo 'Failed legacy inspection was ignored' >&2; exit 1; fi
-if grep -q 'up -d --remove-orphans' docker-operations.log; then echo 'Orphans removed after a failed legacy inspection' >&2; exit 1; fi
-grep -q 'Error: inspection failed' legacy-inspect.log
-grep -q 'Upgrade aborted before any data change; old version resumed.' legacy-inspect.log
-printf 'PASS: a failed legacy horizon inspection stops the upgrade before orphan removal and resumes the old stack\n'
-# end case
-# case legacy-two-ids: each legacy horizon container is drained on its own before the orphan removal.
-: > all-operations.log
-STUB_LEGACY_HORIZON=two env -u COMPOSE_FILE ./scripts/upgrade.sh > legacy-two.log 2>&1 || { cat legacy-two.log >&2; exit 1; }
-awk '
-    / \| stop --time 1275 legacy-a \| / { if (orphans) exit 1; a=1 }
-    / \| stop --time 1275 legacy-b \| / { if (orphans) exit 1; b=1 }
-    /up -d --remove-orphans/ { orphans=1 }
-    END { if (!a || !b || !orphans) exit 1 }
-' all-operations.log
-printf 'PASS: two legacy horizon containers are stopped one by one with the drain grace before orphan removal\n'
-# end case
 # case readiness: a worker pool still STARTING and then FATAL fails the upgrade before release intent.
 rm -f worker-status-calls
 if STUB_WORKER_STATES=fatal env -u COMPOSE_FILE ./scripts/upgrade.sh > not-ready.log 2>&1; then cat not-ready.log >&2; echo 'A crash-looping worker passed the upgrade gate' >&2; exit 1; fi
@@ -420,21 +327,6 @@ grep -q '^Worker readiness failed:' not-ready.log
 printf 'committed\n' > "$lifecycle_state/phase"
 printf 'PASS: a FATAL worker pool fails the upgrade in phase starting-writers, before release intent\n'
 # end case
-# Horizon's leftover keys are deleted in its own namespace (REDIS_DB, HORIZON_PREFIX); a REDIS_URL is not resolved here.
-cp .env.prod with-namespace.env
-printf 'REDIS_DB=2\nHORIZON_PREFIX=custom_horizon:\n' >> .env.prod
-: > docker-operations.log
-env -u COMPOSE_FILE ./scripts/upgrade.sh > namespace.log 2>&1 || { cat namespace.log >&2; exit 1; }
-# The Lua script spans lines in the log: the call starts on one line, its arguments end another.
-grep -q 'exec -T redis redis-cli -n 2 eval ' docker-operations.log && grep -q ' 0 custom_horizon:\*$' docker-operations.log
-cp with-namespace.env .env.prod
-printf 'REDIS_URL=redis://redis.example.test:6379/0\n' >> .env.prod
-: > docker-operations.log
-env -u COMPOSE_FILE ./scripts/upgrade.sh > namespace.log 2>&1 || { cat namespace.log >&2; exit 1; }
-grep -q '^WARNING: Horizon Redis cleanup skipped: REDIS_URL is set' namespace.log
-if grep -q 'redis-cli' docker-operations.log; then echo 'Cleanup ran against an unresolved REDIS_URL' >&2; exit 1; fi
-mv with-namespace.env .env.prod
-printf 'PASS: Horizon key cleanup uses REDIS_DB and HORIZON_PREFIX, and says it skipped when REDIS_URL is set\n'
 cp .env.prod failure-before.env
 : > all-operations.log
 : > docker-operations.log
@@ -878,6 +770,34 @@ grep -Fxq 'release-image.sh of v9.9.20 from v9.9.20' sourced.log
 awk '$3 != $5 { print "mixed generation: " $0; bad=1 } END { exit bad }' sourced.log
 [ "$(grep -c '^bundle upgrade.sh v9.9.8 --to v9.9.9$' reexec.log)" -ge 1 ]
 printf 'PASS: each run sources only its own release'"'"'s helpers; compose name, project directory, volumes and env_file stay the same across swaps\n'
+# case upgrade-floor-bundle: the installed v0.37.1 publishes v9.9.9 and points current at it; the floor refusal of
+# v9.9.9's own upgrade.sh points current back, so the install is unchanged except for the unpacked releases/v9.9.9.
+cp -pR releases/v9.9.41 releases/v0.37.1
+printf 'v0.37.1\n' > releases/v0.37.1/RELEASE
+ln -sfn releases/v0.37.1 current
+sed -i 's/^HEPTAPOD_VERSION=.*/HEPTAPOD_VERSION=v0.37.1/' .env.prod
+cp .env.prod floor-before.env
+cp "$lifecycle_state/phase" floor-phase.before
+root_links() { for entry in * .[!.]*; do [ ! -L "$entry" ] || printf '%s -> %s\n' "$entry" "$(readlink "$entry")"; done; }
+root_links > floor-links.before
+: > docker-operations.log
+if STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.9 > bundle-floor.log 2>&1; then cat bundle-floor.log >&2; exit 1; fi
+cat bundle-floor.log
+grep -Fq "Published v9.9.9 ($bundle_revision) as releases/v9.9.9; continuing with its upgrade.sh." bundle-floor.log
+grep -Fqx 'Installed release v0.37.1 is older than v0.38.0, the oldest release this one upgrades from. Nothing was changed. Upgrade to v0.42.0 first, then run this again: ./scripts/upgrade.sh --to v0.42.0. See https://heptapod.watch/docs/running-it/updating/' bundle-floor.log
+root_links | cmp floor-links.before -
+cmp floor-before.env .env.prod
+cmp floor-phase.before "$lifecycle_state/phase"
+[ ! -s docker-operations.log ]
+[ "$(LC_ALL=C ls -A releases | tr '\n' ' ')" = 'v0.37.1 v9.9.31 v9.9.40 v9.9.41 v9.9.9 ' ]
+# Once the install runs a supported release, the next run publishes over the left-over folder and upgrades.
+sed -i 's/^HEPTAPOD_VERSION=.*/HEPTAPOD_VERSION=v0.42.0/' .env.prod
+STUB_NO_GIT=true env -u COMPOSE_FILE ./scripts/upgrade.sh --to v9.9.9 > bundle-floor.log 2>&1 || { cat bundle-floor.log >&2; exit 1; }
+[ "$(readlink current)" = releases/v9.9.9 ]
+[ "$(cat "$lifecycle_state/phase")" = committed ]
+grep -q '^Upgrade committed.' bundle-floor.log
+printf 'PASS: a bundle install below v0.38.0 refuses in the new release, points current back to its release with every root link, changes nothing else, and a later supported run republishes the same release\n'
+# end case
 for entry in $(root_entries current); do rm "$entry"; done
 rm current compose.rc.before
 rm -r releases reexec.log sourced.log opened.log

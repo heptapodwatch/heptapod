@@ -83,6 +83,15 @@ publish_release_dir() {
     printf '%s\n' "$bundle_revision" | grep -Eq '^[a-f0-9]{40}$' || { echo "heptapod-$2.tar.gz has no valid REVISION. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
     [ "$(cat "$1/RELEASE")" = "$2" ] || { echo "heptapod-$2.tar.gz has no RELEASE file for $2. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
     validate_bundle_manifest "$1" || { echo "heptapod-$2.tar.gz does not match its MANIFEST. Nothing was changed. Download it again by rerunning the bootstrap command with --version $2: https://heptapod.watch/docs/getting-started/install/" >&2; exit 1; }
+    link_release_entries "$1"
+    # The unpacked files are durable before the rename publishes them.
+    sync
+    mv -T "$1" "releases/$2"
+    swap_current "$2"
+}
+
+# Adds the root symlink current/<entry> for each top-level entry of the release folder $1 that has none yet.
+link_release_entries() {
     for release_entry in $(release_entries "$1"); do
         if [ -e "$release_entry" ] || [ -L "$release_entry" ]; then
             if ! [ -L "$release_entry" ] || ! owned_by_us "$release_entry" || [ "$(readlink "$release_entry")" != "current/$release_entry" ]; then
@@ -93,15 +102,16 @@ publish_release_dir() {
             ln -s "current/$release_entry" "$release_entry"
         fi
     done
-    # The unpacked files are durable before the rename publishes them.
-    sync
-    mv -T "$1" "releases/$2"
+}
+
+# Points current at releases/$1, then removes the root symlinks of entries that release does not ship.
+swap_current() {
     rm -f .current.tmp
-    ln -s "releases/$2" .current.tmp
+    ln -s "releases/$1" .current.tmp
     sync releases .
     mv -T .current.tmp current
     sync .
-    # Root symlinks of entries the new release no longer ships.
+    # Root symlinks of entries this release does not ship.
     for release_link in * .[!.]*; do
         if [ -L "$release_link" ] && [ "$(readlink "$release_link")" = "current/$release_link" ] && [ ! -e "$release_link" ]; then
             rm "$release_link"

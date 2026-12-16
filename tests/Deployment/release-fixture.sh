@@ -53,6 +53,9 @@ SH
     git -C "$fixture_root" config user.email fixture@example.test
     git -C "$fixture_root" config user.name 'Deployment fixture'
     printf '*\n' > "$fixture_root/.gitignore"
+    # Upgrades start from v0.38.0: every fixture release descends from that tag, which names the installed release.
+    git -C "$fixture_root" commit -q --allow-empty -m 'upgrade floor'
+    git -C "$fixture_root" tag v0.38.0
     mkdir -p "$fixture_root/release-layer/migrations"
     cp "$fixture_source/app/Console/Commands/EvaluateSystemIssuesCommand.php" "$fixture_root/release-layer/EvaluateSystemIssuesCommand.php"
     : > "$fixture_root/fixture.refs"
