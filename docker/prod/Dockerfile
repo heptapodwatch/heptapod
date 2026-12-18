@@ -1,5 +1,5 @@
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
-FROM composer:2@sha256:50ea4d33fdcde1adb0f045547295faa1548b33872e5f789dae5b02ce2fb5de93 AS composer
+FROM node:26-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS node
+FROM composer:2@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 AS composer
 
 # The Rust check engine ships in this image (HEPTAPOD_ROLE=engine), so it always runs the revision of the PHP code it
 # mirrors. Only engine inputs enter this stage, so PHP-only changes reuse its cache.
@@ -37,7 +37,7 @@ FROM scratch AS host-agent
 COPY --from=agent /src/agent/target/release/heptapod-agent /heptapod-agent
 ENTRYPOINT ["/heptapod-agent"]
 
-FROM dunglas/frankenphp:1.14.1-php8.5.13@sha256:94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b AS php
+FROM dunglas/frankenphp:1.14.2-php8.5.14@sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c AS php
 
 COPY --chmod=0644 docker/php-extensions.txt /usr/local/etc/php/extensions.txt
 

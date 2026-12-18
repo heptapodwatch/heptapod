@@ -9,7 +9,7 @@ COPY --chmod=0644 docker/lighthouse/proxy-rs/Cargo.toml docker/lighthouse/proxy-
 COPY --chmod=0644 docker/lighthouse/proxy-rs/src ./src
 RUN cargo test --locked --release && cargo auditable build --locked --release && cp target/release/lighthouse-proxy /lighthouse-proxy
 
-FROM node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS lighthouse
+FROM node:26-trixie-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b AS lighthouse
 # A daily cache key keeps Debian security updates fresh without pinning disappearing apt versions.
 ARG APT_SNAPSHOT_DATE
 WORKDIR /service

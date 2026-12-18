@@ -36,6 +36,17 @@ updates:
       # TypeScript 7 is the native compiler without the JS compiler API that scripts/translation-keys.mjs parses with.
       - dependency-name: typescript
         versions: ['>=7']
+      # 1.9.0 changes RadioGroup keyboard handling and the site draft test (choice-controls and site-create Vitest
+      # cases fail). Drop this once the upgrade lands with those behaviours checked.
+      - dependency-name: radix-ui
+        versions: ['>=1.9.0']
+      # 1.66 drops `run-server --mode launchServer`, which pest-plugin-browser starts its server with. Drop this once
+      # the plugin supports it.
+      - dependency-name: playwright
+        versions: ['>=1.66.0']
+      # audit.test.mjs pins Lighthouse 13.6.0: its status events are mapped by name. Upgrade it in its own change.
+      - dependency-name: lighthouse
+        versions: ['>=13.7.0']
 
   - package-ecosystem: cargo
     directory: /docker/lighthouse/proxy-rs
