@@ -3,17 +3,13 @@ title: Mail delivery
 description: Verify that a site's outbound mail actually arrives by sending scheduled canary messages and checking SPF, DKIM, and DMARC.
 ---
 
-:::caution
-Mail delivery is experimental and off by default. To turn it on, set `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod`, recreate the containers (`docker compose --env-file .env.prod up -d --force-recreate app worker scheduler engine`), and enable **Mail delivery (experimental)** in **Settings → General**.
-:::
-
 Sending an email from your app only proves that the app handed the message to an SMTP server or mail API. The mail delivery check verifies the full delivery path by having your site send a scheduled canary email to a mail relay that reports each arrival back to Heptapod. If a provider account locks up, SMTP credentials expire, a queue worker stalls, or DNS authentication breaks, Heptapod catches it.
 
 ## At a glance
 
 | Property | Value                                                                                           |
 | -------- | ----------------------------------------------------------------------------------------------- |
-| Default  | Off (experimental)                                                                              |
+| Default  | Off                                                                                             |
 | Schedule | Evaluated every 5 minutes (fixed); expects a canary every hour, 6 hours, day (default), or week |
 | Queue    | `checks-fast`                                                                                   |
 | States   | **OK**, **Warning**, **Failed**                                                                 |
@@ -230,7 +226,7 @@ Only report authentication verdicts added by your own receiving mail server—ne
 | ------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `204`  | Accepted and recorded as the check's latest canary.                                                                    |
 | `401`  | Invalid relay secret.                                                                                                  |
-| `404`  | Unknown canary address, or Mail delivery / Mail canary is turned off.                                                  |
+| `404`  | Unknown canary address, or the mail canary is not set up.                                                              |
 | `413`  | Request body exceeds 8 KB.                                                                                             |
 | `415`  | `Content-Type` is not JSON.                                                                                            |
 | `422`  | Missing, unknown, blank, or invalid field (including `received_at` more than 5 minutes ahead).                         |
