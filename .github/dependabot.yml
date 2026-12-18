@@ -40,6 +40,13 @@ updates:
       # cases fail). Drop this once the upgrade lands with those behaviours checked.
       - dependency-name: radix-ui
         versions: ['>=1.9.0']
+      # 1.66 drops `run-server --mode launchServer`, which pest-plugin-browser starts its server with. Drop this once
+      # the plugin supports it.
+      - dependency-name: playwright
+        versions: ['>=1.66.0']
+      # audit.test.mjs pins Lighthouse 13.6.0: its status events are mapped by name. Upgrade it in its own change.
+      - dependency-name: lighthouse
+        versions: ['>=13.7.0']
 
   - package-ecosystem: cargo
     directory: /docker/lighthouse/proxy-rs
