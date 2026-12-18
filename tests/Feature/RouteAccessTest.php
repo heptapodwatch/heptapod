@@ -271,8 +271,6 @@ dataset('route access', function (): iterable {
  */
 function routeAccessFixture(string $key): array
 {
-    config(['heptapod.features.mail_delivery' => true]);
-    InstanceFeature::MailDelivery->turn(true);
     config(['heptapod.features.deploys' => true]);
     InstanceFeature::Deploys->turn(true);
 

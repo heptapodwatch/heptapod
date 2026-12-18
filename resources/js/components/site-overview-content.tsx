@@ -4,7 +4,6 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LighthouseScoreGrid } from '@/components/check-evidence';
 import { EvidenceFacts } from '@/components/evidence-facts';
-import { ExperimentalBadge } from '@/components/experimental-badge';
 import {
     MonitoringTime,
     responseLineColor,
@@ -286,12 +285,7 @@ function MailDeliveryCard({ page, check }: { page: Page; check: Check }) {
     const mail = history?.last_mail ?? null;
     return (
         <LaunchpadCard
-            title={
-                <span className="inline-flex flex-wrap items-center gap-2">
-                    {t(check.label_key)}
-                    <ExperimentalBadge feature="mail_delivery" />
-                </span>
-            }
+            title={t(check.label_key)}
             siteId={page.site.id}
             check={check}
         >

@@ -6,6 +6,7 @@ namespace Heptapod\Data\Ui;
 
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDesign;
+use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
 use Heptapod\SystemHealth\ReadSystemHealth;
@@ -41,7 +42,7 @@ final class InstanceSettingsData extends Data
         public readonly bool $retention_editable,
         public readonly array $retention,
         public readonly array $feature_toggles,
-        /** Where the mail relay posts canaries; null while mail delivery is off, which hides the canary mail settings. */
+        /** Where the mail relay posts canaries; null without the mail delivery addon, which hides the canary mail settings. */
         public readonly ?string $canary_mail_endpoint,
         public readonly ?string $canary_mail_address,
         public readonly bool $canary_mail_secret_set,
@@ -69,7 +70,7 @@ final class InstanceSettingsData extends Data
             filled(config('instance.heartbeat_url')), ReadSystemHealth::lastExternalPing(), url('/up'),
             ['editable' => false, 'source' => 'check definitions'], false, $retention,
             $toggles,
-            InstanceFeature::MailDelivery->enabled() ? route('mail.canary') : null,
+            app()->bound(MailCanaryInbox::class) ? route('mail.canary') : null,
             $settings->canary_mail_address, app(CanaryMailRelaySecret::class)->current() !== null);
     }
 }

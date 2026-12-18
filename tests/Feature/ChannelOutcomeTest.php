@@ -19,8 +19,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\Notifications\AlertNotification;
 use Heptapod\Contracts\Notifications\ChannelRecipient;
 use Heptapod\Contracts\Notifications\ChannelRegistry;
@@ -820,18 +818,13 @@ it('answers 404 for an alert preview whose site is deleted while the preview loa
     expect($deleted)->toBeTrue();
 });
 
-/** Mail delivery as one check type that may or may not run now: on with its relay, switched off, or without its addon bound. */
+/** Mail delivery as one check type that may or may not run now: on with its relay, or without a canary address. */
 function mailDeliveryTypeState(string $state): void
 {
-    config(['heptapod.features.mail_delivery' => $state !== 'feature off']);
-    InstanceFeature::MailDelivery->turn(true);
     $settings = app(InstanceSettings::class);
-    $settings->canary_mail_address = 'canary@example.com';
+    $settings->canary_mail_address = $state === 'relay not configured' ? null : 'canary@example.com';
     $settings->save();
     app(CanaryMailRelaySecret::class)->replace('hpm_alerts');
-    if ($state === 'addon unbound') {
-        app()->offsetUnset(MailCanaryInbox::class);
-    }
 }
 
 it('stops queued alerts of a check whose type cannot run now, as for a turned-off check', function (string $state): void {
@@ -855,7 +848,7 @@ it('stops queued alerts of a check whose type cannot run now, as for a turned-of
     if ($stopped) {
         expect($transport->messages())->toHaveCount(0);
     }
-})->with(['on', 'feature off', 'addon unbound']);
+})->with(['on', 'relay not configured']);
 
 /**
  * A queued catch-up of the given checks, opened the given minutes ago, on its first check (as the emitter does).
@@ -883,7 +876,7 @@ it('stops a queued catch-up whose only incidents belong to a check type switched
     Mail::mailer()->setSymfonyTransport($transport);
     $catchUp = channelOutcomeCatchUp(channelOutcomeSite('catch-up-mail-only'), ['mail_delivery' => 60]);
     $delivery = Delivery::query()->create(['event_id' => $catchUp->id, 'destination_id' => channelOutcomeMailChannel('en')->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-    mailDeliveryTypeState('feature off');
+    mailDeliveryTypeState('relay not configured');
 
     app(SendNotificationDelivery::class)($delivery->id);
 
@@ -908,7 +901,7 @@ it('renders a mixed catch-up from its monitored incidents alone on every channel
     $digest = Event::factory()->create(['check_id' => null, 'site_id' => null, 'type' => 'notification.digest', 'from_result' => null, 'to_result' => null,
         'payload' => ['count' => 1, 'sites' => 'Golden shop', 'remaining_sites' => 0, 'delivery_ids' => [$source->id]]]);
     $digestDelivery = Delivery::query()->create(['event_id' => $digest->id, 'destination_id' => $digestChannel->id, 'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-    mailDeliveryTypeState('feature off');
+    mailDeliveryTypeState('relay not configured');
 
     foreach ([$mail, $webhook, $digestDelivery] as $delivery) {
         app(SendNotificationDelivery::class)($delivery->id);

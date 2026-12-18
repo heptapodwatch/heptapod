@@ -863,7 +863,7 @@ readonly client_name: string | null,
 };
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
-export type InstanceFeature = 'mail_delivery' | 'deploys';
+export type InstanceFeature = 'deploys';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,

@@ -256,7 +256,6 @@ pub struct EngineEnv {
     pub certificate_health_ca_file: Option<String>,
     pub uptime_max_response_bytes: usize,
     pub browser_enabled: bool,
-    pub mail_delivery_enabled: bool,
     /// config/heptapod.php `features.deploys`: a hard off below the Owner toggle.
     pub deploys_enabled: bool,
 }
@@ -373,12 +372,6 @@ impl EngineEnv {
             Some(v) if v.is_empty() || v.eq_ignore_ascii_case("null") => false,
             _ => parse_bool("HEPTAPOD_BROWSER_ENABLED", browser_raw, true)?,
         };
-        // config/heptapod.php `features.mail_delivery`: a hard off below the Owner toggle.
-        let mail_delivery_enabled = parse_bool(
-            "HEPTAPOD_MAIL_DELIVERY_ENABLED",
-            lookup("HEPTAPOD_MAIL_DELIVERY_ENABLED"),
-            false,
-        )?;
         let deploys_enabled = parse_bool(
             "HEPTAPOD_DEPLOYS_ENABLED",
             lookup("HEPTAPOD_DEPLOYS_ENABLED"),
@@ -402,7 +395,6 @@ impl EngineEnv {
             certificate_health_ca_file,
             uptime_max_response_bytes,
             browser_enabled,
-            mail_delivery_enabled,
             deploys_enabled,
         })
     }

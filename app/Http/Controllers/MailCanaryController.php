@@ -47,8 +47,7 @@ final class MailCanaryController
     {
         $address = $settings->canary_mail_address;
         $secret = $relay->current();
-        // The route's feature:mail_delivery gate answers while the feature or its addon is off; this is the same answer.
-        if ($address === null || $secret === null) {
+        if ($address === null || $secret === null || ! app()->bound(MailCanaryInbox::class)) {
             throw $this->notFound($request);
         }
         abort_unless(hash_equals($secret, (string) $request->bearerToken()), 401);

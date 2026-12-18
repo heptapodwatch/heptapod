@@ -417,7 +417,7 @@ it('leaves a stored check of a type not offered here out of the saved checks', (
             alert_sensitivity_presets={[]}
             timezones={['UTC']}
             check_settings={[]}
-            // The experimental type is switched off: the server no longer offers it.
+            // The addon is missing: the server no longer offers the type.
             deploy_grace_minutes={null}
             check_options={addSitePage.checks.filter(
                 (option) => option.key !== 'mail_delivery',

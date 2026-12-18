@@ -280,9 +280,8 @@ it('serves the OpenAPI document with the server operations', function (): void {
 });
 
 it('serves no server operation while the addon routes none, as without the addon installed', function (): void {
-    // Every other experimental check type on, so the document differs from the committed one only by servers.
-    config(['heptapod.features.mail_delivery' => true, 'heptapod.features.deploys' => true]);
-    InstanceFeature::MailDelivery->turn(true);
+    // Every experimental feature on, so the document differs from the committed one only by servers.
+    config(['heptapod.features.deploys' => true]);
     InstanceFeature::Deploys->turn(true);
     $routes = new RouteCollection;
     foreach (Route::getRoutes() as $route) {
@@ -307,8 +306,8 @@ it('makes caches revalidate the served OpenAPI document, which changes with an i
     expect($etag)->not->toBe('');
     $this->get('/api/openapi.json', ['If-None-Match' => $etag])->assertStatus(304)->assertContent('');
 
-    config(['heptapod.features.mail_delivery' => true]);
-    InstanceFeature::MailDelivery->turn(true);
+    config(['heptapod.features.deploys' => true]);
+    InstanceFeature::Deploys->turn(true);
     $switched = $this->get('/api/openapi.json', ['If-None-Match' => $etag])->assertOk();
     expect($switched->headers->get('ETag'))->not->toBe($etag);
 });

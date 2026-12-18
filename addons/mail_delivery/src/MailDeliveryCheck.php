@@ -14,7 +14,6 @@ use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryAddress;
 use Heptapod\Contracts\ReportsAvailability;
 use Heptapod\Contracts\RunPersistence;
@@ -63,17 +62,10 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
         return null;
     }
 
-    /**
-     * Switched off (the environment or the Owner) the experimental check is hidden; without a canary address and relay
-     * secret no mail can arrive, so it does not run either.
-     */
+    /** Without a canary address and relay secret no mail can arrive, so it does not run. */
     public function availability(): CheckAvailability
     {
-        return match (true) {
-            ! InstanceFeature::MailDelivery->enabled() => new CheckAvailability('mail_delivery.off', hidden: true),
-            ! $this->address->relayConfigured() => new CheckAvailability('mail_delivery.relay_not_configured'),
-            default => new CheckAvailability,
-        };
+        return $this->address->relayConfigured() ? new CheckAvailability : new CheckAvailability('mail_delivery.relay_not_configured');
     }
 
     public function presentRun(CheckRunPresentationInput $run): ?CheckRunPresentationData

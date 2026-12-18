@@ -72,7 +72,7 @@ it('offers every check type a user may add and creates a check the site lacked o
     Check::factory()->for($site)->create(['type' => CheckKey::Uptime]);
 
     $this->actingAs($owner)->get('/sites/'.$site->id.'/settings')->assertInertia(fn (Assert $page): Assert => $page
-        ->where('check_options', fn (Collection $options): bool => $options->pluck('key')->all() === array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->offeredKeys())
+        ->where('check_options', fn (Collection $options): bool => $options->pluck('key')->all() === array_map(static fn (CheckKey $key): string => $key->value, app(CheckRegistry::class)->keys())
             && $options->firstWhere('key', 'lighthouse')['unavailable_reason'] === 'lighthouse.browser_unavailable'
             && $options->firstWhere('key', 'domain')['unavailable_reason'] === null));
 

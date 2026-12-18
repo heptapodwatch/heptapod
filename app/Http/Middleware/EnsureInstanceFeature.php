@@ -12,7 +12,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * A switched-off feature answers exactly like a route that does not exist (the router's own 404, message included), so an
- * instance with it off cannot be told apart from one without it; the data stays. As route middleware (`feature:mail_delivery`,
+ * instance with it off cannot be told apart from one without it; the data stays. As route middleware (`feature:<value>`,
  * sorted before authentication) it gates the feature's pages. As the last global middleware, right before routing and
  * inside CORS and the API entry throttle like the router, it gates every method on the features' apiPaths(), so OPTIONS
  * and wrong methods never reach the router's method handling.

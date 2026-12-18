@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\RotateMailCanaryAddressController::__invoke
-* @see app/Http/Controllers/RotateMailCanaryAddressController.php:18
+* @see app/Http/Controllers/RotateMailCanaryAddressController.php:19
 * @route '/sites/{site}/checks/{check}/mail-address/rotate'
 */
 export const rotate = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ rotate.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\RotateMailCanaryAddressController::__invoke
-* @see app/Http/Controllers/RotateMailCanaryAddressController.php:18
+* @see app/Http/Controllers/RotateMailCanaryAddressController.php:19
 * @route '/sites/{site}/checks/{check}/mail-address/rotate'
 */
 rotate.url = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ rotate.url = (args: { site: string | number, check: string | number } | [site: s
 
 /**
 * @see \Heptapod\Http\Controllers\RotateMailCanaryAddressController::__invoke
-* @see app/Http/Controllers/RotateMailCanaryAddressController.php:18
+* @see app/Http/Controllers/RotateMailCanaryAddressController.php:19
 * @route '/sites/{site}/checks/{check}/mail-address/rotate'
 */
 rotate.post = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -52,7 +52,7 @@ rotate.post = (args: { site: string | number, check: string | number } | [site: 
 
 /**
 * @see \Heptapod\Http\Controllers\RotateMailCanaryAddressController::__invoke
-* @see app/Http/Controllers/RotateMailCanaryAddressController.php:18
+* @see app/Http/Controllers/RotateMailCanaryAddressController.php:19
 * @route '/sites/{site}/checks/{check}/mail-address/rotate'
 */
 const rotateForm = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -62,7 +62,7 @@ const rotateForm = (args: { site: string | number, check: string | number } | [s
 
 /**
 * @see \Heptapod\Http\Controllers\RotateMailCanaryAddressController::__invoke
-* @see app/Http/Controllers/RotateMailCanaryAddressController.php:18
+* @see app/Http/Controllers/RotateMailCanaryAddressController.php:19
 * @route '/sites/{site}/checks/{check}/mail-address/rotate'
 */
 rotateForm.post = (args: { site: string | number, check: string | number } | [site: string | number, check: string | number ], options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

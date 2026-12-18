@@ -436,8 +436,6 @@
     "instance.canary_mail.secret_title": "New relay secret",
     "instance.canary_mail.secret_description": "Store it in the mail relay, for the example Cloudflare relay as HEPTAPOD_SECRET.",
     "instance.canary_mail.no_plus": "Enter the address without a plus: Heptapod adds +<token> for each check.",
-    "instance.mail_delivery.label": "Mail delivery (experimental)",
-    "instance.mail_delivery.description": "Checks that a site's canary mail arrives, reported by a mail relay. Switching off hides the check and keeps its data.",
     "instance.deploys.label": "Deploys (experimental)",
     "instance.deploys.description": "Shows deploys reported through the API on charts and incident timelines, and holds a deploying site's alerts for a short grace period. Switching off hides deploys and keeps their data.",
     "Update your name and email address": "Update your name and email address",

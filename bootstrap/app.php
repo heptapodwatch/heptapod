@@ -44,7 +44,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->whereUuid('uuid')->where('phase', 'starting|finished|failed')
                 ->middleware('throttle:cron-pings')->name('cron.ping');
             // Authenticated and rate-limited by the relay secret in the controller.
-            Route::post('mail/canary', MailCanaryController::class)->middleware('feature:mail_delivery')->name('mail.canary');
+            Route::post('mail/canary', MailCanaryController::class)->name('mail.canary');
             // Fortify's vendor routes omit throttles on password confirmation and reset endpoints.
             $routes = Route::getRoutes();
             if ($routes instanceof RouteCollection) {

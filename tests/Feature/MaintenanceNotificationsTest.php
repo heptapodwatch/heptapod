@@ -15,8 +15,6 @@ use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckOutcome;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -511,19 +509,14 @@ it('catches up nothing for a check whose type cannot run now', function (string 
     $destination = maintenanceDestination();
     maintenanceRule($destination, 'site.down');
     maintenanceRule($destination, 'check.failing');
-    config(['heptapod.features.mail_delivery' => $state !== 'feature off']);
-    InstanceFeature::MailDelivery->turn(true);
     $settings = app(InstanceSettings::class);
-    $settings->canary_mail_address = 'canary@example.com';
+    $settings->canary_mail_address = $state === 'relay not configured' ? null : 'canary@example.com';
     $settings->save();
     app(CanaryMailRelaySecret::class)->replace('hpm_catch_up');
-    if ($state === 'addon unbound') {
-        app()->offsetUnset(MailCanaryInbox::class);
-    }
 
     app()->call(new DispatchNotifications()->handle(...));
 
     $caughtUp = DB::table('maintenance_catch_up_incidents')->pluck('incident_id')->all();
     expect($caughtUp)->toContain($incidents['uptime'])
         ->and(in_array($incidents['mail_delivery'], $caughtUp, true))->toBe($state === 'on');
-})->with(['on', 'feature off', 'addon unbound']);
+})->with(['on', 'relay not configured']);
