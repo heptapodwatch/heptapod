@@ -85,6 +85,33 @@ final class CheckRegistry
         return in_array($key, $this->keys(), true) && $this->availability($key)->reason === null;
     }
 
+    /**
+     * A condition on `checks` rows, true for a check whose type can run now. A type with its own SQL test
+     * (ReportsAvailabilitySql) is tested per row, so its availability is read only where such a check exists.
+     *
+     * @return array{0: literal-string, 1: list<string>} the condition and its bindings
+     */
+    public function availableSql(): array
+    {
+        $conditions = [];
+        $bindings = [];
+        $unavailable = [];
+        foreach ($this->keys() as $key) {
+            $sql = $this->implementation($key, ReportsAvailabilitySql::class)?->availableSql();
+            if ($sql !== null) {
+                $conditions[] = '(type <> ? OR '.$sql.')';
+                $bindings[] = $key->value;
+            } elseif ($this->availability($key)->reason !== null) {
+                $unavailable[] = $key->value;
+            }
+        }
+        if ($unavailable !== []) {
+            $conditions[] = 'type NOT IN ('.implode(',', array_fill(0, count($unavailable), '?')).')';
+        }
+
+        return [$conditions === [] ? 'TRUE' : implode(' AND ', $conditions), [...$bindings, ...$unavailable]];
+    }
+
     /** @return list<CheckKey> */
     public function unavailableKeys(): array
     {

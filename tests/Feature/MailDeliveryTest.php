@@ -12,10 +12,13 @@ use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
+use Heptapod\Enums\SiteStatus;
+use Heptapod\Incidents\SiteState;
 use Heptapod\Models\Check;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
@@ -132,23 +135,30 @@ it('is unavailable while the relay is not set up', function (): void {
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
     postReport(canaryReport($check))->assertNoContent();
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
+    $check->update(['latest_run_result' => CheckResult::Failed]);
+    // The site state reads the relay in SQL (MailDeliveryCheck::availableSql), and agrees with availability().
+    $siteState = static fn (): SiteStatus => app(SiteState::class)->derive(Site::query()->findOrFail($check->site_id));
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull()
+        ->and($siteState())->toBe(SiteStatus::Failed);
 
     // Clearing the address turns the canary off: the check is unavailable and the dispatcher no longer picks it.
     $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
-        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse();
+        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse()
+        ->and($siteState())->toBe(SiteStatus::Unavailable);
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = 'canary@example.com';
     $settings->save();
     // No secret yet, as on an instance that never generated one.
     app(SettingsRepository::class)->updatePropertiesPayload('canary_mail_relay', ['secret' => null]);
     app()->forgetInstance(CanaryMailRelaySecret::class);
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured');
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
+        ->and($siteState())->toBe(SiteStatus::Unavailable);
 
     // With a secret again the check is available.
     app(CanaryMailRelaySecret::class)->replace(CanarySecret);
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull()
+        ->and($siteState())->toBe(SiteStatus::Failed);
 });
 
 it('records the domains a newer relay reports', function (): void {
