@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFormat } from '@/hooks/use-format';
 import { Power } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ExperimentalBadge } from '@/components/experimental-badge';
 import { PageHeader } from '@/components/page-header';
 import { MonitoringTime, StatusBadge } from '@/components/monitoring';
 import { EmptyState } from '@/components/empty-state';
@@ -129,9 +128,6 @@ export function CheckTabLayout({
                         <span className="text-xs font-medium text-muted-foreground">
                             {t(page.check.label_key)}
                         </span>
-                        {page.check.key === 'mail_delivery' && (
-                            <ExperimentalBadge feature="mail_delivery" />
-                        )}
                         <StatusBadge
                             state={checkState({
                                 ...page.check,

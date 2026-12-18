@@ -615,65 +615,31 @@
     ],
     "availability": [
         {
-            "name": "available with the feature on, an address and a relay secret",
-            "environment": true,
-            "owner_toggle": true,
+            "name": "available with an address and a relay secret",
             "canary_mail_address": "canary@example.com",
             "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": true
         },
         {
-            "name": "off in the environment",
-            "environment": false,
-            "owner_toggle": true,
-            "canary_mail_address": "canary@example.com",
-            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
-            "available": false
-        },
-        {
-            "name": "switched off by the Owner",
-            "environment": true,
-            "owner_toggle": false,
-            "canary_mail_address": "canary@example.com",
-            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
-            "available": false
-        },
-        {
-            "name": "never switched on by the Owner",
-            "environment": true,
-            "owner_toggle": null,
-            "canary_mail_address": "canary@example.com",
-            "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
-            "available": false
-        },
-        {
             "name": "without a canary address",
-            "environment": true,
-            "owner_toggle": true,
             "canary_mail_address": null,
             "relay_secret": "eyJpdiI6IlUrTnFuUXVDNFUveWxvbFFVeWdzZXc9PSIsInZhbHVlIjoibzg4RmNjalNlU1o5YUluYnUvbDhUN3JtMnJvVTFsazJXOTI4QTJvWHhpRT0iLCJtYWMiOiIwYTY3ZGY3MDA4N2MxZWNhNTgzMzdiODhjYWI4NTIwN2QzYzNmMzVjY2NlMTczMjFjODdlMzAwMzAzMWRiMjU4IiwidGFnIjoiIn0=",
             "available": false
         },
         {
             "name": "without a relay secret",
-            "environment": true,
-            "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
             "relay_secret": null,
             "available": false
         },
         {
             "name": "with a relay secret encrypted under another key",
-            "environment": true,
-            "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
             "relay_secret": "eyJpdiI6Im80MFk3emRkRWF1Wk9JZmJjMi9lWGc9PSIsInZhbHVlIjoiYTRYTlZRbXlOWlVIY3dFNVZhY0w5REJBZCtoTTFRY1NTQ05jN0dLcExsVT0iLCJtYWMiOiI4M2RmODVkZTZkMDllMDJiMjI2ODkxMWJhM2Q4ZDNlMDhjZDc0YzZkYThkMGYzN2IzMDhkNDU4MjdlNzRmM2Q0IiwidGFnIjoiIn0=",
             "available": false
         },
         {
             "name": "with a relay secret that is not a string",
-            "environment": true,
-            "owner_toggle": true,
             "canary_mail_address": "canary@example.com",
             "relay_secret": "eyJpdiI6InRQcmNwamVwcVFxSFNiYTFDUy8raUE9PSIsInZhbHVlIjoiYU12WEM4cG5HWlR6TXhXbHlsc3k1QlNJMWZ2MG82RTdwQ2NqYzM3WEFXSmltb0pmdmp3TEgwSXdWU1hLTzZBdiIsIm1hYyI6IjA4MmY1Mzc3NDk4ZWNlNThmZTRiNmVjMzcxOGI3M2UzZjc0NDYwYTM3NDUyYjZiYWJmODEyOWYwOTM3YzlhNDEiLCJ0YWciOiIifQ==",
             "available": false

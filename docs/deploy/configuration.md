@@ -146,5 +146,4 @@ Setting both target lists to empty strings turns the outage guard off.
 
 Experimental features use a two-step opt-in: enable the server variable in `.env.prod` and recreate the containers, then turn the feature on as an Owner under **Settings → General**. Leaving the variable `false` is a hard off that the UI cannot override.
 
-- `HEPTAPOD_MAIL_DELIVERY_ENABLED=true` enables [Mail delivery checks](../checks/mail-delivery.md).
 - `HEPTAPOD_DEPLOYS_ENABLED=true` enables [Deploys](../deploys.md).

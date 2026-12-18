@@ -6,6 +6,7 @@ namespace Heptapod\Http\Controllers;
 
 use Heptapod\Actions\RotateMailCanaryAddress;
 use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Models\Check;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
@@ -19,8 +20,8 @@ final class RotateMailCanaryAddressController extends Controller
     {
         $sites->visibleSites($actor)->whereKey($site)->firstOrFail();
         $target = Check::query()->where('site_id', $site)->findOrFail($check);
-        // The route's feature:mail_delivery gate already refused an absent addon; the action is resolved only after it.
-        abort_unless($target->type === CheckKey::MailDelivery, 404);
+        // The action needs the addon's inbox.
+        abort_unless($target->type === CheckKey::MailDelivery && app()->bound(MailCanaryInbox::class), 404);
         app(RotateMailCanaryAddress::class)($actor, $target);
 
         Inertia::flash('toast', ['type' => 'warning', 'message' => __('mail_delivery.rotated')]);

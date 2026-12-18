@@ -37,6 +37,5 @@
     "mail_delivery.schedule.daily": "Erwartet täglich eine Mail · Toleranz {{grace}} Min.",
     "mail_delivery.schedule.weekly": "Erwartet wöchentlich eine Mail · Toleranz {{grace}} Min.",
     "mail_delivery.relay_not_configured": "Mail-Canary nicht eingerichtet",
-    "mail_delivery.off": "Mailzustellung ist ausgeschaltet",
     "mail_delivery.policy": "Richtlinie :policy"
 }

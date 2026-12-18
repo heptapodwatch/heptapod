@@ -193,12 +193,12 @@ async fn reports_the_shared_availability_cases() {
         // Every case rolls back, so the shared settings rows stay as they were.
         let mut tx = pool.begin().await.unwrap();
         sqlx::query(
-            r#"DELETE FROM settings WHERE ("group", name) IN (('features', 'mail_delivery'), ('instance', 'canary_mail_address'), ('canary_mail_relay', 'secret'))"#,
+            r#"DELETE FROM settings WHERE ("group", name) IN (('instance', 'canary_mail_address'), ('canary_mail_relay', 'secret'))"#,
         )
         .execute(&mut *tx)
         .await
         .unwrap();
-        let mut rows = vec![
+        let rows = [
             (
                 "instance",
                 "canary_mail_address",
@@ -206,9 +206,6 @@ async fn reports_the_shared_availability_cases() {
             ),
             ("canary_mail_relay", "secret", case["relay_secret"].clone()),
         ];
-        if !case["owner_toggle"].is_null() {
-            rows.push(("features", "mail_delivery", case["owner_toggle"].clone()));
-        }
         for (group, key, payload) in rows {
             sqlx::query(
                 r#"INSERT INTO settings ("group", name, locked, payload, created_at, updated_at) VALUES ($1, $2, false, $3::json, NOW(), NOW())"#,
@@ -221,28 +218,33 @@ async fn reports_the_shared_availability_cases() {
             .unwrap();
         }
 
-        let available = CheckTypeAvailability::new(
-            case["environment"].as_bool().unwrap(),
-            true,
-            &fixture_encrypter(),
-        )
-        .is_available(&mut tx, CheckKey::MailDelivery)
-        .await
-        .unwrap();
+        let available = CheckTypeAvailability::new(true, &fixture_encrypter())
+            .is_available(&mut tx, CheckKey::MailDelivery)
+            .await
+            .unwrap();
         tx.rollback().await.unwrap();
 
         assert_eq!(available, case["available"].as_bool().unwrap(), "{name}");
     }
 }
 
-/// With HEPTAPOD_MAIL_DELIVERY_ENABLED off, as PHP's Check::isActive(): a due check stays unclaimed, a queued attempt
-/// (a "Run now" from before the switch-off) ends `skipped/check_unavailable` at its start, and a run that was already
-/// executing is not recorded.
+/// Without a canary address and relay secret (a freshly migrated instance), as PHP's Check::isActive(): a due check stays
+/// unclaimed, a queued attempt (a "Run now" from before the relay was cleared) ends `skipped/check_unavailable` at its
+/// start, and a run that was already executing is not recorded, so no failure either.
 #[tokio::test]
 async fn never_claims_starts_or_records_an_unavailable_type() {
     let pool = test_pool().await;
     let encrypter = fixture_encrypter();
-    let availability = CheckTypeAvailability::new(false, true, &encrypter);
+    let availability = CheckTypeAvailability::new(true, &encrypter);
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(
+        !availability
+            .is_available(&mut conn, CheckKey::MailDelivery)
+            .await
+            .unwrap(),
+        "the test database must have no mail canary set up"
+    );
+    drop(conn);
     assert_never_claims_starts_or_records(&pool, CheckKey::MailDelivery, availability).await;
 }
 
@@ -251,7 +253,7 @@ async fn never_claims_starts_or_records_an_unavailable_type() {
 async fn never_claims_starts_or_records_a_lighthouse_check_while_the_browser_is_off() {
     let pool = test_pool().await;
     let encrypter = fixture_encrypter();
-    let availability = CheckTypeAvailability::new(false, false, &encrypter);
+    let availability = CheckTypeAvailability::new(false, &encrypter);
     assert_never_claims_starts_or_records(&pool, CheckKey::Lighthouse, availability).await;
 }
 

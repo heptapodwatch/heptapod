@@ -16,7 +16,6 @@ use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
  */
 enum InstanceFeature: string
 {
-    case MailDelivery = 'mail_delivery';
     case Deploys = 'deploys';
 
     private const string Group = 'features';
@@ -42,10 +41,9 @@ enum InstanceFeature: string
     }
 
     /** @return ?class-string the contract its addon binds, so the feature is off without that addon; null for a core feature */
-    public function addonContract(): ?string
+    public function addonContract(): ?string // @phpstan-ignore return.unusedType (no addon feature now)
     {
         return match ($this) {
-            self::MailDelivery => MailCanaryInbox::class,
             self::Deploys => null,
         };
     }
@@ -53,7 +51,7 @@ enum InstanceFeature: string
     public function hasOwnerToggle(): bool
     {
         return match ($this) {
-            self::MailDelivery, self::Deploys => true,
+            self::Deploys => true,
         };
     }
 
@@ -66,7 +64,6 @@ enum InstanceFeature: string
     public function toggleKeys(): array
     {
         return match ($this) {
-            self::MailDelivery => ['label_key' => 'instance.mail_delivery.label', 'description_key' => 'instance.mail_delivery.description'],
             self::Deploys => ['label_key' => 'instance.deploys.label', 'description_key' => 'instance.deploys.description'],
         };
     }
@@ -80,7 +77,6 @@ enum InstanceFeature: string
     public function abilities(): array
     {
         return match ($this) {
-            self::MailDelivery => [],
             self::Deploys => ['deploys:read' => false, 'deploys:write' => true],
         };
     }
@@ -89,8 +85,6 @@ enum InstanceFeature: string
     public function apiPaths(): array
     {
         return match ($this) {
-            // Its relay endpoint is not an API path; the route gates it with feature:mail_delivery.
-            self::MailDelivery => [],
             self::Deploys => ['api/deploys', 'api/deploys/*'],
         };
     }

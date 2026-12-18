@@ -49,7 +49,7 @@ final class ApiSpec
         '/components/schemas/Monitor/properties/repositories' => ['reason' => 'Additional repository links [{url, label}]; written with repositories on create and update, reverse lookup with filter[repository_url].'],
         '/paths/~1checks~1{checkId}~1snooze/post' => ['reason' => 'Uninstalled addons reject enable, config, request-run and snooze with 422; disable, unsnooze and monitor delete remain allowed cleanup'],
         '/paths/~1monitors/get/parameters' => ['reason' => 'SDK scalar page/per_page supported alongside bracketed pages; mixed dialects rejected'],
-        '/components/schemas/CheckType' => ['reason' => 'Heptapod adds the experimental mail_delivery check type; a stored one is listed like a check of an uninstalled addon while the feature is off',
+        '/components/schemas/CheckType' => ['reason' => 'Heptapod adds the mail_delivery check type',
             'enum' => ['uptime', 'performance', 'certificate_health', 'broken_links', 'mixed_content', 'lighthouse', 'cron', 'application_health', 'sitemap', 'dns', 'domain', 'ai', 'ports', 'dns_blocklist', 'mail_delivery']],
     ];
 

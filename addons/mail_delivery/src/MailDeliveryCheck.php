@@ -14,9 +14,8 @@ use Heptapod\Contracts\CheckRunPresentationInput;
 use Heptapod\Contracts\CheckRunPresentationPartData;
 use Heptapod\Contracts\CheckRunPresenter;
 use Heptapod\Contracts\CheckType;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryAddress;
-use Heptapod\Contracts\ReportsAvailability;
+use Heptapod\Contracts\ReportsAvailabilitySql;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\Schema\Field;
@@ -31,7 +30,7 @@ use Illuminate\Support\Facades\DB;
  * this check compares the latest arrival with the expected interval plus grace. Arrival is what it proves; a sent mail
  * only means "handed off".
  */
-final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRunPresenter, CheckType, ReportsAvailability
+final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRunPresenter, CheckType, ReportsAvailabilitySql
 {
     /** Expected interval option => minutes. */
     public const array Intervals = ['hourly' => 60, 'six_hours' => 360, 'daily' => 1440, 'weekly' => 10080];
@@ -63,17 +62,22 @@ final readonly class MailDeliveryCheck implements CheckHistoryProvider, CheckRun
         return null;
     }
 
-    /**
-     * Switched off (the environment or the Owner) the experimental check is hidden; without a canary address and relay
-     * secret no mail can arrive, so it does not run either.
-     */
+    /** Without a canary address and relay secret no mail can arrive, so it does not run. */
     public function availability(): CheckAvailability
     {
-        return match (true) {
-            ! InstanceFeature::MailDelivery->enabled() => new CheckAvailability('mail_delivery.off', hidden: true),
-            ! $this->address->relayConfigured() => new CheckAvailability('mail_delivery.relay_not_configured'),
-            default => new CheckAvailability,
-        };
+        return $this->address->relayConfigured() ? new CheckAvailability : new CheckAvailability('mail_delivery.relay_not_configured');
+    }
+
+    /**
+     * availability() as SQL, the same rule as the engine's `mail_delivery_ready`: a canary address and a stored relay secret.
+     * Unlike both it does not decrypt the secret, so it differs only after an APP_KEY rotation without APP_PREVIOUS_KEYS.
+     */
+    public function availableSql(): string
+    {
+        return <<<'SQL'
+            (EXISTS (SELECT 1 FROM settings WHERE "group" = 'instance' AND name = 'canary_mail_address' AND payload::jsonb <> 'null'::jsonb)
+                AND EXISTS (SELECT 1 FROM settings WHERE "group" = 'canary_mail_relay' AND name = 'secret' AND jsonb_typeof(payload::jsonb) = 'string'))
+            SQL;
     }
 
     public function presentRun(CheckRunPresentationInput $run): ?CheckRunPresentationData

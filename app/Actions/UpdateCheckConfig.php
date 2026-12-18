@@ -46,9 +46,6 @@ final readonly class UpdateCheckConfig
                 throw ValidationException::withMessages(['type' => __('api.unsupported')]);
             }
             $availability = $this->registry->availability($check->type);
-            if ($availability->hidden) {
-                throw ValidationException::withMessages(['type' => __('api.unsupported')]);
-            }
             $reason = $availability->reason;
             if (! $check->exists && $reason !== null) {
                 throw ValidationException::withMessages(['type' => __($reason)]);

@@ -85,9 +85,8 @@ final readonly class UpdateSite
                                 || ($site->exists && DB::table('checks')->where('site_id', $site->id)->where('type', $key->value)->where('enabled', true)->exists())) {
                                 return;
                             }
-                            // Not installed (no reason) or hidden: the type does not exist for this user.
-                            $availability = $this->registry->availability($key);
-                            $fail(__($availability->hidden ? 'validation.in' : ($availability->reason ?? 'validation.in'), ['attribute' => $attribute]));
+                            // Not installed (no reason): the type does not exist.
+                            $fail(__($this->registry->availability($key)->reason ?? 'validation.in', ['attribute' => $attribute]));
                         },
                     ],
                     'crawler_settings' => ['sometimes', 'array:headers'], 'crawler_settings.headers' => ['sometimes', 'array'],
@@ -103,8 +102,7 @@ final readonly class UpdateSite
                     $rules[$path.'.*.name'] = ['required', 'string', 'regex:/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/'];
                     $rules[$path.'.*.value'] = ['present', 'string', new SecretMinimum, 'not_regex:/[\r\n]/'];
                 }
-                // A switched-off experimental type's settings answer like an unknown key.
-                foreach ($this->registry->offeredKeys() as $key) {
+                foreach ($this->registry->keys() as $key) {
                     $rules[$key->value.'_check_settings'] = ['sometimes', 'array'];
                 }
                 foreach (array_diff(array_keys($attributes), array_keys($rules)) as $key) {
@@ -149,8 +147,7 @@ final readonly class UpdateSite
                 $site->save();
                 /** @var list<string> $checks */
                 $checks = $data['checks'] ?? [];
-                // A switched-off experimental type's stored check keeps its state until the type is switched on again.
-                foreach ($this->registry->offeredKeys() as $key) {
+                foreach ($this->registry->keys() as $key) {
                     if ($key === $preserveCheck) {
                         continue;
                     }

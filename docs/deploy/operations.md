@@ -711,15 +711,14 @@ server refuses report bodies above 16 KiB with 413 before PHP reads them; a reve
 in front needs no limit of its own for this path. Samples are kept for 14 days; the hourly
 scheduled task `servers:prune-samples` deletes older ones.
 
-## Experimental mail delivery
+## Mail delivery
 
-Mail delivery checks (a site's app sends a canary mail, a mail relay reports its arrival) are off by default.
-`HEPTAPOD_MAIL_DELIVERY_ENABLED=true` in `.env.prod` allows them after the app and scheduler containers are recreated; an
-Owner then switches them on in Settings → General → Mail delivery (experimental). `false` is a hard off that the UI cannot
-override. While mail delivery is off, the check type is not offered, stored mail delivery checks are neither evaluated nor
-alerted, `POST /mail/canary` answers 404 and the served OpenAPI document does not list the check type. The image's web
-server refuses canary reports above 8 KiB on `/mail/canary`; a reverse proxy in front without that image needs the same
-limit. User documentation: `docs/checks/mail-delivery.md`.
+Mail delivery checks (a site's app sends a canary mail, a mail relay reports its arrival) are always offered; a site runs
+one only once it is enabled on that site. An existing `HEPTAPOD_MAIL_DELIVERY_ENABLED` line in `.env.prod` is ignored and
+can be removed; the upgrade leaves it in place. Until an Owner sets the canary mail address and generates a relay secret in
+Settings → General → Mail canary, mail delivery checks show "Mail canary not set up", are neither evaluated nor alerted,
+and `POST /mail/canary` answers 404. The image's web server refuses canary reports above 8 KiB on `/mail/canary`; a
+reverse proxy in front without that image needs the same limit. User documentation: `docs/checks/mail-delivery.md`.
 
 ## Rust check engine
 

@@ -69,10 +69,10 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
     },
     feature_toggles: [
         {
-            feature: 'mail_delivery',
+            feature: 'deploys',
             enabled: false,
-            label_key: 'instance.mail_delivery.label',
-            description_key: 'instance.mail_delivery.description',
+            label_key: 'instance.deploys.label',
+            description_key: 'instance.deploys.description',
         },
     ],
     canary_mail_endpoint: null,
@@ -106,7 +106,7 @@ it('sends only the toggle changed in this tab', async () => {
     const data = await submitted(() =>
         fireEvent.click(
             screen.getByRole('checkbox', {
-                name: 'instance.mail_delivery.label',
+                name: 'instance.deploys.label',
             }),
         ),
     );
@@ -114,6 +114,6 @@ it('sends only the toggle changed in this tab', async () => {
     expect(data).toEqual({
         name: 'Heptapod',
         timezone: 'UTC',
-        features: { mail_delivery: true },
+        features: { deploys: true },
     });
 });

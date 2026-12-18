@@ -9,19 +9,19 @@ use Heptapod\Addons\MailDelivery\DatabaseMailCanaryInbox;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\MailCanaryInbox;
 use Heptapod\Enums\NotificationCategory;
 use Heptapod\Enums\NotificationMode;
+use Heptapod\Enums\SiteStatus;
+use Heptapod\Incidents\SiteState;
 use Heptapod\Models\Check;
 use Heptapod\Models\Delivery;
 use Heptapod\Models\Event;
 use Heptapod\Models\NotificationDestination;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Heptapod\Settings\CanaryMailRelaySecret;
 use Heptapod\Settings\InstanceSettings;
-use Illuminate\Contracts\Http\Kernel as HttpKernel;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -35,8 +35,6 @@ const CanarySecret = 'hpm_test-relay-secret';
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-29T10:00:00Z'));
-    config(['heptapod.features.mail_delivery' => true]);
-    InstanceFeature::MailDelivery->turn(true);
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = 'canary@example.com';
     $settings->save();
@@ -97,10 +95,11 @@ function postReport(array $report): TestResponse
     return postCanary(json_encode($report, JSON_THROW_ON_ERROR));
 }
 
-/** The OpenAPI document as this instance serves it, read past the test client's contract validation (it is the contract). */
-function servedOpenApi(): string
+function withoutCanaryAddress(): void
 {
-    return (string) app(HttpKernel::class)->handle(Request::create('/api/openapi.json'))->getContent();
+    $settings = app(InstanceSettings::class);
+    $settings->canary_mail_address = null;
+    $settings->save();
 }
 
 it('records a reported canary and keeps only its facts', function (): void {
@@ -136,23 +135,30 @@ it('is unavailable while the relay is not set up', function (): void {
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck(['expected_interval' => 'hourly', 'grace_minutes' => 15]);
     postReport(canaryReport($check))->assertNoContent();
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
+    $check->update(['latest_run_result' => CheckResult::Failed]);
+    // The site state reads the relay in SQL (MailDeliveryCheck::availableSql), and agrees with availability().
+    $siteState = static fn (): SiteStatus => app(SiteState::class)->derive(Site::query()->findOrFail($check->site_id));
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull()
+        ->and($siteState())->toBe(SiteStatus::Failed);
 
     // Clearing the address turns the canary off: the check is unavailable and the dispatcher no longer picks it.
     $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'canary_mail_address' => null])->assertRedirect();
     expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
-        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse();
+        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse()
+        ->and($siteState())->toBe(SiteStatus::Unavailable);
     $settings = app(InstanceSettings::class);
     $settings->canary_mail_address = 'canary@example.com';
     $settings->save();
     // No secret yet, as on an instance that never generated one.
     app(SettingsRepository::class)->updatePropertiesPayload('canary_mail_relay', ['secret' => null]);
     app()->forgetInstance(CanaryMailRelaySecret::class);
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured');
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBe('mail_delivery.relay_not_configured')
+        ->and($siteState())->toBe(SiteStatus::Unavailable);
 
     // With a secret again the check is available.
     app(CanaryMailRelaySecret::class)->replace(CanarySecret);
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull();
+    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery)->reason)->toBeNull()
+        ->and($siteState())->toBe(SiteStatus::Failed);
 });
 
 it('records the domains a newer relay reports', function (): void {
@@ -231,9 +237,7 @@ it('refuses a report it cannot accept or attribute without recording a mail', fu
 it('answers an instance without a canary address exactly like an unknown check', function (): void {
     $check = mailDeliveryCheck();
     $unknown = postReport(canaryReport($check, ['recipient' => 'canary+'.str_repeat('a', 32).'@example.com']))->assertNotFound();
-    $settings = app(InstanceSettings::class);
-    $settings->canary_mail_address = null;
-    $settings->save();
+    withoutCanaryAddress();
 
     $off = postReport(canaryReport($check))->assertNotFound();
 
@@ -339,72 +343,61 @@ it('keeps the 5-minute evaluation: a mail delivery check refuses another run int
     expect($check->refresh()->interval_seconds)->toBe(300)->and($check->config['grace_minutes'])->toBe(30);
 });
 
-it('hides the experimental check entirely while it is switched off', function (bool $environment): void {
+it('answers the relay and the address rotation like unknown routes without the addon', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck();
     $report = canaryReport($check);
     $unknown = postReport(canaryReport($check, ['recipient' => 'canary+'.str_repeat('a', 32).'@example.com']))->json();
-    // The environment's hard off, or the Owner's switch below an allowing environment.
-    $environment ? config(['heptapod.features.mail_delivery' => false]) : InstanceFeature::MailDelivery->turn(false);
+    app()->offsetUnset(MailCanaryInbox::class);
     $this->actingAs($owner);
 
-    expect(app(CheckRegistry::class)->availability(CheckKey::MailDelivery))->hidden->toBeTrue()
-        ->and(app(CheckRegistry::class)->offeredKeys())->not->toContain(CheckKey::MailDelivery)
-        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeFalse();
     // The same answer as an unknown address, the router's own 404.
     expect(postReport($report)->assertNotFound()->json('message'))->toBe($unknown['message'])->toBe('The route mail/canary could not be found.');
     $this->post('/sites/'.$check->site_id.'/checks/'.$check->id.'/mail-address/rotate')->assertNotFound();
-    $this->get('/sites/create')->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-        ->where('checks', fn ($checks): bool => collect($checks)->doesntContain('key', 'mail_delivery')));
     $this->get(route('settings.instance.edit'))->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->where('instancePage.canary_mail_endpoint', null));
-    $token = $owner->createToken('api', ['*'])->plainTextToken;
-    // Listing the check that is already on changes nothing; turning the type on is refused.
-    $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['checks' => ['uptime', 'mail_delivery']])->assertOk();
-    expect($check->refresh()->enabled)->toBeTrue();
-    $check->update(['enabled' => false]);
-    $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['checks' => ['uptime', 'mail_delivery']])->assertJsonValidationErrors('checks.1');
-    $this->withToken($token)->putJson('/api/monitors/'.$check->site_id, ['mail_delivery_check_settings' => ['grace_minutes' => 30]])
-        ->assertJsonValidationErrors('mail_delivery_check_settings');
-    expect(servedOpenApi())->not->toContain('mail_delivery');
-})->with(['environment off' => [true], 'owner switch off' => [false]]);
-
-it('lets the Owner switch mail delivery only where the environment allows it', function (): void {
-    $owner = User::factory()->create();
-    $owner->assignRole('Owner');
-    InstanceFeature::MailDelivery->turn(false);
-    $this->actingAs($owner)->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
-    expect(app(CheckRegistry::class)->offeredKeys())->toContain(CheckKey::MailDelivery)
-        ->and(servedOpenApi())->toContain('mail_delivery_check_settings');
-
-    config(['heptapod.features.mail_delivery' => false]);
-    $this->patchJson(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])
-        ->assertUnprocessable()->assertJsonPath('code', 'mail_delivery_disabled_by_server');
-    expect(app(CheckRegistry::class)->offeredKeys())->not->toContain(CheckKey::MailDelivery);
 });
 
-it('saves Site Settings while the check type cannot run, keeping its stored check as it was', function (string $state): void {
+it('saves Site Settings while the relay is not set up, keeping its stored check as it was', function (): void {
     $owner = User::factory()->create();
     $owner->assignRole('Owner');
     $check = mailDeliveryCheck();
     Check::factory()->create(['site_id' => $check->site_id, 'type' => CheckKey::Uptime]);
-    $state === 'feature off' ? config(['heptapod.features.mail_delivery' => false]) : app()->offsetUnset(MailCanaryInbox::class);
+    withoutCanaryAddress();
     $this->actingAs($owner);
     $path = '/sites/'.$check->site_id;
 
-    // A form that still lists the check (a tab loaded before the switch-off), and one that leaves it out, as Site Settings does.
+    // A form that lists the check, as Site Settings does for an enabled one.
     $this->patch($path, ['friendly_name' => 'Renamed', 'checks' => ['uptime', 'mail_delivery']])->assertSessionHasNoErrors();
-    expect($check->refresh()->enabled)->toBeTrue();
-    $this->patch($path, ['friendly_name' => 'Renamed again', 'checks' => ['uptime']])->assertSessionHasNoErrors();
     expect($check->refresh()->enabled)->toBeTrue()
-        ->and($check->site?->refresh()->friendly_name)->toBe('Renamed again');
+        ->and($check->site?->refresh()->friendly_name)->toBe('Renamed');
 
     // Turning the type on stays refused while it cannot run.
     $check->update(['enabled' => false]);
     $this->patch($path, ['friendly_name' => 'Renamed again', 'checks' => ['uptime', 'mail_delivery']])->assertSessionHasErrors('checks.1');
     expect($check->refresh()->enabled)->toBeFalse();
-})->with(['feature off', 'addon unbound']);
+});
+
+it('drops the stored mail delivery switch, keeping the check and its inbox, and restores it off on the way back', function (): void {
+    $stored = static fn (): array => DB::table('settings')->where(['group' => 'features', 'name' => 'mail_delivery'])->pluck('payload')->all();
+    $check = mailDeliveryCheck();
+    postReport(canaryReport($check))->assertNoContent();
+    $inbox = DB::table('mail_delivery_inboxes')->where('check_id', $check->id)->first();
+    // Switched off, as an upgraded instance may have stored it.
+    DB::table('settings')->insert(['group' => 'features', 'name' => 'mail_delivery', 'payload' => 'false', 'locked' => false]);
+    $migration = require dirname(__DIR__, 2).'/addons/mail_delivery/database/migrations/2026_12_18_100000_drop_mail_delivery_switch.php';
+
+    $migration->up();
+    $migration->up();
+    expect($stored())->toBe([])
+        ->and(DB::table('mail_delivery_inboxes')->where('check_id', $check->id)->first())->toEqual($inbox)
+        ->and(Check::query()->active()->whereKey($check->id)->exists())->toBeTrue();
+
+    $migration->down();
+    $migration->down();
+    expect($stored())->toBe(['false']);
+});
 
 it('orders two canaries of the same second by their full arrival time', function (): void {
     $check = mailDeliveryCheck();
@@ -434,11 +427,6 @@ it('starts watching anew when the relay comes back, so its downtime never counts
     expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:20:00+00:00');
     // The check page awaits the next mail one interval plus grace after the relay came back, not after the last mail.
     expect(app(CheckRegistry::class)->get(CheckKey::MailDelivery)->history($check->id)->expected_by)->toBe('2026-11-29T12:35:00+00:00');
-    // Switching the feature off and on again restarts watching too.
-    $this->travel(30)->minutes();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => false]])->assertRedirect();
-    $this->patch(route('settings.instance.update'), ['name' => 'Heptapod', 'features' => ['mail_delivery' => true]])->assertRedirect();
-    expect(app(DatabaseMailCanaryInbox::class)->inbox($check->id)->watchingSince?->toIso8601String())->toBe('2026-11-29T11:50:00+00:00');
 });
 
 it('leaves warnings of a check type that cannot run out of the digest', function (string $state): void {
@@ -449,10 +437,8 @@ it('leaves warnings of a check type that cannot run out of the digest', function
     $event = Event::factory()->for($check)->create(['site_id' => $check->site_id, 'from_result' => CheckResult::Succeeded, 'to_result' => CheckResult::Warning]);
     $source = Delivery::query()->create(['event_id' => $event->id, 'destination_id' => $channel->id, 'digest' => true,
         'next_attempt_at' => now(), 'suppression_evaluated_at' => now()]);
-    if ($state === 'feature off') {
-        config(['heptapod.features.mail_delivery' => false]);
-    } elseif ($state === 'addon unbound') {
-        app()->offsetUnset(MailCanaryInbox::class);
+    if ($state === 'relay not configured') {
+        withoutCanaryAddress();
     }
     $this->travelTo(CarbonImmutable::parse('2026-11-29T08:00:00Z'));
 
@@ -461,4 +447,4 @@ it('leaves warnings of a check type that cannot run out of the digest', function
     $digests = Event::query()->where('type', 'notification.digest')->count();
     expect($digests)->toBe($state === 'on' ? 1 : 0)
         ->and($source->refresh()->suppression_reason)->toBe($state === 'on' ? null : 'monitoring_stopped');
-})->with(['on', 'feature off', 'addon unbound']);
+})->with(['on', 'relay not configured']);

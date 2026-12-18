@@ -37,6 +37,5 @@
     "mail_delivery.schedule.daily": "Expects a mail every day · grace {{grace}} min",
     "mail_delivery.schedule.weekly": "Expects a mail every week · grace {{grace}} min",
     "mail_delivery.relay_not_configured": "Mail canary not set up",
-    "mail_delivery.off": "Mail delivery is switched off",
     "mail_delivery.policy": "policy :policy"
 }

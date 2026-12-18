@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Incidents;
 
 use Carbon\CarbonImmutable;
-use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Enums\SiteStatus;
@@ -41,8 +40,7 @@ final readonly class SiteState
     public function annotate(Builder $query): Builder
     {
         $now = CarbonImmutable::now()->format('Y-m-d H:i:s.uP');
-        $unavailable = array_map(static fn (CheckKey $key): string => $key->value, $this->registry->unavailableKeys());
-        $available = $unavailable === [] ? 'TRUE' : 'type NOT IN ('.implode(',', array_fill(0, count($unavailable), '?')).')';
+        [$available, $unavailable] = $this->registry->availableSql();
         $held = UptimeDependencies::heldAfterRecoverySql('held_incident');
         [$coversSite, $coversSiteBindings] = MaintenanceTargets::coversSiteSql('m', 'sites');
         // A failed deploy counts like a Failed check, one that never finished like a Warning (DeployReader::attentionSql).

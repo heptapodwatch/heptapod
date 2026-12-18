@@ -78,7 +78,7 @@ Every instance exposes a REST API with scoped tokens and serves OpenAPI 3.1 at `
 - [Application health](https://heptapod.watch/docs/checks/application-health/): polls a `spatie/laravel-health` JSON endpoint, including Composer security advisories.
 - [Sitemap](https://heptapod.watch/docs/checks/sitemap/): validates XML sitemaps and indexes, rotating through listed URLs on large sites.
 - [Servers](https://heptapod.watch/docs/checks/servers/): disk, memory, CPU and Linux PSI pressure from a read-only agent, linked to hosted sites.
-- [Mail delivery](https://heptapod.watch/docs/checks/mail-delivery/) (experimental, off by default): scheduled canary emails checked through a mail relay for arrival, SPF, DKIM and DMARC.
+- [Mail delivery](https://heptapod.watch/docs/checks/mail-delivery/): scheduled canary emails checked through a mail relay for arrival, SPF, DKIM and DMARC.
 
 <table>
   <tr>
@@ -133,7 +133,7 @@ The installer verifies the bundle checksum, unpacks it into `/opt/heptapod`, wri
 
 The `docs/` directory is the reference for this release and is also published at https://heptapod.watch/docs/:
 
-- Checks: [runs and queues](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md), [sitemap limits](docs/checks/sitemap.md), [servers](docs/servers.md) and [mail delivery](docs/checks/mail-delivery.md) (experimental).
+- Checks: [runs and queues](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md), [sitemap limits](docs/checks/sitemap.md), [servers](docs/servers.md) and [mail delivery](docs/checks/mail-delivery.md).
 - Alerts and workflow: [notifications](docs/notifications.md), [channels](docs/channels.md), [webhook receivers](docs/webhook-receivers.md), [maintenance](docs/maintenance.md), [Oh Dear migration](docs/migrate-from-oh-dear.md), [API](docs/api.md) and [UI behavior](docs/ui.md).
 
 The app itself does not serve `/docs/api`; read `docs/api.md` or fetch `/api/openapi.json` from any running instance.

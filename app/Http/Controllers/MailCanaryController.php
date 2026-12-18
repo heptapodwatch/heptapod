@@ -47,8 +47,7 @@ final class MailCanaryController
     {
         $address = $settings->canary_mail_address;
         $secret = $relay->current();
-        // The route's feature:mail_delivery gate answers while the feature or its addon is off; this is the same answer.
-        if ($address === null || $secret === null) {
+        if ($address === null || $secret === null || ! app()->bound(MailCanaryInbox::class)) {
             throw $this->notFound($request);
         }
         abort_unless(hash_equals($secret, (string) $request->bearerToken()), 401);
@@ -133,7 +132,7 @@ final class MailCanaryController
         return response()->noContent(headers: ['Cache-Control' => 'no-store, private']);
     }
 
-    /** An unknown or foreign address answers like the switched-off feature: the router's own 404, naming no model. */
+    /** An unknown or foreign address answers like a relay that is not set up: the router's own 404, naming no model. */
     private function notFound(Request $request): NotFoundHttpException
     {
         return new NotFoundHttpException(sprintf('The route %s could not be found.', $request->path()));
