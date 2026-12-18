@@ -132,7 +132,7 @@ final class MailCanaryController
         return response()->noContent(headers: ['Cache-Control' => 'no-store, private']);
     }
 
-    /** An unknown or foreign address answers like the switched-off feature: the router's own 404, naming no model. */
+    /** An unknown or foreign address answers like a relay that is not set up: the router's own 404, naming no model. */
     private function notFound(Request $request): NotFoundHttpException
     {
         return new NotFoundHttpException(sprintf('The route %s could not be found.', $request->path()));
