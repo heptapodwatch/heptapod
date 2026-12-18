@@ -25,8 +25,7 @@ it('reads a scoped site header without hydrating list histories, tags or check s
     DB::disableQueryLog();
     expect($header->name)->toBe('Header site')
         ->and($header->id)->toBe($site->id)
-        // The site, its checks and the instance settings that tell whether mail delivery checks can run.
-        ->and(count($queries))->toBeLessThanOrEqual(3)
+        ->and(count($queries))->toBeLessThanOrEqual(2)
         ->and(strtolower(implode(' ', array_column($queries, 'query'))))->not->toContain('check_runs', 'taggables', 'rollup');
 });
 
