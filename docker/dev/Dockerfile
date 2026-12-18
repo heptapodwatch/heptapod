@@ -1,6 +1,6 @@
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
 FROM composer:2@sha256:50ea4d33fdcde1adb0f045547295faa1548b33872e5f789dae5b02ce2fb5de93 AS composer
-FROM dunglas/frankenphp:1.14.1-php8.5.13@sha256:94e4b93b374810913d093166f516a04622bb93129808e6fa7ebbe1f20a2e6a7b
+FROM dunglas/frankenphp:1.14.2-php8.5.14@sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c
 
 COPY docker/php-extensions.txt /usr/local/etc/php/extensions.txt
 
