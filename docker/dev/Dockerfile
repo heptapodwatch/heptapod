@@ -10,7 +10,7 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends aspell aspell-en curl dnsutils git postgresql-client supervisor unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && awk 'NF && $1 !~ /^#/ { print $1 }' /usr/local/etc/php/extensions.txt > /tmp/php-extensions \
+    && awk 'NF && $1 !~ /^#/ { print ($2 ~ /^[0-9]/ ? $1 "-" $2 : $1) }' /usr/local/etc/php/extensions.txt > /tmp/php-extensions \
     && xargs install-php-extensions < /tmp/php-extensions \
     && rm /tmp/php-extensions
 
