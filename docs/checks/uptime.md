@@ -11,7 +11,7 @@ The uptime check requests your site's URL from your Heptapod server to verify vi
 - **Default schedule:** Every 1 minute (presets: 1 min, 5 min, 15 min, 60 min)
 - **Queue:** `checks-fast`
 - **Failure threshold:** 2 failed checks in a row before the site becomes **Down**
-- **Possible states:** **Up**, **Down**, **Check error**
+- **Possible states:** **Up**, **Down**, **Warning**, **Check error**
 
 ## What counts as up
 
@@ -26,30 +26,54 @@ To tighten what counts as **Up**, open the site, go to the **Uptime** tab, and s
 
 Values in **Headers**, **Final redirect URL**, **Request fields**, and **Raw request body** are stored encrypted and never displayed again. When editing other settings later, leave secret fields untouched to keep their saved values.
 
+## Empty and broken pages
+
+A page can answer `200` and still be broken. **Detect empty and broken pages** is on for every site and needs no setup. The reason on the check, in the incident and in the alert says what Uptime saw, for example "The page is empty. It is usually about 92 KB."
+
+| What Uptime sees                                                                                                                                                                                            | Result                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Empty page:** the page usually has content, but the current response has no text, image, video, form, embed, script or stylesheet.                                                                        | **Down** after 2 failed checks in a row  |
+| **Error page instead of the site:** the whole page is a web server's default page or a list of files at the web root. Or it is a database, PHP or application error, or a "hosting account suspended" page. | **Down** after 2 failed checks in a row  |
+| **Much smaller page:** 3 checks in a row return less than 20 % of the page's usual size.                                                                                                                    | **Warning**, no incident and no downtime |
+
+- **Usual size:** the median over the last 7 days, measured after decompression. Uptime compares sizes once it has about 2 days of history. After you change the site URL, the history starts again.
+- **After a redesign:** the warning ends by itself when the new size has become the usual one, after about 3.5 days.
+- **Never reported:** pages that are always empty (such as a ping endpoint), small pages, pages built by JavaScript, and long pages that only quote an error message.
+- **Only HTML pages:** the detection covers `GET` requests answered with a `2xx` status and an HTML or missing content type.
+- **With Body contains:** when the page contains your text, Uptime accepts it as the right page and reports only the **Warning**. Use this for a site that shows a default page on purpose.
+
+:::note
+Uptime does not run JavaScript. A page that stays blank only because its JavaScript failed still counts as **Up**.
+:::
+
+To turn the detection off, clear **Detect empty and broken pages** under **Configure → Response**.
+
 ## Settings
 
-| Setting                       | API key                       | Default | What it does                                                                                                                          |
-| ----------------------------- | ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Accepted HTTP statuses**    | `valid_status_codes`          | `2*`    | Status codes or wildcard patterns (one per line), such as `200`, `2*`, or `30*`.                                                      |
-| **Body contains**             | `look_for_string`             | None    | Exact text that must appear in the response body.                                                                                     |
-| **Body must not contain**     | `absent_string`               | None    | Exact text that must not appear in the response body.                                                                                 |
-| **Expected response headers** | `expected_response_headers`   | None    | Header rules using `equals`, `not equals`, `contains`, or `not contains`.                                                             |
-| **Response body rules**       | `response_body_assertions`    | None    | Up to 10 dot-path rules on JSON values (`equals`, `not equals`, `contains`, `greater than`, `less than`, `exists`, `does not exist`). |
-| **Final redirect URL**        | `expected_final_redirect_url` | None    | Exact `http` or `https` URL that redirects must end on (stored as a secret).                                                          |
-| **Method**                    | `http_verb`                   | `GET`   | HTTP method: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`.                                                           |
-| **Request fields**            | `payload`                     | None    | Form name/value pairs sent as `application/x-www-form-urlencoded` (values stored as secrets).                                         |
-| **Raw request body**          | `raw_payload`                 | None    | Raw JSON body sent as `application/json`; overrides **Request fields** when set (stored as a secret).                                 |
-| **Headers**                   | `http_client_headers`         | None    | Extra HTTP headers sent on every probe (values stored as secrets).                                                                    |
-| **Timeout**                   | `timeout`                     | `30` s  | Seconds to wait for the initial request before timing out (minimum `1`).                                                              |
-| **Maximum redirects**         | `max_redirect_count`          | `5`     | Maximum HTTP redirects to follow before failing (minimum `0`).                                                                        |
+| Setting                           | API key                       | Default | What it does                                                                                                                          |
+| --------------------------------- | ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Accepted HTTP statuses**        | `valid_status_codes`          | `2*`    | Status codes or wildcard patterns (one per line), such as `200`, `2*`, or `30*`.                                                      |
+| **Body contains**                 | `look_for_string`             | None    | Exact text that must appear in the response body.                                                                                     |
+| **Body must not contain**         | `absent_string`               | None    | Exact text that must not appear in the response body.                                                                                 |
+| **Detect empty and broken pages** | `detect_broken_pages`         | On      | Report [empty and broken pages](#empty-and-broken-pages) that answer with an accepted status.                                         |
+| **Expected response headers**     | `expected_response_headers`   | None    | Header rules using `equals`, `not equals`, `contains`, or `not contains`.                                                             |
+| **Response body rules**           | `response_body_assertions`    | None    | Up to 10 dot-path rules on JSON values (`equals`, `not equals`, `contains`, `greater than`, `less than`, `exists`, `does not exist`). |
+| **Final redirect URL**            | `expected_final_redirect_url` | None    | Exact `http` or `https` URL that redirects must end on (stored as a secret).                                                          |
+| **Method**                        | `http_verb`                   | `GET`   | HTTP method: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`.                                                           |
+| **Request fields**                | `payload`                     | None    | Form name/value pairs sent as `application/x-www-form-urlencoded` (values stored as secrets).                                         |
+| **Raw request body**              | `raw_payload`                 | None    | Raw JSON body sent as `application/json`; overrides **Request fields** when set (stored as a secret).                                 |
+| **Headers**                       | `http_client_headers`         | None    | Extra HTTP headers sent on every probe (values stored as secrets).                                                                    |
+| **Timeout**                       | `timeout`                     | `30` s  | Seconds to wait for the initial request before timing out (minimum `1`).                                                              |
+| **Maximum redirects**             | `max_redirect_count`          | `5`     | Maximum HTTP redirects to follow before failing (minimum `0`).                                                                        |
 
 ## Results
 
-| State           | When it happens                                                                                                                                                                          | What to check                                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Up**          | The site answered within the timeout and matched every configured rule.                                                                                                                  | Nothing needed.                                                                                                                                      |
-| **Down**        | Two consecutive checks failed (connection, DNS, TLS, timeout, bad status, missing or forbidden text, header mismatch, wrong final redirect, too many redirects, or a failing JSON rule). | Open the incident, inspect the error and timing, test the URL from your Heptapod server, and check DNS, TLS, and origin logs.                        |
-| **Check error** | Bot protection blocked the probe, the response or JSON body exceeded its size limit, a target or redirect hit a blocked private address, or the monitor lost connectivity.               | Allowlist your server IP or `HeptapodBot`, adjust `UPTIME_MAX_RESPONSE_BYTES`, check the URL, or review [Check runs](./runs.md) for monitor outages. |
+| State           | When it happens                                                                                                                                                                   | What to check                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Up**          | The site answered within the timeout and matched every configured rule.                                                                                                           | Nothing needed.                                                                                                                                      |
+| **Down**        | Two consecutive checks failed: connection, DNS, TLS, timeout, bad status, too many redirects, a failing **Response** rule, or an [empty or broken page](#empty-and-broken-pages). | Open the incident, inspect the error and timing, test the URL from your Heptapod server, and check DNS, TLS, and origin logs.                        |
+| **Warning**     | The page is much smaller than usual in 3 checks in a row.                                                                                                                         | Open the site and compare it with what you expect. After a planned change, wait: the warning ends by itself.                                         |
+| **Check error** | Bot protection blocked the probe, the response or JSON body exceeded its size limit, a target or redirect hit a blocked private address, or the monitor lost connectivity.        | Allowlist your server IP or `HeptapodBot`, adjust `UPTIME_MAX_RESPONSE_BYTES`, check the URL, or review [Check runs](./runs.md) for monitor outages. |
 
 ## Investigate an outage
 

@@ -41,6 +41,12 @@ final class SummaryParameters
             $params['recovery_below'] = $bound;
         }
 
+        foreach ($params as $key => $value) {
+            if (is_int($value) && str_ends_with($key, '_in_bytes')) {
+                $params[$key] = self::pageSize($value, $locale);
+            }
+        }
+
         if ($wholeMilliseconds) {
             $formatter = new \NumberFormatter($locale, \NumberFormatter::DECIMAL);
             $formatter->setAttribute(\NumberFormatter::MAX_FRACTION_DIGITS, 0);
@@ -56,6 +62,22 @@ final class SummaryParameters
         }
 
         return $params;
+    }
+
+    /** Mirrors pageSize() in resources/js/hooks/use-format.ts: one decimal below 10, else whole. */
+    private static function pageSize(int $bytes, string $locale): string
+    {
+        [$value, $unit] = match (true) {
+            $bytes < 1024 => [$bytes, 'B'],
+            $bytes < 1024 ** 2 => [$bytes / 1024, 'KB'],
+            default => [$bytes / 1024 ** 2, 'MB'],
+        };
+        $number = Number::format(round($value, $value < 10 ? 1 : 0), maxPrecision: 1, locale: $locale);
+        if ($number === false) {
+            throw new \LogicException('Could not format page size.');
+        }
+
+        return $number.' '.$unit;
     }
 
     /**

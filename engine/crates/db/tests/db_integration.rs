@@ -477,6 +477,53 @@ async fn heartbeat_claim_start_record_incident_history_lifecycle() {
 }
 
 #[tokio::test]
+async fn page_samples_take_the_first_run_of_each_slot_and_skip_runs_without_page_facts() {
+    let _serial = serial().await;
+    let pool = test_pool().await;
+    let fixture = TestFixture::create(&pool).await;
+    let until = DbClaimService::db_now(&pool).await.unwrap();
+    let check_id = fixture
+        .add_check(&pool, CheckKey::Uptime, 60, 2, until)
+        .await;
+    let page = json!({"page": {"url": "a"}});
+    // One-hour slots: (minutes ago, size, evidence).
+    for (minutes, size, evidence) in [
+        (10, 1, &page),
+        (50, 2, &page),
+        (70, 3, &page),
+        (110, 4, &json!({})),
+        (170, 5, &json!({"page": null})),
+        (230, 6, &page),
+        (250, 7, &page),
+    ] {
+        sqlx::query(
+            r#"
+            INSERT INTO check_runs (check_id, check_type, result, started_at, ended_at, summary, metrics, evidence)
+            VALUES ($1, 'uptime', 'succeeded', $2, $2, 'uptime.succeeded', $3, $4)
+            "#,
+        )
+        .bind(check_id)
+        .bind(until - Duration::minutes(minutes))
+        .bind(json!({"body_size_in_bytes": size}))
+        .bind(evidence)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mut sizes: Vec<Option<u64>> =
+        DbHistoryReader::uptime_page_samples(&pool, check_id, until, 4, 3600)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|sample| sample.body_size)
+            .collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, vec![Some(2), Some(6)]);
+    fixture.cleanup(&pool).await;
+}
+
+#[tokio::test]
 async fn cancellation_and_maintenance_suppression_work_against_postgres() {
     let _serial = serial().await;
     let pool = test_pool().await;

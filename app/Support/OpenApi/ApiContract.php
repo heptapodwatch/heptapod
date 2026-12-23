@@ -373,7 +373,7 @@ final class ApiContract
             '/paths/api~1monitors~1{monitor}~1cron-checks~1sync/post/responses/0/content/application~1json/type/items' => ['$ref' => self::Ref.'CronTaskResource'],
             '/paths/api~1monitors~1{monitor}~1maintenance-periods/get/responses/0/content/application~1json/type/properties/data/items' => ['$ref' => self::Ref.'MaintenancePeriodResource'],
             '/paths/api~1monitors~1{monitor}~1http-uptime-metrics/get/responses/0/content/application~1json/type/properties/data/items/additionalProperties' => [
-                'description' => 'Timing averages in seconds (`*_time_in_seconds`) and the nested `curl` metrics object.',
+                'description' => 'Timing averages in seconds (`*_time_in_seconds`), the average decoded page size (`body_size_in_bytes`) and the nested `curl` metrics object.',
                 'anyOf' => [['type' => 'number'], ['type' => 'object', 'additionalProperties' => ['type' => 'number']]]],
             '/components/schemas/MaintenancePeriodResource/type/properties/starts_at' => $utc,
             '/components/schemas/MaintenancePeriodResource/type/properties/ends_at' => $utc,

@@ -139,6 +139,7 @@ const probeMetrics: Record<number, Heptapod.Addons.Uptime.UptimeMetrics[]> =
                     total_time_in_seconds:
                         (dns + tcp + ssl + ttfb + download) / 1000,
                     curl: {},
+                    body_size_in_bytes: 94_208,
                 };
             }),
         ]),

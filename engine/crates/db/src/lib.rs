@@ -15,7 +15,7 @@ pub use availability::CheckTypeAvailability;
 pub use claim::{AttemptControl, ClaimedCheck, DbClaimService, GapRecoveryState};
 pub use config::{DbConfig, EngineEnv, RedisConfig, ReverbConfig, parse_check_types};
 pub use error::DbError;
-pub use history::{DbHistoryReader, HistoryRun, HistoryWindow};
+pub use history::{DbHistoryReader, HistoryRun, HistoryWindow, PageSample};
 pub use live::{LiveRunPayload, LiveSignal, LiveSignalPublisher};
 pub use maintenance::{
     CheckDataMaintenance, HourlyRetentionSummary, MaintenanceReport, RetentionPolicy,

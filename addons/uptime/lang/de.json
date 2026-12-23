@@ -47,5 +47,19 @@
     "uptime.failed_before_retry": "Nach 5 s wiederholt; die erste Anfrage schlug fehl",
     "uptime.monitor_dns_outage": "Monitor konnte keine Domainnamen auflösen",
     "uptime.monitor_network_outage": "Monitor erreichte das Netzwerk nicht",
-    "uptime.monitor_outage_reason": "Netzwerkverbindung des Monitors fehlgeschlagen"
+    "uptime.monitor_outage_reason": "Netzwerkverbindung des Monitors fehlgeschlagen",
+    "uptime.settings.detect_broken_pages": "Leere und defekte Seiten erkennen",
+    "uptime.settings.detect_broken_pages_help": "Ausgefallen, wenn eine Seite mit Inhalt plötzlich leer ist oder trotz gültigem Status einen Server-, Datenbank- oder PHP-Fehler zeigt. Warnung, wenn sie viel kleiner ist als üblich.",
+    "uptime.page_empty": "Die Seite ist leer. Üblich sind etwa :usual_size_in_bytes.",
+    "uptime.page_smaller": "Die Seite ist viel kleiner als üblich: :size_in_bytes statt etwa :usual_size_in_bytes.",
+    "uptime.page_size": "Seitengröße :size_in_bytes",
+    "uptime.error_page.server_default": "Die Seite ist die Standardseite des Webservers, nicht die Website.",
+    "uptime.error_page.directory_listing": "Die Seite ist eine Dateiliste, nicht die Website.",
+    "uptime.error_page.database": "Die Seite zeigt nur einen Datenbankfehler.",
+    "uptime.error_page.php": "Die Seite zeigt nur einen PHP-Fehler.",
+    "uptime.error_page.application": "Die Seite zeigt nur einen Anwendungsfehler.",
+    "uptime.error_page.suspended": "Die Seite meldet, dass das Hosting-Konto gesperrt ist.",
+    "uptime.reason.empty_page": "Seite ist leer",
+    "uptime.reason.error_page": "Fehlerseite statt der Website",
+    "uptime.reason.smaller_page": "Seite ist viel kleiner als üblich"
 }

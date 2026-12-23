@@ -15,6 +15,7 @@ final class UptimeEvidence extends Data implements RedactsEvidence
     /**
      * @param  list<string>  $issues
      * @param  array{status_code: ?int, issues: list<string>, failure_kind: ?string}|null  $first_attempt  The failed first request when the run was retried.
+     * @param  array{url: string, blank: bool, usual_size_in_bytes: ?int, smaller_runs: int, error_page: ?string}|null  $page  What the run saw of an HTML page; url is a fingerprint.
      */
     public function __construct(
         public readonly ?int $status_code,
@@ -26,6 +27,7 @@ final class UptimeEvidence extends Data implements RedactsEvidence
         public readonly ?string $required_string = null,
         public readonly ?string $absent_string = null,
         public readonly ?array $first_attempt = null,
+        public readonly ?array $page = null,
     ) {}
 
     public function redactedEvidence(#[\SensitiveParameter] array $secrets, array $urls = []): array
@@ -42,6 +44,7 @@ final class UptimeEvidence extends Data implements RedactsEvidence
             'required_string' => $redact($this->required_string),
             'absent_string' => $redact($this->absent_string),
             'first_attempt' => $this->first_attempt,
+            'page' => $this->page,
         ];
     }
 }
