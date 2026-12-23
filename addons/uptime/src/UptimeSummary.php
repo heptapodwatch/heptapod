@@ -14,7 +14,12 @@ final class UptimeSummary
     public static function present(string $summary, array $params): CheckRunPresentationPartData
     {
         if (! in_array($summary, ['causes.http', 'causes.http_timing', 'uptime.http_reason'], true)) {
-            return new CheckRunPresentationPartData($summary, $params);
+            return new CheckRunPresentationPartData($summary, $params, shortKey: match (true) {
+                $summary === 'uptime.page_empty' => 'uptime.reason.empty_page',
+                $summary === 'uptime.page_smaller' => 'uptime.reason.smaller_page',
+                str_starts_with($summary, 'uptime.error_page.') => 'uptime.reason.error_page',
+                default => null,
+            });
         }
         $status = $params['status'] ?? null;
         if (! is_int($status) || $status < 100 || $status > 999) {

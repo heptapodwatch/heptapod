@@ -34,7 +34,7 @@ final class UptimeMetricsController extends Controller
             if (array_diff($timings, array_keys($metrics)) !== []) {
                 continue;
             }
-            foreach (['curl.header_size', 'curl.size_download', 'curl.speed_download'] as $name) {
+            foreach (['body_size_in_bytes', 'curl.header_size', 'curl.size_download', 'curl.speed_download'] as $name) {
                 if (isset($metrics[$name])) {
                     $metrics[$name] = (int) round($metrics[$name], 0, \RoundingMode::HalfAwayFromZero);
                 }

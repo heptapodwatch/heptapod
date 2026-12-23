@@ -695,7 +695,7 @@ async fn uptime_recovery_confirmed(
         r#"
         SELECT EXISTS (
             SELECT 1 FROM (
-                SELECT count(*) FILTER (WHERE result = 'succeeded')
+                SELECT count(*) FILTER (WHERE result IN ('succeeded', 'warning'))
                     OVER (ORDER BY ended_at, id ROWS BETWEEN {preceding} PRECEDING AND CURRENT ROW) AS good
                 FROM check_runs
                 WHERE check_id = $1

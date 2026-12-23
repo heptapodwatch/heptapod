@@ -367,7 +367,7 @@ it('uses bounded query plans for recovery, summary and retained good runs', func
     $plans = [
         'recovery' => static fn (array $query): bool => str_contains($query['query'], 'from "events"') && str_contains($query['query'], '"incident_id" = ?') && str_contains($query['query'], '"type" = ?') && str_contains($query['query'], 'order by "occurred_at" asc'),
         'summary' => static fn (array $query): bool => str_contains($query['query'], 'percentile_cont(0.5)'),
-        'good_runs' => static fn (array $query): bool => str_contains($query['query'], 'from "check_runs"') && str_contains($query['query'], '"result" = ?') && str_contains($query['query'], 'limit 21'),
+        'good_runs' => static fn (array $query): bool => str_contains($query['query'], 'from "check_runs"') && str_contains($query['query'], '"result" in (?, ?)') && str_contains($query['query'], 'limit 21'),
     ];
     foreach ($plans as $name => $select) {
         $query = collect($queries)->first($select);

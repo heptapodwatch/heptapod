@@ -11904,6 +11904,10 @@
                                                     "null"
                                                 ]
                                             },
+                                            "detect_broken_pages": {
+                                                "default": true,
+                                                "type": "boolean"
+                                            },
                                             "expected_final_redirect_url": {
                                                 "default": null,
                                                 "description": "Secret; responses return `********` or null.",
@@ -13968,6 +13972,10 @@
                                                     "string",
                                                     "null"
                                                 ]
+                                            },
+                                            "detect_broken_pages": {
+                                                "default": true,
+                                                "type": "boolean"
                                             },
                                             "expected_final_redirect_url": {
                                                 "default": null,
@@ -16184,6 +16192,7 @@
                                 "example": {
                                     "data": [
                                         {
+                                            "body_size_in_bytes": 94208,
                                             "curl": {
                                                 "header_size": 412,
                                                 "size_download": 18234,
@@ -16216,7 +16225,7 @@
                                                             "type": "object"
                                                         }
                                                     ],
-                                                    "description": "Timing averages in seconds (`*_time_in_seconds`) and the nested `curl` metrics object."
+                                                    "description": "Timing averages in seconds (`*_time_in_seconds`), the average decoded page size (`body_size_in_bytes`) and the nested `curl` metrics object."
                                                 },
                                                 "properties": {
                                                     "date": {

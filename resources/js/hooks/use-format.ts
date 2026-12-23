@@ -175,6 +175,16 @@ export function useFormat() {
             secondsDisplay: value === 0 ? 'always' : 'auto',
         }).format({ [unit]: value });
     };
+    /** Mirrors SummaryParameters::pageSize(): one decimal below 10, else whole. */
+    const pageSize = (bytes: number) => {
+        const [value, unit] =
+            bytes < 1024
+                ? [bytes, 'B']
+                : bytes < 1024 ** 2
+                  ? [bytes / 1024, 'KB']
+                  : [bytes / 1024 ** 2, 'MB'];
+        return `${number(value, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${unit}`;
+    };
     // Keep measurement rounding in sync with app/Contracts/SummaryParameters.php.
     // Summary dates are calendar dates; HTTP status codes are identifiers, not measurements.
     const summaryParams = (
@@ -185,28 +195,30 @@ export function useFormat() {
                 key,
                 key === 'date' && typeof value === 'string'
                     ? date(value, { dateStyle: 'medium', timeZone: 'UTC' })
-                    : typeof value === 'number' && key !== 'status'
-                      ? key === 'duration'
-                          ? duration(value)
-                          : key === 'recovery_below'
-                            ? milliseconds(Math.floor(value))
-                            : key === 'minimum_increase' ||
-                                key.endsWith('_percentage')
-                              ? number(value, {
-                                    minimumFractionDigits: 1,
-                                    maximumFractionDigits: 1,
-                                })
-                              : [
-                                      'average',
-                                      'median',
-                                      'baseline',
-                                      'p90',
-                                      'delta',
-                                      'relative_threshold',
-                                  ].includes(key)
-                                ? milliseconds(value)
-                                : number(value)
-                      : value,
+                    : typeof value === 'number' && key.endsWith('_in_bytes')
+                      ? pageSize(value)
+                      : typeof value === 'number' && key !== 'status'
+                        ? key === 'duration'
+                            ? duration(value)
+                            : key === 'recovery_below'
+                              ? milliseconds(Math.floor(value))
+                              : key === 'minimum_increase' ||
+                                  key.endsWith('_percentage')
+                                ? number(value, {
+                                      minimumFractionDigits: 1,
+                                      maximumFractionDigits: 1,
+                                  })
+                                : [
+                                        'average',
+                                        'median',
+                                        'baseline',
+                                        'p90',
+                                        'delta',
+                                        'relative_threshold',
+                                    ].includes(key)
+                                  ? milliseconds(value)
+                                  : number(value)
+                        : value,
             ]),
         );
     const monitorTime = (

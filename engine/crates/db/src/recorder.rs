@@ -1005,10 +1005,7 @@ impl DbResultRecorder {
         }
 
         // 8b. A passing uptime run ends the site's start-only deploys that failed meanwhile.
-        if self.deploys_enabled
-            && check_key == CheckKey::Uptime
-            && outcome.result == RunResult::Succeeded
-        {
+        if self.deploys_enabled && check_key == CheckKey::Uptime && outcome.result.is_good() {
             end_deploys_from_checks(&mut tx, site.id, check.id, run.ended_at).await?;
         }
 

@@ -79,6 +79,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
                 'max_redirect_count' => new Field(FieldType::Integer, ['sometimes', 'min:0'], presentation: new FieldPresentation('Maximum redirects', group: $request), default: 5),
                 'expected_final_redirect_url' => new Field(FieldType::Secret, ['sometimes', 'nullable', 'url:http,https'], presentation: new FieldPresentation('Final redirect URL', group: $response), default: null),
                 'http_client_headers' => new Field(FieldType::List, ['sometimes'], items: $headers, presentation: new FieldPresentation('uptime.settings.headers', group: $request), default: []),
+                'detect_broken_pages' => new Field(FieldType::Boolean, ['sometimes'], presentation: new FieldPresentation('uptime.settings.detect_broken_pages', 'uptime.settings.detect_broken_pages_help', group: $response), default: true),
             ]),
             new Schema([
                 'dns_time_in_seconds' => $number,
@@ -87,6 +88,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
                 'remote_server_processing_time_in_seconds' => $number,
                 'download_time_in_seconds' => $number,
                 'total_time_in_seconds' => $number,
+                'body_size_in_bytes' => new Field(FieldType::Integer, ['sometimes', 'nullable', 'min:0']),
                 'curl' => new Field(FieldType::Object, ['required'], properties: $curl),
                 'date' => new Field(FieldType::String, ['required', 'date']),
             ]),
@@ -161,6 +163,8 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
                 'bot_protection' => 'uptime.bot_protection',
                 'monitor_outage' => 'uptime.monitor_outage_reason',
                 'response_too_large' => 'causes.outbound.too_large',
+                'empty_page' => 'uptime.reason.empty_page',
+                'error_page' => 'uptime.reason.error_page',
                 'redirect_limit' => 'uptime.redirect_limit',
                 'redirect_blocked' => 'uptime.redirect_blocked',
                 'private_target' => 'causes.outbound.private_target',
@@ -188,8 +192,20 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
     {
         $part = $this->presentSummary($run->summary, $run->summaryParams);
 
-        return new CheckRunPresentationData([$part], history_label: $part->key === 'uptime.status' ? $part->withKey('checks.history.http_status') : null,
-            details: $this->retryDetails($run->evidence));
+        return new CheckRunPresentationData([$part], history_label: match ($part->key) {
+            'uptime.status' => $part->withKey('checks.history.http_status'),
+            'uptime.page_empty' => new CheckRunPresentationPartData('uptime.reason.empty_page'),
+            'uptime.page_smaller' => new CheckRunPresentationPartData('uptime.reason.smaller_page'),
+            default => null,
+        }, details: [...$this->pageSize($run), ...$this->retryDetails($run->evidence)]);
+    }
+
+    /** @return list<CheckRunPresentationPartData> */
+    private function pageSize(CheckRunPresentationInput $run): array
+    {
+        $size = $run->metrics['body_size_in_bytes'] ?? null;
+
+        return is_int($size) ? [new CheckRunPresentationPartData('uptime.page_size', ['size_in_bytes' => $size])] : [];
     }
 
     /**
@@ -254,7 +270,7 @@ final readonly class UptimeCheck implements CheckHistoryProvider, CheckRunPresen
         // Opening snapshots retain the accepted attempt, not the preceding retries.
         return [new TableBlock(__('uptime.mail_last_attempt', locale: $locale),
             [__('uptime.mail_time', locale: $locale), __('uptime.mail_result', locale: $locale), __('uptime.mail_response', locale: $locale)],
-            [[new Cell($observedAt->setTimezone($timezone)->format('H:i:s T'), mono: true), new Cell($result, mono: true, tone: MailTone::Down), new Cell($response, mono: true)]])];
+            [[new Cell($observedAt->setTimezone($timezone)->format('H:i:s T'), mono: true), new Cell($result, mono: true, tone: $run->result === RunResult::Warning ? MailTone::Warning : MailTone::Down), new Cell($response, mono: true)]])];
     }
 
     public function mailRecoveryEvidence(CheckRunPresentationInput $opening, CarbonImmutable $openedAt, ?CheckRunPresentationInput $recovery, CarbonImmutable $recoveredAt, string $locale, string $timezone, MailEventFacts $event): array

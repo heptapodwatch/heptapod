@@ -13,6 +13,7 @@ use Heptapod\Contracts\ListFilters;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\PaginationData;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Contracts\SecretRedactor;
 use Heptapod\Contracts\ServerIssueRowData;
 use Heptapod\Contracts\ServerIssues;
@@ -654,7 +655,7 @@ final readonly class IncidentsReader
             $runs = CheckRun::query()->getQuery();
             $goodResults = count($runs->where('check_id', $incident->check_id)
                 ->where('ended_at', '>', $incident->resolved_at->format('Y-m-d H:i:s.uP'))
-                ->where('result', 'succeeded')->limit(21)->pluck('id')->all());
+                ->whereIn('result', [RunResult::Succeeded->value, RunResult::Warning->value])->limit(21)->pluck('id')->all());
         }
 
         $summary = $snapshot['summary'] ?? null;

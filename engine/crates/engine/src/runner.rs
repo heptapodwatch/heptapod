@@ -6,7 +6,7 @@ use std::time::{Duration as StdDuration, Instant};
 use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Duration, Utc};
 use heptapod_checks::{
-    AllAddonsDiscardFinalizer, CheckRunner, PerformanceCheck, PgPerformanceHistory,
+    AllAddonsDiscardFinalizer, CheckRunner, PerformanceCheck, PgPageHistory, PgPerformanceHistory,
     RedisMonitorOutageGuard, RedisRetryBudget, TokioChunkedSleeper, UptimeCheck,
 };
 use heptapod_core::{CheckKey, Clock, ExecutionBudget, FrozenClock, SystemClock};
@@ -178,6 +178,7 @@ async fn build_runtime(
         Arc::new(TokioChunkedSleeper),
         Arc::new(RedisRetryBudget::new(env.redis.clone())),
         Arc::new(RedisMonitorOutageGuard::from_env(env.redis.clone())),
+        Arc::new(PgPageHistory::new(pool.clone())),
         clock.clone(),
         env.uptime_max_response_bytes,
         retry_budget_cap,

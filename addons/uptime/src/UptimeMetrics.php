@@ -20,5 +20,7 @@ final class UptimeMetrics extends Data
         public readonly ?float $total_time_in_seconds,
         public readonly array $curl,
         public readonly string $date,
+        /** Decoded; curl.size_download counts wire bytes. */
+        public readonly ?int $body_size_in_bytes = null,
     ) {}
 }

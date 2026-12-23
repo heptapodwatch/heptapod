@@ -157,7 +157,7 @@ final class UptimeAlertEpisode
         $required = self::recoveryChecks($incident);
         $streaks = DB::table('check_runs')->where('check_id', $incident->check_id)
             ->where('ended_at', '>=', $from->format('Y-m-d H:i:s.uP'))->where('ended_at', '<=', $until->format('Y-m-d H:i:s.uP'))
-            ->selectRaw('count(*) FILTER (WHERE result = ?) OVER (ORDER BY ended_at, id ROWS BETWEEN ? PRECEDING AND CURRENT ROW) AS good', [CheckResult::Succeeded->value, $required - 1]);
+            ->selectRaw('count(*) FILTER (WHERE result IN (?, ?)) OVER (ORDER BY ended_at, id ROWS BETWEEN ? PRECEDING AND CURRENT ROW) AS good', [CheckResult::Succeeded->value, CheckResult::Warning->value, $required - 1]);
 
         return DB::query()->fromSub($streaks, 'streaks')->where('good', $required)->exists();
     }

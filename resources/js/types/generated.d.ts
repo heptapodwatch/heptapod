@@ -702,6 +702,13 @@ status_code: number | null,
 issues: string[],
 failure_kind: string | null,
 } | null,
+readonly page: {
+url: string,
+blank: boolean,
+usual_size_in_bytes: number | null,
+smaller_runs: number,
+error_page: string | null,
+} | null,
 };
 export type UptimeHistoryData = {
 readonly recent_failures: {
@@ -725,6 +732,7 @@ readonly download_time_in_seconds: number | null,
 readonly total_time_in_seconds: number | null,
 readonly curl: Record<string, number | null>,
 readonly date: string,
+readonly body_size_in_bytes: number | null,
 };
 }
 }

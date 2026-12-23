@@ -47,5 +47,19 @@
     "uptime.failed_before_retry": "Retried 5 s later; the first request failed",
     "uptime.monitor_dns_outage": "Monitor could not look up domain names",
     "uptime.monitor_network_outage": "Monitor could not reach the network",
-    "uptime.monitor_outage_reason": "Monitor connectivity failed"
+    "uptime.monitor_outage_reason": "Monitor connectivity failed",
+    "uptime.settings.detect_broken_pages": "Detect empty and broken pages",
+    "uptime.settings.detect_broken_pages_help": "Down when a page that had content is empty or shows a server, database or PHP error although the status is fine. Warning when it is much smaller than usual.",
+    "uptime.page_empty": "The page is empty. It is usually about :usual_size_in_bytes.",
+    "uptime.page_smaller": "The page is much smaller than usual: :size_in_bytes instead of about :usual_size_in_bytes.",
+    "uptime.page_size": "Page size :size_in_bytes",
+    "uptime.error_page.server_default": "The page is the default page of the web server, not the site.",
+    "uptime.error_page.directory_listing": "The page is a list of files, not the site.",
+    "uptime.error_page.database": "The page is only a database connection error.",
+    "uptime.error_page.php": "The page is only a PHP error.",
+    "uptime.error_page.application": "The page is only an application error.",
+    "uptime.error_page.suspended": "The page says that the hosting account is suspended.",
+    "uptime.reason.empty_page": "Page is empty",
+    "uptime.reason.error_page": "Error page instead of the site",
+    "uptime.reason.smaller_page": "Page is much smaller than usual"
 }

@@ -27,6 +27,14 @@ pub struct HistoryRun {
     pub summary_params: Value,
 }
 
+/// The page facts of one past uptime run.
+#[derive(Debug, Clone)]
+pub struct PageSample {
+    pub result: RunResult,
+    pub body_size: Option<u64>,
+    pub page: Option<Value>,
+}
+
 #[derive(Debug, Clone)]
 pub struct DbHistoryReader;
 
@@ -125,6 +133,51 @@ impl DbHistoryReader {
         }
 
         Ok(runs)
+    }
+
+    /// The first run in each of the last `slots` slots before `until`: one probe of the `(check_id, ended_at, id)` index
+    /// per slot, however many runs the check has. The filter stays outside the probe, because history from before the
+    /// page facts existed would otherwise be scanned in full.
+    pub async fn uptime_page_samples(
+        pool: &PgPool,
+        check_id: i64,
+        until: DateTime<Utc>,
+        slots: i32,
+        slot_seconds: i64,
+    ) -> Result<Vec<PageSample>, DbError> {
+        let rows: Vec<(String, Option<i64>, Option<Value>)> = sqlx::query_as(
+            r#"
+            SELECT run.result, (run.metrics ->> 'body_size_in_bytes')::bigint, run.evidence -> 'page'
+            FROM generate_series(1, $3::int) AS slot
+            CROSS JOIN LATERAL (
+                SELECT result, metrics, evidence FROM check_runs
+                WHERE check_id = $1
+                  AND ended_at >= $2 - slot * make_interval(secs => $4)
+                  AND ended_at < $2 - (slot - 1) * make_interval(secs => $4)
+                ORDER BY ended_at, id
+                LIMIT 1
+            ) AS run
+            WHERE jsonb_typeof(run.evidence -> 'page') = 'object'
+            "#,
+        )
+        .bind(check_id)
+        .bind(until)
+        .bind(slots)
+        .bind(slot_seconds as f64)
+        .fetch_all(pool)
+        .await?;
+
+        rows.into_iter()
+            .map(|(result, body_size, page)| {
+                Ok(PageSample {
+                    result: result.parse().map_err(|e| {
+                        DbError::Invariant(format!("invalid run result in check_runs: {e}"))
+                    })?,
+                    body_size: body_size.and_then(|size| u64::try_from(size).ok()),
+                    page,
+                })
+            })
+            .collect()
     }
 
     /// Returns the uptime check's `interval_seconds` for `site_id`, or `None` if no uptime check exists.

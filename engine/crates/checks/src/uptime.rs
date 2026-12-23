@@ -9,17 +9,20 @@ use heptapod_core::{
     AvailabilityFailure, CheckContext, CheckError, CheckOutcome, Clock, FetchFailureKind,
     HeaderPair, RunErrorCode, RunResult, SecretRedactor, TlsFailureReason,
 };
-use heptapod_db::{AttemptControl, BoxFuture, DbError, RedisConfig};
+use heptapod_db::{AttemptControl, BoxFuture, DbError, DbHistoryReader, PageSample, RedisConfig};
 use heptapod_http::{
     CertificateFetchResult, FetchRequest, FetchResult, GuardedHttpClient, GuardedTlsFetcher,
     HttpConfigError, RedirectPolicy, TlsFetchError, TransferTiming,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 use thiserror::Error;
 use url::Url;
 
 use crate::automated_block::{AutomatedCheckBlock, AutomatedCheckBlockReason};
+use crate::page_content::{self, PageContent};
 
 pub const RETRY_DELAY_SECONDS: u64 = 5;
 pub const RETRY_TIMEOUT_SECONDS: i64 = 10;
@@ -27,6 +30,16 @@ pub const RETRY_BUDGET_KEY: &str = "uptime:retry";
 pub const RETRY_BUDGET_WINDOW_SECONDS: u64 = 60;
 pub const ASSERTION_MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 10_485_760;
+/// Usual page size: the median of the first run in each of the last 28 six-hour slots, so seven days.
+pub const PAGE_HISTORY_SLOTS: i32 = 28;
+pub const PAGE_HISTORY_SLOT_SECONDS: i64 = 6 * 3600;
+/// Slots with a run before a size is compared with the usual one: about two days.
+pub const SMALLER_PAGE_MIN_SAMPLES: usize = 8;
+/// A page below a fifth (20 %) of its usual size is much smaller.
+pub const SMALLER_PAGE_DIVISOR: u64 = 5;
+pub const SMALLER_PAGE_RUNS: u32 = 3;
+/// A shorter usual response is no page: a script's JSON without a content type changes size with its data.
+pub const SMALLER_PAGE_MIN_USUAL_BYTES: u64 = 2_048;
 
 const CHECK_ERROR_ISSUES: &[&str] = &[
     "response_too_large",
@@ -212,6 +225,42 @@ pub struct UnlimitedRetryBudget;
 impl RetryBudget for UnlimitedRetryBudget {
     fn hit<'a>(&'a self, _key: &'a str, _window_seconds: u64) -> BoxFuture<'a, u64> {
         Box::pin(async { 1 })
+    }
+}
+
+/// Recent runs of the check that the current page is compared with.
+pub trait PageHistory: Send + Sync {
+    fn recent<'a>(
+        &'a self,
+        check_id: i64,
+        until: DateTime<Utc>,
+    ) -> BoxFuture<'a, Result<Vec<PageSample>, DbError>>;
+}
+
+#[derive(Debug, Clone)]
+pub struct PgPageHistory {
+    pool: PgPool,
+}
+
+impl PgPageHistory {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+impl PageHistory for PgPageHistory {
+    fn recent<'a>(
+        &'a self,
+        check_id: i64,
+        until: DateTime<Utc>,
+    ) -> BoxFuture<'a, Result<Vec<PageSample>, DbError>> {
+        Box::pin(DbHistoryReader::uptime_page_samples(
+            &self.pool,
+            check_id,
+            until,
+            PAGE_HISTORY_SLOTS,
+            PAGE_HISTORY_SLOT_SECONDS,
+        ))
     }
 }
 
@@ -595,6 +644,7 @@ pub struct UptimeConfig {
     pub max_redirect_count: usize,
     pub expected_final_redirect_url: Option<String>,
     pub http_client_headers: Vec<HeaderPair>,
+    pub detect_broken_pages: bool,
 }
 
 impl Default for UptimeConfig {
@@ -612,6 +662,7 @@ impl Default for UptimeConfig {
             max_redirect_count: 5,
             expected_final_redirect_url: None,
             http_client_headers: Vec::new(),
+            detect_broken_pages: true,
         }
     }
 }
@@ -800,6 +851,14 @@ impl UptimeConfig {
                 .map_err(|e| UptimeError::InvalidConfig(e.to_string()))?;
         }
 
+        if let Some(v) = map.get("detect_broken_pages")
+            && !v.is_null()
+        {
+            cfg.detect_broken_pages = v.as_bool().ok_or_else(|| {
+                UptimeError::InvalidConfig("detect_broken_pages must be a boolean".to_owned())
+            })?;
+        }
+
         Ok(cfg)
     }
 }
@@ -809,6 +868,26 @@ pub struct FirstAttemptEvidence {
     pub status_code: Option<u16>,
     pub issues: Vec<String>,
     pub failure_kind: Option<String>,
+}
+
+/// What a run saw of an HTML page, kept so that later runs can compare with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PageEvidence {
+    /// Fingerprint of the requested URL: pages of an earlier site URL are no history of this one.
+    pub url: String,
+    pub blank: bool,
+    /// Set when the page is empty or much smaller than usual.
+    pub usual_size_in_bytes: Option<u64>,
+    /// Consecutive runs with a much smaller page; a failed run keeps the count of a warning.
+    pub smaller_runs: u32,
+    pub error_page: Option<String>,
+}
+
+impl PageEvidence {
+    fn is_smaller(&self) -> bool {
+        self.smaller_runs >= SMALLER_PAGE_RUNS
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -822,6 +901,7 @@ pub struct UptimeEvidence {
     pub required_string: Option<String>,
     pub absent_string: Option<String>,
     pub first_attempt: Option<FirstAttemptEvidence>,
+    pub page: Option<PageEvidence>,
 }
 
 impl UptimeEvidence {
@@ -855,6 +935,7 @@ impl UptimeEvidence {
             redact(self.absent_string.as_deref()),
         );
         map.insert("first_attempt".to_owned(), json!(self.first_attempt));
+        map.insert("page".to_owned(), json!(self.page));
         Value::Object(map)
     }
 }
@@ -898,12 +979,18 @@ pub struct UptimeMetrics {
     pub remote_server_processing_time_in_seconds: Option<f64>,
     pub download_time_in_seconds: Option<f64>,
     pub total_time_in_seconds: Option<f64>,
+    /// Decoded body length. `curl.size_download` counts wire bytes, which change when a server switches compression.
+    pub body_size_in_bytes: Option<u64>,
     pub curl: Map<String, Value>,
     pub date: String,
 }
 
 impl UptimeMetrics {
-    pub fn from_transfers(transfers: &[TransferStats], started_at: DateTime<Utc>) -> Self {
+    pub fn from_transfers(
+        transfers: &[TransferStats],
+        body_size_in_bytes: Option<u64>,
+        started_at: DateTime<Utc>,
+    ) -> Self {
         let last = transfers.last().copied().unwrap_or_default();
         let mut curl = Map::new();
         curl.insert(
@@ -956,6 +1043,7 @@ impl UptimeMetrics {
                 false,
             ),
             total_time_in_seconds: compute_phase(transfers, |t| t.total_time, None, false),
+            body_size_in_bytes,
             curl,
             date: started_at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string(),
         }
@@ -986,6 +1074,10 @@ impl UptimeMetrics {
         map.insert(
             "total_time_in_seconds".to_owned(),
             opt_json_f64(self.total_time_in_seconds),
+        );
+        map.insert(
+            "body_size_in_bytes".to_owned(),
+            json!(self.body_size_in_bytes),
         );
         map.insert("curl".to_owned(), Value::Object(self.curl.clone()));
         map.insert("date".to_owned(), Value::String(self.date.clone()));
@@ -1134,7 +1226,7 @@ pub const fn symfony_http_status_text(status: u16) -> Option<&'static str> {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct UptimeObservation {
     transfers: Vec<TransferStats>,
     status: Option<u16>,
@@ -1143,6 +1235,8 @@ struct UptimeObservation {
     effective_url: Option<String>,
     tls_reason: Option<TlsFailureReason>,
     tls_target: Option<String>,
+    body_size: Option<u64>,
+    page: Option<PageEvidence>,
 }
 
 pub struct UptimeCheck {
@@ -1151,6 +1245,7 @@ pub struct UptimeCheck {
     sleeper: Arc<dyn RetrySleeper>,
     retry_budget: Arc<dyn RetryBudget>,
     outage_guard: Arc<dyn MonitorOutageGuard>,
+    pages: Arc<dyn PageHistory>,
     clock: Arc<dyn Clock>,
     max_response_bytes: usize,
     retry_budget_cap: u64,
@@ -1159,7 +1254,7 @@ pub struct UptimeCheck {
 impl UptimeCheck {
     #[expect(
         clippy::too_many_arguments,
-        reason = "explicit dependency injection for HTTP, TLS, sleeper, budget, outage guard, clock and limits"
+        reason = "explicit dependency injection for HTTP, TLS, sleeper, budget, outage guard, page history, clock and limits"
     )]
     pub fn new(
         http: Arc<dyn HttpFetcher>,
@@ -1167,6 +1262,7 @@ impl UptimeCheck {
         sleeper: Arc<dyn RetrySleeper>,
         retry_budget: Arc<dyn RetryBudget>,
         outage_guard: Arc<dyn MonitorOutageGuard>,
+        pages: Arc<dyn PageHistory>,
         clock: Arc<dyn Clock>,
         max_response_bytes: usize,
         retry_budget_cap: u64,
@@ -1177,6 +1273,7 @@ impl UptimeCheck {
             sleeper,
             retry_budget,
             outage_guard,
+            pages,
             clock,
             max_response_bytes: max_response_bytes.max(1),
             retry_budget_cap,
@@ -1192,7 +1289,7 @@ impl UptimeCheck {
         let request = build_fetch_request(&context.url, &config, self.max_response_bytes);
 
         let first_response = self.http.fetch(&request, context).await?;
-        let observation = observe_response(context, &config, &first_response);
+        let observation = self.observe(context, &config, &first_response).await?;
 
         if !is_down(context, &observation) {
             return self
@@ -1246,7 +1343,7 @@ impl UptimeCheck {
         retry_ctx.deadline = self.clock.now() + Duration::seconds(retry_seconds);
 
         let retry_response = self.http.fetch(&request, &retry_ctx).await?;
-        let retry_observation = observe_response(&retry_ctx, &config, &retry_response);
+        let retry_observation = self.observe(&retry_ctx, &config, &retry_response).await?;
         let first_attempt = FirstAttemptEvidence {
             status_code: observation.status,
             issues: observation.issues,
@@ -1261,6 +1358,88 @@ impl UptimeCheck {
             Some(retry_seconds),
         )
         .await
+    }
+
+    async fn observe(
+        &self,
+        context: &CheckContext,
+        config: &UptimeConfig,
+        response: &FetchResult,
+    ) -> Result<UptimeObservation, UptimeError> {
+        let mut observation = observe_response(context, config, response);
+        if !config.detect_broken_pages {
+            return Ok(observation);
+        }
+        let mut page = PageEvidence {
+            url: url_fingerprint(&context.url),
+            ..PageEvidence::default()
+        };
+        let smaller_runs = context
+            .previous
+            .as_ref()
+            .and_then(|previous| previous.evidence.get("page"))
+            .and_then(|value| PageEvidence::deserialize(value).ok())
+            .filter(|previous| previous.url == page.url)
+            .map_or(0, |previous| previous.smaller_runs);
+        // A failed run in between neither ends a warning nor confirms a new one.
+        let warned_runs = if smaller_runs >= SMALLER_PAGE_RUNS {
+            smaller_runs
+        } else {
+            0
+        };
+        if observation.issues.is_empty() && !is_html_page(config, response) {
+            return Ok(observation);
+        }
+        if !observation.issues.is_empty() {
+            if warned_runs > 0 {
+                page.smaller_runs = warned_runs;
+                observation.page = Some(page);
+            }
+            return Ok(observation);
+        }
+
+        let content = page_content::inspect(&response.body);
+        page.blank = content == PageContent::Blank;
+        // A required text that is there already proves the page is the expected one.
+        let judged = config.look_for_string.is_none();
+        if let PageContent::Error(error_page) = content
+            && judged
+        {
+            observation.issues.push("error_page".to_owned());
+            page.error_page = Some(error_page.as_str().to_owned());
+            page.smaller_runs = warned_runs;
+            observation.page = Some(page);
+            return Ok(observation);
+        }
+
+        let samples = self
+            .pages
+            .recent(context.check_id, context.started_at)
+            .await?;
+        let mut sizes: Vec<u64> = samples
+            .iter()
+            .filter_map(|sample| usual_size_of(sample, &page.url))
+            .collect();
+        sizes.sort_unstable();
+        // The lower of two middle values: with a doubt about what is usual, the smaller size counts.
+        let usual = sizes
+            .get(sizes.len().saturating_sub(1) / 2)
+            .copied()
+            .unwrap_or(0);
+        let size = response.body.len() as u64;
+        if page.blank && judged && usual > 0 {
+            observation.issues.push("empty_page".to_owned());
+            page.usual_size_in_bytes = Some(usual);
+            page.smaller_runs = warned_runs;
+        } else if sizes.len() >= SMALLER_PAGE_MIN_SAMPLES
+            && usual >= SMALLER_PAGE_MIN_USUAL_BYTES
+            && size.saturating_mul(SMALLER_PAGE_DIVISOR) < usual
+        {
+            page.usual_size_in_bytes = Some(usual);
+            page.smaller_runs = smaller_runs.saturating_add(1);
+        }
+        observation.page = Some(page);
+        Ok(observation)
     }
 
     async fn guarded_outcome(
@@ -1286,8 +1465,8 @@ impl UptimeCheck {
                 issues: vec!["monitor_outage".to_owned()],
                 failure: observation.failure,
                 effective_url: observation.effective_url,
-                tls_reason: None,
-                tls_target: None,
+                page: observation.page,
+                ..UptimeObservation::default()
             };
             return self
                 .build_outcome(context, config, outage_obs, Some(mode), first_attempt, None)
@@ -1313,12 +1492,25 @@ impl UptimeCheck {
         first_attempt: Option<FirstAttemptEvidence>,
         retry_seconds: Option<i64>,
     ) -> Result<CheckOutcome, UptimeError> {
-        let metrics = UptimeMetrics::from_transfers(&observation.transfers, context.started_at);
+        let metrics = UptimeMetrics::from_transfers(
+            &observation.transfers,
+            observation.body_size,
+            context.started_at,
+        );
+        let page = observation.page.as_ref();
+        let smaller_page = page.is_some_and(PageEvidence::is_smaller);
         let issues = &observation.issues;
         let issue_refs: Vec<&str> = issues.iter().map(String::as_str).collect();
 
         let mut summary: String = match issue_refs.as_slice() {
+            [] if smaller_page => "uptime.page_smaller".to_owned(),
             [] => "uptime.succeeded".to_owned(),
+            ["empty_page"] => "uptime.page_empty".to_owned(),
+            ["error_page"] => format!(
+                "uptime.error_page.{}",
+                page.and_then(|p| p.error_page.as_deref())
+                    .unwrap_or_default()
+            ),
             ["response_too_large"] => "uptime.response_too_large".to_owned(),
             ["assertion_body_too_large"] => "uptime.assertion_body_too_large".to_owned(),
             ["bot_protection"] => "uptime.bot_protection".to_owned(),
@@ -1342,6 +1534,14 @@ impl UptimeCheck {
                 "limit".to_owned(),
                 Value::String(format_mib_limit(self.max_response_bytes)),
             );
+        }
+        if let Some(usual) = page.and_then(|p| p.usual_size_in_bytes)
+            && (issue_refs == ["empty_page"] || (issue_refs.is_empty() && smaller_page))
+        {
+            summary_params.insert("usual_size_in_bytes".to_owned(), Value::from(usual));
+            if smaller_page && issue_refs.is_empty() {
+                summary_params.insert("size_in_bytes".to_owned(), json!(observation.body_size));
+            }
         }
 
         if monitor_outage.is_some() {
@@ -1432,7 +1632,9 @@ impl UptimeCheck {
             None
         };
 
-        let run_result = if issues.is_empty() {
+        let run_result = if issues.is_empty() && smaller_page {
+            RunResult::Warning
+        } else if issues.is_empty() {
             RunResult::Succeeded
         } else if check_error.is_some() {
             RunResult::Errored
@@ -1460,6 +1662,7 @@ impl UptimeCheck {
             required_string: config.look_for_string.clone(),
             absent_string: config.absent_string.clone(),
             first_attempt,
+            page: observation.page,
         };
 
         let mut redaction_urls = vec![context.url.clone()];
@@ -1660,8 +1863,10 @@ fn observe_response(
             effective_url: response.effective_url.clone(),
             tls_reason: failure.tls_reason,
             tls_target: failure.tls_target.clone(),
+            ..UptimeObservation::default()
         };
     }
+    let body_size = (config.http_verb != "HEAD").then_some(response.body.len() as u64);
 
     let mut issues: Vec<String> = Vec::new();
     let status_str = response.status.map(|s| s.to_string()).unwrap_or_default();
@@ -1673,15 +1878,14 @@ fn observe_response(
                 transfers,
                 status: response.status,
                 issues: vec!["bot_protection".to_owned()],
-                failure: None,
                 effective_url: Some(
                     response
                         .effective_url
                         .clone()
                         .unwrap_or_else(|| context.url.clone()),
                 ),
-                tls_reason: None,
-                tls_target: None,
+                body_size,
+                ..UptimeObservation::default()
             };
         }
         issues.push("status".to_owned());
@@ -1740,11 +1944,47 @@ fn observe_response(
         transfers,
         status: response.status,
         issues,
-        failure: None,
         effective_url: Some(effective_url),
-        tls_reason: None,
-        tls_target: None,
+        body_size,
+        ..UptimeObservation::default()
     }
+}
+
+/// A GET answered with a 2xx page: HTML, or a body without a content type. 204 and 205 have no body by definition, and
+/// hosts answer 202 with a bot challenge that visitors do not see.
+fn is_html_page(config: &UptimeConfig, response: &FetchResult) -> bool {
+    let html = response
+        .headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+        .and_then(|(_, values)| values.first())
+        .and_then(|value| value.split(';').next())
+        .map(|value| value.trim().to_ascii_lowercase())
+        .is_none_or(|value| matches!(value.as_str(), "" | "text/html" | "application/xhtml+xml"));
+    config.http_verb == "GET"
+        && response.status.is_some_and(|status| {
+            (200..=299).contains(&status) && !matches!(status, 202 | 204 | 205)
+        })
+        && html
+}
+
+/// What a past run says about the usual page size; `None` when it saw no page of this URL.
+fn usual_size_of(sample: &PageSample, url: &str) -> Option<u64> {
+    let page = PageEvidence::deserialize(sample.page.as_ref()?).ok()?;
+    if page.url != url {
+        return None;
+    }
+    match sample.result {
+        // Judged empty: it stands for the size it was compared with, so a long outage does not become the usual page.
+        RunResult::Failed if page.blank => page.usual_size_in_bytes,
+        RunResult::Succeeded | RunResult::Warning if page.blank => Some(0),
+        RunResult::Succeeded | RunResult::Warning => sample.body_size,
+        RunResult::Failed | RunResult::Errored => None,
+    }
+}
+
+fn url_fingerprint(url: &str) -> String {
+    hex::encode(&Sha256::digest(url.as_bytes())[..8])
 }
 
 fn bytes_contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -2256,6 +2496,19 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct StaticPages(Vec<PageSample>);
+
+    impl PageHistory for StaticPages {
+        fn recent<'a>(
+            &'a self,
+            _check_id: i64,
+            _until: DateTime<Utc>,
+        ) -> BoxFuture<'a, Result<Vec<PageSample>, DbError>> {
+            Box::pin(async { Ok(self.0.clone()) })
+        }
+    }
+
     struct StaticTlsFetcher(CertificateFetchResult);
 
     impl TlsDiagnosticFetcher for StaticTlsFetcher {
@@ -2419,7 +2672,7 @@ mod tests {
             size_download: Some(20),
             speed_download: Some(30),
         };
-        let metrics = UptimeMetrics::from_transfers(&[hop, hop], now);
+        let metrics = UptimeMetrics::from_transfers(&[hop, hop], None, now);
         assert!((metrics.dns_time_in_seconds.unwrap() - 0.2).abs() < 1e-9);
         assert!((metrics.tcp_time_in_seconds.unwrap() - 0.4).abs() < 1e-9);
         assert!((metrics.ssl_handshake_time_in_seconds.unwrap() - 0.6).abs() < 1e-9);
@@ -2435,7 +2688,7 @@ mod tests {
             total_time: Some(1.0),
             ..TransferStats::default()
         };
-        let p = UptimeMetrics::from_transfers(&[partial], now);
+        let p = UptimeMetrics::from_transfers(&[partial], None, now);
         assert_eq!(p.dns_time_in_seconds, None);
         assert_eq!(p.tcp_time_in_seconds, None);
         assert_eq!(p.ssl_handshake_time_in_seconds, Some(0.0));
@@ -2538,6 +2791,7 @@ mod tests {
             sleeper.clone(),
             Arc::new(CountingBudget(AtomicU64::new(0))),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2582,6 +2836,7 @@ mod tests {
             sleeper.clone(),
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2651,6 +2906,7 @@ mod tests {
             sleeper,
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2726,6 +2982,7 @@ mod tests {
             sleeper,
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2788,6 +3045,7 @@ mod tests {
             sleeper.clone(),
             budget,
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock.clone(),
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2820,6 +3078,7 @@ mod tests {
             sleeper2,
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock2,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2845,6 +3104,7 @@ mod tests {
             sleeper3,
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock3,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2878,6 +3138,7 @@ mod tests {
             }),
             Arc::new(UnlimitedRetryBudget),
             Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages::default()),
             clock.clone(),
             2_621_440,
             2,
@@ -2905,6 +3166,7 @@ mod tests {
             }),
             Arc::new(UnlimitedRetryBudget),
             Arc::new(StaticOutageGuard(Some(MonitorOutageMode::Dns))),
+            Arc::new(StaticPages::default()),
             clock,
             DEFAULT_MAX_RESPONSE_BYTES,
             2,
@@ -2950,5 +3212,277 @@ mod tests {
         // Pathological 100,000-level nesting must be rejected iteratively before recursion.
         let bomb = format!("{}0{}", "[".repeat(100_000), "]".repeat(100_000));
         assert!(parse_json_php_compat(bomb.as_bytes()).is_none());
+    }
+
+    const START_URL: &str = "https://probe.test/start";
+    const EMPTY_SHELL: &str = "<html><head><title>Shop</title></head><body></body></html>";
+
+    fn page_sample(result: RunResult, body_size: u64, page: Value) -> PageSample {
+        let mut evidence = json!({"url": url_fingerprint(START_URL)});
+        if let (Value::Object(map), Value::Object(extra)) = (&mut evidence, page) {
+            map.extend(extra);
+        }
+        PageSample {
+            result,
+            body_size: Some(body_size),
+            page: Some(evidence),
+        }
+    }
+
+    fn usual_pages(count: usize, body_size: u64) -> Vec<PageSample> {
+        vec![page_sample(RunResult::Succeeded, body_size, json!({})); count]
+    }
+
+    fn html(body: &str) -> FetchResult {
+        let mut response = ok_result(200, body);
+        response.headers = vec![(
+            "Content-Type".to_owned(),
+            vec!["text/html; charset=UTF-8".to_owned()],
+        )];
+        response
+    }
+
+    /// One run whose first request and retry both get `response`.
+    async fn page_run(
+        response: FetchResult,
+        pages: Vec<PageSample>,
+        config: Value,
+        previous_page: Option<Value>,
+    ) -> CheckOutcome {
+        let now = DateTime::parse_from_rfc3339("2026-10-05T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let clock = Arc::new(FrozenClock::new(now));
+        let check = UptimeCheck::new(
+            Arc::new(QueueHttpFetcher::new(vec![response.clone(), response])),
+            None,
+            Arc::new(AdvancingSleeper {
+                clock: clock.clone(),
+                advance_seconds: 5,
+                slept: Mutex::new(Vec::new()),
+            }),
+            Arc::new(UnlimitedRetryBudget),
+            Arc::new(NoopMonitorOutageGuard),
+            Arc::new(StaticPages(pages)),
+            clock,
+            DEFAULT_MAX_RESPONSE_BYTES,
+            2,
+        );
+        let mut context = base_context(now, config);
+        context.previous = previous_page.map(|page| heptapod_core::PreviousResult {
+            result: heptapod_core::CheckResult::Succeeded,
+            run_id: Some(99),
+            ended_at: Some(now),
+            metrics: None,
+            evidence: json!({"page": page}),
+            summary: None,
+        });
+        check
+            .execute(&context, &AlwaysActiveLiveness)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_empty_page_fails_only_when_the_url_returned_content_before() {
+        for body in ["", "\n", EMPTY_SHELL] {
+            let empty = page_run(html(body), usual_pages(1, 94_208), json!({}), None).await;
+            assert_eq!(empty.result, RunResult::Failed, "{body}");
+            assert_eq!(empty.summary, "uptime.page_empty");
+            assert_eq!(
+                empty.summary_params,
+                BTreeMap::from([("usual_size_in_bytes".to_owned(), json!(94_208))])
+            );
+            assert_eq!(empty.availability_failure, None);
+            assert_eq!(
+                empty.metrics.unwrap()["body_size_in_bytes"],
+                json!(body.len())
+            );
+            let evidence = empty.evidence.unwrap();
+            assert_eq!(evidence["issues"], json!(["empty_page"]));
+            assert_eq!(evidence["first_attempt"]["issues"], json!(["empty_page"]));
+        }
+
+        // No history, and a URL that has always been empty.
+        let always_empty = vec![page_sample(RunResult::Succeeded, 0, json!({"blank": true})); 28];
+        let mut previous_url = usual_pages(28, 94_208);
+        for sample in &mut previous_url {
+            sample.page = Some(json!({"url": url_fingerprint("https://old.test/")}));
+        }
+        for pages in [Vec::new(), always_empty, previous_url] {
+            let outcome = page_run(html(""), pages, json!({}), None).await;
+            assert_eq!(outcome.result, RunResult::Succeeded);
+            assert_eq!(outcome.evidence.unwrap()["page"]["blank"], json!(true));
+        }
+
+        // Down for longer than the history window: the failed runs keep the size they were compared with.
+        let long_outage = vec![
+            page_sample(
+                RunResult::Failed,
+                0,
+                json!({"blank": true, "usual_size_in_bytes": 94_208}),
+            );
+            28
+        ];
+        let still_empty = page_run(html(""), long_outage, json!({}), None).await;
+        assert_eq!(still_empty.result, RunResult::Failed);
+        assert_eq!(
+            still_empty.summary_params["usual_size_in_bytes"],
+            json!(94_208)
+        );
+    }
+
+    #[tokio::test]
+    async fn healthy_small_and_script_rendered_pages_stay_up() {
+        for (body, usual) in [
+            (
+                "<html><body><h1>Hi there.</h1></body></html>".to_owned(),
+                44,
+            ),
+            (
+                format!(
+                    "<html><body><div id=\"app\"></div><script>{}</script></body></html>",
+                    "x".repeat(208_000)
+                ),
+                208_060,
+            ),
+            (
+                format!(
+                    "<title>Guide</title><h1>Error establishing a database connection</h1><p>{}</p>",
+                    "What it means. ".repeat(900)
+                ),
+                13_600,
+            ),
+        ] {
+            let outcome = page_run(html(&body), usual_pages(28, usual), json!({}), None).await;
+            assert_eq!(outcome.result, RunResult::Succeeded);
+            assert_eq!(outcome.summary, "uptime.succeeded");
+        }
+
+        // The wire size changes tenfold when a server stops compressing; the decoded size does not.
+        let mut recompressed = html(&"a".repeat(113_000));
+        recompressed.transfers = vec![TransferTiming {
+            size_download: 10_000,
+            ..TransferTiming::default()
+        }];
+        let outcome = page_run(
+            recompressed,
+            usual_pages(28, 113_000),
+            json!({}),
+            Some(json!({"url": url_fingerprint(START_URL), "smaller_runs": 2})),
+        )
+        .await;
+        assert_eq!(outcome.result, RunResult::Succeeded);
+        let metrics = outcome.metrics.unwrap();
+        assert_eq!(metrics["body_size_in_bytes"], json!(113_000));
+        assert_eq!(metrics["curl"]["size_download"], json!(10_000));
+    }
+
+    #[tokio::test]
+    async fn a_known_error_page_fails_without_history() {
+        let database =
+            "<title>Database Error</title><h1>Error establishing a database connection</h1>";
+        let outcome = page_run(html(database), Vec::new(), json!({}), None).await;
+        assert_eq!(outcome.result, RunResult::Failed);
+        assert_eq!(outcome.summary, "uptime.error_page.database");
+        assert_eq!(outcome.evidence.unwrap()["issues"], json!(["error_page"]));
+
+        // The user's own rule already proves the expected page, or names the failure itself.
+        let expected = json!({"look_for_string": "Error establishing"});
+        let outcome = page_run(html(database), Vec::new(), expected, None).await;
+        assert_eq!(outcome.result, RunResult::Succeeded);
+        let missing = json!({"look_for_string": "Welcome"});
+        let outcome = page_run(html(database), Vec::new(), missing, None).await;
+        assert_eq!(outcome.summary, "causes.keyword_missing");
+    }
+
+    #[tokio::test]
+    async fn only_html_answers_to_a_get_are_judged_and_one_switch_turns_it_off() {
+        let with_type = |status: u16, content_type: &str| {
+            let mut response = ok_result(status, "");
+            response.headers = vec![("content-type".to_owned(), vec![content_type.to_owned()])];
+            response
+        };
+        for (response, config) in [
+            (with_type(200, "application/json"), json!({})),
+            (with_type(200, "text/plain"), json!({})),
+            (with_type(202, "text/html"), json!({})),
+            (with_type(204, "text/html"), json!({})),
+            (
+                with_type(404, "text/html"),
+                json!({"valid_status_codes": ["2*", "404"]}),
+            ),
+            (html(""), json!({"http_verb": "HEAD"})),
+            (html(""), json!({"http_verb": "POST"})),
+            (html(""), json!({"detect_broken_pages": false})),
+        ] {
+            // Also when the page before it was in a warning.
+            let warned = json!({"url": url_fingerprint(START_URL), "smaller_runs": 5});
+            let outcome = page_run(response, usual_pages(28, 94_208), config, Some(warned)).await;
+            assert_eq!(outcome.result, RunResult::Succeeded);
+            assert_eq!(outcome.evidence.unwrap()["page"], Value::Null);
+        }
+        // Without a content type the body is judged like HTML.
+        let outcome = page_run(ok_result(200, ""), usual_pages(1, 94_208), json!({}), None).await;
+        assert_eq!(outcome.summary, "uptime.page_empty");
+    }
+
+    #[tokio::test]
+    async fn a_much_smaller_page_warns_after_three_runs_and_stops_when_the_usual_size_moved() {
+        let small = format!("<p>{}</p>", "x".repeat(18_000));
+        let after =
+            |runs: u32| Some(json!({"url": url_fingerprint(START_URL), "smaller_runs": runs}));
+
+        let second = page_run(html(&small), usual_pages(8, 94_208), json!({}), after(1)).await;
+        assert_eq!(second.result, RunResult::Succeeded);
+        assert_eq!(second.summary, "uptime.succeeded");
+        assert_eq!(second.evidence.unwrap()["page"]["smaller_runs"], json!(2));
+
+        let third = page_run(html(&small), usual_pages(8, 94_208), json!({}), after(2)).await;
+        assert_eq!(third.result, RunResult::Warning);
+        assert_eq!(third.summary, "uptime.page_smaller");
+        assert_eq!(
+            third.summary_params,
+            BTreeMap::from([
+                ("size_in_bytes".to_owned(), json!(18_007)),
+                ("usual_size_in_bytes".to_owned(), json!(94_208)),
+            ])
+        );
+
+        // A short response without a content type is data, not a page.
+        let data = page_run(
+            ok_result(200, "[]"),
+            usual_pages(28, 300),
+            json!({}),
+            after(3),
+        )
+        .await;
+        assert_eq!(data.result, RunResult::Succeeded);
+
+        // An outage keeps a warning but not a count below it; a page of a usual size or too little history ends it.
+        let blip = page_run(ok_result(503, ""), Vec::new(), json!({}), after(2)).await;
+        assert_eq!(blip.evidence.unwrap()["page"], Value::Null);
+        let outage = page_run(ok_result(503, ""), Vec::new(), json!({}), after(3)).await;
+        assert_eq!(outage.evidence.unwrap()["page"]["smaller_runs"], json!(3));
+        let back = format!("<p>{}</p>", "x".repeat(19_000));
+        for (body, pages) in [
+            (&back, usual_pages(28, 94_208)),
+            (&small, usual_pages(7, 94_208)),
+        ] {
+            let outcome = page_run(html(body), pages, json!({}), after(3)).await;
+            assert_eq!(outcome.result, RunResult::Succeeded);
+            assert_eq!(outcome.evidence.unwrap()["page"]["smaller_runs"], json!(0));
+        }
+
+        // A redesign: once half of the slots hold the new size, it is the usual one.
+        for (new_slots, expected) in [(13, RunResult::Warning), (14, RunResult::Succeeded)] {
+            let mut pages = usual_pages(28 - new_slots, 94_208);
+            pages.extend(vec![
+                page_sample(RunResult::Warning, 18_007, json!({}));
+                new_slots
+            ]);
+            let outcome = page_run(html(&small), pages, json!({}), after(3)).await;
+            assert_eq!(outcome.result, expected, "{new_slots}");
+        }
     }
 }

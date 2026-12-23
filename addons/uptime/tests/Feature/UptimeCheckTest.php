@@ -389,3 +389,29 @@ it('names a first failure of a Down run only when it differs from the retry', fu
     'HTTP 503 twice' => [['status_code' => 503, 'issues' => ['status'], 'failure_kind' => null], []],
     'HTTP 200 failing a body rule, then HTTP 503' => [['status_code' => 200, 'issues' => ['body_assertion'], 'failure_kind' => null], ['uptime.failed_before_retry', 'causes.http', 'causes.body_assertion']],
 ]);
+
+it('names an empty, broken or much smaller page with its sizes in both languages', function (RunResult $result, string $summary, array $params, string $en, string $de): void {
+    $check = Check::factory()->create(['type' => CheckKey::Uptime]);
+    CheckRun::factory()->for($check)->create(['result' => $result, 'summary' => $summary, 'summary_params' => $params,
+        'metrics' => ['body_size_in_bytes' => 9420], 'evidence' => ['status_code' => 200, 'issues' => []]]);
+    $run = CheckRun::query()->where('check_id', $check->id)->sole();
+    $presentation = app(CheckRegistry::class)->get(CheckKey::Uptime)->presentRun(new CheckRunPresentationInput($run->result, $run->evidence, $run->metrics, $run->summary, $run->summary_params));
+
+    $text = static fn (CheckRunPresentationPartData $part, string $locale): mixed => __($part->key, $part->localizedParams($locale), $locale);
+    expect($text($presentation->parts[0], 'en'))->toBe($en)->and($text($presentation->parts[0], 'de'))->toBe($de)
+        ->and($text($presentation->details[0], 'en'))->toBe('Page size 9.2 KB')->and($text($presentation->details[0], 'de'))->toBe('Seitengröße 9,2 KB');
+})->with([
+    'empty' => [RunResult::Failed, 'uptime.page_empty', ['usual_size_in_bytes' => 94208], 'The page is empty. It is usually about 92 KB.', 'Die Seite ist leer. Üblich sind etwa 92 KB.'],
+    'smaller' => [RunResult::Warning, 'uptime.page_smaller', ['size_in_bytes' => 9420, 'usual_size_in_bytes' => 1_600_000],
+        'The page is much smaller than usual: 9.2 KB instead of about 1.5 MB.', 'Die Seite ist viel kleiner als üblich: 9,2 KB statt etwa 1,5 MB.'],
+    'database error' => [RunResult::Failed, 'uptime.error_page.database', [], 'The page is only a database connection error.', 'Die Seite zeigt nur einen Datenbankfehler.'],
+]);
+
+it('turns the detection of empty and broken pages off through the API', function (): void {
+    $token = User::factory()->owner()->create()->createToken('uptime', ['monitors:write', 'monitors:read'])->plainTextToken;
+    $id = $this->withToken($token)->postJson('/api/monitors', ['team_id' => 1, 'type' => 'http', 'url' => 'https://pages.example.test'])
+        ->assertCreated()->json('id');
+    $this->withToken($token)->putJson('/api/monitors/'.$id, ['uptime_check_settings' => ['detect_broken_pages' => false]])
+        ->assertOk()->assertJsonPath('uptime_check_settings.detect_broken_pages', false);
+    expect(Check::query()->where('site_id', $id)->where('type', CheckKey::Uptime)->sole()->executionConfig()['detect_broken_pages'])->toBeFalse();
+});

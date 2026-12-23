@@ -129,7 +129,7 @@ final class ApiExamples
                 'range' => ['from' => '2026-10-01T07:50:00.000000Z', 'until' => '2026-10-31T07:50:00.000000Z'], 'consistency' => 'live_keyset', 'has_more' => false, 'next_cursor' => null]],
             'getUptime' => [200 => [['datetime' => '2026-10-01 06:00:00', 'uptime_percentage' => 100], ['datetime' => '2026-10-01 07:00:00', 'uptime_percentage' => 98.75]]],
             'httpUptimeMetrics' => [200 => ['data' => [['dns_time_in_seconds' => 0.012, 'tcp_time_in_seconds' => 0.021, 'ssl_handshake_time_in_seconds' => 0.045,
-                'remote_server_processing_time_in_seconds' => 0.18, 'download_time_in_seconds' => 0.004, 'total_time_in_seconds' => 0.262,
+                'remote_server_processing_time_in_seconds' => 0.18, 'download_time_in_seconds' => 0.004, 'total_time_in_seconds' => 0.262, 'body_size_in_bytes' => 94208,
                 'curl' => ['header_size' => 412, 'size_download' => 18234, 'speed_download' => 69594], 'date' => '2026-10-01 07:00:00']]]],
             'getDowntime' => [200 => ['data' => [['id' => 301, 'started_at' => '2026-10-01 07:10:00', 'ended_at' => '2026-10-01 07:14:00', 'notes_markdown' => '', 'notes_html' => '']]]],
             'listMaintenancePeriods' => [200 => ['data' => [$window]]],
