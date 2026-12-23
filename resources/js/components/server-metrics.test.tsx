@@ -41,6 +41,7 @@ const values: Heptapod.Addons.Servers.Data.ServerValuesData = {
     reboot_required: null,
     updates_pending: null,
     updates_security: null,
+    services: null,
 };
 
 const server: Heptapod.Addons.Servers.Data.ServerRowData & {
@@ -54,6 +55,7 @@ const server: Heptapod.Addons.Servers.Data.ServerRowData & {
     values,
     thresholds,
     ignored_mounts: [],
+    ignored_services: [],
     site_count: 0,
     hostname: null,
     agent_os: null,

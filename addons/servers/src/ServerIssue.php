@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id
  * @property int|null $server_id
  * @property ServerIssueKind $kind
- * @property string $scope the mount for disk_full, else empty
+ * @property string $scope the mount for disk_full, the unit for service_failing, else empty
  * @property CarbonImmutable $opened_at
  * @property CarbonImmutable|null $resolved_at
  * @property array<string, string|int|float> $opened_values the value, threshold and duration it opened on

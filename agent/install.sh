@@ -2,6 +2,8 @@
 # Installs, upgrades or removes the Heptapod server agent. Run as root. Downloads come from the GitHub release over
 # HTTPS, never from the Heptapod instance, which only hands out the endpoint and the token.
 set -eu
+# useradd and userdel: a root shell from `su` without `-` lacks these directories on Debian.
+PATH=$PATH:/usr/sbin:/sbin
 
 repository=heptapodwatch/heptapod
 release_url=https://github.com/$repository/releases/download
@@ -9,6 +11,9 @@ binary=/usr/local/bin/heptapod-agent
 config=/etc/heptapod-agent
 unit=/etc/systemd/system/heptapod-agent.service
 service=heptapod-agent.service
+# The unit's User=. dbus-daemon (Debian, Ubuntu) refuses systemd's dynamic users, so without this account the agent cannot
+# ask systemd about services.
+account=heptapod-agent
 
 usage() {
     cat >&2 <<'EOF'
@@ -26,6 +31,16 @@ EOF
 fail() {
     echo "heptapod-agent install: $*" >&2
     exit 1
+}
+
+# Hides systemd's dynamic users: an agent installed before the account existed runs as one of the same name.
+static() { SYSTEMD_NSS_DYNAMIC_BYPASS=1 "$@"; }
+account_exists() { static getent passwd "$account" > /dev/null; }
+# True only for an account as this script creates it: a system user without a home or a login shell.
+account_is_ours() {
+    system_max=$(awk '$1 == "SYS_UID_MAX" { print $2 }' /etc/login.defs 2> /dev/null || true)
+    static getent passwd "$account" | awk -F : -v max="${system_max:-999}" \
+        '{ ours = $3 > 0 && $3 <= max + 0 && $6 == "/nonexistent" && $7 ~ /\/nologin$/ } END { exit !ours }'
 }
 
 version='' endpoint='' token='' uninstall=''
@@ -54,6 +69,9 @@ if [ -n "$uninstall" ]; then
     rm -f "$unit" "$binary" "$binary.new"
     rm -rf "$config"
     systemctl daemon-reload
+    if account_is_ours; then
+        userdel "$account" || echo "warning: could not remove the system user $account" >&2
+    fi
     echo "Heptapod agent removed."
     exit 0
 fi
@@ -68,6 +86,12 @@ if [ -z "$endpoint" ] && [ -f "$config/endpoint" ]; then
     endpoint=$(cat "$config/endpoint")
 fi
 [ -n "$endpoint" ] || fail "--endpoint is required"
+if account_exists; then
+    account_is_ours || fail "an account named $account exists that this script did not create (expected a system user without home and login shell); nothing was changed"
+elif static getent group "$account" > /dev/null; then
+    # systemd starts the service neither with this group alone nor with a dynamic user of the same name.
+    fail "a group named $account exists without a user of that name; remove or rename it first; nothing was changed"
+fi
 
 saved_tty='' tmp=''
 # shellcheck disable=SC2329 # invoked by the EXIT trap
@@ -146,6 +170,11 @@ else
 fi
 "$tmp/$asset" --check-config "$tmp/config" || fail "the endpoint or token is invalid; nothing was changed"
 "$tmp/$asset" --print-unit > "$tmp/unit"
+
+if ! account_exists && ! static useradd --system --user-group --no-create-home --home-dir /nonexistent \
+    --shell /usr/sbin/nologin --comment "Heptapod server agent" "$account"; then
+    echo "warning: could not create the system user $account; the agent works, but may not see failed services" >&2
+fi
 
 install -m 0755 -o root -g root "$tmp/$asset" "$binary.new"
 mv -f "$binary.new" "$binary"

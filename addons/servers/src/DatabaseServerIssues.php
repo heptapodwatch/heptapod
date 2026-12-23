@@ -25,25 +25,27 @@ final class DatabaseServerIssues implements ServerIssues
         $resolution = $recovered ? $this->text($facts, 'resolution') : null;
         $back = $resolution === 'recovered';
         $params = $this->params($kind, $facts, $back, $locale, $timezone);
-        $name = __('servers.issue.'.$kind->value, locale: $locale).($scope === '' ? '' : ' ('.$scope.')');
+        $name = $this->name($kind, $scope, $locale);
+        $cause = $this->cause($kind, $facts);
         $lead = match ($resolution) {
-            null => __('servers.alert.'.$kind->value.'.lead', $params, $locale),
+            null => __('servers.alert.'.$kind->value.$cause.'.lead', $params, $locale),
             'recovered' => __('servers.alert.'.$kind->value.'.recovered', $params, $locale),
-            default => __('servers.alert.ended.'.$resolution, ['mount' => $scope], $locale),
+            default => __('servers.alert.ended.'.$resolution, $this->scopeParams($kind, $scope), $locale),
         };
         $summary = match ($resolution) {
-            null => __('servers.alert.'.$kind->value.'.summary', $params, $locale),
+            null => __('servers.alert.'.$kind->value.$cause.'.summary', $params, $locale),
             'recovered' => __('servers.alert.resolved', ['name' => $name], $locale),
             default => __('servers.alert.ended', ['name' => $name, 'reason' => $lead], $locale),
         };
         $rows = [['label' => __('servers.alert.fact.server', locale: $locale), 'value' => $serverName]];
         if ($scope !== '') {
-            $rows[] = ['label' => __('servers.alert.fact.mount', locale: $locale), 'value' => $scope];
+            $rows[] = ['label' => __($kind === ServerIssueKind::ServiceFailing ? 'servers.alert.fact.service' : 'servers.alert.fact.mount', locale: $locale), 'value' => $scope];
         }
         $rows[] = match ($kind) {
             ServerIssueKind::NoReport => ['label' => __('servers.alert.fact.last_report', locale: $locale), 'value' => $params['time']],
             ServerIssueKind::LoadHigh => ['label' => __('servers.alert.fact.alert_at', locale: $locale),
                 'value' => __('servers.alert.load_limit', $params, $locale)],
+            ServerIssueKind::ServiceFailing => ['label' => __('servers.alert.fact.result', locale: $locale), 'value' => $this->text($facts, 'result')],
             default => ['label' => __('servers.alert.fact.alert_at', locale: $locale), 'value' => __('servers.alert.limit', $params, $locale)],
         };
         $rows[] = ['label' => __('servers.alert.fact.since', locale: $locale), 'value' => $this->time($facts, 'opened_at', $timezone)];
@@ -55,7 +57,7 @@ final class DatabaseServerIssues implements ServerIssues
             throw new \LogicException('A server issue event needs its server id.');
         }
 
-        return new ServerIssueMessage(__('servers.alert.'.$kind->value.'.title', ['server' => $serverName], $locale), $summary, $lead, $rows,
+        return new ServerIssueMessage(__('servers.alert.'.$kind->value.'.title', [...$params, 'server' => $serverName], $locale), $summary, $lead, $rows,
             $this->exists($serverId) ? route('servers.show', $serverId) : null);
     }
 
@@ -120,18 +122,18 @@ final class DatabaseServerIssues implements ServerIssues
         $resolved = $row['resolved_at'] ?? null;
         /** @var array<string, mixed> $facts */
         $facts = [...(is_array($values) ? $values : []), 'scope' => $scope];
-        $name = ($kind === null ? __('servers.issue.unknown', locale: $locale) : __('servers.issue.'.$kind->value, locale: $locale)).($scope === '' ? '' : ' ('.$scope.')');
+        $name = $this->name($kind, $scope, $locale);
         $closing = is_string($row['resolved_values'] ?? null) ? json_decode($row['resolved_values'], true) : null;
         // A reason only a newer release writes still says the issue ended, without claiming a recovery.
         $closedReason = match ($reason = is_array($closing) ? ($closing['reason'] ?? null) : null) {
             null => null,
-            'server_removed', 'mount_ignored', 'mount_not_reported' => (string) __('servers.alert.ended.'.$reason, ['mount' => $scope], $locale),
+            'server_removed', 'mount_ignored', 'mount_not_reported', 'service_ignored', 'server_restarted' => (string) __('servers.alert.ended.'.$reason, $this->scopeParams($kind, $scope), $locale),
             default => (string) __('servers.issue.ended', locale: $locale),
         };
 
         return new ServerIssueRowData($this->id($row, 'id'), is_int($serverId) ? $serverId : null,
             is_string($row['name'] ?? null) ? $row['name'] : __('servers.issue.removed_server', locale: $locale), $kind->value ?? $this->text($row, 'kind'), $name,
-            $kind === null ? $name : __('servers.alert.'.$kind->value.'.summary', $this->params($kind, $facts, false, $locale, $timezone), $locale), $opened,
+            $kind === null ? $name : __('servers.alert.'.$kind->value.$this->cause($kind, $facts).'.summary', $this->params($kind, $facts, false, $locale, $timezone), $locale), $opened,
             $resolved === null ? null : CarbonImmutable::parse($this->text($row, 'resolved_at'))->toIso8601String(),
             $closedReason);
     }
@@ -178,6 +180,28 @@ final class DatabaseServerIssues implements ServerIssues
         return $this->servers;
     }
 
+    /** The issue's name with what it is about, e.g. "Disk almost full (/data)". */
+    private function name(?ServerIssueKind $kind, string $scope, string $locale): string
+    {
+        return __('servers.issue.'.($kind->value ?? 'unknown'), locale: $locale).($scope === '' ? '' : ' ('.($kind?->scopeName($scope) ?? $scope).')');
+    }
+
+    /**
+     * The part of an opening's text keys that names its cause: only a service issue has one text per cause.
+     *
+     * @param  array<string, mixed>  $facts
+     */
+    private function cause(ServerIssueKind $kind, array $facts): string
+    {
+        return $kind === ServerIssueKind::ServiceFailing ? '.'.$this->text($facts, 'cause') : '';
+    }
+
+    /** @return array<string, string> */
+    private function scopeParams(?ServerIssueKind $kind, string $scope): array
+    {
+        return ['mount' => $scope, 'service' => $kind?->scopeName($scope) ?? $scope];
+    }
+
     /**
      * @param  array<string, mixed>  $facts
      * @return array<string, string>
@@ -193,6 +217,11 @@ final class DatabaseServerIssues implements ServerIssues
                 'per_core' => self::number($facts, 'per_core', $locale), 'cores' => self::number($facts, 'cores', $locale),
                 'minutes' => self::number($facts, 'minutes', $locale), 'resolved_value' => $back ? self::number($facts, 'resolved_value', $locale) : ''],
             ServerIssueKind::NoReport => ['time' => $this->time($facts, 'last_report_at', $timezone), 'minutes' => self::number($facts, 'minutes', $locale)],
+            ServerIssueKind::ServiceFailing => ['service' => $kind->scopeName($this->text($facts, 'scope')), ...match ($this->text($facts, 'cause')) {
+                'restarting' => ['restarts' => self::number($facts, 'restarts', $locale), 'minutes' => self::number($facts, 'minutes', $locale)],
+                'failed_in_a_row' => ['failures' => self::number($facts, 'failures', $locale), 'time' => $this->time($facts, 'failed_at', $timezone)],
+                default => ['time' => $this->time($facts, 'failed_at', $timezone)],
+            }],
         };
     }
 

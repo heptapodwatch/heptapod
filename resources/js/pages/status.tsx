@@ -380,7 +380,8 @@ export default function Status({
                                                         ? 'check-error'
                                                         : 'failed'
                                                 }
-                                                label={issue.name}
+                                                // The summary beside it names the mount or service; with it the badge outgrows its column.
+                                                label={`servers.issue.${issue.kind}`}
                                             />
                                         }
                                         title={issue.server_name}

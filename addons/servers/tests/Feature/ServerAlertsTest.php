@@ -80,7 +80,7 @@ function alertsServer(string $name = 'web-1', array $settings = []): array
  * One agent report, observed now unless given. Calm by default: every mount 50 % full, RAM 50 % used, a 5-minute load of 1 on 4 vCPU,
  * up an hour without a reboot required.
  *
- * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int}  $values
+ * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int, services?: list<array<string, mixed>>|null}  $values
  */
 function alertsReport(TestCase $test, string $token, array $values = [], ?CarbonImmutable $observedAt = null): TestResponse
 {
@@ -94,7 +94,7 @@ function alertsReport(TestCase $test, string $token, array $values = [], ?Carbon
         'memory' => ['total_bytes' => $memory, 'available_bytes' => (int) round($memory * (100 - ($values['memory'] ?? 50)) / 100)],
         'filesystems' => array_map(static fn (string $mount, float|int $used): array => ['mount' => $mount, 'total_bytes' => $total,
             'free_bytes' => (int) round($total * (100 - $used) / 100)], array_keys($values['disks'] ?? ['/' => 50]), $values['disks'] ?? ['/' => 50]),
-        'updates' => ['pending' => 0, 'security' => 0]];
+        'updates' => ['pending' => 0, 'security' => 0], ...(array_key_exists('services', $values) ? ['services' => $values['services']] : [])];
 
     return $test->call('POST', '/agent/v1/report', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token],
         content: json_encode($sample, JSON_THROW_ON_ERROR))->assertStatus(202);
@@ -103,7 +103,7 @@ function alertsReport(TestCase $test, string $token, array $values = [], ?Carbon
 /**
  * Reports once a minute, $count times; the clock ends one minute after the last report.
  *
- * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int}  $values
+ * @param  array{disks?: array<string, float|int>, memory?: float|int, load?: float, ips?: list<string>, reboot?: bool|null, uptime?: int, services?: list<array<string, mixed>>|null}  $values
  */
 function alertsMinutes(TestCase $test, string $token, int $count, array $values = []): void
 {
@@ -197,7 +197,7 @@ it('never opens an issue for an ignored mount, and ends a disk issue without a r
     dispatchNotifications();
     expect(alertsDeliveries('opened')->pluck('state')->all())->toBe(['sent']);
 
-    $this->actingAs($owner)->patch("/servers/{$server->id}", ['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => ['/', '/boot/efi'],
+    $this->actingAs($owner)->patch("/servers/{$server->id}", ['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => ['/', '/boot/efi'], 'ignored_services' => [],
         'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14])->assertRedirect();
 
     expect(alertsOpen($server))->toBe([])
@@ -1207,4 +1207,219 @@ it('never holds a server\'s alerts, nor those of its other sites, while one of i
     expect(alertsDeliveries('opened')->pluck('state')->unique()->all())->toBe(['sent'])
         ->and(collect(alertsWebhookBodies())->pluck('site_id')->filter()->values()->all())->toBe([$neighbour->site_id])
         ->and(DB::table('deliveries')->where('destination_id', $team->id)->where('state', 'sent')->count())->toBe(2);
+});
+
+/** @return array<string, mixed> a failed service as the agent reports it; `timer` for a job a timer starts */
+function alertsFailed(string $unit, CarbonImmutable $at, bool $timer = false, int $restarts = 0): array
+{
+    return ['unit' => $unit, 'state' => 'failed', 'result' => 'exit-code', 'failed_at' => $at->utc()->format('Y-m-d\TH:i:s\Z'), 'restarts' => $restarts, 'timer' => $timer];
+}
+
+/** @return array<string, mixed> a service systemd restarted since the previous report */
+function alertsRestarted(string $unit, int $restarts): array
+{
+    return ['unit' => $unit, 'state' => 'restarting', 'result' => 'exit-code', 'failed_at' => null, 'restarts' => $restarts, 'timer' => false];
+}
+
+it('opens one issue for a service that stays failed for 5 minutes, keeps it while services are unknown and resolves it once it runs again', function (): void {
+    $owner = systemIssueRecipient('Owner');
+    $admin = systemIssueRecipient('Admin', attributes: ['locale' => 'de']);
+    [$server, $token] = alertsServer();
+    $failed = ['services' => [alertsFailed('web-api.service', now())]];
+
+    alertsMinutes($this, $token, 5, $failed);
+    expect(alertsOpen($server))->toBe([]);
+    alertsMinutes($this, $token, 2, $failed);
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service']);
+    dispatchNotifications();
+
+    $time = CarbonImmutable::parse('2026-11-27T07:00:00Z')->setTimezone(systemIssueAccountChannel($owner)->resolvedTimezone())->format('Y-m-d H:i T');
+    Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->hasTo($owner->email) && $mail->model->subject === '[Server] Service web-api failing on web-1'
+        && str_contains($mail->render(), "web-api failed on {$time}") && ! str_contains($mail->render(), 'Down'));
+    Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->hasTo($admin->email) && $mail->model->subject === '[Server] Dienst web-api gestört auf web-1');
+    $this->actingAs($owner)->get('/incidents?filter[type]=server')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('incidents.0.server_issue.name', 'Service failing (web-api)')->where('incidents.0.server_issue.summary', "web-api failed on {$time}"));
+
+    // An agent that cannot read systemd, an older one and a silent one say nothing about the service.
+    alertsMinutes($this, $token, 1, ['services' => null]);
+    alertsMinutes($this, $token, 1);
+    $this->travel(10)->minutes();
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service']);
+
+    alertsMinutes($this, $token, 1, ['services' => []]);
+    dispatchNotifications();
+    expect(alertsOpen($server))->toBe([])->and(ServerIssue::query()->where('server_id', $server->id)->count())->toBe(1);
+    Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->hasTo($owner->email) && $mail->model->subject === '[Server recovered] Service web-api failing on web-1');
+});
+
+it('opens an issue for a timer\'s job only after a second failure in a row and resolves it after a run that succeeded', function (): void {
+    [$server, $token] = alertsServer();
+    $boot = now()->subDays(30);
+    $night = static fn (int $day): CarbonImmutable => CarbonImmutable::parse('2026-11-28T00:46:00Z')->addDays($day);
+    // One report five minutes after the job ran that night, and one at noon: its outcome stays listed all day.
+    $report = function (int $day, bool $failed) use ($token, $boot, $night): void {
+        foreach ([5, 700] as $minutes) {
+            $this->travelTo($night($day)->addMinutes($minutes));
+            alertsReport($this, $token, ['uptime' => (int) $boot->diffInSeconds(now()), 'services' => $failed ? [alertsFailed('logrotate.service', $night($day), timer: true)] : []]);
+        }
+    };
+
+    $report(0, failed: true);
+    $report(1, failed: false);
+    $report(2, failed: true);
+    expect(alertsOpen($server))->toBe([]);
+
+    $report(3, failed: true);
+    $issue = ServerIssue::query()->where('server_id', $server->id)->sole();
+    expect($issue->resolved_at)->toBeNull()
+        ->and($issue->opened_values)->toEqual(['cause' => 'failed_in_a_row', 'failures' => 2, 'failed_at' => '2026-12-01T00:46:00Z', 'result' => 'exit-code']);
+    $report(4, failed: true);
+    expect(alertsOpen($server))->toBe(['service_failing:logrotate.service']);
+
+    $report(5, failed: false);
+    expect(alertsOpen($server))->toBe([])->and($issue->refresh()->resolved_values)->not->toHaveKey('reason');
+});
+
+it('closes a timer job\'s issue without a recovery when a reboot wiped its outcome', function (): void {
+    systemIssueRecipient('Owner');
+    [$server, $token] = alertsServer();
+    $failed = static fn (): array => [alertsFailed('certbot.service', now()->subMinute(), timer: true)];
+    alertsReport($this, $token, ['uptime' => 86400, 'services' => $failed()]);
+    $this->travel(12)->hours();
+    alertsReport($this, $token, ['uptime' => 129600, 'services' => $failed()]);
+    dispatchNotifications();
+    expect(alertsOpen($server))->toBe(['service_failing:certbot.service'])->and(alertsDeliveries('opened')->pluck('state')->all())->toBe(['sent']);
+
+    $this->travel(5)->minutes();
+    alertsReport($this, $token, ['uptime' => 60, 'services' => []]);
+
+    expect(alertsOpen($server))->toBe([])->and(ServerIssue::query()->sole()->resolved_values)->toBe(['reason' => 'server_restarted'])
+        ->and(alertsDeliveries('resolved'))->toBeEmpty();
+});
+
+it('opens one issue for a restart loop, keeps it when systemd gives up, and resolves it after 15 minutes without a restart', function (): void {
+    [$server, $token] = alertsServer();
+    // Two restarts, a calm quarter of an hour, four more: never 5 within 15 minutes.
+    alertsMinutes($this, $token, 1, ['services' => [alertsRestarted('mailer.service', 2)]]);
+    alertsMinutes($this, $token, 14, ['services' => []]);
+    alertsMinutes($this, $token, 1, ['services' => [alertsRestarted('mailer.service', 4)]]);
+    expect(alertsOpen($server))->toBe([]);
+
+    // It looks active in between.
+    alertsMinutes($this, $token, 3, ['services' => []]);
+    alertsMinutes($this, $token, 1, ['services' => [alertsRestarted('mailer.service', 1)]]);
+    $issue = ServerIssue::query()->where('server_id', $server->id)->sole();
+    expect($issue->opened_values)->toEqual(['cause' => 'restarting', 'restarts' => 5, 'minutes' => 15, 'result' => 'exit-code']);
+
+    alertsMinutes($this, $token, 8, ['services' => [alertsFailed('mailer.service', now())]]);
+    expect(ServerIssue::query()->where('server_id', $server->id)->count())->toBe(1)->and(alertsOpen($server))->toHaveCount(1);
+
+    // Started again: one more restart, then calm. A report that could not read systemd starts the 15 minutes over.
+    alertsMinutes($this, $token, 1, ['services' => [alertsRestarted('mailer.service', 1)]]);
+    alertsMinutes($this, $token, 10, ['services' => []]);
+    alertsMinutes($this, $token, 1, ['services' => null]);
+    alertsMinutes($this, $token, 15, ['services' => []]);
+    expect(alertsOpen($server))->toHaveCount(1);
+    alertsMinutes($this, $token, 1, ['services' => []]);
+    expect(alertsOpen($server))->toBe([])->and($issue->refresh()->resolved_at)->not->toBeNull();
+});
+
+it('ends an ignored service\'s issue without a recovery, shows it as ignored while it is broken, and opens it again once it is not ignored', function (): void {
+    $owner = systemIssueRecipient('Owner');
+    [$server, $token] = alertsServer();
+    $failed = ['services' => [alertsFailed('snapd.service', now()->subHour()), alertsFailed('web-api.service', now()->subHour())]];
+    alertsMinutes($this, $token, 1, $failed);
+    dispatchNotifications();
+    expect(alertsOpen($server))->toBe(['service_failing:snapd.service', 'service_failing:web-api.service']);
+    $settings = ['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => [], 'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15,
+        'no_report_minutes' => 2, 'reboot_pending_days' => 14];
+
+    $this->actingAs($owner)->patch("/servers/{$server->id}", [...$settings, 'ignored_services' => ['snapd.service']])->assertRedirect();
+    alertsMinutes($this, $token, 1, $failed);
+
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service'])
+        ->and(ServerIssue::query()->where('scope', 'snapd.service')->sole()->resolved_values)->toBe(['reason' => 'service_ignored'])
+        ->and(alertsDeliveries('resolved'))->toBeEmpty();
+    $this->get("/servers/{$server->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('server.ignored_services', ['snapd.service'])->where('server.values.services.0.unit', 'snapd.service')->has('server.issues', 1));
+    $this->get('/incidents?filter[type]=server')->assertInertia(fn (Assert $page): AssertableInertia => $page
+        ->where('incidents.1.server_issue.closed_reason', 'snapd is ignored now.'));
+
+    $this->patch("/servers/{$server->id}", [...$settings, 'ignored_services' => []])->assertRedirect();
+    alertsMinutes($this, $token, 1, $failed);
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service', 'service_failing:snapd.service']);
+});
+
+it('keeps a service\'s issue while the report is full, because the agent may have left the service out', function (): void {
+    [$server, $token] = alertsServer();
+    alertsMinutes($this, $token, 1, ['services' => [alertsFailed('zz.service', now()->subHour())]]);
+    $others = array_map(static fn (int $n): array => alertsFailed("app@{$n}.service", now()->subHour()), range(1, 16));
+
+    alertsMinutes($this, $token, 1, ['services' => $others]);
+    expect(alertsOpen($server))->toHaveCount(17)->toContain('service_failing:zz.service');
+
+    alertsMinutes($this, $token, 1, ['services' => array_slice($others, 1)]);
+    expect(alertsOpen($server))->toHaveCount(15)->not->toContain('service_failing:zz.service');
+});
+
+it('lists on the server page what is wrong with each service, the scheduled job that failed once and the ignored ones, and says when services are unknown', function (): void {
+    $this->actingAs(systemIssueRecipient('Owner'));
+    [$server, $token] = alertsServer(settings: ['ignored_services' => ['snapd.service', 'cups.service']]);
+    $failedAt = now()->subHour();
+    alertsMinutes($this, $token, 1, ['services' => [alertsFailed('web-api.service', $failedAt), alertsFailed('logrotate.service', $failedAt, timer: true),
+        alertsFailed('snapd.service', $failedAt), alertsRestarted('mailer.service', 4)]]);
+    $restartedAt = now()->subMinute();
+    alertsMinutes($this, $token, 1, ['services' => [alertsFailed('web-api.service', $failedAt), alertsFailed('logrotate.service', $failedAt, timer: true),
+        alertsFailed('snapd.service', $failedAt), alertsRestarted('mailer.service', 3)]]);
+    $row = static fn (string $unit, ?string $state, ?CarbonImmutable $since, int $restarts = 0, bool $timer = false, bool $ignored = false, ?CarbonImmutable $issue = null): array => [
+        'unit' => $unit, 'state' => $state, 'since' => $since?->toIso8601String(), 'restarts' => $restarts, 'timer' => $timer, 'ignored' => $ignored, 'issue_opened_at' => $issue?->toIso8601String()];
+
+    $this->get("/servers/{$server->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page->where('services', [
+        $row('mailer.service', 'restarting', $restartedAt->addMinute(), restarts: 7, issue: $restartedAt->addMinute()),
+        $row('web-api.service', 'failed', $failedAt, issue: $restartedAt),
+        $row('logrotate.service', 'failed_once', $failedAt, timer: true),
+        $row('cups.service', 'fine', null, ignored: true),
+        $row('snapd.service', 'failed', $failedAt, ignored: true),
+    ]));
+
+    // The agent can no longer read systemd: the open issues still say what is wrong, nothing else is claimed.
+    alertsMinutes($this, $token, 1, ['services' => null]);
+    $this->get("/servers/{$server->id}")->assertInertia(fn (Assert $page): AssertableInertia => $page->where('server.values.services', null)
+        ->where('services.0.unit', 'mailer.service')->where('services.0.state', 'restarting')->where('services.1.state', 'failed')
+        ->where('services.2.state', null)->where('services.3.state', null)->has('services', 4));
+});
+
+it('keeps measuring and changes no service issue while a newer agent reports services this version cannot read', function (Closure $services): void {
+    [$server, $token] = alertsServer();
+    alertsMinutes($this, $token, 1, ['services' => [alertsFailed('web-api.service', now()->subHour())]]);
+
+    alertsMinutes($this, $token, 16, ['services' => $services(), 'disks' => ['/' => 92]]);
+    app(EvaluateServerIssues::class)->noReports(now());
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service', 'disk_full:/']);
+
+    alertsMinutes($this, $token, 1, ['services' => $services(), 'disks' => ['/' => 60]]);
+    expect(alertsOpen($server))->toBe(['service_failing:web-api.service']);
+})->with([
+    'an unknown state' => [fn (): array => [[...alertsFailed('mailer.service', now()->subHour()), 'state' => 'degraded']]],
+    '17 services' => [fn (): array => array_map(static fn (int $n): array => alertsFailed("app@{$n}.service", now()->subHour()), range(1, 17))],
+]);
+
+it('alerts after a snoozed agent upgrade only about the old failures that were not ignored', function (): void {
+    $owner = systemIssueRecipient('Owner');
+    [$server, $token] = alertsServer();
+    $this->actingAs($owner)->post("/servers/{$server->id}/snooze", ['minutes' => 60])->assertRedirect();
+    $old = ['services' => [alertsFailed('snapd.service', now()->subDays(30)), alertsFailed('web-api.service', now()->subDays(30))]];
+    alertsMinutes($this, $token, 1, $old);
+    dispatchNotifications();
+    expect(alertsOpen($server))->toHaveCount(2);
+    Mail::assertNothingSent();
+
+    $this->patch("/servers/{$server->id}", ['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => [], 'ignored_services' => ['snapd.service'], 'memory_percent' => 90,
+        'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14])->assertRedirect();
+    $this->delete("/servers/{$server->id}/snooze")->assertRedirect();
+    alertsMinutes($this, $token, 1, $old);
+    dispatchNotifications();
+
+    Mail::assertSent(TemplateMail::class, 1);
+    Mail::assertSent(TemplateMail::class, fn (TemplateMail $mail): bool => $mail->model->subject === '[Server] Service web-api failing on web-1');
 });

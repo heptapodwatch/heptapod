@@ -109,6 +109,7 @@ final class ServersController
             Lazy::closure(static fn (): PaginationData => $getLinked()['pagination']),
             Lazy::closure(static fn (): ?ServerMetricsData => $withMetrics()[1]),
             Lazy::closure(static fn (): array => $metrics->verdicts([$server->id => ['thresholds' => $getRow()->thresholds, 'ignored' => $getRow()->ignored_mounts]], $now)[$server->id]),
+            Lazy::closure(static fn (): array => $reader->services($getRow())),
             // The deploys of the sites that run here, as markers over the history's range; no query while deploys are off.
             Lazy::closure(static fn (): array => InstanceFeature::Deploys->enabled()
                 ? $deploys->markers(array_column($directory->visible($user, $getLinkedIds()), 'id'), $now->subDays(['24h' => 1, '7d' => 7, '14d' => 14][$range]), $now)
@@ -116,11 +117,11 @@ final class ServersController
         ));
     }
 
-    /** Settings…: the name, the thresholds and the ignored mounts. */
+    /** Settings…: the name, the thresholds and what to ignore. */
     public function update(Request $request, Server $server, UpdateServerSettings $update): RedirectResponse
     {
         Gate::authorize('update', $server);
-        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string} $values */
+        /** @var array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, ignored_services: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string} $values */
         $values = Validator::make($request->all(), UpdateServerSettings::rules())->validate();
         $update($server, $values);
 

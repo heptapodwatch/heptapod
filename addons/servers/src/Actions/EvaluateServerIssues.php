@@ -19,14 +19,15 @@ use Illuminate\Support\Facades\DB;
  * Opens and resolves server issues; every caller holds the server row FOR UPDATE, so one server is evaluated by one
  * transaction at a time. Disk (per watched mount), RAM and load open once every sample across their duration is at or
  * above the threshold, and only a fresh sample below it resolves them: an issue stays open while reports stop. A gap
- * longer than GapSeconds between two samples (a missed report) breaks a streak. Only the server's newest sample (by
+ * longer than GapSeconds between two samples (a missed report) breaks a streak. Services: see services(). Only the server's newest sample (by
  * observed_at) is evaluated, so a late sample is stored but never closes or opens an issue. "No report" is about receipt:
  * it opens on the scheduled pass once the last receipt is older than the server's "No report after" and resolves at the
  * receipt of the next sample; it skips downtime of the instance that core's /up heartbeat sees (InstanceAvailability).
  * An issue never resolves before it opened (server_issues_resolved_after_opening). The own host's issues send no server
  * alert: core mirrors them as system issues (HostServer).
  *
- * @phpstan-type Metrics array{cpu: array{cores: int}, load: array{5: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, host: array{uptime_seconds: int, reboot_required: bool|null}}
+ * @phpstan-type Metrics array{cpu: array{cores: int}, load: array{5: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, host: array{uptime_seconds: int, reboot_required: bool|null}, services?: list<Service>|null}
+ * @phpstan-type Service array{unit: string, state: 'failed'|'restarting', result: string, failed_at: string|null, restarts: int, timer: bool}
  */
 final readonly class EvaluateServerIssues
 {
@@ -46,6 +47,23 @@ final readonly class EvaluateServerIssues
 
     /** A boot counts as after the reboot became required only this long after it: agent clock skew (trackReboot()). */
     public const int RebootSkewMinutes = 5;
+
+    /** The agent reports at most this many services (MAX_LIST_ENTRIES in agent/src/collect.rs): a full list may leave some out. */
+    public const int MaxServices = 16;
+
+    /** A systemd service's unit name: the characters systemd allows. */
+    public const string ServiceUnit = 'regex:/^[A-Za-z0-9:_.\\\\@-]+\.service$/D';
+
+    /** A service no timer starts opens an issue once it has been failed for this long. */
+    public const int ServiceFailedMinutes = 5;
+
+    /** A timer's job opens an issue once this many runs in a row failed: one bad night stays quiet. */
+    public const int ServiceFailuresInARow = 2;
+
+    /** A restart loop: this many automatic restarts within RestartLoopMinutes; it ends after as long without one. */
+    public const int RestartLoopRestarts = 5;
+
+    public const int RestartLoopMinutes = 15;
 
     public function __construct(private ServerIssueAlerts $alerts, private InstanceAvailability $instance, private HostServer $host) {}
 
@@ -67,6 +85,10 @@ final readonly class EvaluateServerIssues
             return;
         }
         $this->trackReboot($server, $metrics['host'], $observedAt);
+        // The own host's agent runs in a container and cannot read systemd; its issues are system issues, which have no service kind.
+        if (isset($metrics['services']) && ! $server->own_host) {
+            $this->services($server, $metrics['services'], $metrics['host']['uptime_seconds'], $observedAt, $open);
+        }
         $thresholds = ServerThresholdsData::of($server->settings);
         $ignored = $server->settings['ignored_mounts'] ?? [];
         $watched = [];
@@ -93,6 +115,123 @@ final readonly class EvaluateServerIssues
                 $this->resolve($server, $issue, $observedAt, ['reason' => in_array($issue->scope, $ignored, true) ? 'mount_ignored' : 'mount_not_reported']);
             }
         }
+    }
+
+    /**
+     * Opens and resolves the issues about systemd services, one per unit whatever is wrong with it, from the newest
+     * sample's list; without a list (an older agent, systemd unreadable) nothing changes. The agent lists only services
+     * with a problem, and a failed one stays listed until its next run has ended, so a unit missing from the list is fine.
+     *
+     * @param  list<Service>  $services
+     * @param  array<string, ServerIssue>  $open
+     */
+    private function services(Server $server, array $services, int $uptime, CarbonImmutable $observedAt, array $open): void
+    {
+        $tracked = $server->service_failures ?? [];
+        $failures = [];
+        foreach ($services as $service) {
+            if ($service['timer'] && $service['failed_at'] !== null) {
+                $before = $tracked[$service['unit']] ?? null;
+                $failures[$service['unit']] = $before !== null && CarbonImmutable::parse($service['failed_at'])->lessThanOrEqualTo($before['failed_at'])
+                    ? $before : ['failed_at' => $service['failed_at'], 'count' => ($before['count'] ?? 0) + 1];
+            }
+        }
+        if ($failures !== [] || $tracked !== []) {
+            $server->forceFill(['service_failures' => $failures === [] ? null : $failures])->save();
+        }
+        $open = array_filter($open, static fn (ServerIssue $issue): bool => $issue->kind === ServerIssueKind::ServiceFailing);
+        if ($services === [] && $open === []) {
+            return;
+        }
+        $history = self::restartHistory($server->id, $observedAt);
+        $restarts = self::recentRestarts($history, $observedAt);
+        foreach ($services as $service) {
+            $unit = $service['unit'];
+            if (isset($open[ServerIssueKind::ServiceFailing->value.':'.$unit]) || in_array($unit, $server->settings['ignored_services'] ?? [], true)) {
+                continue;
+            }
+            $cause = match (true) {
+                ($restarts[$unit]['count'] ?? 0) >= self::RestartLoopRestarts => ['cause' => 'restarting', 'restarts' => $restarts[$unit]['count'], 'minutes' => self::RestartLoopMinutes],
+                $service['failed_at'] === null => null,
+                $service['timer'] => $failures[$unit]['count'] < self::ServiceFailuresInARow ? null
+                    : ['cause' => 'failed_in_a_row', 'failures' => $failures[$unit]['count'], 'failed_at' => $service['failed_at']],
+                default => CarbonImmutable::parse($service['failed_at'])->greaterThan($observedAt->subMinutes(self::ServiceFailedMinutes)) ? null
+                    : ['cause' => 'failed', 'failed_at' => $service['failed_at']],
+            };
+            if ($cause !== null) {
+                $this->open($server, ServerIssueKind::ServiceFailing, $unit, $observedAt, [...$cause, 'result' => $service['result']]);
+            }
+        }
+        if (count($services) >= self::MaxServices) {
+            return;
+        }
+        $listed = array_column($services, 'unit');
+        foreach ($open as $issue) {
+            $unit = $issue->scope;
+            if (in_array($unit, $listed, true) || ($issue->opened_values['cause'] === 'restarting' ? ! $this->calm($history, $unit, $observedAt) : isset($restarts[$unit]))) {
+                continue;
+            }
+            // A reboot wipes systemd's record of a timer's job: whether its next run succeeds is still open, so this is no recovery.
+            if (isset($tracked[$unit]) && $observedAt->subSeconds($uptime)->greaterThan($tracked[$unit]['failed_at'])) {
+                $this->resolve($server, $issue, $observedAt, ['reason' => 'server_restarted'], 'server_restarted');
+            } else {
+                $this->resolve($server, $issue, $observedAt, ['reported_at' => $observedAt->utc()->toIso8601String()]);
+            }
+        }
+    }
+
+    /**
+     * The automatic restarts per unit in each sample of the last RestartLoopMinutes (plus one missed report), newest first,
+     * through the (server_id, observed_at) index; null in a sample without a service list.
+     *
+     * @return list<array{at: CarbonImmutable, restarts: array<string, int>|null}>
+     */
+    public static function restartHistory(int $serverId, CarbonImmutable $observedAt): array
+    {
+        /** @var list<object{observed_at: string, services: string|null}> $samples */
+        $samples = DB::select("SELECT observed_at, metrics->'services' AS services FROM server_samples
+            WHERE server_id = ? AND observed_at >= ? AND observed_at <= ? ORDER BY observed_at DESC", [$serverId,
+            $observedAt->subMinutes(self::RestartLoopMinutes)->subSeconds(self::GapSeconds)->utc()->format('Y-m-d H:i:s.uP'),
+            $observedAt->utc()->format('Y-m-d H:i:s.uP')]);
+
+        return array_map(static function (object $sample): array {
+            /** @var list<Service>|null $services */
+            $services = $sample->services === null ? null : json_decode($sample->services, true, flags: JSON_THROW_ON_ERROR);
+
+            return ['at' => CarbonImmutable::parse($sample->observed_at),
+                'restarts' => $services === null ? null : array_filter(array_column($services, 'restarts', 'unit'), static fn (int $count): bool => $count > 0)];
+        }, $samples);
+    }
+
+    /**
+     * How often systemd restarted each unit within the last RestartLoopMinutes, and since when.
+     *
+     * @param  list<array{at: CarbonImmutable, restarts: array<string, int>|null}>  $history  restartHistory()
+     * @return array<string, array{count: int, since: CarbonImmutable}>
+     */
+    public static function recentRestarts(array $history, CarbonImmutable $observedAt): array
+    {
+        $recent = [];
+        foreach ($history as $sample) {
+            if ($sample['at']->greaterThan($observedAt->subMinutes(self::RestartLoopMinutes))) {
+                foreach ($sample['restarts'] ?? [] as $unit => $count) {
+                    $recent[$unit] = ['count' => ($recent[$unit]['count'] ?? 0) + $count, 'since' => $sample['at']];
+                }
+            }
+        }
+
+        return $recent;
+    }
+
+    /**
+     * Whether systemd restarted the unit in no sample of the last RestartLoopMinutes, without a missed or unknown one (heldLevel()).
+     *
+     * @param  list<array{at: CarbonImmutable, restarts: array<string, int>|null}>  $history
+     */
+    private function calm(array $history, string $unit, CarbonImmutable $observedAt): bool
+    {
+        return self::heldLevel(array_map(static fn (array $sample): array => ['at' => $sample['at'],
+            'value' => $sample['restarts'] === null || isset($sample['restarts'][$unit]) ? null : 1.0], $history), $observedAt, self::RestartLoopMinutes) !== null;
     }
 
     /**
@@ -205,7 +344,7 @@ final readonly class EvaluateServerIssues
     }
 
     /**
-     * Ends open issues without a recovery alert: a removed server, a mount that is ignored now. Called with the server
+     * Ends open issues without a recovery alert: a removed server, a mount or service that is ignored now. Called with the server
      * row locked.
      *
      * @param  ServerIssueKind|null  $kind  only issues of this kind
@@ -291,7 +430,7 @@ final readonly class EvaluateServerIssues
             ServerIssueKind::MemoryLow => 'memory_used_percent',
             // The raw 5-minute load: its threshold is scaled by the cores of the newest sample (measures()).
             ServerIssueKind::LoadHigh => "server_sample_number(metrics->'load'->'5')",
-            ServerIssueKind::NoReport => throw new \LogicException('No report has no streak.'),
+            ServerIssueKind::NoReport, ServerIssueKind::ServiceFailing => throw new \LogicException($kind->value.' has no measured streak.'),
         };
         /** @var list<object{observed_at: string, value: float|null}> $samples */
         $samples = DB::select("SELECT observed_at, {$value} AS value FROM server_samples WHERE server_id = ? AND observed_at >= ? AND observed_at <= ?

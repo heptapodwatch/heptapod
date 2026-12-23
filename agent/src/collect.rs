@@ -5,12 +5,12 @@ use std::fs;
 use std::io::{self, ErrorKind, Read};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use serde::{Serialize, Serializer};
 
 use crate::VERSION;
@@ -22,6 +22,11 @@ const APT_CHECK_PATH: &str = "usr/lib/update-notifier/apt-check";
 const UPDATES_AVAILABLE_PATH: &str = "var/lib/update-notifier/updates-available";
 const APT_CHECK_RETRY: Duration = Duration::from_secs(15 * 60);
 const APT_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+/// Exists with and without a merged /usr.
+const SYSTEMCTL_PATH: &str = "bin/systemctl";
+const SYSTEMCTL_TIMEOUT: Duration = Duration::from_secs(10);
+/// A service that crashed works again once it ran this long: RestartLoopMinutes of the instance (EvaluateServerIssues).
+const STEADY_MINUTES: i64 = 15;
 
 const PSEUDO_FILESYSTEMS: &[&str] = &[
     "tmpfs", "devtmpfs", "overlay", "squashfs", "proc", "sysfs", "cgroup", "cgroup2", "nsfs",
@@ -56,6 +61,8 @@ pub struct Sample {
     pub updates: Updates,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pressure: Option<Pressure>,
+    /// The systemd services with a problem, at most MAX_LIST_ENTRIES; null when systemd could not be read.
+    pub services: Option<Vec<ServiceProblem>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -110,6 +117,28 @@ pub struct Filesystem {
 pub struct Updates {
     pub pending: Option<u64>,
     pub security: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServiceState {
+    Failed,
+    Restarting,
+}
+
+/// A service that failed, or that systemd restarted since the agent's previous read.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ServiceProblem {
+    pub unit: String,
+    pub state: ServiceState,
+    /// systemd's `Result`, such as `exit-code` or `timeout`.
+    pub result: String,
+    /// When it failed; null while restarting.
+    pub failed_at: Option<String>,
+    /// Automatic restarts since the previous read; 0 on the first one.
+    pub restarts: u64,
+    /// Whether a timer starts it.
+    pub timer: bool,
 }
 
 /// Percent of time some or all non-idle tasks waited for each resource since the agent's previous PSI read.
@@ -185,6 +214,19 @@ struct AptCheckResult {
     updates: Updates,
 }
 
+/// What the previous reads of systemd leave for the next one.
+#[derive(Default)]
+struct ServiceMemory {
+    /// `NRestarts` per service of the previous read; None after a failed read, so a count never spans a gap.
+    restarts: Option<HashMap<String, u64>>,
+    /// Time and result per service whose last finished run failed: systemd forgets them once the next run starts.
+    failures: HashMap<String, (DateTime<Utc>, String)>,
+    /// Since when each service that systemd restarts after a failure has not run for STEADY_MINUTES: its first crash.
+    crashing: HashMap<String, DateTime<Utc>>,
+    /// The last logged error, so an unreadable systemd is logged once and not every minute.
+    error: String,
+}
+
 #[derive(Debug, Clone)]
 struct MountEntry {
     device: String,
@@ -225,6 +267,7 @@ pub struct System {
     apt_check: AptCheckResult,
     /// With `mounted`: the counts of UPDATES_AVAILABLE_PATH, keyed by its modification time.
     updates_available: (String, Updates),
+    services: ServiceMemory,
 }
 
 impl System {
@@ -242,6 +285,7 @@ impl System {
             last_pressure: None,
             apt_check: AptCheckResult::default(),
             updates_available: (String::new(), Updates::default()),
+            services: ServiceMemory::default(),
         }
     }
 
@@ -328,10 +372,11 @@ impl System {
         let reboot_required = self.reboot_required(distro_id, &kernel);
         let updates = self.updates(distro_id, shutdown);
         let pressure = self.pressure();
+        let services = self.services(now, shutdown);
 
         let sample = Sample {
             sample_id: new_sample_id()?,
-            observed_at: now.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            observed_at: rfc3339(now),
             agent: AgentInfo {
                 version: cap_runes(&VERSION, 32),
                 os: "linux".to_owned(),
@@ -354,6 +399,7 @@ impl System {
             filesystems,
             updates,
             pressure,
+            services,
         };
         Ok((sample, after))
     }
@@ -691,6 +737,35 @@ impl System {
             self.updates_available = (key, updates);
         }
         self.updates_available.1.clone()
+    }
+
+    /// The services with a problem, from `systemctl show`. None when systemd cannot be read: not installed or running, too
+    /// slow, or, with `mounted`, out of the container's reach.
+    fn services(
+        &mut self,
+        now: DateTime<Utc>,
+        shutdown: Option<&ShutdownSignal>,
+    ) -> Option<Vec<ServiceProblem>> {
+        if self.mounted {
+            return None;
+        }
+        match run_systemctl(&self.join_root(SYSTEMCTL_PATH), shutdown)
+            .and_then(|stdout| parse_services(&stdout))
+        {
+            Ok(units) => {
+                self.services.error.clear();
+                Some(service_problems(units, now, &mut self.services))
+            }
+            Err(err) => {
+                if self.services.error != err && !shutdown.is_some_and(ShutdownSignal::is_triggered)
+                {
+                    crate::log_err(&format!("systemctl failed, services unknown: {err}"));
+                    self.services.error = err;
+                }
+                self.services.restarts = None;
+                None
+            }
+        }
     }
 
     fn mod_time(&self, path: &str) -> String {
@@ -1159,84 +1234,261 @@ fn leading_run(value: &str, digits: bool) -> &str {
     &value[..end]
 }
 
-fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bool) {
-    let mut child = match Command::new(path)
+/// Runs a command to its end within `timeout`; it is killed on timeout and on shutdown.
+fn run_bounded(
+    command: &mut Command,
+    timeout: Duration,
+    shutdown: Option<&ShutdownSignal>,
+) -> Result<Output, String> {
+    let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-    {
-        Ok(child) => child,
-        Err(err) => {
-            crate::log_err(&format!("apt-check failed, updates unknown: {err}: "));
-            return (Updates::default(), false);
-        }
-    };
+        .map_err(|e| e.to_string())?;
+    let stdout = read_in_background(child.stdout.take());
+    let stderr = read_in_background(child.stderr.take());
 
-    let stderr_handle = child.stderr.take().map(|mut pipe| {
-        thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = pipe.read_to_end(&mut buf);
-            buf
-        })
-    });
-
-    let deadline = Instant::now() + APT_CHECK_TIMEOUT;
-    let mut cancelled = false;
+    let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => {
-                if shutdown.is_some_and(ShutdownSignal::is_triggered) {
+                let cancelled = shutdown.is_some_and(ShutdownSignal::is_triggered);
+                if cancelled || Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    cancelled = true;
-                    break Err("cancelled".to_owned());
-                }
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break Err("timed out".to_owned());
+                    break Err(if cancelled { "cancelled" } else { "timed out" }.to_owned());
                 }
                 thread::sleep(Duration::from_millis(25));
             }
             Err(err) => break Err(err.to_string()),
         }
     };
-
-    let stderr = stderr_handle
-        .and_then(|h| h.join().ok())
-        .unwrap_or_default();
-
-    if cancelled {
-        return (Updates::default(), false);
-    }
-
-    match status {
-        Ok(exit) if exit.success() => match parse_apt_check(&stderr) {
-            Ok(value) => (value, true),
-            Err(err) => {
-                crate::log_err(&format!("apt-check: {err}"));
-                (Updates::default(), false)
-            }
-        },
-        Ok(exit) => {
-            let text = String::from_utf8_lossy(&stderr);
-            crate::log_err(&format!(
-                "apt-check failed, updates unknown: {exit}: {}",
-                cap_runes(text.trim(), 200)
-            ));
-            (Updates::default(), false)
+    let stdout = stdout.join().unwrap_or_default();
+    let stderr = stderr.join().unwrap_or_default();
+    let failure = match status {
+        Ok(status) if status.success() => {
+            return Ok(Output {
+                status,
+                stdout,
+                stderr,
+            });
         }
+        Ok(status) => status.to_string(),
+        Err(err) => err,
+    };
+    let text = String::from_utf8_lossy(&stderr);
+    Err(format!("{failure}: {}", cap_runes(text.trim(), 200)))
+}
+
+fn read_in_background<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut buf);
+        }
+        buf
+    })
+}
+
+fn run_apt_check(path: &Path, shutdown: Option<&ShutdownSignal>) -> (Updates, bool) {
+    match run_bounded(&mut Command::new(path), APT_CHECK_TIMEOUT, shutdown)
+        .and_then(|out| parse_apt_check(&out.stderr))
+    {
+        Ok(value) => (value, true),
         Err(err) => {
-            let text = String::from_utf8_lossy(&stderr);
-            crate::log_err(&format!(
-                "apt-check failed, updates unknown: {err}: {}",
-                cap_runes(text.trim(), 200)
-            ));
+            if !shutdown.is_some_and(ShutdownSignal::is_triggered) {
+                crate::log_err(&format!("apt-check failed, updates unknown: {err}"));
+            }
             (Updates::default(), false)
         }
     }
+}
+
+/// Asks systemd for the loaded services. `systemctl` formats the timestamps itself: UTC and the C locale fix their form in
+/// every version.
+fn run_systemctl(path: &Path, shutdown: Option<&ShutdownSignal>) -> Result<Vec<u8>, String> {
+    let mut command = Command::new(path);
+    command
+        .args([
+            "show",
+            "--no-pager",
+            "--property=Id,ActiveState,SubState,Result,NRestarts,TriggeredBy,StateChangeTimestamp",
+            "*.service",
+        ])
+        .env("LC_ALL", "C")
+        .env("TZ", "UTC");
+    run_bounded(&mut command, SYSTEMCTL_TIMEOUT, shutdown).map(|out| out.stdout)
+}
+
+/// One loaded service as `systemctl show` prints it.
+#[derive(Debug, Default)]
+struct ServiceUnit {
+    id: String,
+    active_state: String,
+    sub_state: String,
+    result: String,
+    restarts: u64,
+    timer: bool,
+    /// When it entered this state; None for a service that never ran.
+    changed_at: Option<DateTime<Utc>>,
+}
+
+impl ServiceUnit {
+    /// "failed" on the way to an automatic restart has a sub-state of its own and does not end the attempts.
+    fn failed(&self) -> bool {
+        self.active_state == "failed" && self.sub_state == "failed"
+    }
+
+    /// Down until systemd starts it again after `RestartSec`; `Result` still tells how its last run ended.
+    fn waits_for_restart(&self) -> bool {
+        self.active_state == "activating" && self.sub_state.starts_with("auto-restart")
+    }
+
+    /// Whether it may still be the same trouble as before: not stopped, and not running for STEADY_MINUTES.
+    fn unsteady(&self, now: DateTime<Utc>) -> bool {
+        match self.active_state.as_str() {
+            "inactive" => false,
+            "active" | "reloading" => self
+                .changed_at
+                .is_some_and(|at| (now - at).num_minutes() < STEADY_MINUTES),
+            _ => true,
+        }
+    }
+}
+
+/// Reads the blocks of `Key=value` lines, one per unit and separated by an empty line.
+fn parse_services(stdout: &[u8]) -> Result<Vec<ServiceUnit>, String> {
+    let text = String::from_utf8_lossy(stdout);
+    let mut units = Vec::new();
+    for block in text.split("\n\n") {
+        let mut unit = ServiceUnit::default();
+        for line in block.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            match key {
+                "Id" => unit.id = value.to_owned(),
+                "ActiveState" => unit.active_state = value.to_owned(),
+                "SubState" => unit.sub_state = value.to_owned(),
+                "Result" => unit.result = value.to_owned(),
+                "NRestarts" => {
+                    unit.restarts = value
+                        .parse()
+                        .map_err(|_| format!("unexpected NRestarts {:?}", cap_runes(value, 80)))?;
+                }
+                "TriggeredBy" => {
+                    unit.timer = value.split_whitespace().any(|by| by.ends_with(".timer"));
+                }
+                "StateChangeTimestamp" => unit.changed_at = utc_timestamp(value),
+                _ => {}
+            }
+        }
+        if unit.id.is_empty() {
+            continue;
+        }
+        if unit.failed() && unit.changed_at.is_none() {
+            return Err(format!("{} failed at an unknown time", unit.id));
+        }
+        units.push(unit);
+    }
+    if units.is_empty() {
+        // A running systemd always has services loaded.
+        return Err("no services in its output".to_owned());
+    }
+    Ok(units)
+}
+
+/// The failed services and those restarted since the previous read, failed ones first, then by name.
+fn service_problems(
+    units: Vec<ServiceUnit>,
+    now: DateTime<Utc>,
+    memory: &mut ServiceMemory,
+) -> Vec<ServiceProblem> {
+    let previous = memory.restarts.take();
+    let mut counts = HashMap::new();
+    let mut failures = HashMap::new();
+    let mut crashing = HashMap::new();
+    let mut problems = Vec::new();
+    for unit in units {
+        // A manual start sets the counter back to 0.
+        let before = previous
+            .as_ref()
+            .map(|previous| previous.get(&unit.id).copied().unwrap_or(0));
+        let started_by_hand = before.is_some_and(|before| unit.restarts < before);
+        let restarts = match before {
+            None => 0,
+            Some(_) if started_by_hand => unit.restarts,
+            Some(before) => unit.restarts - before,
+        };
+        counts.insert(unit.id.clone(), unit.restarts);
+        let result = cap_runes(&unit.result, 32);
+        // A timer's job is left out: its attempts are one run, which has failed only when systemd gives up.
+        let crashed = unit.waits_for_restart() && !unit.timer && result != "success";
+        // The first crash counts, not the last: a service that crashes after each start never waits long enough by itself.
+        let mut crashing_since = memory.crashing.remove(&unit.id).filter(|_| {
+            !started_by_hand && unit.unsteady(now) && (crashed || !unit.waits_for_restart())
+        });
+        if crashed {
+            crashing_since = crashing_since.or(unit.changed_at);
+        }
+        if let Some(since) = crashing_since {
+            crashing.insert(unit.id.clone(), since);
+        }
+        // A run that has not ended says nothing yet, so the service keeps the outcome of the one before. What a timer
+        // starts is a job: for it running is not success either, and `exited` is a finished job that stays active.
+        let failure = match unit.active_state.as_str() {
+            "failed" if unit.failed() => crashing_since
+                .or(unit.changed_at)
+                .map(|at| (at, result.clone())),
+            // Restarted since the previous read: a short loop, which the number of restarts describes.
+            "activating" if unit.waits_for_restart() && !unit.timer => crashing_since
+                .filter(|_| restarts == 0)
+                .map(|at| (at, result.clone())),
+            "activating" | "deactivating" | "failed" => memory.failures.remove(&unit.id),
+            "active" | "reloading" if unit.timer && unit.sub_state != "exited" => {
+                memory.failures.remove(&unit.id)
+            }
+            _ => None,
+        };
+        if failure.is_none() && restarts == 0 {
+            continue;
+        }
+        let (state, failed_at, result) = match failure {
+            Some((at, result)) => {
+                failures.insert(unit.id.clone(), (at, result.clone()));
+                (ServiceState::Failed, Some(rfc3339(at)), result)
+            }
+            None => (ServiceState::Restarting, None, result),
+        };
+        problems.push(ServiceProblem {
+            unit: unit.id,
+            state,
+            result,
+            failed_at,
+            restarts,
+            timer: unit.timer,
+        });
+    }
+    memory.restarts = Some(counts);
+    memory.failures = failures;
+    memory.crashing = crashing;
+    problems.sort_by(|a, b| (a.state, &a.unit).cmp(&(b.state, &b.unit)));
+    problems.truncate(MAX_LIST_ENTRIES);
+    problems
+}
+
+/// `Wed 2026-12-23 00:46:01 UTC`.
+fn utc_timestamp(value: &str) -> Option<DateTime<Utc>> {
+    let (_, moment) = value.split_once(' ')?;
+    NaiveDateTime::parse_from_str(moment, "%Y-%m-%d %H:%M:%S UTC")
+        .ok()
+        .map(|at| at.and_utc())
+}
+
+fn rfc3339(at: DateTime<Utc>) -> String {
+    at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// Reads `apt-check`'s `pending;security` from the last non-empty line of its stderr.
@@ -1309,6 +1561,7 @@ fn parse_apt_check(stderr: &[u8]) -> Result<Updates, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicI32, AtomicU64, Ordering as AtomicOrdering};
 
     static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -1410,6 +1663,7 @@ mod tests {
             last_pressure: None,
             apt_check: AptCheckResult::default(),
             updates_available: (String::new(), Updates::default()),
+            services: ServiceMemory::default(),
         };
         (temp, sys)
     }
@@ -1518,7 +1772,7 @@ mod tests {
                 {"mount":"/","total_bytes":81923145728,"free_bytes":6549790720},
                 {"mount":"/srv/client data","total_bytes":52710469632,"free_bytes":52710469632},
                 {"mount":"/var/lib/docker","total_bytes":163857235968,"free_bytes":47552321536}],
-            "updates":{"pending":null,"security":null}}"#;
+            "updates":{"pending":null,"security":null},"services":null}"#;
         assert_json(&got, want);
     }
 
@@ -1664,6 +1918,234 @@ mod tests {
                 "{name}: accepted {data:?}"
             );
         }
+    }
+
+    /// A fake `systemctl` in the fixture that prints the given units as the real one does.
+    fn write_units(sys: &System, units: &[&str]) {
+        let dir = sys.root.join("bin");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("units"), units.join("\n\n")).unwrap();
+        let script = dir.join("systemctl");
+        if !script.exists() {
+            fs::write(&script, "#!/bin/sh\ncat \"$(dirname \"$0\")/units\"\n").unwrap();
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    fn unit(id: &str, active: &str, sub: &str, restarts: u64, timer: bool, at: &str) -> String {
+        let result = if active == "failed" {
+            "exit-code"
+        } else {
+            "success"
+        };
+        let by = if timer { "x.timer" } else { "x.socket" };
+        format!(
+            "Id={id}.service\nTriggeredBy={by}\nActiveState={active}\nSubState={sub}\nStateChangeTimestamp=Wed 2026-12-23 {at} UTC\nResult={result}\nNRestarts={restarts}"
+        )
+    }
+
+    fn services_after(sys: &mut System, units: &[String]) -> String {
+        write_units(sys, &units.iter().map(String::as_str).collect::<Vec<_>>());
+        serde_json::to_string(&sys.services(observed_at(), None)).unwrap()
+    }
+
+    #[test]
+    fn test_services_reports_only_failed_and_restarted_ones() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        let units = |restarts| {
+            [
+                unit("web", "active", "running", 3, false, "00:10:00"),
+                unit(
+                    "queue",
+                    "activating",
+                    "auto-restart",
+                    restarts,
+                    false,
+                    "00:20:00",
+                ),
+                unit("logrotate", "failed", "failed", 0, true, "00:46:01"),
+            ]
+        };
+        // Without a previous read the restarts so far are no news.
+        let failed = r#"{"unit":"logrotate.service","state":"failed","result":"exit-code","failed_at":"2026-12-23T00:46:01Z","restarts":0,"timer":true}"#;
+        assert_eq!(services_after(&mut sys, &units(40)), format!("[{failed}]"));
+        assert_eq!(
+            services_after(&mut sys, &units(52)),
+            format!(
+                r#"[{failed},{{"unit":"queue.service","state":"restarting","result":"success","failed_at":null,"restarts":12,"timer":false}}]"#
+            )
+        );
+        // A manual start set the counter back to 0; 2 restarts followed.
+        assert!(services_after(&mut sys, &units(2)).contains(r#""restarts":2"#));
+    }
+
+    #[test]
+    fn test_a_running_job_keeps_the_failure_of_its_last_run_until_it_succeeds() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        let mut read =
+            |active, sub, at| services_after(&mut sys, &[unit("backup", active, sub, 0, true, at)]);
+        assert_eq!(read("activating", "start", "00:00:10"), "[]");
+        let failed = read("failed", "failed", "00:01:00");
+        assert!(failed.contains("2026-12-23T00:01:00Z"), "{failed}");
+        assert_eq!(read("activating", "start", "12:00:00"), failed);
+        assert_eq!(read("active", "running", "12:00:01"), failed);
+        assert_eq!(read("inactive", "dead", "12:05:00"), "[]");
+        assert_eq!(read("activating", "start", "23:00:00"), "[]");
+    }
+
+    #[test]
+    fn test_a_service_that_crashes_after_each_long_restart_wait_fails_since_its_first_crash() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        // Restart=on-failure, RestartSec=5min: it crashes a minute after each start.
+        let mut read = |now: &str, active, sub, result: &str, restarts, since: &str| {
+            let text = unit("api", active, sub, restarts, false, since);
+            let (head, _) = text.split_once("Result=").unwrap();
+            write_units(
+                &sys,
+                &[&format!("{head}Result={result}\nNRestarts={restarts}")],
+            );
+            let now = utc_timestamp(&format!("Wed 2026-12-23 {now} UTC")).unwrap();
+            let services = sys.services(now, None).unwrap();
+            services
+                .first()
+                .map(|s| (s.state, s.failed_at.clone(), s.restarts))
+        };
+        let failed = |restarts| {
+            let at = "2026-12-23T10:01:00Z".to_owned();
+            Some((ServiceState::Failed, Some(at), restarts))
+        };
+        let wait = ("activating", "auto-restart");
+        assert_eq!(
+            read("10:00:30", "active", "running", "success", 0, "10:00:00"),
+            None
+        );
+        assert_eq!(
+            read("10:01:30", wait.0, wait.1, "exit-code", 0, "10:01:00"),
+            failed(0)
+        );
+        assert_eq!(
+            read("10:05:30", wait.0, wait.1, "exit-code", 0, "10:01:00"),
+            failed(0)
+        );
+        // Running for half a minute: the restart is reported, not a failure.
+        assert_eq!(
+            read("10:06:30", "active", "running", "success", 1, "10:06:00"),
+            Some((ServiceState::Restarting, None, 1))
+        );
+        assert_eq!(
+            read("10:07:30", wait.0, wait.1, "exit-code", 1, "10:07:00"),
+            failed(0)
+        );
+        // systemd gives up: still the same trouble.
+        assert_eq!(
+            read("10:08:30", "failed", "failed", "exit-code", 1, "10:08:00"),
+            failed(0)
+        );
+
+        // Started by hand, and later steady for a quarter of an hour: a crash after that is a new one.
+        assert_eq!(
+            read("10:20:30", "active", "running", "success", 0, "10:20:00"),
+            None
+        );
+        let again = Some((
+            ServiceState::Failed,
+            Some("2026-12-23T10:21:00Z".to_owned()),
+            0,
+        ));
+        assert_eq!(
+            read("10:21:30", wait.0, wait.1, "exit-code", 0, "10:21:00"),
+            again
+        );
+        assert!(read("10:26:30", "active", "running", "success", 1, "10:26:00").is_some());
+        assert_eq!(
+            read("10:41:30", "active", "running", "success", 1, "10:26:00"),
+            None
+        );
+        let later = Some((
+            ServiceState::Failed,
+            Some("2026-12-23T10:42:00Z".to_owned()),
+            0,
+        ));
+        assert_eq!(
+            read("10:42:30", wait.0, wait.1, "exit-code", 1, "10:42:00"),
+            later
+        );
+
+        // A clean exit with a long wait is how some services run periodically.
+        assert_eq!(
+            read("10:48:30", wait.0, wait.1, "success", 1, "10:48:00"),
+            None
+        );
+    }
+
+    #[test]
+    fn test_a_timer_job_has_failed_only_when_its_attempts_ended() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        let mut wait = unit("backup", "activating", "auto-restart", 0, true, "00:01:00");
+        wait = wait.replace("Result=success", "Result=exit-code");
+        assert_eq!(services_after(&mut sys, &[wait]), "[]");
+        let gave_up = unit("backup", "failed", "failed", 0, true, "00:09:00");
+        assert!(services_after(&mut sys, &[gave_up]).contains("2026-12-23T00:09:00Z"));
+    }
+
+    #[test]
+    fn test_services_are_unknown_when_systemd_cannot_be_read() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        let queue = |restarts| {
+            [unit(
+                "queue", "active", "running", restarts, false, "00:20:00",
+            )]
+        };
+        assert_eq!(services_after(&mut sys, &queue(1)), "[]");
+
+        let script = sys.root.join("bin/systemctl");
+        let working = fs::read(&script).unwrap();
+        for broken in [
+            "echo 'System has not been booted with systemd as init system' >&2; exit 1",
+            "exit 0",
+            "printf 'Id=a.service\\nActiveState=failed\\nSubState=failed\\nStateChangeTimestamp=\\n'",
+        ] {
+            fs::write(&script, format!("#!/bin/sh\n{broken}\n")).unwrap();
+            let (got, _) = sys.collect(stat_before(), observed_at(), None).unwrap();
+            assert_eq!(got.services, None, "{broken}");
+        }
+        fs::write(&script, working).unwrap();
+        // The restarts during the gap are not counted as one interval's.
+        assert_eq!(services_after(&mut sys, &queue(30)), "[]");
+        sys.mounted = true;
+        assert_eq!(services_after(&mut sys, &queue(60)), "null");
+    }
+
+    #[test]
+    fn test_services_are_bounded_with_failed_ones_first() {
+        let (_tmp, mut sys) = fixture_system("debian13", "6.12.48+deb13-amd64", HashMap::new());
+        let units = |restarts| {
+            let mut units: Vec<String> = (10..30)
+                .map(|n| {
+                    unit(
+                        &format!("a{n}"),
+                        "active",
+                        "running",
+                        restarts,
+                        false,
+                        "00:20:00",
+                    )
+                })
+                .collect();
+            units.push(unit("z", "failed", "failed", 0, false, "00:20:00"));
+            units
+        };
+        services_after(&mut sys, &units(0));
+        services_after(&mut sys, &units(1));
+        let got = sys.services(observed_at(), None).unwrap();
+        assert_eq!(got.len(), 1, "no restarts since the last read");
+        write_units(
+            &sys,
+            &units(2).iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        let got = sys.services(observed_at(), None).unwrap();
+        assert_eq!(got.len(), MAX_LIST_ENTRIES);
+        assert_eq!(got[0].unit, "z.service");
     }
 
     #[test]
@@ -2241,6 +2723,30 @@ mod tests {
         if let Some(updates) = object(root, "updates", &mut problems) {
             nullable_count(&updates, "pending", &mut problems);
             nullable_count(&updates, "security", &mut problems);
+        }
+
+        match root.get("services") {
+            None | Some(serde_json::Value::Null) => {}
+            Some(serde_json::Value::Array(services)) if services.len() <= 16 => {
+                for entry in services {
+                    let Some(service) = entry.as_object() else {
+                        problems.push("service entry must be an object".to_owned());
+                        continue;
+                    };
+                    let unit = text(service, "unit", 255, &mut problems);
+                    if !unit.ends_with(".service") {
+                        problems.push(format!("unit {unit:?} must be a service"));
+                    }
+                    text(service, "result", 32, &mut problems);
+                    count(service, "restarts", &mut problems);
+                    let state = text(service, "state", 10, &mut problems);
+                    let failed_at = service.get("failed_at").and_then(|v| v.as_str());
+                    if (state == "failed") != failed_at.is_some() {
+                        problems.push(format!("{state} with failed_at {failed_at:?}"));
+                    }
+                }
+            }
+            _ => problems.push("services must be a list of at most 16 or null".to_owned()),
         }
 
         if root.contains_key("pressure")

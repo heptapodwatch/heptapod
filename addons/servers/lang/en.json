@@ -103,5 +103,11 @@
     "api_tokens.area.servers": "Servers",
     "api_tokens.ability.servers_read": "Read servers and their issues",
     "api_tokens.ability.servers_snooze": "Snooze server alerts",
-    "servers.alert.no_report.summary": "No report since :time"
+    "servers.alert.no_report.summary": "No report since :time",
+    "servers.issue.service_failing": "Service failing",
+    "servers.services.title": "Services",
+    "servers.services.description": "Services with a problem show up here. Clear one to ignore it: it never alerts.",
+    "servers.services.failed": "Failed since {{time}}",
+    "servers.services.state.restarting": "Keeps restarting",
+    "servers.services.state.fine": "No problem reported"
 }

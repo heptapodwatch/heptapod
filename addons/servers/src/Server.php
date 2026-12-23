@@ -25,10 +25,11 @@ use Illuminate\Support\Str;
  * @property string|null $agent_kernel
  * @property string|null $hostname
  * @property list<string>|null $ips
- * @property array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>} $settings only what differs from the instance defaults
+ * @property array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, ignored_mounts?: list<string>, ignored_services?: list<string>} $settings only what differs from the instance defaults
  * @property CarbonImmutable|null $snoozed_until alerts wait until then; past means not snoozed
  * @property bool $own_host Heptapod's own host (HostServer), never a customer server; at most one
  * @property CarbonImmutable|null $reboot_required_since since when the agent reports a required reboot (EvaluateServerIssues::trackReboot)
+ * @property array<string, array{failed_at: string, count: int}>|null $service_failures the timer-triggered services whose last run failed, by unit: when, and how often in a row (EvaluateServerIssues::services)
  * @property CarbonImmutable $created_at
  */
 #[DateFormat('Y-m-d H:i:s.uP')]
@@ -92,6 +93,7 @@ final class Server extends Model
             'created_at' => 'immutable_datetime',
             'ips' => 'array',
             'settings' => 'array',
+            'service_failures' => 'array',
             'own_host' => 'boolean',
         ];
     }

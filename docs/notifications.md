@@ -41,18 +41,18 @@ Members see only **Your channels** and cannot view team or client channels. A Me
 
 Every channel has a grid of categories. Each category can be set to **Immediate**, **Digest** (where supported), or **Off**.
 
-| Category    | What it covers                                                                   | Digest allowed |
-| ----------- | -------------------------------------------------------------------------------- | -------------- |
-| Outage      | A site is **Down** (uptime check).                                               | No             |
-| Failure     | A check result is **Failed** (certificate, DNS, broken links, and so on).        | No             |
-| Check error | Heptapod could not complete the check, such as a timeout or blocked request.     | Yes            |
-| Warning     | Something needs attention soon.                                                  | Yes            |
-| Expiring    | A certificate or domain is approaching expiry.                                   | Yes            |
-| Recovery    | An outage ended or a check returned to **OK**.                                   | No             |
-| Changes     | New broken links, DNS or certificate changes, lower scores, or faster responses. | Yes            |
-| System      | Heptapod itself needs attention: backups, mail delivery, or the scheduler.       | No             |
-| Servers     | A monitored [server](./servers.md) has a disk, memory, load, or reporting issue. | Yes            |
-| Deploys     | A reported [deploy](./deploys.md) failed, or a later deploy succeeded again.     | No             |
+| Category    | What it covers                                                                            | Digest allowed |
+| ----------- | ----------------------------------------------------------------------------------------- | -------------- |
+| Outage      | A site is **Down** (uptime check).                                                        | No             |
+| Failure     | A check result is **Failed** (certificate, DNS, broken links, and so on).                 | No             |
+| Check error | Heptapod could not complete the check, such as a timeout or blocked request.              | Yes            |
+| Warning     | Something needs attention soon.                                                           | Yes            |
+| Expiring    | A certificate or domain is approaching expiry.                                            | Yes            |
+| Recovery    | An outage ended or a check returned to **OK**.                                            | No             |
+| Changes     | New broken links, DNS or certificate changes, lower scores, or faster responses.          | Yes            |
+| System      | Heptapod itself needs attention: backups, mail delivery, or the scheduler.                | No             |
+| Servers     | A monitored [server](./servers.md) has a disk, memory, load, service, or reporting issue. | Yes            |
+| Deploys     | A reported [deploy](./deploys.md) failed, or a later deploy succeeded again.              | No             |
 
 Category availability depends on the channel scope and role:
 

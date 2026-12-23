@@ -8,6 +8,9 @@ After=network-online.target
 ExecStart=/usr/local/bin/heptapod-agent
 LoadCredential=token:/etc/heptapod-agent/token
 DynamicUser=yes
+# The static account install.sh creates, used instead of a dynamic one: dbus-daemon refuses dynamic users, and systemctl
+# needs the bus. Without the account systemd falls back to a dynamic user.
+User=heptapod-agent
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

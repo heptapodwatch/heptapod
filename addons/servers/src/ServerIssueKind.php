@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Addons\Servers;
 
+use Illuminate\Support\Str;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
@@ -17,4 +18,12 @@ enum ServerIssueKind: string
     case DiskFull = 'disk_full';
     case MemoryLow = 'memory_low';
     case LoadHigh = 'load_high';
+    /** A systemd service that failed or keeps restarting; `cause` in its opened values says which. */
+    case ServiceFailing = 'service_failing';
+
+    /** An issue's scope as people read it: a service without its `.service`. */
+    public function scopeName(string $scope): string
+    {
+        return $this === self::ServiceFailing ? Str::chopEnd($scope, '.service') : $scope;
+    }
 }

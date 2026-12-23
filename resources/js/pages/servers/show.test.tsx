@@ -47,6 +47,7 @@ it('only enables Save for a changed server settings draft and lets the server va
                 values: null,
                 thresholds: defaults,
                 ignored_mounts: [],
+                ignored_services: [],
                 site_count: 0,
                 hostname: null,
                 agent_os: null,
@@ -88,6 +89,7 @@ it('only enables Save for a changed server settings draft and lets the server va
             }}
             metrics={null}
             verdicts={[]}
+            services={[]}
         />,
     );
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), {

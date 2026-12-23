@@ -5,8 +5,10 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Models\User;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Support\SessionKey;
@@ -99,6 +101,55 @@ it('stores a valid sample, refreshes liveness and tells the agent its interval',
         ->and([$server->agent_version, $server->agent_distro, $server->hostname, $server->ips])
         ->toBe(['0.1.0', 'Debian 13', 'solitary-darkness', ['49.12.88.204', '2a01:4f8::1']]);
 });
+
+/** @return array<string, mixed> one entry of a report's `services` */
+function reportedService(array $overrides = []): array
+{
+    return [...['unit' => 'logrotate.service', 'state' => 'failed', 'result' => 'exit-code', 'failed_at' => '2026-11-27T00:46:01Z', 'restarts' => 0, 'timer' => true], ...$overrides];
+}
+
+it('stores the reported services without unknown keys, and unknown services as null', function (?array $services, ?array $stored): void {
+    [$server, $token] = addReportingServer($this);
+
+    reportSample($this, $token, serverSample(['services' => $services]))->assertStatus(202);
+
+    expect(json_decode(DB::table('server_samples')->where('server_id', $server->id)->sole()->metrics, true))->toHaveKey('services', $stored);
+})->with([
+    'an instance name with an escape' => [fn (): array => [reportedService(['unit' => 'backup@srv-data\\x2dold.service', 'log' => 'dropped'])],
+        fn (): array => [reportedService(['unit' => 'backup@srv-data\\x2dold.service'])]],
+    'nothing failed' => [[], []],
+    'systemd not readable' => [null, null],
+]);
+
+it('keeps the rest of a report whose services it cannot read, stores them as unknown and logs it once a day per server', function (mixed $services): void {
+    [$server, $token] = addReportingServer($this);
+    $warnings = [];
+    Log::listen(function (MessageLogged $log) use (&$warnings): void {
+        $warnings[] = [$log->level, $log->context];
+    });
+
+    reportSample($this, $token, serverSample(['services' => $services]))->assertStatus(202);
+    $this->travel(1)->minutes();
+    reportSample($this, $token, serverSample(['services' => $services]))->assertStatus(202);
+
+    $stored = DB::table('server_samples')->where('server_id', $server->id)->orderBy('id')->get(['metrics', 'cpu_percent']);
+    expect($stored->pluck('cpu_percent')->all())->toBe([23.4, 23.4])
+        ->and(json_decode($stored[1]->metrics, true))->toHaveKey('services', null);
+    expect($warnings)->toBe([['warning', ['server_id' => $server->id, 'agent_version' => '0.1.0']]]);
+})->with([
+    'a state of a later agent' => [[reportedService(['state' => 'degraded'])]],
+    'service with a line break in its unit' => [[reportedService(['unit' => "cron.service\n"])]],
+    'service with markup in its unit' => [[reportedService(['unit' => '<img>.service'])]],
+    'service unit too long' => [[reportedService(['unit' => str_repeat('a', 248).'.service'])]],
+    'unit that is no service' => [[reportedService(['unit' => 'data.mount'])]],
+    'failed service without a time' => [[reportedService(['failed_at' => null])]],
+    'restarting service with a failure time' => [[reportedService(['state' => 'restarting'])]],
+    'service result with spaces' => [[reportedService(['result' => 'exit code'])]],
+    'negative restarts' => [[reportedService(['restarts' => -1])]],
+    'the same service twice' => [[reportedService(), reportedService()]],
+    'too many services' => [array_map(static fn (int $n): array => reportedService(['unit' => "app@{$n}.service"]), range(1, 17))],
+    'no list' => ['many'],
+]);
 
 it('stores the pressure the agent computed, per resource, without empty resources or unknown keys', function (): void {
     [$server, $token] = addReportingServer($this);

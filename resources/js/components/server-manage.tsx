@@ -21,6 +21,7 @@ import {
     diskThreshold,
     memoryUsedPercent,
     ServerStateBadge,
+    serviceName,
     usePercent,
 } from '@/components/server-values';
 import { SheetForm } from '@/components/sheet-form';
@@ -71,6 +72,7 @@ type SettingsForm = {
     name: string;
     mounts: MountLimit[];
     ignored_mounts: string[];
+    ignored_services: string[];
     memory_percent: NumberFieldValue;
     memory_minutes: NumberFieldValue;
     load_per_core: NumberFieldValue;
@@ -91,7 +93,21 @@ function knownMounts(server: ServerRow): string[] {
     ].sort();
 }
 
-function settingsOf(server: ServerRow): SettingsForm {
+/** Every service with a problem or an open issue, and the ignored ones; the agent never reports the healthy ones. */
+function knownServices(server: ServerRow): string[] {
+    return [
+        ...new Set([
+            ...(server.values?.services ?? []).map((service) => service.unit),
+            ...server.issues
+                .filter((issue) => issue.kind === 'service_failing')
+                .map((issue) => issue.scope),
+            ...server.ignored_services,
+        ]),
+    ].sort();
+}
+
+/** The settings form as the server stands: what a save without a change sends. */
+export function settingsOf(server: ServerRow): SettingsForm {
     const { thresholds } = server;
     return {
         name: server.name,
@@ -106,6 +122,7 @@ function settingsOf(server: ServerRow): SettingsForm {
             };
         }),
         ignored_mounts: server.ignored_mounts,
+        ignored_services: server.ignored_services,
         memory_percent: thresholds.memory_percent,
         memory_minutes: thresholds.memory_minutes,
         load_per_core: thresholds.load_per_core,
@@ -301,6 +318,18 @@ export function ServerSettingsSheet({
             filesystem,
         ]),
     );
+    const services = knownServices(server);
+    const serviceState = (unit: string) => {
+        const problem = server.values?.services?.find(
+            (service) => service.unit === unit,
+        );
+        if (problem === undefined) return t('servers.services.state.fine');
+        return problem.failed_at === null
+            ? t('servers.services.state.restarting')
+            : t('servers.services.failed', {
+                  time: format.timestamp(problem.failed_at),
+              });
+    };
     const cores = server.values?.cores ?? null;
     const errors = form.errors as Record<string, string | undefined>;
     const loadPerCore =
@@ -450,6 +479,43 @@ export function ServerSettingsSheet({
                                 </CheckboxField>
                             );
                         })}
+                    </section>
+                )}
+                {services.length > 0 && (
+                    <section className="space-y-2">
+                        <div className="space-y-1">
+                            <SectionHeading level={3}>
+                                {t('servers.services.title')}
+                            </SectionHeading>
+                            <p className="text-sm text-muted-foreground">
+                                {t('servers.services.description')}
+                            </p>
+                        </div>
+                        {services.map((unit) => (
+                            <CheckboxField
+                                key={unit}
+                                checked={!data.ignored_services.includes(unit)}
+                                onCheckedChange={(checked) =>
+                                    set({
+                                        ignored_services:
+                                            checked === true
+                                                ? data.ignored_services.filter(
+                                                      (ignored) =>
+                                                          ignored !== unit,
+                                                  )
+                                                : [
+                                                      ...data.ignored_services,
+                                                      unit,
+                                                  ],
+                                    })
+                                }
+                                description={serviceState(unit)}
+                            >
+                                <span className="font-mono text-xs break-all">
+                                    {serviceName(unit)}
+                                </span>
+                            </CheckboxField>
+                        ))}
                     </section>
                 )}
                 <section className="space-y-3">
