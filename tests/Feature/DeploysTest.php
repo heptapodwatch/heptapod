@@ -582,7 +582,7 @@ it('wakes the decide run for a failed deploy and for its recovery, and hands bot
     expect($handOff->wakes)->toBe(2);
     dispatchNotifications();
 
-    $types = Delivery::query()->whereIn('id', $handOff->handedOff)->with('event')->get()->map(fn (Delivery $delivery): string => $delivery->event->type)->unique()->values()->all();
+    $types = Delivery::query()->whereIn('id', $handOff->handedOff)->with('event')->orderBy('id')->get()->map(fn (Delivery $delivery): string => $delivery->event->type)->unique()->values()->all();
     expect($types)->toBe(['deploy.failed', 'deploy.recovered']);
 });
 
