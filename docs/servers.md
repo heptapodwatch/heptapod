@@ -1,6 +1,6 @@
 ---
 title: Servers
-description: Monitor disk, memory, CPU pressure, and availability of your Linux servers with a lightweight agent, and link them to the sites they host.
+description: Monitor disk, memory, CPU pressure, failed services, and availability of your Linux servers with a lightweight agent, and link them to the sites they host.
 ---
 
 When a site slows down or stops responding, the fastest way to narrow down the cause is knowing whether the server itself ran out of disk space, memory, or CPU. Servers adds a lightweight host monitoring layer next to your site checks. Install a small read-only Linux agent on each host, link its sites, and get alerted before a full disk or runaway process takes them offline.
@@ -10,6 +10,7 @@ When a site slows down or stops responding, the fastest way to narrow down the c
 The Rust agent sends one small metric sample every minute over HTTPS and keeps 14 days of history in Heptapod:
 
 - **Resources:** Disk usage per mount (up to 16 local filesystems), RAM usage and 24-hour peaks, CPU usage, and 5-minute load average. Reports Linux pressure stall information (PSI) where the kernel supports it.
+- **Services:** systemd services that failed or keep restarting. The agent sends only services with a problem, never the full list.
 - **System facts:** Uptime, hostname, OS and kernel version, and agent version. Also reports reboot-required status (Ubuntu and Debian), pending OS and security updates (Ubuntu), and public IPs (used only to suggest site links).
 - **Capacity trends:** Automatic 14-day usage verdicts per resource and disk-full forecasts once a mount grows steadily for a week.
 
@@ -17,6 +18,7 @@ The agent is strictly outbound and read-only:
 
 - It does not open any listening ports, accept remote commands, or update itself automatically.
 - It is not an APM tool: it does not collect logs, traces, process lists, or file contents.
+- It does not run as root. The installer creates a locked system account, `heptapod-agent`, without a password, login shell, or home directory.
 
 See the [agent README](https://github.com/heptapodwatch/heptapod/blob/main/agent/README.md) for the exact files read, filesystem exclusions, proxy environment variables, and systemd sandboxing rules.
 
@@ -58,7 +60,11 @@ gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapo
 
 ### Upgrading, rotating tokens, and troubleshooting
 
-- **Upgrade the agent:** Copy the **Install command** from the server page and run it on the host again. It installs the agent release that matches your Heptapod version; press Enter at the token prompt to keep the existing token.
+- **Upgrade the agent:** Run the install command on the host again with the new version. It installs the agent release that matches your Heptapod version; press Enter at the token prompt to keep the existing token.
+- **See services on an existing server:** Run the install command on the host again. Older agents do not report services. The installer also creates the `heptapod-agent` account, because the message bus on Debian and Ubuntu refuses the temporary user older installs run as. Until then, **Services** on the server page says **Unknown** and shows the command.
+
+    Services that failed long ago send an alert with the first report after the upgrade. To avoid a burst, snooze the server first, ignore the services you do not need, then end the snooze. Only the issues still open then send an alert.
+
 - **Rotate a token:** Select **Rotate token…** on the server page, then re-run the installer with the new token. The old token stops working immediately.
 - **Inspect agent logs or test a sample:**
 
@@ -68,7 +74,7 @@ gh attestation verify /usr/local/bin/heptapod-agent --repo heptapodwatch/heptapo
     journalctl -u heptapod-agent      # delivery status, rejections, and retry backoff
     ```
 
-- **Remove a server and uninstall:** Select **Remove server…** on the server page to delete the server, unlink its sites, delete its 14 days of samples, and revoke its token immediately. Then remove the binary, config, and systemd unit on the host with:
+- **Remove a server and uninstall:** Select **Remove server…** on the server page to delete the server, unlink its sites, delete its 14 days of samples, and revoke its token immediately. Then remove the binary, config, systemd unit, and account on the host with:
 
     ```sh
     sudo sh install.sh --uninstall
@@ -110,6 +116,27 @@ A resource issue opens when every sample across the configured duration stays at
 To customize thresholds for a single server, select **Settings…** on its page. Under **Alert thresholds**, edit any value or duration (each disk mount can have its own threshold) or select **Reset** to restore the default. Under **Mounts**, clear a mount's checkbox to ignore it; ignored mounts stop alerting and close any open disk issue without sending a recovery alert.
 
 Heptapod checks for missing reports every 5 minutes, and the next arriving report resolves **No report**.
+
+### Failed and restarting services
+
+A **Service failing** issue opens for each systemd service with a lasting problem. The limits are fixed:
+
+| Service            | Opens                                                        | Resolves                           |
+| ------------------ | ------------------------------------------------------------ | ---------------------------------- |
+| Runs continuously  | After it has been failed for 5 minutes                       | When it runs again                 |
+| Started by a timer | When 2 runs in a row failed, so one bad night sends no alert | After a run that succeeded         |
+| Keeps restarting   | After 5 automatic restarts within 15 minutes                 | After 15 minutes without a restart |
+
+- **One issue per service:** a service that keeps restarting until systemd gives up stays one issue.
+- **Long waits between restarts:** a service that crashes again after each restart counts as failed since its first crash, even if systemd waits minutes before each restart.
+- **Services section:** the server page lists every service with a problem, with its state, since when, and its restarts in the last 15 minutes. A timer's job that failed once shows as **Failed once** there, without an issue.
+- **Ignore a service:** select **Ignore** next to it, or clear it under **Services** in **Settings…**. Its open issue closes without a recovery alert, and it never opens another one. It stays listed as ignored; select **Stop ignoring** to undo it.
+- **After a reboot:** systemd forgets that a timer's job failed. Its issue closes without a recovery alert, and opens again if the next 2 runs fail.
+- **Agent restarts:** if the agent restarts while a failing timer's job is running, that issue can resolve early, and it opens again after 2 more failures.
+- **At most 16 services:** the agent reports no more at once, ignored ones included. Clear old failures with `systemctl reset-failed <service>`.
+- **Unknown:** when the agent cannot read systemd, **Services** says **Unknown**. Nothing opens or resolves until it can.
+
+To find the cause, run `systemctl status <service>` and `journalctl -u <service>` on the server.
 
 ### Pending reboot
 
@@ -154,6 +181,7 @@ Heptapod monitors the server it runs on with the same agent and the same alert t
 
 - **Where:** Owners and Admins open it under **System → Server**. It shows the same values, charts, 14-day summaries and disk-full forecasts as a server page. There is nothing to link, rename, remove or snooze.
 - **Settings:** the settings button on that page (**Server settings**) changes its thresholds and the mounts it shows, as **Settings…** does for a server.
+- **Services:** not reported, because its agent runs in a container and cannot read systemd.
 - **Alerts:** its problems are system issues, not server issues. A disk at its threshold, low memory, high load and no report from its agent each open one. It shows in the **System** box on Status and under **System** in **Incidents**. Its System alert goes to Owners, opted-in Admins and team channels subscribed to System alerts.
 - **Not a server:** it is not listed under **Servers** and does not appear in the servers API, search, the server counts or a site's **Server** field.
 - **No report:** if its agent never starts or stops reporting, **No report from the Heptapod server's agent** opens as a system issue a few minutes later.
