@@ -1,5 +1,5 @@
 // Command heptapod-agent reports a server's resource sample to a Heptapod instance (ingest contract v1).
-// It only reads: no remote commands, no self-update, and no subprocess except Ubuntu's apt-check.
+// It only reads: no remote commands, no self-update, and no subprocess except `systemctl show` and Ubuntu's apt-check.
 
 mod collect;
 mod send;
