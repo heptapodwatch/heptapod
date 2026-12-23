@@ -47,7 +47,7 @@ A page can answer `200` and still be broken. **Detect empty and broken pages** i
 Uptime does not run JavaScript. A page that stays blank only because its JavaScript failed still counts as **Up**.
 :::
 
-To turn the detection off, clear **Detect empty and broken pages** under **Configure → Response**.
+To turn the detection off, switch off **Detect empty and broken pages** in the check settings, under **Response**.
 
 ## Settings
 
