@@ -265,7 +265,7 @@ final readonly class ResultRecorder
                 attemptId: $attempt->id, recorded: new RecordedRunSignal($stored->id, $run->endedAt, CheckResult::from($stored->result->value)));
             LiveSignal::forSite($site, ['check' => $check->id]);
             if ($check->type === CheckKey::Uptime) {
-                if ($outcome->result === RunResult::Succeeded && InstanceFeature::Deploys->available()) {
+                if (in_array($outcome->result, [RunResult::Succeeded, RunResult::Warning], true) && InstanceFeature::Deploys->available()) {
                     DB::selectOne('SELECT heptapod_end_start_only_deploys(?, ?, ?)', [$site->id, $check->id, $run->endedAt->format('Y-m-d H:i:s.uP')]);
                 }
                 DB::afterCommit(static fn () => self::wakeUptimeRecoveries($check->id));

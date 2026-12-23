@@ -60,6 +60,7 @@ it('starts a fresh alert episode after a confirmed recovery even when a single f
     Http::assertSentCount(1);
 })->with([
     'three good checks confirm the recovery' => [[RunResult::Succeeded, RunResult::Succeeded], false],
+    'warnings are good checks' => [[RunResult::Warning, RunResult::Warning], false],
     'many good checks confirm the recovery' => [array_fill(0, 30, RunResult::Succeeded), false],
     'a failure before the third good check keeps the episode' => [[RunResult::Succeeded, RunResult::Failed, RunResult::Succeeded], true],
 ]);
