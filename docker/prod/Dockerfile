@@ -50,7 +50,7 @@ RUN if [ -z "$APT_SNAPSHOT_DATE" ]; then echo 'APT_SNAPSHOT_DATE is required; se
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl dnsutils postgresql-client procps supervisor tini unzip \
     && rm -rf /var/lib/apt/lists/* \
-    && awk 'NF && $1 !~ /^#/ && $1 != "pcov" { print $1 }' /usr/local/etc/php/extensions.txt > /tmp/php-extensions \
+    && awk 'NF && $1 !~ /^#/ && $1 != "pcov" { print ($2 ~ /^[0-9]/ ? $1 "-" $2 : $1) }' /usr/local/etc/php/extensions.txt > /tmp/php-extensions \
     && xargs install-php-extensions < /tmp/php-extensions \
     && rm /tmp/php-extensions
 # pcov is the dev/CI coverage extension, never installed in the production stages.

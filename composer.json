@@ -47,7 +47,7 @@
     "laravel/fortify": "^1.37.2",
     "laravel/framework": "^13.34",
     "laravel/octane": "^2.25",
-    "laravel/passkeys": "^0.2",
+    "laravel/passkeys": "^0.3",
     "laravel/reverb": "^1.12",
     "laravel/sanctum": "^4.3",
     "laravel/tinker": "^3.0",

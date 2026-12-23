@@ -45,13 +45,12 @@ return Application::configure(basePath: dirname(__DIR__))
                 ->middleware('throttle:cron-pings')->name('cron.ping');
             // Authenticated and rate-limited by the relay secret in the controller.
             Route::post('mail/canary', MailCanaryController::class)->name('mail.canary');
-            // Fortify's vendor routes omit throttles on password confirmation and reset endpoints.
+            // Fortify's vendor routes omit throttles on password reset endpoints.
             $routes = Route::getRoutes();
             if ($routes instanceof RouteCollection) {
                 $routes->refreshNameLookups();
             }
             foreach ([
-                'password.confirm.store' => 'throttle:password-confirm',
                 'password.email' => 'throttle:password-reset-link',
                 'password.update' => 'throttle:password-reset',
             ] as $routeName => $middleware) {

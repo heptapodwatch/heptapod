@@ -1,5 +1,6 @@
 # Full PHP module surface: base-image modules and installed extensions.
 # Lowercase names; Zend OPcache is named opcache for both installers.
+# A version after the name pins the extension in our images.
 apcu # igbinary's optional cache integration, enabled by setup-php.
 bcmath
 core
@@ -34,7 +35,7 @@ phar
 posix
 random
 readline
-redis
+redis 6.3.0 # TODO: unpin once the base image's installer can build 6.4 (mlocati/docker-php-extension-installer#1414).
 reflection
 session
 simplexml
