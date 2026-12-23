@@ -27,3 +27,6 @@ agent/target
 /.heptapod/
 docker/lighthouse/proxy-rs/target
 engine/target
+
+# The public demo is recorded and deployed on its own.
+demo
