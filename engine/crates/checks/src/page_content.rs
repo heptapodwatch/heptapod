@@ -55,17 +55,17 @@ fn fingerprints() -> &'static Fingerprints {
             r"^(?:welcome to (?:nginx|openresty)!|test page for the (?:nginx |apache )?http server on .{1,60}|http server test page powered by:? .{1,60}|apache2 (?:\w+ )?default page: it works|iis windows(?: server)?|caddy works!|web server's default page|domain default page)$",
         )
         .ok(),
-        // PHP prints its warnings first and WordPress its own notice after the fatal error.
+        // WordPress shows its messages in the site language: EN and DE. PHP prints its warnings first and WordPress its own notice after the fatal error.
         php: Regex::new(
-            r"^(?:(?:php )?(?:warning|notice|deprecated): .+? on line \d+ )*(?:php )?(?:fatal|parse) error: .+ on line \d+(?: there has been a critical error on this website\..*)?$",
+            r"^(?:(?:php )?(?:warning|notice|deprecated): .+? on line \d+ )*(?:php )?(?:fatal|parse) error: .+ on line \d+(?: (?:there has been a critical error on this website|auf dieser website ist ein kritischer fehler aufgetreten|es gab einen kritischen fehler auf (?:deiner|ihrer|dieser) website)\..*)?$",
         )
         .ok(),
         database: Regex::new(
-            r"^error establishing a database connection\.?(?: this either means that the username and password .+)?$",
+            r"^(?:error establishing a database connection|fehler beim aufbau einer datenbankverbindung)\.?(?: this either means that the username and password .+)?$",
         )
         .ok(),
         application: Regex::new(
-            r"^(?:there has been a critical error on this website\.(?: please check your site admin email inbox for instructions\.)?(?: learn more about troubleshooting wordpress\.)?|the website encountered an unexpected error\.(?: please)? try again later\.?)$",
+            r"^(?:(?:there has been a critical error on this website|auf dieser website ist ein kritischer fehler aufgetreten|es gab einen kritischen fehler auf (?:deiner|ihrer|dieser) website)\.(?: please check your site admin email inbox for instructions\.| bitte überprüfen? .{1,160} anweisungen\.)?(?: learn more about troubleshooting wordpress\.?| (?:erfahren? (?:sie )?)?mehr über die problembehandlung in wordpress(?: erfahren)?\.?)?|the website encountered an unexpected error\.(?: please)? try again later\.?)$",
         )
         .ok(),
     })
@@ -85,6 +85,7 @@ pub fn inspect(body: &[u8]) -> PageContent {
     let mut title = String::new();
     let mut text = String::new();
     let mut renders = false;
+    let mut heading = false;
     for node in document.tree.nodes() {
         match node.value() {
             Node::Text(value) => {
@@ -102,6 +103,7 @@ pub fn inspect(body: &[u8]) -> PageContent {
                 }
             }
             Node::Element(element) => {
+                heading = heading || element.name() == "h1";
                 renders = renders
                     || !INERT_ELEMENTS.contains(&element.name())
                     || element.attr("style").is_some()
@@ -122,17 +124,18 @@ pub fn inspect(body: &[u8]) -> PageContent {
     if text.is_empty() && !renders {
         return PageContent::Blank;
     }
-    error_page(&title, &text).map_or(PageContent::Other, PageContent::Error)
+    error_page(&title, &text, heading).map_or(PageContent::Other, PageContent::Error)
 }
 
-fn error_page(title: &str, text: &str) -> Option<ErrorPage> {
+fn error_page(title: &str, text: &str, heading: bool) -> Option<ErrorPage> {
     let known = fingerprints();
     let matches = |pattern: &Option<Regex>, value: &str| {
         pattern.as_ref().is_some_and(|re| re.is_match(value))
     };
 
     if matches(&known.default_title, title)
-        || (text == "it works!" && matches!(title, "" | "it works! apache httpd"))
+        || (text == "it works!"
+            && (title == "it works! apache httpd" || (title.is_empty() && heading)))
     {
         return Some(ErrorPage::ServerDefault);
     }
@@ -142,11 +145,11 @@ fn error_page(title: &str, text: &str) -> Option<ErrorPage> {
     {
         return Some(ErrorPage::DirectoryListing);
     }
-    if title == "account suspended" && text.contains("contact your hosting provider") {
-        return Some(ErrorPage::Suspended);
-    }
     if text.len() > MAX_ERROR_TEXT_BYTES {
         return None;
+    }
+    if title == "account suspended" && text.contains("contact your hosting provider") {
+        return Some(ErrorPage::Suspended);
     }
     if matches(&known.database, text) {
         return Some(ErrorPage::Database);
@@ -253,6 +256,18 @@ mod tests {
                 ErrorPage::Application,
             ),
             (
+                "<title>Datenbankfehler</title><h1>Fehler beim Aufbau einer Datenbankverbindung</h1>",
+                ErrorPage::Database,
+            ),
+            (
+                "<title>WordPress &rsaquo; Fehler</title><p>Es gab einen kritischen Fehler auf deiner Website. Bitte überprüfe den Posteingang deiner Website-Administrator-E-Mail-Adresse für weitere Anweisungen.</p><p><a href=\"#\">Erfahre mehr über die Problembehandlung in WordPress.</a></p>",
+                ErrorPage::Application,
+            ),
+            (
+                "<p>Auf dieser Website ist ein kritischer Fehler aufgetreten.</p><p><a href=\"#\">Mehr über die Problembehandlung in WordPress erfahren.</a></p>",
+                ErrorPage::Application,
+            ),
+            (
                 "<title>Account Suspended</title><h1>Account Suspended</h1><p>This Account has been suspended.</p><p>Contact your hosting provider for more information.</p>",
                 ErrorPage::Suspended,
             ),
@@ -274,6 +289,7 @@ mod tests {
             "<title>Welcome to nginx! | Server notes</title><p>If you see this page, nginx works.</p>",
             "<title>Index of /downloads/</title><h1>Index of /downloads/</h1><pre>setup.zip</pre>",
             "<title>Our workshop</title><h1>It works!</h1>",
+            "It works!",
             "<title>Account suspended</title><p>We explain why a shop closes an account.</p>",
         ] {
             assert_eq!(inspect(body.as_bytes()), PageContent::Other, "{body}");

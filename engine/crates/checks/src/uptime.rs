@@ -38,6 +38,8 @@ pub const SMALLER_PAGE_MIN_SAMPLES: usize = 8;
 /// A page below a fifth (20 %) of its usual size is much smaller.
 pub const SMALLER_PAGE_DIVISOR: u64 = 5;
 pub const SMALLER_PAGE_RUNS: u32 = 3;
+/// A shorter usual response is no page: a script's JSON without a content type changes size with its data.
+pub const SMALLER_PAGE_MIN_USUAL_BYTES: u64 = 2_048;
 
 const CHECK_ERROR_ISSUES: &[&str] = &[
     "response_too_large",
@@ -877,7 +879,7 @@ pub struct PageEvidence {
     pub blank: bool,
     /// Set when the page is empty or much smaller than usual.
     pub usual_size_in_bytes: Option<u64>,
-    /// Consecutive runs with a much smaller page; a run that saw no page keeps the count.
+    /// Consecutive runs with a much smaller page; a failed run keeps the count of a warning.
     pub smaller_runs: u32,
     pub error_page: Option<String>,
 }
@@ -1379,9 +1381,18 @@ impl UptimeCheck {
             .and_then(|value| PageEvidence::deserialize(value).ok())
             .filter(|previous| previous.url == page.url)
             .map_or(0, |previous| previous.smaller_runs);
-        if !observation.issues.is_empty() || !is_html_page(config, response) {
-            if smaller_runs > 0 {
-                page.smaller_runs = smaller_runs;
+        // A failed run in between neither ends a warning nor confirms a new one.
+        let warned_runs = if smaller_runs >= SMALLER_PAGE_RUNS {
+            smaller_runs
+        } else {
+            0
+        };
+        if observation.issues.is_empty() && !is_html_page(config, response) {
+            return Ok(observation);
+        }
+        if !observation.issues.is_empty() {
+            if warned_runs > 0 {
+                page.smaller_runs = warned_runs;
                 observation.page = Some(page);
             }
             return Ok(observation);
@@ -1396,7 +1407,7 @@ impl UptimeCheck {
         {
             observation.issues.push("error_page".to_owned());
             page.error_page = Some(error_page.as_str().to_owned());
-            page.smaller_runs = smaller_runs;
+            page.smaller_runs = warned_runs;
             observation.page = Some(page);
             return Ok(observation);
         }
@@ -1419,8 +1430,9 @@ impl UptimeCheck {
         if page.blank && judged && usual > 0 {
             observation.issues.push("empty_page".to_owned());
             page.usual_size_in_bytes = Some(usual);
-            page.smaller_runs = smaller_runs;
+            page.smaller_runs = warned_runs;
         } else if sizes.len() >= SMALLER_PAGE_MIN_SAMPLES
+            && usual >= SMALLER_PAGE_MIN_USUAL_BYTES
             && size.saturating_mul(SMALLER_PAGE_DIVISOR) < usual
         {
             page.usual_size_in_bytes = Some(usual);
@@ -1938,7 +1950,8 @@ fn observe_response(
     }
 }
 
-/// A GET answered with a 2xx page: HTML, or a body without a content type. 204 and 205 have no body by definition.
+/// A GET answered with a 2xx page: HTML, or a body without a content type. 204 and 205 have no body by definition, and
+/// hosts answer 202 with a bot challenge that visitors do not see.
 fn is_html_page(config: &UptimeConfig, response: &FetchResult) -> bool {
     let html = response
         .headers
@@ -1949,9 +1962,9 @@ fn is_html_page(config: &UptimeConfig, response: &FetchResult) -> bool {
         .map(|value| value.trim().to_ascii_lowercase())
         .is_none_or(|value| matches!(value.as_str(), "" | "text/html" | "application/xhtml+xml"));
     config.http_verb == "GET"
-        && response
-            .status
-            .is_some_and(|status| (200..=299).contains(&status) && !matches!(status, 204 | 205))
+        && response.status.is_some_and(|status| {
+            (200..=299).contains(&status) && !matches!(status, 202 | 204 | 205)
+        })
         && html
 }
 
@@ -3393,6 +3406,7 @@ mod tests {
         for (response, config) in [
             (with_type(200, "application/json"), json!({})),
             (with_type(200, "text/plain"), json!({})),
+            (with_type(202, "text/html"), json!({})),
             (with_type(204, "text/html"), json!({})),
             (
                 with_type(404, "text/html"),
@@ -3402,7 +3416,9 @@ mod tests {
             (html(""), json!({"http_verb": "POST"})),
             (html(""), json!({"detect_broken_pages": false})),
         ] {
-            let outcome = page_run(response, usual_pages(28, 94_208), config, None).await;
+            // Also when the page before it was in a warning.
+            let warned = json!({"url": url_fingerprint(START_URL), "smaller_runs": 5});
+            let outcome = page_run(response, usual_pages(28, 94_208), config, Some(warned)).await;
             assert_eq!(outcome.result, RunResult::Succeeded);
             assert_eq!(outcome.evidence.unwrap()["page"], Value::Null);
         }
@@ -3433,7 +3449,19 @@ mod tests {
             ])
         );
 
-        // An outage in between keeps the count; a page of a usual size or too little history ends or never starts it.
+        // A short response without a content type is data, not a page.
+        let data = page_run(
+            ok_result(200, "[]"),
+            usual_pages(28, 300),
+            json!({}),
+            after(3),
+        )
+        .await;
+        assert_eq!(data.result, RunResult::Succeeded);
+
+        // An outage keeps a warning but not a count below it; a page of a usual size or too little history ends it.
+        let blip = page_run(ok_result(503, ""), Vec::new(), json!({}), after(2)).await;
+        assert_eq!(blip.evidence.unwrap()["page"], Value::Null);
         let outage = page_run(ok_result(503, ""), Vec::new(), json!({}), after(3)).await;
         assert_eq!(outage.evidence.unwrap()["page"]["smaller_runs"], json!(3));
         let back = format!("<p>{}</p>", "x".repeat(19_000));

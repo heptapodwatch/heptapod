@@ -36,10 +36,11 @@ A page can answer `200` and still be broken. **Detect empty and broken pages** i
 | **Error page instead of the site:** the whole page is a web server's default page or a list of files at the web root. Or it is a database, PHP or application error, or a "hosting account suspended" page. | **Down** after 2 failed checks in a row  |
 | **Much smaller page:** 3 checks in a row return less than 20 % of the page's usual size.                                                                                                                    | **Warning**, no incident and no downtime |
 
-- **Usual size:** the median over the last 7 days, measured after decompression. Uptime compares sizes once it has about 2 days of history. After you change the site URL, the history starts again.
+- **Usual size:** the median over the last 7 days, measured after decompression. Uptime compares sizes once it has about 2 days of history and the usual size is at least 2 KB. After you change the site URL, the history starts again.
 - **After a redesign:** the warning ends by itself when the new size has become the usual one, after about 3.5 days.
+- **After you empty a page on purpose:** the site stays **Down** until you turn the detection off.
 - **Never reported:** pages that are always empty (such as a ping endpoint), small pages, pages built by JavaScript, and long pages that only quote an error message.
-- **Only HTML pages:** the detection covers `GET` requests answered with a `2xx` status and an HTML or missing content type.
+- **Only HTML pages:** the detection covers `GET` requests answered with a `2xx` status other than `202` and an HTML or missing content type.
 - **With Body contains:** when the page contains your text, Uptime accepts it as the right page and reports only the **Warning**. Use this for a site that shows a default page on purpose.
 
 :::note

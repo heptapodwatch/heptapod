@@ -81,7 +81,8 @@ final readonly class NotificationEventTypes
             // Failed/errored alerts originate ONLY from threshold-qualified incident events.
             // A warning recovery of an incident already has its own resolved event.
             'check.result_changed' => $event->incident_id !== null && in_array($event->from_result, [CheckResult::Failed, CheckResult::Errored], true) ? null : match ($event->to_result) {
-                CheckResult::Warning => 'check.warning',
+                // Uptime fails once before it counts as an outage: a warning after such a run was already sent before it.
+                CheckResult::Warning => $uptime && in_array($event->from_result, [CheckResult::Failed, CheckResult::Errored], true) ? null : 'check.warning',
                 CheckResult::Succeeded => $event->from_result === CheckResult::Warning ? 'check.recovered' : null,
                 default => null,
             },

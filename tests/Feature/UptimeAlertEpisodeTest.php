@@ -23,7 +23,8 @@ function recordEpisodeRun(Check $check, RunResult $result, CarbonImmutable $at):
     $curl = array_fill_keys(['namelookup_time', 'connect_time', 'appconnect_time', 'starttransfer_time', 'pretransfer_time', 'redirect_time', 'total_time', 'header_size', 'size_download', 'speed_download'], null);
     $context = ClaimedRun::start($check, $at->subSecond());
     app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, $at,
-        new CheckOutcome($result, 'uptime.'.$result->value, [], new UptimeMetrics(null, null, null, null, null, 0.2, $curl, $at->toIso8601String()),
+        new CheckOutcome($result, $result === RunResult::Warning ? 'uptime.page_smaller' : 'uptime.'.$result->value,
+            $result === RunResult::Warning ? ['size_in_bytes' => 8636, 'usual_size_in_bytes' => 93636] : [], new UptimeMetrics(null, null, null, null, null, 0.2, $curl, $at->toIso8601String()),
             new UptimeEvidence($result === RunResult::Failed ? 503 : 200, $result === RunResult::Failed ? ['status'] : []))));
 }
 
@@ -82,4 +83,17 @@ it('holds a due recovery alert while a good check is missing and sends it with t
     Http::assertSentCount(1);
     recordEpisodeRun($check, RunResult::Succeeded, $at->addMinutes(6)->addSeconds(30));
     Http::assertSentCount(2);
+});
+
+it('sends the warning of a smaller page once when a single failed run interrupts it', function (): void {
+    Http::preventStrayRequests();
+    Http::fake(['https://receiver.test/alerts' => Http::response([], 200)]);
+    notificationRoute(notificationWebhook(), [NotificationCategory::Warning]);
+    $check = Check::factory()->create(['failure_threshold' => 2]);
+    $at = CarbonImmutable::parse('2026-11-13T12:00:00Z');
+    foreach ([RunResult::Succeeded, RunResult::Warning, RunResult::Failed, RunResult::Warning] as $minute => $result) {
+        recordEpisodeRun($check, $result, $at->addMinutes($minute));
+        dispatchNotifications();
+    }
+    Http::assertSentCount(1);
 });

@@ -130,7 +130,8 @@ export function CheckHistory({
             </span>
             <span className="min-w-0 break-words">
                 {text}
-                {run.presentation && (
+                {/* The row with an action stands for several runs; details are facts of one run. */}
+                {!action && run.presentation && (
                     <span className="block">
                         <PresentationChanges
                             changes={run.presentation.changes}
