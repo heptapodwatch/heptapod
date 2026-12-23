@@ -20,8 +20,9 @@ final class AlertMailBuilder
     {
         $message = $alert->message;
         $context = $message->mailContext ?? throw new \LogicException('Structured alert email requires retained mail context.');
-        $reason = __($context->reason->key, $context->reason->localizedParams($alert->destinationLocale), $alert->destinationLocale);
-        $subjectReason = __($context->reason->shortKey ?? $context->reason->key, $context->reason->localizedParams($alert->destinationLocale), $alert->destinationLocale);
+        // The subject continues after the reason and the headline ends with its own full stop.
+        $reason = rtrim(__($context->reason->key, $context->reason->localizedParams($alert->destinationLocale), $alert->destinationLocale), '.');
+        $subjectReason = rtrim(__($context->reason->shortKey ?? $context->reason->key, $context->reason->localizedParams($alert->destinationLocale), $alert->destinationLocale), '.');
         if ($context->tone !== MailTone::Down) {
             return $this->checkMail($alert);
         }
