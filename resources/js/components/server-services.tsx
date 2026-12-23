@@ -102,7 +102,7 @@ export function ServerServicesCard({
 }: {
     server: ServerRow;
     services: Service[];
-    /** The install command, shown while the services are unknown; null when no agent release is known. */
+    /** The install command, shown while the services are unknown. */
     upgrade: ReactNode;
 }) {
     const { t } = useTranslation();
@@ -149,58 +149,60 @@ export function ServerServicesCard({
             {services.length > 0 && (
                 <ul>
                     {services.map((service) => (
-                        <li key={service.unit}>
-                            <ListRow className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-                                <div className="min-w-0 space-y-1">
-                                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                        <span className="font-mono text-sm break-all">
-                                            {serviceName(service.unit)}
-                                        </span>
-                                        <StatusBadge {...badge(service)} />
-                                    </p>
-                                    <ServiceFacts
-                                        server={server}
-                                        service={service}
-                                    />
-                                    {(service.ignored ||
-                                        service.state === 'failed_once') && (
-                                        <p className="text-xs text-muted-foreground">
-                                            {t(
-                                                service.ignored
-                                                    ? 'servers.services.is_ignored'
-                                                    : 'servers.services.waiting',
-                                            )}
-                                        </p>
-                                    )}
-                                </div>
-                                <RowActions
-                                    label={serviceName(service.unit)}
-                                    actions={[
-                                        {
-                                            label: t(
-                                                service.ignored
-                                                    ? 'servers.services.unignore'
-                                                    : 'servers.services.ignore',
-                                            ),
-                                            disabled: saving,
-                                            onSelect: () =>
-                                                setIgnored(
-                                                    service.ignored
-                                                        ? server.ignored_services.filter(
-                                                              (unit) =>
-                                                                  unit !==
-                                                                  service.unit,
-                                                          )
-                                                        : [
-                                                              ...server.ignored_services,
-                                                              service.unit,
-                                                          ],
-                                                ),
-                                        },
-                                    ]}
+                        <ListRow
+                            as="li"
+                            key={service.unit}
+                            className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3"
+                        >
+                            <div className="min-w-0 space-y-1">
+                                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className="font-mono text-sm break-all">
+                                        {serviceName(service.unit)}
+                                    </span>
+                                    <StatusBadge {...badge(service)} />
+                                </p>
+                                <ServiceFacts
+                                    server={server}
+                                    service={service}
                                 />
-                            </ListRow>
-                        </li>
+                                {(service.ignored ||
+                                    service.state === 'failed_once') && (
+                                    <p className="text-xs text-muted-foreground">
+                                        {t(
+                                            service.ignored
+                                                ? 'servers.services.is_ignored'
+                                                : 'servers.services.waiting',
+                                        )}
+                                    </p>
+                                )}
+                            </div>
+                            <RowActions
+                                label={serviceName(service.unit)}
+                                actions={[
+                                    {
+                                        label: t(
+                                            service.ignored
+                                                ? 'servers.services.unignore'
+                                                : 'servers.services.ignore',
+                                        ),
+                                        disabled: saving,
+                                        onSelect: () =>
+                                            setIgnored(
+                                                service.ignored
+                                                    ? server.ignored_services.filter(
+                                                          (unit) =>
+                                                              unit !==
+                                                              service.unit,
+                                                      )
+                                                    : [
+                                                          ...server.ignored_services,
+                                                          service.unit,
+                                                      ],
+                                            ),
+                                    },
+                                ]}
+                            />
+                        </ListRow>
                     ))}
                 </ul>
             )}

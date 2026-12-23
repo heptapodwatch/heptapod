@@ -68,24 +68,30 @@ function InstallCommand({
         <div className="space-y-4">
             <ShownOnceSecret label={t('servers.install.token')} value={token} />
             <CopyButton value={token} />
-            {install.version !== null && install.release_url !== null ? (
-                <InstallRelease
-                    install={{
-                        ...install,
-                        version: install.version,
-                        release_url: install.release_url,
-                    }}
-                />
-            ) : (
-                <Alert tone="warning">
-                    <AlertDescription>
-                        {t('servers.install.no_release', {
-                            version: install.installed_version,
-                        })}
-                    </AlertDescription>
-                </Alert>
-            )}
+            <AgentCommand install={install} />
         </div>
+    );
+}
+
+/** The install command, or that this build knows no agent release. */
+function AgentCommand({ install }: { install: Install }) {
+    const { t } = useTranslation();
+    return install.version !== null && install.release_url !== null ? (
+        <InstallRelease
+            install={{
+                ...install,
+                version: install.version,
+                release_url: install.release_url,
+            }}
+        />
+    ) : (
+        <Alert tone="warning">
+            <AlertDescription>
+                {t('servers.install.no_release', {
+                    version: install.installed_version,
+                })}
+            </AlertDescription>
+        </Alert>
     );
 }
 
@@ -389,18 +395,7 @@ export default function ServerShow({
                         <ServerServicesCard
                             server={server}
                             services={services}
-                            upgrade={
-                                install.version === null ||
-                                install.release_url === null ? null : (
-                                    <InstallRelease
-                                        install={{
-                                            ...install,
-                                            version: install.version,
-                                            release_url: install.release_url,
-                                        }}
-                                    />
-                                )
-                            }
+                            upgrade={<AgentCommand install={install} />}
                         />
                         {server.values && metrics && (
                             <ServerMetricCharts
