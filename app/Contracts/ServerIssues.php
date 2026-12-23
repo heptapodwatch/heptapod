@@ -19,7 +19,7 @@ interface ServerIssues
 
     /**
      * The open issues, newest first, worded like their alert in the viewer's locale and timezone. Bounded: a server has
-     * at most one open issue per kind and mount.
+     * at most one open issue per kind and mount or service.
      *
      * @return list<ServerIssueRowData>
      */

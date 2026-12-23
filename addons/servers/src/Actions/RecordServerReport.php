@@ -18,7 +18,7 @@ final readonly class RecordServerReport
      * rotation or removal that commits first wins: the report is refused instead of landing late or failing on the
      * foreign key. A new sample opens and resolves the server's issues in the same transaction (EvaluateServerIssues).
      *
-     * @param  array{sample_id: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int|float, full?: int|float}, memory?: array{some: int|float, full?: int|float}, io?: array{some: int|float, full?: int|float}}}  $report
+     * @param  array{sample_id: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int|float, full?: int|float}, memory?: array{some: int|float, full?: int|float}, io?: array{some: int|float, full?: int|float}}, services?: list<array{unit: string, state: 'failed'|'restarting', result: string, failed_at: string|null, restarts: int, timer: bool}>|null}  $report
      */
     public function __invoke(ServerToken $token, int $serverId, array $report, CarbonImmutable $observedAt, CarbonImmutable $receivedAt): ServerReportOutcome
     {
@@ -36,6 +36,10 @@ final readonly class RecordServerReport
         // Validated: only the shares the agent computed, never an empty resource; absent from agents and kernels without PSI.
         if (isset($report['pressure'])) {
             $metrics['pressure'] = $report['pressure'];
+        }
+        // Null while the agent cannot read systemd; absent from agents before this field.
+        if (array_key_exists('services', $report)) {
+            $metrics['services'] = $report['services'];
         }
 
         return DB::transaction(function () use ($token, $serverId, $report, $metrics, $observedAt, $receivedAt): ServerReportOutcome {

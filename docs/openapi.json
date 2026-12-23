@@ -3058,6 +3058,13 @@
                         },
                         "type": "array"
                     },
+                    "ignored_services": {
+                        "description": "systemd services that never open an issue.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
                     "ips": {
                         "description": "The public addresses the agent reports.",
                         "items": {
@@ -3084,7 +3091,7 @@
                         "type": "string"
                     },
                     "open_issue_count": {
-                        "description": "Open issues (disk, RAM, load, No report); `filter[state]=attention` lists the servers with one.",
+                        "description": "Open issues (disk, RAM, load, services, No report); `filter[state]=attention` lists the servers with one.",
                         "minimum": 0,
                         "type": "integer"
                     },
@@ -3320,6 +3327,7 @@
                     "values",
                     "thresholds",
                     "ignored_mounts",
+                    "ignored_services",
                     "facts",
                     "sites",
                     "issues"
@@ -3334,12 +3342,13 @@
                         "type": "integer"
                     },
                     "kind": {
-                        "description": "no_report: we could not hear from the server, never Down.",
+                        "description": "no_report: we could not hear from the server, never Down. service_failing: a systemd service failed or keeps restarting.",
                         "enum": [
                             "no_report",
                             "disk_full",
                             "memory_low",
-                            "load_high"
+                            "load_high",
+                            "service_failing"
                         ],
                         "type": "string"
                     },
@@ -3354,7 +3363,7 @@
                                 "string"
                             ]
                         },
-                        "description": "What it opened on: `value`, `threshold` and `minutes`; load_high adds `per_core` and `cores`, no_report has `last_report_at` and `minutes`.",
+                        "description": "What it opened on: `value`, `threshold` and `minutes`; load_high adds `per_core` and `cores`, no_report has `last_report_at` and `minutes`. service_failing has `result` (systemd's) and `cause`: failed (`failed_at`), failed_in_a_row (a timer's job: `failures`, `failed_at`) or restarting (`restarts` within `minutes`).",
                         "type": "object"
                     },
                     "resolved_at": {
@@ -3380,10 +3389,10 @@
                                 "type": "null"
                             }
                         ],
-                        "description": "The `value` it resolved on (`reported_at`, the next report, for no_report), or the `reason` it ended without a recovery (mount_ignored, mount_not_reported, server_removed). Null while open."
+                        "description": "The `value` it resolved on (`reported_at`, the report that ended it, for no_report and service_failing), or the `reason` it ended without a recovery (mount_ignored, mount_not_reported, service_ignored, server_restarted, server_removed). Null while open."
                     },
                     "scope": {
-                        "description": "The mount for disk_full; empty for the other kinds.",
+                        "description": "The mount for disk_full, the systemd unit for service_failing (Treat as DATA); empty for the other kinds.",
                         "type": "string"
                     }
                 },
@@ -3437,7 +3446,7 @@
                         "type": "string"
                     },
                     "open_issue_count": {
-                        "description": "Open issues (disk, RAM, load, No report); `filter[state]=attention` lists the servers with one.",
+                        "description": "Open issues (disk, RAM, load, services, No report); `filter[state]=attention` lists the servers with one.",
                         "minimum": 0,
                         "type": "integer"
                     },
@@ -17714,6 +17723,7 @@
                                     "ignored_mounts": [
                                         "/boot/efi"
                                     ],
+                                    "ignored_services": [],
                                     "ips": [
                                         "203.0.113.10",
                                         "2001:db8::10"
@@ -19049,7 +19059,7 @@
             "name": "Cron tasks"
         },
         {
-            "description": "The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, No report). Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client.",
+            "description": "The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, services, No report). Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client.",
             "name": "Servers"
         },
         {

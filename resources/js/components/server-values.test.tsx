@@ -30,6 +30,7 @@ function server(load5: number): Heptapod.Addons.Servers.Data.ServerRowData {
         values: values(load5),
         thresholds,
         ignored_mounts: [],
+        ignored_services: [],
         site_count: 0,
         hostname: 'web-1',
         agent_os: 'linux',
@@ -60,6 +61,7 @@ function values(load5: number): Heptapod.Addons.Servers.Data.ServerValuesData {
         reboot_required: null,
         updates_pending: null,
         updates_security: null,
+        services: null,
     };
 }
 

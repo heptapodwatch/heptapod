@@ -16,6 +16,7 @@ import {
     ServerFacts,
     ServerStateBadge,
 } from '@/components/server-values';
+import { ServerServicesCard } from '@/components/server-services';
 import { SnoozeActions } from '@/components/check-snooze-actions';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { ShownOnceSecret } from '@/components/shown-once-secret';
@@ -193,6 +194,7 @@ export default function ServerShow({
     linked_sites_pagination,
     metrics,
     verdicts,
+    services,
     deploys,
 }: Heptapod.Addons.Servers.Data.ServerPageData) {
     const { t } = useTranslation();
@@ -221,7 +223,7 @@ export default function ServerShow({
     // The values refresh in place, the 24-hour summary once a minute (as samples arrive). The charts and the verdicts
     // change slowly: they load with the page, after the first report, and then at most every 5 minutes.
     usePoll(15_000, {
-        only: ['server', 'linked_sites', 'linked_sites_pagination'],
+        only: ['server', 'services', 'linked_sites', 'linked_sites_pagination'],
     });
     usePoll(60_000, { only: ['metrics'] });
     usePoll(300_000, { only: ['history', 'verdicts', 'deploys'] });
@@ -384,6 +386,22 @@ export default function ServerShow({
                                 </TextLinkButton>
                             </p>
                         )}
+                        <ServerServicesCard
+                            server={server}
+                            services={services}
+                            upgrade={
+                                install.version === null ||
+                                install.release_url === null ? null : (
+                                    <InstallRelease
+                                        install={{
+                                            ...install,
+                                            version: install.version,
+                                            release_url: install.release_url,
+                                        }}
+                                    />
+                                )
+                            }
+                        />
                         {server.values && metrics && (
                             <ServerMetricCharts
                                 history={history}

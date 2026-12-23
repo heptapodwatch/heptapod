@@ -25,7 +25,7 @@ final class ServerIssueRowData extends Data
         public readonly string $summary,
         public readonly string $opened_at,
         public readonly ?string $resolved_at,
-        /** Why it ended without recovering (the server was removed, its mount is ignored or no longer reported); null otherwise. */
+        /** Why it ended without recovering (the server was removed, its mount or service is ignored, …); null otherwise. */
         public readonly ?string $closed_reason = null,
     ) {}
 }

@@ -26,6 +26,7 @@ final readonly class UpdateServerSettings
             'mounts' => ['present', 'array', 'list', 'max:32'], 'mounts.*' => ['array:mount,percent,minutes'], 'mounts.*.mount' => ['required', ...$mount],
             'mounts.*.percent' => $percent, 'mounts.*.minutes' => $minutes,
             'ignored_mounts' => ['present', 'array', 'list', 'max:32'], 'ignored_mounts.*' => $mount,
+            'ignored_services' => ['present', 'array', 'list', 'max:32'], 'ignored_services.*' => ['string', 'max:255', EvaluateServerIssues::ServiceUnit, 'distinct'],
             'memory_percent' => $percent, 'memory_minutes' => $minutes,
             'load_per_core' => ['required', 'numeric', 'between:0.1,100', 'decimal:0,1'], 'load_minutes' => $minutes,
             'no_report_minutes' => ['required', 'integer', 'between:2,60'],
@@ -36,15 +37,17 @@ final readonly class UpdateServerSettings
     /**
      * Saves the name and keeps only the thresholds that differ from the instance defaults, so a server on the defaults
      * follows a later change of them; a mount's percent and duration are kept each on its own. An ignored mount keeps no
-     * threshold, and its open disk issue ends without a recovery alert. Changed thresholds apply from the next sample.
+     * threshold, and its open disk issue ends without a recovery alert, as an ignored service's issue does. Changed thresholds apply from the next sample.
      *
-     * @param  array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string}  $values  validated (ServersController::update), numbers possibly as text
+     * @param  array{name: string, mounts: list<array{mount: string, percent: int|numeric-string, minutes: int|numeric-string}>, ignored_mounts: list<string>, ignored_services: list<string>, memory_percent: int|numeric-string, memory_minutes: int|numeric-string, load_per_core: int|float|numeric-string, load_minutes: int|numeric-string, no_report_minutes: int|numeric-string, reboot_pending_days: int|numeric-string}  $values  validated (ServersController::update), numbers possibly as text
      */
     public function __invoke(Server $server, array $values): void
     {
         $defaults = ServerThresholdsData::defaults();
         $ignored = array_values(array_unique($values['ignored_mounts']));
         sort($ignored);
+        $ignoredServices = $values['ignored_services'];
+        sort($ignoredServices);
         $mounts = [];
         foreach ($values['mounts'] as $mount) {
             $custom = array_filter(['percent' => (int) $mount['percent'], 'minutes' => (int) $mount['minutes']],
@@ -65,10 +68,14 @@ final readonly class UpdateServerSettings
         if ($ignored !== []) {
             $settings['ignored_mounts'] = $ignored;
         }
-        DB::transaction(function () use ($server, $values, $settings, $ignored): void {
+        if ($ignoredServices !== []) {
+            $settings['ignored_services'] = $ignoredServices;
+        }
+        DB::transaction(function () use ($server, $values, $settings, $ignored, $ignoredServices): void {
             $locked = $this->issues->lock($server->id) ?? abort(404);
             $locked->forceFill(['name' => $values['name'], 'settings' => $settings])->save();
             $this->issues->end($locked, 'mount_ignored', CarbonImmutable::now('UTC'), ServerIssueKind::DiskFull, $ignored);
+            $this->issues->end($locked, 'service_ignored', CarbonImmutable::now('UTC'), ServerIssueKind::ServiceFailing, $ignoredServices);
         });
     }
 }

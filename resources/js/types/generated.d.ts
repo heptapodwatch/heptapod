@@ -417,8 +417,9 @@ readonly consecutive_normal_samples: number,
 };
 }
 namespace Servers {
-export type ServerIssueKind = 'no_report' | 'disk_full' | 'memory_low' | 'load_high';
+export type ServerIssueKind = 'no_report' | 'disk_full' | 'memory_low' | 'load_high' | 'service_failing';
 export type ServerResource = 'cpu' | 'memory' | 'io' | 'disk';
+export type ServerServiceState = 'failed' | 'restarting' | 'failed_once' | 'fine';
 export type ServerState = 'awaiting' | 'reporting' | 'no_report';
 export type ServerVerdictKind = 'unused' | 'tight' | 'short' | 'over' | 'full_in';
 namespace Data {
@@ -516,6 +517,7 @@ readonly linked_sites: Heptapod.Contracts.DirectorySiteData[],
 readonly linked_sites_pagination: Heptapod.Contracts.PaginationData,
 readonly metrics: Heptapod.Addons.Servers.Data.ServerMetricsData | null,
 readonly verdicts: Heptapod.Addons.Servers.Data.ServerVerdictData[],
+readonly services: Heptapod.Addons.Servers.Data.ServerServiceData[],
 readonly deploys: Heptapod.Contracts.DeployMarkerData[],
 };
 export type ServerRowData = {
@@ -527,6 +529,7 @@ readonly agent_version: string | null,
 readonly values: Heptapod.Addons.Servers.Data.ServerValuesData | null,
 readonly thresholds: Heptapod.Addons.Servers.Data.ServerThresholdsData,
 readonly ignored_mounts: string[],
+readonly ignored_services: string[],
 readonly site_count: number,
 readonly hostname: string | null,
 readonly agent_os: string | null,
@@ -546,6 +549,15 @@ used: number,
 }[],
 readonly reboot_pending_since: string | null,
 readonly reboot_required_since: string | null,
+};
+export type ServerServiceData = {
+readonly unit: string,
+readonly state: Heptapod.Addons.Servers.ServerServiceState | null,
+readonly since: string | null,
+readonly restarts: number,
+readonly timer: boolean,
+readonly ignored: boolean,
+readonly issue_opened_at: string | null,
 };
 export type ServerThresholdsData = {
 readonly disk_percent: number,
@@ -578,6 +590,14 @@ readonly uptime_seconds: number,
 readonly reboot_required: boolean | null,
 readonly updates_pending: number | null,
 readonly updates_security: number | null,
+readonly services: {
+unit: string,
+state: string,
+result: string,
+failed_at: string | null,
+restarts: number,
+timer: boolean,
+}[] | null,
 };
 export type ServerVerdictData = {
 readonly resource: Heptapod.Addons.Servers.ServerResource,

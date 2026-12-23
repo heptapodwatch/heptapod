@@ -30,6 +30,11 @@ export function isServerSnoozed(
     );
 }
 
+/** A systemd unit as people read it: without its `.service`. */
+export function serviceName(unit: string): string {
+    return unit.replace(/\.service$/, '');
+}
+
 /** The whole days since a reboot became required, as the Warning names them. */
 export function rebootPendingDays(since: string, now: number): number {
     return Math.floor((now - Date.parse(since)) / 86_400_000);

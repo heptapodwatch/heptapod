@@ -9,6 +9,7 @@ use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Data\ServerIssueData;
 use Heptapod\Addons\Servers\Data\ServerMetricsData;
 use Heptapod\Addons\Servers\Data\ServerRowData;
+use Heptapod\Addons\Servers\Data\ServerServiceData;
 use Heptapod\Addons\Servers\Data\ServerThresholdsData;
 use Heptapod\Addons\Servers\Data\ServerValuesData;
 use Heptapod\Contracts\ListFilters;
@@ -269,6 +270,55 @@ final readonly class ServerReader
         return [$row, $this->metrics->fromRow($item, $row)];
     }
 
+    /**
+     * The Services section of the server page: the services of the newest sample's list (only those with a problem), those
+     * with an open issue and the ignored ones; what needs attention first, ignored ones last. While the newest sample has
+     * no list, only an open issue still says what is wrong.
+     *
+     * @return list<ServerServiceData>
+     */
+    public function services(ServerRowData $server): array
+    {
+        $values = $server->values;
+        if (! $values instanceof ServerValuesData) {
+            return [];
+        }
+        $reported = array_column($values->services ?? [], null, 'unit');
+        $issues = [];
+        foreach ($server->issues as $issue) {
+            if ($issue->kind === ServerIssueKind::ServiceFailing) {
+                $issues[$issue->scope] = $issue;
+            }
+        }
+        $units = array_unique([...array_keys($issues), ...array_keys($reported), ...$server->ignored_services]);
+        if ($units === []) {
+            return [];
+        }
+        $observedAt = CarbonImmutable::parse($values->observed_at);
+        $restarts = EvaluateServerIssues::recentRestarts(EvaluateServerIssues::restartHistory($server->id, $observedAt), $observedAt);
+        $failures = DB::table('servers')->where('id', $server->id)->value('service_failures');
+        /** @var array<string, array{failed_at: string, count: int}> $failures */
+        $failures = is_string($failures) ? json_decode($failures, true, flags: JSON_THROW_ON_ERROR) : [];
+        $services = array_map(static function (string $unit) use ($server, $values, $reported, $issues, $restarts, $failures): ServerServiceData {
+            $service = $reported[$unit] ?? null;
+            $issue = $issues[$unit] ?? null;
+            $failedAt = $service === null ? $issue->values['failed_at'] ?? null : $service['failed_at'];
+            $state = match (true) {
+                $service === null && $issue === null => $values->services === null ? null : ServerServiceState::Fine,
+                $failedAt === null => ServerServiceState::Restarting,
+                $issue === null && $service['timer'] && ($failures[$unit]['count'] ?? 1) < EvaluateServerIssues::ServiceFailuresInARow => ServerServiceState::FailedOnce,
+                default => ServerServiceState::Failed,
+            };
+            $since = $failedAt ?? $issue->opened_at ?? ($state === ServerServiceState::Restarting ? $restarts[$unit]['since'] ?? null : null);
+
+            return new ServerServiceData($unit, $state, $since === null ? null : CarbonImmutable::parse($since)->toIso8601String(), $restarts[$unit]['count'] ?? 0,
+                $service['timer'] ?? false, in_array($unit, $server->ignored_services, true), $issue?->opened_at);
+        }, array_values($units));
+        usort($services, static fn (ServerServiceData $a, ServerServiceData $b): int => [$a->ignored, $a->issue_opened_at === null, $a->unit] <=> [$b->ignored, $b->issue_opened_at === null, $b->unit]);
+
+        return $services;
+    }
+
     /** The server the site runs on; null while it is not linked. */
     public function ofSite(CarbonImmutable $now, int $siteId): ?ServerRowData
     {
@@ -376,7 +426,7 @@ final readonly class ServerReader
         $open = json_decode($row->issues, true, flags: JSON_THROW_ON_ERROR);
         $issues = array_map(static fn (array $issue): ServerIssueData => new ServerIssueData($issue['id'], ServerIssueKind::from($issue['kind']), $issue['scope'],
             CarbonImmutable::parse($issue['opened_at'])->toIso8601String(), $issue['values']), $open);
-        /** @var array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, reboot_pending_days?: int, ignored_mounts?: list<string>} $settings */
+        /** @var array{mounts?: list<array{mount: string, percent?: int, minutes?: int}>, memory_percent?: int, memory_minutes?: int, load_per_core?: int|float, load_minutes?: int, no_report_minutes?: int, reboot_pending_days?: int, ignored_mounts?: list<string>, ignored_services?: list<string>} $settings */
         $settings = json_decode($row->settings, true, flags: JSON_THROW_ON_ERROR);
         $rebootRequiredSince = $row->reboot_required_since === null ? null : CarbonImmutable::parse($row->reboot_required_since)->toIso8601String();
         $ignored = $settings['ignored_mounts'] ?? [];
@@ -386,7 +436,7 @@ final readonly class ServerReader
         return new ServerRowData($row->id, $row->name, ServerState::from($row->state),
             $row->last_report_at === null ? null : CarbonImmutable::parse($row->last_report_at)->toIso8601String(), $row->agent_version,
             $row->observed_at === null || $row->metrics === null ? null : ServerValuesData::fromSample($row->observed_at, $row->metrics, $ignored),
-            ServerThresholdsData::of($settings), $ignored, $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
+            ServerThresholdsData::of($settings), $ignored, $settings['ignored_services'] ?? [], $row->site_count, $row->hostname, $row->agent_os, $row->agent_arch, $row->agent_distro,
             $row->agent_kernel, $ips, $issues, $row->snoozed_until === null ? null : CarbonImmutable::parse($row->snoozed_until)->toIso8601String(),
             $this->held($row->held_samples, ServerThresholdsData::of($settings)), $this->disks($row->disks),
             $row->reboot_pending ? $rebootRequiredSince : null, $rebootRequiredSince);

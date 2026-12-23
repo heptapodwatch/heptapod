@@ -59,7 +59,7 @@ function apiServer(string $name, array $ips = ['203.0.113.10']): Server
     $server = Server::named($name);
     $server->issueToken();
     $server->forceFill(['ips' => $ips, 'last_report_at' => $at, 'hostname' => $name.'.example.com', 'agent_version' => '0.3.0', 'agent_os' => 'linux',
-        'agent_distro' => 'Debian 13', 'settings' => ['memory_percent' => 80, 'ignored_mounts' => ['/boot/efi']]])->save();
+        'agent_distro' => 'Debian 13', 'settings' => ['memory_percent' => 80, 'ignored_mounts' => ['/boot/efi'], 'ignored_services' => ['snapd.service']]])->save();
     DB::table('server_samples')->insert(['server_id' => $server->id, 'sample_id' => (string) Str::uuid(),
         'observed_at' => $at->format('Y-m-d H:i:s.uP'), 'received_at' => $at->format('Y-m-d H:i:s.uP'),
         'metrics' => json_encode(['cpu' => ['cores' => 2, 'used_percent' => 20], 'load' => ['1' => 3, '5' => 3, '15' => 3],
@@ -130,7 +130,7 @@ it('reads one server with its thresholds, facts, linked sites and open issues', 
     apiIssue($web, ServerIssueKind::MemoryLow, '2026-11-26T06:00:00Z', '2026-11-26T07:00:00Z', ['value' => 40.0]);
 
     serversApi('GET', "/api/servers/{$web->id}", apiToken(apiUser('Owner'), ['servers:read']))->assertOk()
-        ->assertJsonPath('thresholds.memory_percent', 80)->assertJsonPath('thresholds.disk_percent', 90)->assertJsonPath('ignored_mounts', ['/boot/efi'])
+        ->assertJsonPath('thresholds.memory_percent', 80)->assertJsonPath('thresholds.disk_percent', 90)->assertJsonPath('ignored_mounts', ['/boot/efi'])->assertJsonPath('ignored_services', ['snapd.service'])
         ->assertJsonPath('facts', ['os' => 'linux', 'arch' => null, 'distro' => 'Debian 13', 'kernel' => null, 'uptime_seconds' => 3600, 'reboot_required' => true,
             'updates_pending' => 4, 'updates_security' => 1])
         ->assertJsonPath('sites', [['id' => $site->id, 'name' => 'Shop', 'url' => 'https://shop.example.com']])

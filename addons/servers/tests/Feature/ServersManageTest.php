@@ -85,7 +85,7 @@ function linkChoices(object $test, Server $server, string $search = ''): array
 /** @return array<string, int|float|string|list<mixed>> */
 function settingsPayload(array $overrides = []): array
 {
-    return [...['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => [], 'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2,
+    return [...['name' => 'web-1', 'mounts' => [], 'ignored_mounts' => [], 'ignored_services' => [], 'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2,
         'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14], ...$overrides];
 }
 
@@ -139,6 +139,7 @@ it('refuses settings without a name or with a threshold out of range, saving not
     'reboot warning after -1 days' => [['reboot_pending_days' => -1], 'reboot_pending_days'],
     'disk over 100 %' => [['mounts' => [['mount' => '/', 'percent' => 101, 'minutes' => 15]]], 'mounts.0.percent'],
     'mount not a path' => [['ignored_mounts' => ['boot']], 'ignored_mounts.0'],
+    'service with markup' => [['ignored_services' => ['<b>x</b>.service']], 'ignored_services.0'],
 ]);
 
 it('hides an ignored mount from the values and the chart but keeps its samples', function (): void {

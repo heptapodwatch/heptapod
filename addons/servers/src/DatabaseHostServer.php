@@ -28,6 +28,7 @@ final readonly class DatabaseHostServer implements HostServer
                 ServerIssueKind::MemoryLow => ['used_percent' => $values['value'] ?? null, 'threshold_percent' => $values['threshold'] ?? null,
                     'minutes' => $values['minutes'] ?? null],
                 ServerIssueKind::LoadHigh => ['load' => $values['value'] ?? null, 'threshold_load' => $values['threshold'] ?? null, 'minutes' => $values['minutes'] ?? null],
+                ServerIssueKind::ServiceFailing => throw new \LogicException('The own host reports no services (EvaluateServerIssues).'),
             }];
         }
 

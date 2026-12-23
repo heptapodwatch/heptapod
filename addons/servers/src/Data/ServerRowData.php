@@ -15,6 +15,7 @@ final class ServerRowData extends Data
     /**
      * @param  list<string>  $ips
      * @param  list<string>  $ignored_mounts  hidden from the values and the chart; their samples are kept
+     * @param  list<string>  $ignored_services  services that never open an issue; `values.services` still lists them while they have a problem
      * @param  list<ServerIssueData>  $issues  the open issues, in ServerIssueKind order: the first names the server's state
      * @param  string|null  $snoozed_until  alerts wait until then while it is in the future
      * @param  list<array{mount: string, used: float}>  $disks  the newest sample's shown disks with a size, fullest first, ties by name: the list's Disk column shows and sorts by the first
@@ -31,6 +32,7 @@ final class ServerRowData extends Data
         public readonly ?ServerValuesData $values,
         public readonly ServerThresholdsData $thresholds,
         public readonly array $ignored_mounts,
+        public readonly array $ignored_services,
         public readonly int $site_count,
         public readonly ?string $hostname,
         public readonly ?string $agent_os,

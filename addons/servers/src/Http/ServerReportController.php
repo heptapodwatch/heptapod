@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Addons\Servers\Http;
 
 use Carbon\CarbonImmutable;
+use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Actions\RecordServerReport;
 use Heptapod\Addons\Servers\Actions\ServerReportOutcome;
 use Heptapod\Addons\Servers\Server;
@@ -12,6 +13,8 @@ use Heptapod\Addons\Servers\ServerToken;
 use Heptapod\Contracts\HostServer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 
@@ -32,6 +35,9 @@ final class ServerReportController
 
     /** Strings the agent sends are single-line text; NUL and other control characters never reach PostgreSQL. */
     private const string Text = 'not_regex:/[\x00-\x1F\x7F]/';
+
+    /** RFC 3339 in UTC with trailing Z. */
+    private const array Timestamp = ['string', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/D', 'date'];
 
     public function __invoke(Request $request, RecordServerReport $record, HostServer $host): JsonResponse
     {
@@ -72,8 +78,12 @@ final class ServerReportController
         if ($validator->fails()) {
             return AgentResponses::error(422);
         }
-        /** @var array{sample_id: string, observed_at: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int|float, full?: int|float}, memory?: array{some: int|float, full?: int|float}, io?: array{some: int|float, full?: int|float}}} $report */
+        /** @var array{sample_id: string, observed_at: string, agent: array{version: string, os: string, arch: string, distro: string, kernel: string}, host: array{hostname: string, uptime_seconds: int, reboot_required: bool|null, ips: list<string>}, cpu: array{cores: int, used_percent: int|float}, load: array{1: int|float, 5: int|float, 15: int|float}, memory: array{total_bytes: int, available_bytes: int}, filesystems: list<array{mount: string, total_bytes: int, free_bytes: int}>, updates: array{pending: int|null, security: int|null}, pressure?: array{cpu?: array{some: int|float, full?: int|float}, memory?: array{some: int|float, full?: int|float}, io?: array{some: int|float, full?: int|float}}, services?: list<array{unit: string, state: 'failed'|'restarting', result: string, failed_at: string|null, restarts: int, timer: bool}>|null} $report */
         $report = $validator->validated();
+        // Agents before this field send none.
+        if (is_array($decoded) && array_key_exists('services', $decoded)) {
+            $report['services'] = $this->services($decoded['services'], $server->id, $report['agent']['version']);
+        }
         $now = CarbonImmutable::now();
         $observedAt = CarbonImmutable::parse($report['observed_at']);
         if ($observedAt->lt($now->subMinutes(self::StaleMinutes)) || $observedAt->gt($now->addMinutes(self::FutureMinutes))) {
@@ -113,8 +123,7 @@ final class ServerReportController
 
         return [
             'sample_id' => ['required', 'string', 'uuid'],
-            // RFC 3339 in UTC with trailing Z.
-            'observed_at' => ['required', 'string', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/D', 'date'],
+            'observed_at' => ['required', ...self::Timestamp],
             'agent' => ['required', 'array'],
             'agent.version' => $text(32),
             'agent.os' => $text(32),
@@ -148,5 +157,36 @@ final class ServerReportController
             'updates.security' => $count,
             ...$pressure,
         ];
+    }
+
+    /**
+     * The report's services, or null (unknown) when they are not what this version expects: a newer agent may report states or
+     * units it does not know, and CPU, memory and disks must still count. Logged once a day per server, without the content.
+     *
+     * @return list<array{unit: string, state: 'failed'|'restarting', result: string, failed_at: string|null, restarts: int, timer: bool}>|null
+     */
+    private function services(mixed $services, int $serverId, string $agentVersion): ?array
+    {
+        $validator = Validator::make(['services' => $services], [
+            'services' => ['present', 'nullable', 'array', 'list', 'max:'.EvaluateServerIssues::MaxServices],
+            'services.*' => ['required', 'array'],
+            'services.*.unit' => ['required', 'string', 'max:255', EvaluateServerIssues::ServiceUnit, 'distinct:strict'],
+            'services.*.state' => ['required', 'string', 'in:failed,restarting'],
+            'services.*.result' => ['required', 'string', 'regex:/^[a-z-]{1,32}$/D'],
+            'services.*.failed_at' => ['present', 'required_if:services.*.state,failed', 'prohibited_if:services.*.state,restarting', 'nullable', ...self::Timestamp],
+            'services.*.restarts' => ['required', 'integer:strict', 'min:0', 'max:1000000000'],
+            'services.*.timer' => ['required', 'boolean:strict'],
+        ]);
+        if ($validator->fails()) {
+            if (Cache::add('servers:unreadable-services:'.$serverId, true, now()->addDay())) {
+                Log::warning('A server agent reported services this version cannot read; they count as unknown.', ['server_id' => $serverId, 'agent_version' => $agentVersion]);
+            }
+
+            return null;
+        }
+        /** @var array{services: list<array{unit: string, state: 'failed'|'restarting', result: string, failed_at: string|null, restarts: int, timer: bool}>|null} $valid */
+        $valid = $validator->validated();
+
+        return $valid['services'];
     }
 }

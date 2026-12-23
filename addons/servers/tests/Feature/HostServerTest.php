@@ -274,7 +274,7 @@ it('shows the own host under System to those who may see System health, with its
         ->where('auth.canViewHostServer', true)->where('server.hostname', 'heptapod-host')->where('server.state', 'reporting')
         ->where('server.values.filesystems.0.mount', '/')->has('metrics')->has('history')->has('verdicts')
         ->missing('install')->missing('linked_sites'));
-    $this->patch('/system/server', ['name' => 'renamed', 'mounts' => [['mount' => '/', 'percent' => 80, 'minutes' => 15]], 'ignored_mounts' => [],
+    $this->patch('/system/server', ['name' => 'renamed', 'mounts' => [['mount' => '/', 'percent' => 80, 'minutes' => 15]], 'ignored_mounts' => [], 'ignored_services' => [],
         'memory_percent' => 90, 'memory_minutes' => 10, 'load_per_core' => 2, 'load_minutes' => 15, 'no_report_minutes' => 2, 'reboot_pending_days' => 14])->assertRedirect();
     expect(Server::query()->where('own_host', true)->sole())->toMatchArray(['name' => 'Heptapod', 'settings' => ['mounts' => [['mount' => '/', 'percent' => 80]]]]);
 })->with([['Owner', true], ['Admin', true], ['Member', false]]);

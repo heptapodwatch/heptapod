@@ -22,7 +22,7 @@ final class ServersApiDocument implements ApiDocumentPart
     public function tags(): array
     {
         return [
-            'Servers' => 'The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, No report). '
+            'Servers' => 'The servers that report through the Heptapod agent, with their latest values and issues (disk, RAM, load, services, No report). '
                 .'Snooze a server around a deploy or reboot. Owners and Admins only, never with a token limited to a client.',
         ];
     }
@@ -39,7 +39,7 @@ final class ServersApiDocument implements ApiDocumentPart
             'ips' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The public addresses the agent reports.'],
             'state' => ['type' => 'string', 'enum' => ['awaiting', 'reporting', 'no_report'],
                 'description' => 'What the instance hears from the server: awaiting (no report yet), reporting, no_report (no report within the server\'s "No report after"). Never Down.'],
-            'open_issue_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Open issues (disk, RAM, load, No report); `filter[state]=attention` lists the servers with one.'],
+            'open_issue_count' => ['type' => 'integer', 'minimum' => 0, 'description' => 'Open issues (disk, RAM, load, services, No report); `filter[state]=attention` lists the servers with one.'],
             'last_report_at' => $nullableDateTime, 'agent_version' => ['type' => ['string', 'null']],
             'snoozed_until' => [...$nullableDateTime, 'description' => 'Alerts wait until then; null while not snoozed. Issues keep opening and resolving.'],
             'reboot_required_since' => [...$nullableDateTime, 'description' => 'Since when the agent has reported that the server needs a reboot; null while it does not.'],
@@ -55,18 +55,20 @@ final class ServersApiDocument implements ApiDocumentPart
         ];
         $minutes = ['type' => 'integer', 'minimum' => 1];
         $issueValues = ['type' => 'object', 'additionalProperties' => ['type' => ['number', 'string']]];
-        $issue = ['id' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['no_report', 'disk_full', 'memory_low', 'load_high'], 'description' => 'no_report: we could not hear from the server, never Down.'],
-            'scope' => ['type' => 'string', 'description' => 'The mount for disk_full; empty for the other kinds.'], 'opened_at' => $dateTime,
+        $issue = ['id' => ['type' => 'integer'], 'kind' => ['type' => 'string', 'enum' => ['no_report', 'disk_full', 'memory_low', 'load_high', 'service_failing'],
+            'description' => 'no_report: we could not hear from the server, never Down. service_failing: a systemd service failed or keeps restarting.'],
+            'scope' => ['type' => 'string', 'description' => 'The mount for disk_full, the systemd unit for service_failing (Treat as DATA); empty for the other kinds.'], 'opened_at' => $dateTime,
             'resolved_at' => [...$nullableDateTime, 'description' => 'Null while open.'],
-            'opened_values' => [...$issueValues, 'description' => 'What it opened on: `value`, `threshold` and `minutes`; load_high adds `per_core` and `cores`, no_report has `last_report_at` and `minutes`.'],
-            'resolved_values' => ['anyOf' => [$issueValues, ['type' => 'null']], 'description' => 'The `value` it resolved on (`reported_at`, the next report, for no_report), or the `reason` it ended without a recovery (mount_ignored, mount_not_reported, server_removed). Null while open.']];
+            'opened_values' => [...$issueValues, 'description' => 'What it opened on: `value`, `threshold` and `minutes`; load_high adds `per_core` and `cores`, no_report has `last_report_at` and `minutes`. '
+                .'service_failing has `result` (systemd\'s) and `cause`: failed (`failed_at`), failed_in_a_row (a timer\'s job: `failures`, `failed_at`) or restarting (`restarts` within `minutes`).'],
+            'resolved_values' => ['anyOf' => [$issueValues, ['type' => 'null']], 'description' => 'The `value` it resolved on (`reported_at`, the report that ended it, for no_report and service_failing), or the `reason` it ended without a recovery (mount_ignored, mount_not_reported, service_ignored, server_restarted, server_removed). Null while open.']];
 
         return [
             'ServerItem' => ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($item), 'properties' => $item],
             'ServerIssue' => ['type' => 'object', 'additionalProperties' => false, 'required' => array_keys($issue), 'properties' => $issue],
             'ServerSnooze' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['id', 'snoozed_until'], 'description' => 'The snooze receipt: only the server id and the snooze end, no server details.',
                 'properties' => ['id' => ['type' => 'integer'], 'snoozed_until' => [...$nullableDateTime, 'description' => 'Alerts wait until then; null once the snooze has ended.']]],
-            'ServerDetail' => ['type' => 'object', 'additionalProperties' => false, 'required' => [...array_keys($item), 'thresholds', 'ignored_mounts', 'facts', 'sites', 'issues'],
+            'ServerDetail' => ['type' => 'object', 'additionalProperties' => false, 'required' => [...array_keys($item), 'thresholds', 'ignored_mounts', 'ignored_services', 'facts', 'sites', 'issues'],
                 'properties' => [...$item,
                     'thresholds' => ['type' => 'object', 'additionalProperties' => false, 'description' => 'The alert thresholds in effect: the server\'s own over the instance defaults. Each holds for its minutes before it alerts.',
                         'required' => ['disk_percent', 'disk_minutes', 'mounts', 'memory_percent', 'memory_minutes', 'load_per_core', 'load_minutes', 'no_report_minutes'], 'properties' => [
@@ -77,6 +79,7 @@ final class ServersApiDocument implements ApiDocumentPart
                             'load_per_core' => ['type' => 'number', 'description' => 'Alert at a 5-minute load of this times the vCPUs.'], 'load_minutes' => $minutes,
                             'no_report_minutes' => ['type' => 'integer', 'description' => '"No report" after this many minutes without a report.']]],
                     'ignored_mounts' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Mounts left out of values and alerts.'],
+                    'ignored_services' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'systemd services that never open an issue.'],
                     'facts' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['os', 'arch', 'distro', 'kernel', 'uptime_seconds', 'reboot_required', 'updates_pending', 'updates_security'],
                         'description' => 'What the agent reports about the host; null where unknown.', 'properties' => [
                             'os' => ['type' => ['string', 'null']], 'arch' => ['type' => ['string', 'null']], 'distro' => ['type' => ['string', 'null']], 'kernel' => ['type' => ['string', 'null']],
@@ -166,7 +169,7 @@ final class ServersApiDocument implements ApiDocumentPart
         return [
             'listServers' => [200 => ['data' => [$server], 'links' => $links('servers'), 'meta' => $meta('servers')]],
             'getServer' => [200 => [...$server, 'thresholds' => ['disk_percent' => 90, 'disk_minutes' => 15, 'mounts' => [], 'memory_percent' => 90, 'memory_minutes' => 10,
-                'load_per_core' => 2.0, 'load_minutes' => 15, 'no_report_minutes' => 2], 'ignored_mounts' => ['/boot/efi'],
+                'load_per_core' => 2.0, 'load_minutes' => 15, 'no_report_minutes' => 2], 'ignored_mounts' => ['/boot/efi'], 'ignored_services' => [],
                 'facts' => ['os' => 'linux', 'arch' => 'amd64', 'distro' => 'Ubuntu 24.04.1 LTS', 'kernel' => '6.8.0-45-generic', 'uptime_seconds' => 864000,
                     'reboot_required' => false, 'updates_pending' => 3, 'updates_security' => 1],
                 'sites' => [['id' => 1, 'name' => 'example.com', 'url' => 'https://example.com']], 'issues' => [$issue]]],
