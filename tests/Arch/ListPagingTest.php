@@ -43,6 +43,7 @@ const BoundedPageLists = [
     'Heptapod\Addons\Servers\Data\HostServerPageData::$verdicts' => 'at most one verdict per resource and mount of the own host',
     'Heptapod\Addons\Servers\Data\ServerPageData::$history.points' => 'one chart point per step of the chosen window',
     'Heptapod\Addons\Servers\Data\ServerPageData::$verdicts' => 'at most one verdict per resource and mount of one server',
+    'Heptapod\Addons\Servers\Data\ServerPageData::$services' => 'the at most 16 services an agent reports, the at most 32 ignored ones and those with an open issue',
     'Heptapod\Addons\Servers\Data\ServerPageData::$deploys' => 'chart markers of the chosen window, the newest SiteDeploys::Limit',
     'Heptapod\Addons\Servers\Data\ServersPageData::$metrics' => 'one entry per row of the paged servers',
     'Heptapod\Data\Ui\ImportOhDearRunPageData::$importRun.channels' => 'the notification channels of one import, admin-curated configuration shown in full',
