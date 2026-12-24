@@ -7,6 +7,10 @@ on:
     workflows: [Release bundle]
     types: [completed]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to record instead of the latest release
+        type: string
 
 permissions:
   contents: read
@@ -24,12 +28,13 @@ jobs:
     steps:
       - name: Find the latest release
         id: release
+        if: inputs.ref == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: refs/tags/${{ steps.release.outputs.tag }}
+          ref: ${{ inputs.ref || format('refs/tags/{0}', steps.release.outputs.tag) }}
           persist-credentials: false
       - name: Record and check the demo
         run: |
