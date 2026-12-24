@@ -37,7 +37,7 @@ FROM scratch AS host-agent
 COPY --from=agent /src/agent/target/release/heptapod-agent /heptapod-agent
 ENTRYPOINT ["/heptapod-agent"]
 
-FROM dunglas/frankenphp:1.14.2-php8.5.14@sha256:5dfb1f8d72fb9bc7eda424708b2cd75ea5fe8bece3db4da855c1250afd16c08c AS php
+FROM dunglas/frankenphp:1.14.2-php8.5.14@sha256:b4d48156eddb8f24b56b27f19d046745d2b27c7a576f2d762c31d02937361e93 AS php
 
 COPY --chmod=0644 docker/php-extensions.txt /usr/local/etc/php/extensions.txt
 
