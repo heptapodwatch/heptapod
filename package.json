@@ -41,7 +41,7 @@
         "recharts": "^3.8.0",
         "sonner": "^2.0.0",
         "tailwindcss": "^4.0.0",
-        "typescript": "^5.7.2",
+        "typescript": "^6.0.3",
         "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
     },
     "devDependencies": {
@@ -61,8 +61,8 @@
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1",
-        "@rollup/rollup-linux-x64-gnu": "4.71.1",
-        "@rollup/rollup-win32-x64-msvc": "4.71.1",
+        "@rollup/rollup-linux-x64-gnu": "5.1.0",
+        "@rollup/rollup-win32-x64-msvc": "5.1.0",
         "@tailwindcss/oxide-linux-x64-gnu": "^4.0.1",
         "@tailwindcss/oxide-win32-x64-msvc": "^4.0.1",
         "lightningcss-linux-x64-gnu": "^1.29.1",
