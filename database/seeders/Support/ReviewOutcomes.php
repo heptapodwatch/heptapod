@@ -172,7 +172,7 @@ final class ReviewOutcomes
     public static function lighthouse(CheckContext $context, int $performanceScore, bool $loadTimedOut = false): CheckOutcome
     {
         $scores = ['performance' => $performanceScore, 'accessibility' => 96, 'best_practices' => 100, 'seo' => 80];
-        $metrics = new LighthouseMetrics($performanceScore, 96, 100, 80, null, 787.2195, 787.2195, 787.2195, 787.2195, 0.0, 0.0051);
+        $metrics = new LighthouseMetrics($performanceScore, 96, 100, 80, null, 1180.4, 1920.7, 2140.3, 2680.9, 90.0, 0.012);
         /** @var array<string, int|null> $thresholds */
         $thresholds = $context->config['notification_settings'] ?? [];
         $baseline = app(LighthousePersistence::class)->baseline($context->checkId);

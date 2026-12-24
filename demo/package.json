@@ -1,0 +1,15 @@
+{
+    "private": true,
+    "license": "AGPL-3.0-or-later",
+    "type": "module",
+    "scripts": {
+        "record": "node record.mjs",
+        "check": "node check.mjs",
+        "dev": "wrangler dev",
+        "deploy": "wrangler deploy --domain demo.heptapod.watch"
+    },
+    "devDependencies": {
+        "playwright": "^1.65.2",
+        "wrangler": "^4.34.0"
+    }
+}

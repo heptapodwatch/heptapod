@@ -1,0 +1,82 @@
+name: Public demo
+
+# Records the latest release into a static demo and deploys it, so the demo shows every feature that has shipped.
+# A pull request that touches the demo records and checks it, but never deploys.
+# The deployed demo needs no server: it is files plus one small worker (demo/README.md).
+on:
+  workflow_run:
+    workflows: [Release bundle]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      main:
+        description: Record main instead of the latest release
+        type: boolean
+        default: false
+  pull_request:
+    paths: [demo/**, database/seeders/PublicDemoSeeder.php, .github/workflows/demo.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  record:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Find the latest release
+        id: release
+        if: github.event_name != 'pull_request' && !inputs.main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "ref=refs/tags/$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+      # Without a release: main, or the pull request's merge commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.release.outputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Record and check the demo
+        run: |
+          cp .env.example .env
+          sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
+          echo COMPOSE_PROJECT_NAME=heptapod-demo >> .env
+          docker volume create heptapod-heavy-locks
+          DEV_IMAGE_INPUT_HASH=$(scripts/dev-image-hash.sh) docker compose build
+          demo/build.sh
+      - name: Pack the recording
+        if: github.event_name != 'pull_request'
+        run: tar -czf "$RUNNER_TEMP/demo.tar.gz" --exclude=node_modules demo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: demo
+          path: ${{ runner.temp }}/demo.tar.gz
+          retention-days: 7
+
+  # On its own, so the deploy token never shares a job with the code that builds and records the app.
+  deploy:
+    needs: record
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: demo
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: demo
+      - run: tar -xzf demo.tar.gz && npm ci --prefix demo --ignore-scripts
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm --prefix demo run deploy

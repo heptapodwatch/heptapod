@@ -22,7 +22,7 @@ updates:
         versions: ['>=0.13.51']
 
   - package-ecosystem: npm
-    directories: [/, /docker/lighthouse]
+    directories: [/, /demo, /docker/lighthouse]
     schedule:
       interval: weekly
     commit-message:
