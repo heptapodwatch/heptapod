@@ -9,6 +9,10 @@ description: Write and edit the user-facing Heptapod docs in docs/ (synced to he
 
 The reader runs Heptapod or uses its UI and needs one answer now. Everything in `docs/` except `docs/deploy/operations.md` is public and synced to the website. `php scripts/check-docs.php` owns the mechanics; existing pages show the format.
 
+## When and by whom
+
+Docs are the last step of a change: after review fixes and sign-off, on the same branch, before it merges. A fresh agent writes them, never the one that built the feature, because the builder explains how it works inside. Start from the diff and the running app: use the feature as a reader would, then write, and check every claim against the code. Implementers only list what users will notice.
+
 ## Page type by what the reader is doing
 
 - **Doing a task → how-to:** verb heading, one action per step, and how the reader recognizes success.

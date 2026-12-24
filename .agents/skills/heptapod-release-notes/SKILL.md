@@ -20,4 +20,4 @@ The reader self-hosts Heptapod and has 30 seconds: what do I gain, must I act, h
 - More than about ten bullets: merge related ones.
 - Public: no host names, local paths, internal URLs or customer sites.
 
-Show the full draft to the requester and wait for an explicit OK before anything is published.
+Show the full draft to the requester and wait for an explicit OK before anything is published, unless the maintainer has given standing consent for releases.
