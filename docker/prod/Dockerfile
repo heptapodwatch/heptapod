@@ -3,7 +3,7 @@ FROM composer:2@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c
 
 # The Rust check engine ships in this image (HEPTAPOD_ROLE=engine), so it always runs the revision of the PHP code it
 # mirrors. Only engine inputs enter this stage, so PHP-only changes reuse its cache.
-FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS engine
+FROM rust:alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS engine
 # hadolint ignore=DL3018
 RUN apk add --no-cache musl-dev cargo-auditable
 WORKDIR /src/engine
@@ -22,7 +22,7 @@ RUN chmod -R u=rwX,go=rX /src/engine \
 # The server agent ships in this image too: the host-agent service runs it against Heptapod's own host (System → Server).
 # Built from agent/ like the release binaries (agent/build.sh): static on musl, for this image's architecture. No release
 # input enters this stage (the agent reads the image's HEPTAPOD_VERSION at runtime), so it stays cached across releases.
-FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS agent
+FROM rust:alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS agent
 # hadolint ignore=DL3018
 RUN apk add --no-cache musl-dev cargo-auditable
 WORKDIR /src/agent
