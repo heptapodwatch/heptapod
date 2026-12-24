@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="https://heptapod.watch">Website</a> ·
+  <a href="https://demo.heptapod.watch">Demo</a> ·
   <a href="https://heptapod.watch/docs/">Docs</a> ·
   <a href="#install">Install</a> ·
   <a href="https://github.com/heptapodwatch/heptapod/releases">Changelog</a> ·
