@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    paths: [demo/**, database/seeders/**, .github/workflows/demo.yml]
+    paths: [demo/**, database/seeders/PublicDemoSeeder.php, .github/workflows/demo.yml]
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
   record:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - name: Find the latest release
         id: release
