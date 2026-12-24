@@ -2,6 +2,7 @@
 // Pages are discovered, never listed, so a new feature is in the demo as soon as something links to it or a button asks for it.
 // Usage: node demo/record.mjs <origin> <locale>   (demo/build.sh seeds the stack and records every language)
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -19,7 +20,10 @@ const out = join(dist, locale);
 // Requests that change something, leave the app or stream a file.
 const skipped =
     /^\/(logout|login|dev|dev-login|api|build|storage|broadcasting|cron|up|docs|live)(\/|$)|\/(export|attachment)([./]|$)|\.(csv|zip)$/;
-const workers = 8;
+const workers = Math.max(
+    2,
+    Math.min(8, Math.floor(availableParallelism() / 2)),
+);
 const maxButtons = 40;
 
 // The first language starts a new recording; build.sh records the others into it.
@@ -34,6 +38,7 @@ const context = await browser.newContext({
 });
 // The recorder presses every button, so nothing it does may reach the stack as a write.
 let recording = false;
+context.setDefaultNavigationTimeout(120_000);
 await context.route('**', (route) =>
     recording && !['GET', 'HEAD'].includes(route.request().method())
         ? route.abort()
@@ -174,7 +179,8 @@ async function record(key) {
     stats.pages++;
 
     const tab = await context.newPage();
-    const pending = [];
+    // Read again once the page is done: a tab drops the bodies of its answers when it moves on or closes.
+    const answers = new Map();
     tab.on('pageerror', (error) => problems.push(`${key}: ${error}`));
     tab.on('request', (request) => {
         // A page the UI asks for (a range, a filter, a tab); links count too, so a hover's prefetch adds nothing new.
@@ -192,7 +198,7 @@ async function record(key) {
             !page &&
             !pathname.startsWith('/build/')
         )
-            pending.push(saveResponse(sub));
+            answers.set(sub.url(), sub.request().headers().accept ?? '*/*');
     });
     try {
         const document = await tab.goto(origin + key, { waitUntil: 'load' });
@@ -213,9 +219,18 @@ async function record(key) {
         ))
             enqueue(href, key);
         if (!key.includes('?')) await pressButtons(tab, key);
-        await Promise.all(pending);
     } finally {
         await tab.close();
+    }
+    for (const [url, accept] of answers) {
+        const { pathname } = new URL(url);
+        if (saved.has(normalize(new URL(url))) || skipped.test(pathname))
+            continue;
+        const answer = await context.request.get(url, {
+            headers: { Accept: accept },
+        });
+        if (answer.ok()) await saveResponse(answer);
+        else problems.push(`${answer.status()} ${url} (from ${key})`);
     }
 }
 
@@ -268,7 +283,7 @@ async function pressButtons(tab, key) {
             !(await target.isEnabled().catch(() => false))
         )
             return false;
-        return target.click({ timeout: 1500 }).then(
+        return target.click({ timeout: 4000 }).then(
             () => true,
             () => false,
         );
@@ -289,20 +304,22 @@ async function pressButtons(tab, key) {
     for (let index = 0; index < (await selects.count()); index++) {
         for (let option = 0; option < 25; option++) {
             if (!(await press(selects.nth(index)))) break;
-            const choice = tab.locator('[role=option]').nth(option);
-            if (
-                !(await choice.waitFor({ timeout: 700 }).then(
-                    () => true,
-                    () => false,
-                ))
-            ) {
+            // A searchable list asks the server for its options first.
+            await settle();
+            const choices = tab.locator('[role=option]');
+            await choices
+                .first()
+                .waitFor({ timeout: 4000 })
+                .catch(() => {});
+            const choice = choices.nth(option);
+            if (option >= (await choices.count())) {
                 await restore();
                 break;
             }
             // By key where possible: a select ignores a click that comes while it is still opening. A searchable list
             // keeps the focus in its search field, so its options only take clicks.
             if ((await choice.getAttribute('cmdk-item')) === null)
-                await choice.press('Enter', { timeout: 1500 }).catch(() => {});
+                await choice.press('Enter', { timeout: 4000 }).catch(() => {});
             else await press(choice);
             await settle();
             await restore();
