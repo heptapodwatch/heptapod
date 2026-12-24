@@ -17,7 +17,7 @@ The brief is the spec. The implementer builds from it alone, the reviewer checks
 2. **Settle only consequential forks** with the requester: behavior, scope edges, wording, permissions, defaults. One question at a time, with your recommendation; name each interpretation instead of picking one silently.
 3. **Write the sections** Problem, Outcome, Acceptance criteria, Non-goals, Affected areas, Required evidence (and Open questions only for forks deliberately deferred):
    - the outcome is user-visible;
-   - each criterion is observable and testable, and covers EN/DE copy and the `docs/` page (or why none);
+   - each criterion is observable and testable, and covers EN/DE copy. Name the `docs/` pages that change (or why none); they are written last, not by the implementer (`heptapod-docs`);
    - non-goals name what a reasonable implementer might add but must not;
    - affected areas say "probably" when unsure;
    - evidence is the `AGENTS.md` proof class matching the risk, with the concrete scenario or command.
