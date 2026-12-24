@@ -35,6 +35,7 @@ final class PublicDemoSeeder extends Seeder
             NotificationPreference::writeGrid($channel->id, NotificationPreference::defaults(RecipientKind::Team));
         }
 
+        $this->ownHost('staging');
         $this->failedService('mail-relay', 'opendkim.service');
         $this->uptimeRuns();
 
@@ -59,6 +60,21 @@ final class PublicDemoSeeder extends Seeder
                 );
             }
         }
+    }
+
+    /**
+     * System shows the host this instance runs on, and the agent of a development stack reports the real machine. A recording is
+     * public, so every trace of that machine is replaced with the samples of the demo server $source.
+     */
+    private function ownHost(string $source): void
+    {
+        $host = DB::table('servers')->where('own_host', true)->value('id') ?? throw new \LogicException('scripts/dev-up.sh registers the own host.');
+        $from = DB::table('servers')->where('name', $source)->value('id') ?? throw new \LogicException("ServersDemoSeeder seeds no server {$source}.");
+        DB::table('server_samples')->where('server_id', $host)->delete();
+        DB::insert('INSERT INTO server_samples (server_id, sample_id, observed_at, received_at, metrics) SELECT ?, gen_random_uuid(), observed_at, received_at, metrics FROM server_samples WHERE server_id = ?', [$host, $from]);
+        DB::statement('UPDATE servers host SET hostname = ?, ips = ?, agent_version = source.agent_version, agent_os = source.agent_os, agent_arch = source.agent_arch,
+            agent_distro = source.agent_distro, agent_kernel = source.agent_kernel, settings = source.settings, last_report_at = source.last_report_at, reboot_required_since = NULL
+            FROM servers source WHERE host.id = ? AND source.id = ?', ['monitor.hollisandpike.example', json_encode(['203.0.113.20'], JSON_THROW_ON_ERROR), $host, $from]);
     }
 
     /** Every demo server reports its services; $unit on $server has been failing for 40 minutes, with the issue that follows. */

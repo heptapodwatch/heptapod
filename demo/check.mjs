@@ -1,7 +1,8 @@
 // Opens the finished demo the way a visitor does and fails on anything the recording cannot answer.
 // Every recorded page is requested; one page per type and language is rendered.
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
+import { homedir, hostname, release } from 'node:os';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -15,6 +16,22 @@ const server = spawn(
     { cwd: demo, detached: true, stdio: 'ignore' },
 );
 const problems = [];
+
+// A recording is public: nothing in it may name the machine that made it.
+const traces = [hostname(), release(), homedir()].map(
+    (name) => new RegExp(`(?<![\\w.-])${RegExp.escape(name)}(?![\\w-])`),
+);
+for (const locale of ['en', 'de'])
+    for (const file of await readdir(`${demo}/dist/${locale}`, {
+        recursive: true,
+        withFileTypes: true,
+    })) {
+        if (!file.isFile()) continue;
+        const path = `${file.parentPath}/${file.name}`;
+        const text = await readFile(path, 'utf8');
+        for (const trace of [...traces, /localhost/])
+            if (trace.test(text)) problems.push(`${path}: contains ${trace}`);
+    }
 try {
     for (let attempt = 0; ; attempt++) {
         if (await fetch(base, { redirect: 'manual' }).catch(() => null)) break;
@@ -35,8 +52,10 @@ try {
                 ),
         ),
     );
+    // Two parameters at once may differ: such an address falls back to the plain page by design.
     for (const path of recorded[0].symmetricDifference(recorded[1]))
-        problems.push(`${path}: recorded in one language only`);
+        if (!path.includes('&'))
+            problems.push(`${path}: recorded in one language only`);
     for (const locale of ['en', 'de']) {
         const { paths } = JSON.parse(
             await readFile(`${demo}/dist/${locale}/recording.json`, 'utf8'),

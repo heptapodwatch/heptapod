@@ -20,6 +20,9 @@ const text = {
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
+        // A path like //example.org would be read as another host below.
+        if (url.pathname.startsWith('//'))
+            return Response.redirect(new URL('/status', url.origin), 302);
         const cookie = /(?:^|;\s*)demo_locale=(\w+)/.exec(
             request.headers.get('Cookie') ?? '',
         )?.[1];
@@ -102,7 +105,7 @@ const json = (body, status = 200) =>
 function back(request, url) {
     const referer = request.headers.get('Referer');
     const from = referer ? new URL(referer) : null;
-    return from?.origin === url.origin
+    return from?.origin === url.origin && !from.pathname.startsWith('//')
         ? from.pathname + from.search
         : '/status';
 }

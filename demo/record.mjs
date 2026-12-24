@@ -126,7 +126,8 @@ const publicText = (text) =>
     text
         .replaceAll(origin.replaceAll('/', '\\/'), '__ORIGIN__')
         .replaceAll(origin, '__ORIGIN__')
-        .replaceAll(new URL(origin).host, '__HOST__');
+        .replaceAll(new URL(origin).host, '__HOST__')
+        .replaceAll(new URL(origin).hostname, '__HOST__');
 
 async function saveResponse(response) {
     const url = new URL(response.url());
@@ -298,7 +299,11 @@ async function pressButtons(tab, key) {
                 await restore();
                 break;
             }
-            await press(choice);
+            // By key where possible: a select ignores a click that comes while it is still opening. A searchable list
+            // keeps the focus in its search field, so its options only take clicks.
+            if ((await choice.getAttribute('cmdk-item')) === null)
+                await choice.press('Enter', { timeout: 1500 }).catch(() => {});
+            else await press(choice);
             await settle();
             await restore();
         }

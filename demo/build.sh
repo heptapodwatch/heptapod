@@ -9,6 +9,8 @@ cd "$(dirname "$0")/.."
 npm --prefix demo exec playwright install chromium
 
 scripts/dev-up.sh agency
+# The agent reports the machine this runs on. PublicDemoSeeder replaces what it already sent.
+docker compose stop host-agent
 # System shows the background processes, so they run. Every check is seeded as due tomorrow: nothing is requested.
 docker compose up -d worker
 APT_SNAPSHOT_DATE=$(date -u +%F) docker compose --profile browser up -d --build --wait lighthouse
