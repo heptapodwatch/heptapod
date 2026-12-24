@@ -10,6 +10,7 @@ These rules take precedence over generated guidance below. Keep private machine 
 - Run PHP/Artisan, Composer, npm and worker Git commands via `docker compose exec app …`. Compose lifecycle runs on the host. Never use lerd. In linked worktrees, pass `GIT_DIR`/`GIT_WORK_TREE` to Compose exec; Composer can strip them.
 - Demo login on every dev/review stack: `test@example.test` / `password` at `/login`. Never create other review accounts. Hand a stack back on `attention` with the demo owner in EN.
 - Dev stacks: `scripts/dev-up.sh <calm|attention|incident|empty|many-sites|maintenance|stopped|agency>`, then `scripts/smoke.sh`. Both refuse non-local targets. Live updates through a host alias need that exact origin in the stack's `REVERB_APP_ALLOWED_ORIGINS`.
+- The public demo (https://demo.heptapod.watch) is a recording of the `agency` scenario, made after each release. A new page, tab or check type needs data in that scenario, or the demo shows it empty. See `demo/README.md`.
 - Agent docs live only in `AGENTS.md` and `.agents/skills/`. Regenerate and commit Wayfinder, laravel-data types and Boost output; keep `boost.json` tracked.
 - Keep hooks enabled; never bypass them. Conventional Commits, no trailing period.
 

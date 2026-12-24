@@ -21,6 +21,24 @@
         started = RealDate.now();
     });
 
+    // Plausible, without cookies, only where the demo is public. It belongs to the website's statistics, so a visit counts
+    // as its page /demo and the install link as /demo/install; which demo pages were opened is not recorded.
+    const count = (path) =>
+        window.plausible?.('pageview', {
+            url: `https://heptapod.watch${path}`,
+        });
+    if (location.hostname === 'demo.heptapod.watch') {
+        window.plausible = Object.assign(
+            (...args) => window.plausible.q.push(args),
+            { q: [], o: { autoCapturePageviews: false } },
+        );
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://plausible.io/js/pa-fFvC2qctPHM48jqHz0Viu.js';
+        document.head.append(script);
+        count('/demo');
+    }
+
     const text = {
         en: {
             label: 'Demo with invented data',
@@ -55,6 +73,7 @@
                 text[document.documentElement.lang] ?? text.en;
             host.setAttribute('aria-label', label);
             root.innerHTML = `<style>${style}</style><div><span class="long">${label}</span><span class="short">${short}</span><a href="https://heptapod.watch/docs/getting-started/install/">${install}</a><button type="button" aria-label="${hide}" title="${hide}">✕</button></div>`;
+            root.querySelector('a').onclick = () => count('/demo/install');
             root.querySelector('button').onclick = () => {
                 sessionStorage.setItem('demo-note', 'hidden');
                 host.remove();
