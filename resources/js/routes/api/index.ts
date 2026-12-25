@@ -2039,7 +2039,7 @@ listMonitors.form = listMonitorsForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 export const getMonitorByUrl = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2054,7 +2054,7 @@ getMonitorByUrl.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.url = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -2081,7 +2081,7 @@ getMonitorByUrl.url = (args: { url: string | number } | [url: string | number ] 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.get = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2091,7 +2091,7 @@ getMonitorByUrl.get = (args: { url: string | number } | [url: string | number ] 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.head = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -2101,7 +2101,7 @@ getMonitorByUrl.head = (args: { url: string | number } | [url: string | number ]
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 const getMonitorByUrlForm = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2111,7 +2111,7 @@ const getMonitorByUrlForm = (args: { url: string | number } | [url: string | num
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrlForm.get = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2121,7 +2121,7 @@ getMonitorByUrlForm.get = (args: { url: string | number } | [url: string | numbe
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrlForm.head = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2243,7 +2243,7 @@ getMonitor.form = getMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 export const createMonitor = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -2258,7 +2258,7 @@ createMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitor.url = (options?: RouteQueryOptions) => {
@@ -2267,7 +2267,7 @@ createMonitor.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitor.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -2277,7 +2277,7 @@ createMonitor.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => (
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 const createMonitorForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2287,7 +2287,7 @@ const createMonitorForm = (options?: RouteQueryOptions): RouteFormDefinition<'po
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitorForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2299,7 +2299,7 @@ createMonitor.form = createMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 export const updateMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -2314,7 +2314,7 @@ updateMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -2347,7 +2347,7 @@ updateMonitor.url = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitor.put = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -2357,7 +2357,7 @@ updateMonitor.put = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 const updateMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2372,7 +2372,7 @@ const updateMonitorForm = (args: { monitor: number | { id: number } } | [monitor
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitorForm.put = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2389,7 +2389,7 @@ updateMonitor.form = updateMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 export const deleteMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -2404,7 +2404,7 @@ deleteMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -2437,7 +2437,7 @@ deleteMonitor.url = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitor.delete = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -2447,7 +2447,7 @@ deleteMonitor.delete = (args: { monitor: number | { id: number } } | [monitor: n
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 const deleteMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2462,7 +2462,7 @@ const deleteMonitorForm = (args: { monitor: number | { id: number } } | [monitor
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitorForm.delete = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2476,6 +2476,166 @@ deleteMonitorForm.delete = (args: { monitor: number | { id: number } } | [monito
 })
 
 deleteMonitor.form = deleteMonitorForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+export const pauseMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+pauseMonitor.definition = {
+    methods: ["post"],
+    url: '/api/monitors/{monitor}/pause',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { monitor: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { monitor: args.id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            monitor: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        monitor: typeof args.monitor === 'object'
+        ? args.monitor.id
+        : args.monitor,
+    }
+
+    return pauseMonitor.definition.url
+            .replace('{monitor}', parsedArgs.monitor.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitor.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+const pauseMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitorForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+pauseMonitor.form = pauseMonitorForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @route '/api/monitors/{monitor}/resume'
+*/
+export const resumeMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+resumeMonitor.definition = {
+    methods: ["post"],
+    url: '/api/monitors/{monitor}/resume',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { monitor: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { monitor: args.id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            monitor: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        monitor: typeof args.monitor === 'object'
+        ? args.monitor.id
+        : args.monitor,
+    }
+
+    return resumeMonitor.definition.url
+            .replace('{monitor}', parsedArgs.monitor.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitor.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @route '/api/monitors/{monitor}/resume'
+*/
+const resumeMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitorForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+resumeMonitor.form = resumeMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\IncidentController::listIncidents
@@ -4649,6 +4809,8 @@ const api = {
     createMonitor: Object.assign(createMonitor, createMonitor),
     updateMonitor: Object.assign(updateMonitor, updateMonitor),
     deleteMonitor: Object.assign(deleteMonitor, deleteMonitor),
+    pauseMonitor: Object.assign(pauseMonitor, pauseMonitor),
+    resumeMonitor: Object.assign(resumeMonitor, resumeMonitor),
     listIncidents: Object.assign(listIncidents, listIncidents),
     getIncident: Object.assign(getIncident, getIncident),
     listActivity: Object.assign(listActivity, listActivity),

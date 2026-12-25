@@ -387,6 +387,7 @@
     "api.unsupported_field": "Dieses Feld wird von diesem Endpunkt nicht unterstützt.",
     "api.unsupported_location": "Nur die lokale Prüfstelle wird unterstützt. Entfernte Standorte können nicht konfiguriert werden.",
     "api.invalid_minutes": "Minuten müssen eine positive Ganzzahl oder Ziffernfolge sein, höchstens 525600.",
+    "api.invalid_resume_at": "resume_at muss ein zukünftiger Zeitpunkt mit Zeitzonenversatz sein, höchstens 365 Tage voraus.",
     "api.invalid_snooze_until": "snooze_until muss ein zukünftiger Zeitpunkt mit Zeitzonenversatz sein, höchstens 365 Tage voraus.",
     "api.run_unavailable": "Diese Prüfung ist deaktiviert, pausiert oder wird bereits ausgeführt.",
     "api.mixed_pagination": "Pagination mit Klammern und einfachen Parametern darf nicht gemischt werden.",

@@ -58,6 +58,8 @@ Route::middleware(['auth:sanctum', RequireApiToken::class, 'throttle:api'])->nam
         Route::post('monitors', [Api\MonitorController::class, 'store'])->name('createMonitor');
         Route::put('monitors/{monitor}', [Api\MonitorController::class, 'update'])->name('updateMonitor');
         Route::delete('monitors/{monitor}', [Api\MonitorController::class, 'destroy'])->name('deleteMonitor');
+        Route::post('monitors/{monitor}/pause', Api\PauseMonitorController::class)->whereNumber('monitor')->name('pauseMonitor');
+        Route::post('monitors/{monitor}/resume', Api\ResumeMonitorController::class)->whereNumber('monitor')->name('resumeMonitor');
     });
     Route::middleware(CheckAbilities::class.':incidents:read')->group(function (): void {
         Route::get('incidents', [Api\IncidentController::class, 'index'])->name('listIncidents');

@@ -97,6 +97,8 @@ it('accounts for every registered API route in the Oh Dear spec or native allow-
         'api.internal.saveIncidentNote',
         'api.internal.snoozeIncident',
         'api.internal.unsnoozeIncident',
+        'api.pauseMonitor',
+        'api.resumeMonitor',
         'api.createCheckRun',
         'api.getRun',
         'api.listClients',

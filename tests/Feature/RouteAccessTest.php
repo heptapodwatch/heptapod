@@ -204,6 +204,8 @@ const RouteAccess = [
     'POST api/monitors' => ['owner' => 201, 'admin' => 201, 'member' => 403, 'memberall' => 403, 'outsider' => 422, 'unroled' => 403, 'limited' => 422, 'guest' => 401],
     'POST api/monitors/{monitor}/cron-checks' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/monitors/{monitor}/cron-checks/sync' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
+    'POST api/monitors/{monitor}/pause' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
+    'POST api/monitors/{monitor}/resume' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/monitors/{monitor}/start-maintenance' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/monitors/{monitor}/stop-maintenance' => ['owner' => 204, 'admin' => 204, 'member' => 403, 'memberall' => 403, 'outsider' => 404, 'unroled' => 404, 'limited' => 404, 'guest' => 401],
     'POST api/servers/{server}/snooze' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'limited' => 403, 'guest' => 401],

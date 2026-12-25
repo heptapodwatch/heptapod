@@ -64,9 +64,7 @@ final class MonitorController extends Controller
     {
         Gate::authorize('view', $monitor);
 
-        return new MonitorResource($monitor->load(['checks' => static function (Relation $checks): void {
-            $checks->getQuery()->getQuery()->orderBy('id');
-        }, 'checks.snoozes', 'tags', 'client', 'repositories']));
+        return MonitorResource::of($monitor);
     }
 
     public function store(#[CurrentUser] User $user, Request $request, CreateSite $create, SitePolicy $policy): JsonResponse
@@ -85,9 +83,7 @@ final class MonitorController extends Controller
         $attributes = $request->except('client_id');
         $site = $create($client->id, $attributes);
 
-        return new MonitorResource($site->load(['checks' => static function (Relation $checks): void {
-            $checks->getQuery()->getQuery()->orderBy('id');
-        }, 'checks.snoozes', 'tags', 'client', 'repositories']))->response()->setStatusCode(201);
+        return MonitorResource::of($site)->response()->setStatusCode(201);
     }
 
     public function update(#[CurrentUser] User $user, Request $request, Site $monitor, UpdateSite $update, UpdateSiteSettings $move, AuthorizeSiteWrite $authorize, SitePolicy $policy): MonitorResource
@@ -107,9 +103,7 @@ final class MonitorController extends Controller
             $site = $authorize($user, 'update', static fn (): Site => $update($monitor, $attributes), $monitor);
         }
 
-        return new MonitorResource($site->load(['checks' => static function (Relation $checks): void {
-            $checks->getQuery()->getQuery()->orderBy('id');
-        }, 'checks.snoozes', 'tags', 'client', 'repositories']));
+        return MonitorResource::of($site);
     }
 
     public function destroy(#[CurrentUser] User $user, Site $monitor, RequestSiteDeletion $delete, AuthorizeSiteWrite $authorize): Response

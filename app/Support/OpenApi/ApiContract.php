@@ -253,7 +253,7 @@ final class ApiContract
         $overrides = [
             'MonitorResource' => ['type' => 'object', 'additionalProperties' => false,
                 'required' => ['id', 'team_id', 'type', 'url', 'uses_https', 'sort_url', 'label', 'group_name', 'client_ref', 'client_name', 'tags', 'description', 'notes', 'latest_run_date', 'summarized_check_result',
-                    'checks', 'alert_sensitivity', 'repositories', 'badge_id', 'marked_for_deletion_at', 'crawler_headers', 'send_report_to_emails', 'include_check_types_in_report', 'created_at', 'updated_at'],
+                    'checks', 'alert_sensitivity', 'repositories', 'badge_id', 'paused_at', 'resume_at', 'marked_for_deletion_at', 'crawler_headers', 'send_report_to_emails', 'include_check_types_in_report', 'created_at', 'updated_at'],
                 'properties' => ['id' => ['type' => 'integer'], 'team_id' => ['type' => 'integer', 'const' => 1], 'type' => ['type' => 'string', 'const' => 'http'],
                     'url' => $string, 'uses_https' => ['type' => 'boolean'], 'sort_url' => $string, 'label' => $string, 'group_name' => ['type' => ['string', 'null']],
                     'client_ref' => ['type' => 'string', 'pattern' => '^client:[0-9]+$'], 'client_name' => ['type' => 'string', 'description' => self::ClientName],
@@ -265,6 +265,8 @@ final class ApiContract
                         'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['url', 'label'],
                             'properties' => ['url' => ['type' => 'string', 'description' => 'Canonical `https://host/path`.'], 'label' => ['type' => ['string', 'null']]]]],
                     'checks' => ['type' => 'array', 'items' => ['$ref' => self::Ref.'CheckResource']], 'badge_id' => ['type' => ['string', 'null']],
+                    'paused_at' => ['type' => ['string', 'null'], 'description' => 'UTC, Y-m-d H:i:s. Null while the monitor is not paused.'],
+                    'resume_at' => ['type' => ['string', 'null'], 'description' => 'UTC, Y-m-d H:i:s. When a paused monitor resumes by itself; null: only when someone resumes it.'],
                     'marked_for_deletion_at' => ['type' => ['string', 'null']], 'crawler_headers' => ['type' => 'null', 'description' => 'Secret-bearing; never returned.'],
                     'send_report_to_emails' => ['type' => ['array', 'null'], 'items' => $string], 'include_check_types_in_report' => ['type' => ['array', 'null'], 'items' => $string],
                     'created_at' => ['type' => ['string', 'null']], 'updated_at' => ['type' => ['string', 'null']]],
@@ -441,6 +443,9 @@ final class ApiContract
             'updateMonitor' => [...$monitor, 'properties' => [...$monitor['properties'], 'client_id' => ['type' => 'integer',
                 'description' => 'Moves the monitor to this client (listClients) before the other fields are saved, as a JSON integer literal: `2`, not `"2"`, `2.0`, `true`, `""` or null (422). Owners and Admins only.']],
                 'description' => 'Partial update: omitted fields and settings keep their value.'],
+            // Mirrors PauseMonitorController.
+            'pauseMonitor' => [DocumentApiOperation::OptionalBody => true, 'type' => 'object', 'additionalProperties' => false, 'properties' => ['resume_at' => ['type' => ['string', 'null'], 'format' => 'date-time',
+                'description' => 'When the monitor resumes by itself, with offset, at most 365 days ahead. Omitted or null: not before resumeMonitor.']]],
             'createClient' => [...$client, 'required' => ['name']],
             'updateClient' => [...$client, 'description' => 'Partial update: omitted fields keep their value.'],
             // Mirrors ArchiveClientController: the mode is required, with no default.
@@ -539,7 +544,7 @@ final class ApiContract
      */
     private const array SharedAccessWrites = ['disableCheck', 'enableCheck', 'snoozeCheck', 'unsnoozeCheck', 'createCronCheck', 'syncCronChecks',
         'updateCronCheck', 'deleteCronCheck', 'snoozeCronCheck', 'unsnoozeCronCheck', 'internal.saveIncidentNote', 'internal.snoozeIncident',
-        'internal.unsnoozeIncident', 'updateMaintenancePeriod', 'deleteMaintenancePeriod', 'updateMonitor', 'stopMaintenance', 'createTag'];
+        'internal.unsnoozeIncident', 'updateMaintenancePeriod', 'deleteMaintenancePeriod', 'updateMonitor', 'pauseMonitor', 'resumeMonitor', 'stopMaintenance', 'createTag'];
 
     /**
      * Operations that replay a stored response for a repeated `Idempotency-Key` (Support\Api\Idempotency call sites).
@@ -576,7 +581,7 @@ final class ApiContract
     {
         return self::withParts([
             'Account' => 'The user the token belongs to, and this OpenAPI document.',
-            'Monitors' => 'Monitored sites ("monitors" in the Oh Dear format): list, look up by URL, create, update and delete them, and the tags that group them.',
+            'Monitors' => 'Monitored sites ("monitors" in the Oh Dear format): list, look up by URL, create, update, pause, resume and delete them, and the tags that group them.',
             'Clients' => 'The clients that group monitors by customer: list, read, create and change them, archive and restore them. Move a monitor with `client_id` on updateMonitor.',
             'Checks' => 'The checks of a monitor (uptime, certificate, broken links and more): turn them on or off, snooze their notifications and read their latest summary.',
             'Check runs' => 'Request a run and read its exact receipt, page the run history, and read the row-level findings (broken links, mixed content, sitemap) of a retained run.',
@@ -627,6 +632,9 @@ final class ApiContract
                 .'while sites, clients or access are being changed for longer than 5 seconds it returns 409 `busy_try_again`.',
             'deleteMonitor' => 'Deletes the monitor with its checks, runs and incidents. Timeline events, notification history and the deletion audit are kept.',
             'listTags' => 'Monitor tags with the IDs of the monitors this token can see. A token limited to a client sees only the tags of its monitors.',
+            'pauseMonitor' => 'Pauses a monitor (Owners and Admins): its checks stop, alerts stop and its open incidents end without a recovery notification. It resumes at `resume_at`, or when resumeMonitor is called. '
+                .'Pausing a paused monitor only sets a new `resume_at`; without one it stays paused until someone resumes it.',
+            'resumeMonitor' => 'Resumes a paused monitor (Owners and Admins). A monitor that is not paused stays as it is. Repeats are harmless.',
             'createTag' => 'Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`).',
             'listClients' => 'Clients the token can see, by ID, without archived clients unless `filter[include_archived]=true`. The internal client (`is_internal: true`) holds the monitors shown as "No client" in the app. '
                 .'A token limited to a client sees only that client. Page with `page`/`per_page` or `page[number]`/`page[size]` (1–200, default 200).',
