@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Illuminate\Support\Str;
 use LogicException;
 use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
@@ -92,6 +93,12 @@ enum InstanceFeature: string
             self::Mcp => ['api/mcp', 'api/mcp/*', 'oauth', 'oauth/*', '.well-known/oauth-protected-resource', '.well-known/oauth-protected-resource/*',
                 '.well-known/oauth-authorization-server', '.well-known/oauth-authorization-server/*'],
         };
+    }
+
+    /** Whether a request path is served: false for a gated path of a feature that is off. */
+    public static function serves(string $path): bool
+    {
+        return array_all(self::cases(), static fn (self $feature): bool => ! Str::is($feature->gatedPaths(), $path) || $feature->enabled());
     }
 
     public function turn(bool $on): void

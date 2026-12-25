@@ -70,6 +70,7 @@ const RouteAccess = [
     'DELETE maintenance/{window}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE notification-channels/{channel}' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE notification-channels/{channel}/site-mutes/{site}' => ['owner' => 204, 'admin' => 204, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'DELETE oauth/authorize' => ['owner' => 410, 'admin' => 410, 'member' => 410, 'memberall' => 410, 'outsider' => 410, 'unroled' => 410, 'bearer' => 401, 'guest' => 401],
     'DELETE servers/{server}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE servers/{server}/sites/{site}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE servers/{server}/snooze' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -126,6 +127,7 @@ const RouteAccess = [
     'GET live/changes' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
     'GET maintenance' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET notifications/explain' => ['owner' => 422, 'admin' => 422, 'member' => 422, 'memberall' => 422, 'outsider' => 422, 'unroled' => 422, 'bearer' => 401, 'guest' => 401],
+    'GET oauth/authorize' => ['owner' => 410, 'admin' => 410, 'member' => 410, 'memberall' => 410, 'outsider' => 410, 'unroled' => 410, 'bearer' => 401, 'guest' => 401],
     'GET pickers/{kind}' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/server' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'GET system/runs' => ['owner' => 200, 'admin' => 200, 'member' => 200, 'memberall' => 200, 'outsider' => 200, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -215,6 +217,7 @@ const RouteAccess = [
     'POST maintenance/{window}/end' => ['owner' => 409, 'admin' => 409, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST notification-channels' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST notification-channels/{channel}/test' => ['owner' => 200, 'admin' => 200, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
+    'POST oauth/authorize' => ['owner' => 410, 'admin' => 410, 'member' => 410, 'memberall' => 410, 'outsider' => 410, 'unroled' => 410, 'bearer' => 401, 'guest' => 401],
     'POST servers' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST servers/{server}/sites' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'POST servers/{server}/snooze' => ['owner' => 422, 'admin' => 422, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -271,8 +274,9 @@ dataset('route access', function (): iterable {
  */
 function routeAccessFixture(string $key): array
 {
-    config(['heptapod.features.deploys' => true]);
+    config(['heptapod.features.deploys' => true, 'heptapod.features.mcp' => true]);
     InstanceFeature::Deploys->turn(true);
+    InstanceFeature::Mcp->turn(true);
 
     Storage::fake();
     $client = Client::factory()->create(['name' => 'isolation-main client']);

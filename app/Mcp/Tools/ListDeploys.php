@@ -8,7 +8,6 @@ use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 
-/** Offered while deploys are on (InstanceFeature::Deploys): only then can a token hold `deploys:read`. */
 final class ListDeploys extends ApiTool
 {
     protected string $name = 'list_deploys';

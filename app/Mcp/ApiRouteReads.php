@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Mcp;
 
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mcp\ApiReads;
 use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Models\User;
@@ -29,7 +30,8 @@ final readonly class ApiRouteReads implements ApiReads
     {
         $user = request()->user();
         $target = $this->router->getRoutes()->getByName('api.'.$route);
-        if (! $target instanceof Route || ! $user instanceof User) {
+        // The gate of a switched-off feature runs before routing, so a read in process has to ask it here.
+        if (! $target instanceof Route || ! $user instanceof User || ! InstanceFeature::serves($target->uri())) {
             return false;
         }
         foreach ($target->gatherMiddleware() as $middleware) {
