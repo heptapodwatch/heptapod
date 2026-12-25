@@ -685,7 +685,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             label: 'Can',
                             value: token.is_connection ? (
                                 <TooltipHint
-                                    content={token.abilities.join(', ')}
+                                    content={`${t('api_tokens.connection.hint')} ${token.abilities.join(', ')}`}
                                 >
                                     <Badge className="font-normal">
                                         {t(
@@ -788,26 +788,13 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             className="gap-y-2 @3xl/table:items-center @3xl/table:gap-x-3"
                         >
                             {/* Created sits in the name's tooltip so the row stays on one line. */}
-                            <div className="flex min-w-0 items-center gap-2">
-                                <TooltipHint
-                                    content={`${token.name} · ${t('Created')} ${token.created_at === null ? t('Unknown') : format.exact(token.created_at, page.timezone)}`}
-                                >
-                                    <SectionHeading className="truncate">
-                                        {token.name}
-                                    </SectionHeading>
-                                </TooltipHint>
-                                {token.is_connection && (
-                                    <TooltipHint
-                                        content={t(
-                                            'api_tokens.connection.hint',
-                                        )}
-                                    >
-                                        <Badge className="shrink-0 font-normal">
-                                            {t('api_tokens.connection.badge')}
-                                        </Badge>
-                                    </TooltipHint>
-                                )}
-                            </div>
+                            <TooltipHint
+                                content={`${token.name} · ${t('Created')} ${token.created_at === null ? t('Unknown') : format.exact(token.created_at, page.timezone)}`}
+                            >
+                                <SectionHeading className="truncate">
+                                    {token.name}
+                                </SectionHeading>
+                            </TooltipHint>
                             {cells.map(({ label, value }) => (
                                 <div
                                     key={label}
