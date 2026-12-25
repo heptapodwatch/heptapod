@@ -18,7 +18,7 @@ final class GetSite extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->description('Give this or url.'), 'url' => $schema->string()->description('The monitored URL exactly as list_sites shows it.'),
+        return ['site_id' => self::id($schema)->description('Give this or url.'), 'url' => self::url($schema)->description('The monitored URL exactly as list_sites shows it.'),
             'include_settings' => $schema->boolean()->default(false)->description('Adds the settings of every check.'),
             'include_notes' => $schema->boolean()->default(false)->description('Adds the description and notes people wrote about the site. Only when the user asks for them.')];
     }

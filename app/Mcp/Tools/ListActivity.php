@@ -16,7 +16,7 @@ final class ListActivity extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['days' => $schema->integer()->min(1)->max(90)->default(7), 'client_id' => $schema->integer()->min(1), ...$this->cursorSchema($schema, 25)];
+        return ['days' => $schema->integer()->min(1)->max(90)->default(7), 'client_id' => self::id($schema), ...$this->cursorSchema($schema, 25)];
     }
 
     protected function route(array $arguments = []): string

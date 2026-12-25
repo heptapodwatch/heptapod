@@ -17,7 +17,7 @@ final class GetRun extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['attempt_id' => $schema->integer()->min(1)->required()->description('The number in attempt_ref.')];
+        return ['attempt_id' => self::id($schema)->required()->description('The number in attempt_ref.')];
     }
 
     protected function route(array $arguments = []): string

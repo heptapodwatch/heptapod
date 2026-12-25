@@ -17,7 +17,7 @@ final class ListMaintenanceWindows extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->required(), 'from' => $schema->string()->description('Windows that start at or after this ISO 8601 time.'), ...$this->pageSchema($schema, 50)];
+        return ['site_id' => self::id($schema)->required(), 'from' => self::time($schema)->description('Windows that start at or after this ISO 8601 day or time.'), ...$this->pageSchema($schema, 50)];
     }
 
     protected function route(array $arguments = []): string

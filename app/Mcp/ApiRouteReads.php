@@ -8,30 +8,27 @@ use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mcp\ApiReads;
 use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Models\User;
-use Illuminate\Contracts\Debug\ExceptionHandler;
+use Heptapod\Support\RunRoute;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Arr;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
-use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 /**
- * Sends a tool's read through the real API route, middleware included: token abilities, policies, client limits, the
+ * Runs a tool's read on the API route it names, middleware included: token abilities, policies, client limits, the
  * per-token rate limit and validation all apply there, so a tool cannot see more than the same token sees on the API.
  */
 final readonly class ApiRouteReads implements ApiReads
 {
-    public function __construct(private Router $router, private ExceptionHandler $exceptions) {}
+    public function __construct(private Router $router, private RunRoute $run) {}
 
     public function allows(string $route): bool
     {
         $user = request()->user();
-        $target = $this->router->getRoutes()->getByName('api.'.$route);
-        // The gate of a switched-off feature runs before routing, so a read in process has to ask it here.
-        if (! $target instanceof Route || ! $user instanceof User || ! InstanceFeature::serves($target->uri())) {
+        $target = $this->served($route);
+        if (! $target instanceof Route || ! $user instanceof User) {
             return false;
         }
         foreach ($target->gatherMiddleware() as $middleware) {
@@ -50,13 +47,14 @@ final readonly class ApiRouteReads implements ApiReads
 
     public function get(string $route, array $parameters = []): array
     {
+        $target = $this->served($route) ?? throw new \LogicException("The API does not serve the route {$route}.");
         $outer = request();
         $request = Request::create(route('api.'.$route, self::query($parameters)), 'GET', server: ['REMOTE_ADDR' => $outer->ip(), 'HTTP_ACCEPT' => 'application/json',
             'HTTP_AUTHORIZATION' => $outer->headers->get('Authorization', '')]);
         // Form requests, guards and resources read the container's request, so the API's own request stands in for it.
         app()->instance('request', $request);
         try {
-            $response = $this->respond($request);
+            $response = ($this->run)($target, $request) ?? throw new ApiRefusal(404, ['error' => 'not_found']);
         } finally {
             app()->instance('request', $outer);
         }
@@ -87,14 +85,11 @@ final readonly class ApiRouteReads implements ApiReads
         }, array_filter($parameters, static fn (mixed $value): bool => $value !== null));
     }
 
-    private function respond(Request $request): Response
+    /** The gate of a switched-off feature runs before routing, so a read in process has to ask it here. */
+    private function served(string $route): ?Route
     {
-        try {
-            return $this->router->dispatch($request);
-        } catch (Throwable $exception) {
-            $this->exceptions->report($exception);
+        $target = $this->router->getRoutes()->getByName('api.'.$route);
 
-            return $this->exceptions->render($request, $exception);
-        }
+        return $target instanceof Route && InstanceFeature::serves($target->uri()) ? $target : null;
     }
 }

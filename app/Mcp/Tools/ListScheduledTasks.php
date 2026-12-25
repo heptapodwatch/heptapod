@@ -17,7 +17,7 @@ final class ListScheduledTasks extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->required(), ...$this->pageSchema($schema, 25)];
+        return ['site_id' => self::id($schema)->required(), ...$this->pageSchema($schema, 25)];
     }
 
     protected function route(array $arguments = []): string

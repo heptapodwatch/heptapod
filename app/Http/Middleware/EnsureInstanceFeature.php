@@ -6,8 +6,8 @@ namespace Heptapod\Http\Middleware;
 
 use Closure;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Support\RunRoute;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Pipeline;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,7 +22,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final readonly class EnsureInstanceFeature
 {
-    public function __construct(private Router $router) {}
+    public function __construct(private Router $router, private RunRoute $run) {}
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next, ?string $feature = null): Response
@@ -44,11 +44,7 @@ final readonly class EnsureInstanceFeature
             ?? throw new \LogicException('The fallback route is missing.');
         // As the kernel does right before routing: this gives the request its user.
         app()->instance('request', $request);
-        $request->setRouteResolver(static fn (): Route => $fallback);
-        $fallback->bind($request);
 
-        // The pipeline renders the fallback's 404 inside the session, like every exception of a route.
-        return $this->router->prepareResponse($request, new Pipeline(app())->send($request)->through($this->router->gatherRouteMiddleware($fallback))
-            ->then(fn (Request $request): Response => $this->router->prepareResponse($request, $fallback->run())));
+        return ($this->run)($fallback, $request) ?? throw new \LogicException('The fallback route must match every page path.');
     }
 }

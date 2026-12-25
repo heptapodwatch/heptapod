@@ -61,6 +61,7 @@
     "monolog/monolog": "^3.10",
     "nesbot/carbon": "^3.14",
     "ohdearapp/ohdear-php-sdk": "^4.7",
+    "opis/json-schema": "^2.6",
     "psr/http-client": "^1.0",
     "psr/http-message": "^2.0",
     "psr/log": "^3.0",

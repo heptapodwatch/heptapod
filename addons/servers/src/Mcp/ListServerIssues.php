@@ -16,7 +16,7 @@ final class ListServerIssues extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['server_id' => $schema->integer()->min(1)->required(), ...$this->pageSchema($schema, 30)];
+        return ['server_id' => self::id($schema)->required(), ...$this->pageSchema($schema, 30)];
     }
 
     protected function route(array $arguments = []): string

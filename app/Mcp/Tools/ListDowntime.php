@@ -17,7 +17,7 @@ final class ListDowntime extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->required(), 'from' => $schema->string()->description('ISO 8601 time.'), 'until' => $schema->string()->description('ISO 8601 time.'),
+        return ['site_id' => self::id($schema)->required(), 'from' => self::time($schema), 'until' => self::time($schema),
             ...$this->pageSchema($schema, 50)];
     }
 

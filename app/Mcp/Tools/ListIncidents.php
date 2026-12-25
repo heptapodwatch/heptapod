@@ -16,8 +16,8 @@ final class ListIncidents extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['state' => $schema->string()->enum(['open', 'resolved']), 'site_id' => $schema->integer()->min(1), 'client_id' => $schema->integer()->min(1), 'check_id' => $schema->integer()->min(1),
-            'since' => $schema->string()->description('ISO 8601 time with an offset, such as 2026-01-31T00:00:00Z.'), ...$this->cursorSchema($schema, 25)];
+        return ['state' => $schema->string()->enum(['open', 'resolved']), 'site_id' => self::id($schema), 'client_id' => self::id($schema), 'check_id' => self::id($schema),
+            'since' => self::time($schema, withOffset: true), ...$this->cursorSchema($schema, 25)];
     }
 
     protected function route(array $arguments = []): string

@@ -6,6 +6,8 @@ namespace Heptapod\Contracts\Mcp;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\JsonSchema\Types\IntegerType;
+use Illuminate\JsonSchema\Types\StringType;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
@@ -13,6 +15,10 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
+use Opis\JsonSchema\Errors\ErrorFormatter;
+use Opis\JsonSchema\Errors\ValidationError;
+use Opis\JsonSchema\Helper;
+use Opis\JsonSchema\Validator as SchemaValidator;
 
 /**
  * An MCP tool that reads one route of the REST API. The route decides who may call it, validates the input and shapes the
@@ -72,9 +78,18 @@ abstract class ApiTool extends Tool
         return $api->allows($this->route());
     }
 
+    /** The declared input is complete: an argument it does not name is refused. */
+    #[\Override]
+    public function toArray(): array
+    {
+        $tool = parent::toArray();
+
+        return [...$tool, 'inputSchema' => [...$tool['inputSchema'] ?? [], 'additionalProperties' => false]];
+    }
+
     /**
-     * The given arguments, with the defaults of the schema. An unknown one is refused, since leaving it out could answer a
-     * different question than the assistant asked.
+     * The given arguments, checked against the declared input, with its defaults. What does not fit is refused before
+     * anything reads it, in words the assistant can correct its call by. Null means not given.
      *
      * @return array<string, mixed>
      */
@@ -83,18 +98,45 @@ abstract class ApiTool extends Tool
         $schema = $this->toArray()['inputSchema'] ?? [];
         /** @var array<string, array<string, mixed>> $properties */
         $properties = (array) ($schema['properties'] ?? []);
-        /** @var list<string> $required */
-        $required = $schema['required'] ?? [];
         $given = array_filter($request->all(), static fn (mixed $value): bool => $value !== null);
-        foreach (array_diff(array_keys($given), array_keys($properties)) as $unknown) {
-            throw ValidationException::withMessages([$unknown => 'Unknown argument '.$unknown.'. This tool takes: '.($properties === [] ? 'none' : implode(', ', array_keys($properties))).'.']);
-        }
-        foreach (array_diff($required, array_keys($given)) as $missing) {
-            throw ValidationException::withMessages([$missing => $missing.' is required.']);
+        $error = new SchemaValidator()->validate((object) array_map(Helper::toJSON(...), $given), json_encode($schema, JSON_THROW_ON_ERROR))->error();
+        if ($error instanceof ValidationError) {
+            /** @var array<string, string> $messages by JSON pointer */
+            $messages = new ErrorFormatter()->format($error, false);
+            throw ValidationException::withMessages(['arguments' => implode(' ', array_map(static fn (string $at, string $message): string => ($at === '/' ? '' : ltrim($at, '/').': ').$message.'.',
+                array_keys($messages), $messages)).' This tool takes: '.($properties === [] ? 'nothing' : implode(', ', array_keys($properties))).'.']);
         }
         $defaults = array_filter(array_map(static fn (array $property): mixed => $property['default'] ?? null, $properties), static fn (mixed $default): bool => $default !== null);
 
-        return [...$defaults, ...$given];
+        return [...$defaults, ...array_map(self::wholeNumbers(...), $given)];
+    }
+
+    /** JSON has one kind of number, so 2.0 is an integer to the schema, but a float to PHP. No tool takes a fraction. */
+    private static function wholeNumbers(mixed $value): mixed
+    {
+        return is_array($value) ? array_map(self::wholeNumbers(...), $value) : (is_float($value) ? (int) $value : $value);
+    }
+
+    /** An ID, within the numbers every JSON client keeps exact. */
+    protected static function id(JsonSchema $schema): IntegerType
+    {
+        return $schema->integer()->min(1)->max(9_007_199_254_740_991);
+    }
+
+    protected static function url(JsonSchema $schema): StringType
+    {
+        return $schema->string()->min(1)->max(4096)->pattern('^[^\x00-\x20]+$');
+    }
+
+    protected static function time(JsonSchema $schema, bool $withOffset = false): StringType
+    {
+        return $schema->string()->pattern('^\d{4}-\d{2}-\d{2}'.($withOffset ? 'T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$' : '(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$'))
+            ->description($withOffset ? 'ISO 8601 time with an offset, such as 2026-01-31T00:00:00Z.' : 'ISO 8601 day or time.');
+    }
+
+    protected static function cursor(JsonSchema $schema, string $from = 'next_cursor of the previous page. Keep every other argument the same.'): StringType
+    {
+        return $schema->string()->min(1)->max(16384)->description($from);
     }
 
     /**
@@ -107,7 +149,8 @@ abstract class ApiTool extends Tool
         if (! isset($arguments[$name])) {
             return null;
         }
-        Validator::make($arguments, [$name => ['string', 'date']])->validate();
+        // The pattern of time() lets 31 February through.
+        Validator::make($arguments, [$name => ['date']])->validate();
 
         return CarbonImmutable::parse(Arr::string($arguments, $name), 'UTC')->utc()->format('YmdHis');
     }
@@ -115,14 +158,14 @@ abstract class ApiTool extends Tool
     /** @return array{page: Type, per_page: Type} */
     protected function pageSchema(JsonSchema $schema, int $default, int $max = 100): array
     {
-        return ['page' => $schema->integer()->min(1)->default(1), 'per_page' => $schema->integer()->min(1)->max($max)->default($default)];
+        return ['page' => $schema->integer()->min(1)->max(100_000)->default(1), 'per_page' => $schema->integer()->min(1)->max($max)->default($default)];
     }
 
     /** @return array{limit: Type, cursor: Type} */
     protected function cursorSchema(JsonSchema $schema, int $default, int $max = 100): array
     {
         return ['limit' => $schema->integer()->min(1)->max($max)->default($default),
-            'cursor' => $schema->string()->description('next_cursor of the previous page. Keep every other argument the same.')];
+            'cursor' => self::cursor($schema)];
     }
 
     /**
@@ -139,7 +182,7 @@ abstract class ApiTool extends Tool
         $page = Arr::integer($body, 'meta.current_page');
 
         return ['data' => $row instanceof \Closure ? array_map($row, $rows) : $rows, 'page' => $page, 'total' => Arr::integer($body, 'meta.total'),
-            'has_more' => $page < Arr::integer($body, 'meta.last_page')];
+            ...$this->next($page, $page < Arr::integer($body, 'meta.last_page'))];
     }
 
     /**
@@ -157,7 +200,13 @@ abstract class ApiTool extends Tool
         /** @var list<array<string, mixed>> $cut */
         $cut = array_slice(array_values($rows), ($page - 1) * $size, $size);
 
-        return ['data' => $row instanceof \Closure ? array_map($row, $cut) : $cut, 'page' => $page, 'total' => count($rows), 'has_more' => $page * $size < count($rows)];
+        return ['data' => $row instanceof \Closure ? array_map($row, $cut) : $cut, 'page' => $page, 'total' => count($rows), ...$this->next($page, $page * $size < count($rows))];
+    }
+
+    /** @return array{has_more: bool, next_page: int|null} the page argument of the next call, as next_cursor is for the other lists */
+    private function next(int $page, bool $hasMore): array
+    {
+        return ['has_more' => $hasMore, 'next_page' => $hasMore ? $page + 1 : null];
     }
 
     /**

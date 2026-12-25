@@ -16,9 +16,9 @@ final class GetIncident extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['incident_id' => $schema->integer()->min(1)->required(),
+        return ['incident_id' => self::id($schema)->required(),
             'include_note' => $schema->boolean()->default(false)->description('Adds the internal note people wrote. Only when the user asks for it.'),
-            'timeline_limit' => $schema->integer()->min(1)->max(200)->default(40), 'timeline_cursor' => $schema->string()->description('timeline_next_cursor of the previous answer.')];
+            'timeline_limit' => $schema->integer()->min(1)->max(200)->default(40), 'timeline_cursor' => self::cursor($schema, 'timeline_next_cursor of the previous answer.')];
     }
 
     protected function route(array $arguments = []): string

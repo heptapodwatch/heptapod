@@ -16,8 +16,8 @@ final class GetUptime extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->required(), 'split' => $schema->string()->enum(['hour', 'day', 'month'])->default('hour'),
-            'from' => $schema->string()->description('ISO 8601 time.'), 'until' => $schema->string()->description('ISO 8601 time.'), ...$this->pageSchema($schema, 100, 500)];
+        return ['site_id' => self::id($schema)->required(), 'split' => $schema->string()->enum(['hour', 'day', 'month'])->default('hour'),
+            'from' => self::time($schema), 'until' => self::time($schema), ...$this->pageSchema($schema, 100, 500)];
     }
 
     protected function route(array $arguments = []): string

@@ -16,7 +16,7 @@ final class GetServer extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['server_id' => $schema->integer()->min(1)->required()];
+        return ['server_id' => self::id($schema)->required()];
     }
 
     protected function route(array $arguments = []): string

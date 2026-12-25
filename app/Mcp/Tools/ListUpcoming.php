@@ -16,7 +16,7 @@ final class ListUpcoming extends ApiTool
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['days' => $schema->integer()->min(1)->max(90)->default(30), 'client_id' => $schema->integer()->min(1),
+        return ['days' => $schema->integer()->min(1)->max(90)->default(30), 'client_id' => self::id($schema),
             'type' => $schema->string()->enum(['maintenance', 'certificate', 'domain', 'task']), ...$this->cursorSchema($schema, 40)];
     }
 
