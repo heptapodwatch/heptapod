@@ -1,4 +1,5 @@
 import { AbsoluteTime } from '@/components/absolute-time';
+import { AiConnectionsList } from '@/components/ai-connections-list';
 import { SectionHeading } from '@/components/section-heading';
 import {
     FormSection,
@@ -148,9 +149,9 @@ function CanaryMailSecret({
 
 export default function Instance({
     instancePage,
-}: {
-    instancePage: Heptapod.Data.Ui.InstanceSettingsData;
-}) {
+    connections,
+    connections_pagination,
+}: Heptapod.Data.Ui.InstancePageData) {
     const { t } = useTranslation();
     const { number } = useFormat();
     const featureToggles = (page: Heptapod.Data.Ui.InstanceSettingsData) =>
@@ -343,6 +344,11 @@ export default function Instance({
                     >
                         {t('instance.ai_connections.label')}
                     </CheckboxField>
+                    <AiConnectionsList
+                        connections={connections}
+                        pagination={connections_pagination}
+                        enabled={instancePage.ai_connections}
+                    />
                 </FormSection>
                 {instancePage.feature_toggles.length > 0 && (
                     <FormSection

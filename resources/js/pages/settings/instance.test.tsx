@@ -83,7 +83,21 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
 
 const submitted = async (change: () => void) => {
     const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
-    render(<Instance instancePage={instancePage} />);
+    render(
+        <Instance
+            instancePage={instancePage}
+            connections={[]}
+            connections_pagination={{
+                current_page: 1,
+                per_page: 50,
+                total: 0,
+                last_page: 1,
+                next_page_url: null,
+                previous_page_url: null,
+                page_name: 'ai_connections_page',
+            }}
+        />,
+    );
     change();
     await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
