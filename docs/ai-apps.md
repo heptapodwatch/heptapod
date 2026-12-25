@@ -3,11 +3,7 @@ title: Connect an AI app
 description: Ask Claude, ChatGPT, Claude Code or Codex about your sites and incidents by connecting the app to your Heptapod account.
 ---
 
-Connect an AI app to ask about your monitoring in your own words. The app signs in with your account and sees at most what you see.
-
-:::caution
-AI connections are experimental and off by default. They may change or be removed.
-:::
+Connect an AI app to ask about your monitoring in your own words. The app signs in with your account, sees at most what you see, and cannot change anything.
 
 You can ask, for example:
 
@@ -23,26 +19,23 @@ The app can read sites, checks and their runs, incidents, broken links, uptime, 
 
 Where the app runs decides what it needs:
 
-| App                                       | Your instance must be reachable from                                                      |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Claude (web, desktop and mobile), ChatGPT | The public internet, over HTTPS on port 443. Claude refuses an address with another port. |
-| Claude Code, Codex CLI                    | Your own machine. An instance behind a VPN works while you are connected to the VPN.      |
+| App                                       | Your instance must be reachable from                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| Claude (web, desktop and mobile), ChatGPT | The public internet, over HTTPS                                                      |
+| Claude Code, Codex CLI                    | Your own machine. An instance behind a VPN works while you are connected to the VPN. |
+
+Use the standard HTTPS port 443 for Claude. Its documentation requires it, and in our test an address on port 8443 did not work.
 
 Behind a reverse proxy, also check:
 
 - `TRUSTED_PROXIES` lists your proxy; see [Configuration](./deploy/configuration.md#core-and-reverse-proxy). Otherwise sign-in goes to an `http://` address and stops at the login page.
 - The proxy passes `/api/mcp`, `/oauth/` and `/.well-known/oauth-` paths to Heptapod and keeps the `Authorization` header.
 
-## Turn on AI connections
-
-1. On the server, set `HEPTAPOD_MCP_ENABLED=true` in `.env.prod` and [recreate the containers](./deploy/configuration.md#apply-a-change).
-2. As an Owner, open **Settings → General**, check **AI connections (experimental)** and select **Save**.
-
-Everyone with an account can then connect apps for themselves.
-
 ## Add Heptapod in the app
 
-Every app needs the same address: your instance URL followed by `/api/mcp`, for example `https://monitor.example.com/api/mcp`. After you add it, the app opens Heptapod in your browser, where you sign in and [choose the access](#choose-the-access).
+Every app needs the same address. Copy it from **Settings → API tokens**, under **Connect an AI app**. It is your instance URL followed by `/api/mcp`, for example `https://monitor.example.com/api/mcp`. If the address is missing there, an Owner [turned AI connections off](#turn-ai-connections-off).
+
+After you add it, the app opens Heptapod in your browser, where you sign in and [allow the access](#allow-the-access).
 
 ### Claude
 
@@ -79,26 +72,24 @@ Codex starts the sign-in itself. To sign in again later, run `codex mcp login he
 
 ### Scripts and other clients
 
-A client that cannot open a browser can send an [API token](./api.md#authentication-and-tokens) to the same address as `Authorization: Bearer <token>`. It gets the tools that the token's abilities allow.
+A client that cannot open a browser can send an [API token](./api.md#authentication-and-tokens) to the same address as `Authorization: Bearer <token>`. It can only read, and only what the token's abilities allow.
 
-## Choose the access
+## Allow the access
 
 Heptapod shows **Connect an AI app** each time an app connects. Select **Allow** only if you started this yourself. The app chooses its own name, so check the address under **Sends you back to**: it must belong to the app you are connecting. Apps on your own machine return to `localhost` or `127.0.0.1`.
 
-| Choice                                        | What it means                                                                                     |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Read only**                                 | The app can read what you can read. This is the default.                                          |
-| **Read and write**                            | The app may also change what your role lets you change through the API.                           |
-| **All clients you can access, now and later** | The app sees every client you have access to, including clients added later. This is the default. |
-| **One client**                                | The app sees only that client's sites, and no servers.                                            |
+The access is always read only. Under **Clients**, you choose what the app can see:
 
-There are no tools that change anything yet, so **Read and write** currently adds nothing.
+| Choice                                        | What the app sees                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **All clients you can access, now and later** | Every client you have access to, including clients added later. This is the default. |
+| **One client**                                | Only that client's sites, and no servers                                             |
 
-To change the access later, connect the app again. The new choice replaces the old one.
+To change the choice later, connect the app again. The new choice replaces the old one.
 
 ## See and end connections
 
-**Settings → API tokens** lists your connections next to your API tokens, marked **AI app · read only** or **AI app · read and write**. Each row shows the client access and the last use. You see only your own connections.
+**Settings → API tokens** lists your connections next to your API tokens, marked **AI app · read only**. Each row shows the client access and the last use. You see only your own connections.
 
 To end one, select **End**, then **End connection**. The app loses access immediately. Removing Heptapod in the app does not end the connection here.
 
@@ -111,7 +102,9 @@ A connection also ends when:
 - an Owner or Admin changes your role or client access, or removes your account
 - it reaches the maximum token age, if the server sets `SANCTUM_EXPIRATION`
 
-If an Owner turns off **AI connections (experimental)**, all connections stop. Turning it on again brings them back.
+## Turn AI connections off
+
+AI connections are on by default. To turn them off for everyone, an Owner clears **Allow AI connections** under **Settings → General** and selects **Save**. All connections stop, and API tokens stop working at `/api/mcp`. Turning the setting on again brings the connections back.
 
 ## What the AI provider receives
 
@@ -138,9 +131,9 @@ One question can take several reads. Hosted apps can share IP addresses with oth
 
 ## If connecting fails
 
-| What you see                                     | What to do                                                                                         |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| The app cannot reach the address or gets a `404` | Check the `/api/mcp` ending, that AI connections are on, and that the app can reach your instance. |
-| Sign-in stops at the login page                  | Set `TRUSTED_PROXIES` to your reverse proxy.                                                       |
-| "This connection request does not work"          | Remove Heptapod in the app and add it again.                                                       |
-| "This connection request has expired"            | Start the connection again in the app.                                                             |
+| What you see                                     | What to do                                                                                                  |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| The app cannot reach the address or gets a `404` | Check the `/api/mcp` ending, that **Allow AI connections** is on, and that the app can reach your instance. |
+| Sign-in stops at the login page                  | Set `TRUSTED_PROXIES` to your reverse proxy.                                                                |
+| "This connection request does not work"          | Remove Heptapod in the app and add it again.                                                                |
+| "This connection request has expired"            | Start the connection again in the app.                                                                      |

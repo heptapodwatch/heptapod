@@ -21,16 +21,16 @@ curl -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
 
 Browser session cookies do not authenticate API requests.
 
-While experimental [AI connections](./ai-apps.md) are on, the same token also works for MCP clients at `https://monitor.example.com/api/mcp`. The client gets only the read tools that the token's abilities allow. **Settings → API tokens** also lists connected AI apps; their sign-in works only for MCP, not for the REST API.
+The same token also works for MCP clients at `https://monitor.example.com/api/mcp`, unless an Owner turned [AI connections](./ai-apps.md#turn-ai-connections-off) off. The client gets only the read tools that the token's abilities allow. **Settings → API tokens** also lists connected AI apps; their sign-in works only for MCP, not for the REST API.
 
 ### Create a token in the UI
 
-1. Open **Settings → API tokens** and select **Create token**.
+1. Open **Settings → API tokens** and select **Add token**.
 2. Enter a **Name** and choose a **Start from** preset to prefill the **Permissions** checklist.
 3. Adjust the exact boxes in the **Permissions** matrix (for example, **Checks → Request runs** or **Maintenance → Change**). The token receives only the checked abilities.
 4. Under **Client access**, choose **One client** or **All clients you can access, including future clients**.
 5. Under **Expiration**, keep **30 days**, choose a **Custom date**, or pick **No expiry** for unattended automation.
-6. Select **Create token** and copy the token right away. It is shown only once.
+6. Select **Add token** and copy the token right away. It is shown only once.
 
 To change a token's abilities later, create a replacement token and revoke the old one.
 
