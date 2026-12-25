@@ -7,7 +7,7 @@ namespace Heptapod\Data\Ui;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
-/** One account's connection to one AI app, as the Owners' overview shows it. */
+/** One account's connection to one AI app, as Settings → AI apps lists it. */
 #[TypeScript]
 final class AiConnectionData extends Data
 {

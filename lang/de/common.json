@@ -782,6 +782,8 @@
     "list.sort.label": "Sortieren",
     "list.sort.ascending": "{{column}} (aufsteigend)",
     "list.sort.descending": "{{column}} (absteigend)",
+    "ai_apps.title": "KI-Apps",
+    "MCP": "MCP",
     "API tokens": "API-Tokens",
     "Copy": "Kopieren",
     "Copied": "Kopiert",

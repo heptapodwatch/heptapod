@@ -8,7 +8,7 @@ use Heptapod\Settings\InstanceSettings;
 use Illuminate\Support\Str;
 
 /**
- * Whether AI apps may connect to this instance (Settings → General): their data goes to an outside provider, so an Owner
+ * Whether AI apps may connect to this instance (Settings → AI apps): their data goes to an outside provider, so an Owner
  * can forbid it. Off, their paths are not served and connections stop; everything stored stays for switching on again.
  */
 final class AiConnections

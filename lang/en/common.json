@@ -782,6 +782,8 @@
     "list.sort.label": "Sort",
     "list.sort.ascending": "{{column}} (ascending)",
     "list.sort.descending": "{{column}} (descending)",
+    "ai_apps.title": "AI apps",
+    "MCP": "MCP",
     "API tokens": "API tokens",
     "Copy": "Copy",
     "Copied": "Copied",

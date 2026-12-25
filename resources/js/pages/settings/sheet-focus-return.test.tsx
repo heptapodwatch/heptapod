@@ -64,8 +64,6 @@ it('returns focus to Add token after the token sheet closes', async () => {
                 clients: [],
                 has_clients: false,
                 timezone: 'UTC',
-                mcp_url: null,
-                connection_days: 60,
             }}
         />,
     );
