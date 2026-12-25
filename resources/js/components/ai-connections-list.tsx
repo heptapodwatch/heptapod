@@ -96,8 +96,8 @@ export function AiConnectionsList({
                             >
                                 <div className="min-w-0">
                                     <TooltipHint
-                                        label={t('Email')}
-                                        content={connection.email}
+                                        label={t('Person')}
+                                        content={`${connection.person} · ${connection.email}`}
                                     >
                                         <p className="truncate text-cell font-medium">
                                             {connection.person}
@@ -121,7 +121,16 @@ export function AiConnectionsList({
                                         )}
                                     >
                                         <Badge className="font-normal">
-                                            {t('api_tokens.connection.access')}
+                                            {t(
+                                                connection.abilities.every(
+                                                    (ability) =>
+                                                        ability.endsWith(
+                                                            ':read',
+                                                        ),
+                                                )
+                                                    ? 'instance.ai_connections.read'
+                                                    : 'instance.ai_connections.write',
+                                            )}
                                         </Badge>
                                     </TooltipHint>
                                     {!enabled && (
