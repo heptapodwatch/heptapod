@@ -53,8 +53,10 @@ it('connects an app that starts from the endpoint address alone, read-only unles
 
 it('loads the consent as a page when the sign-in follows it by XHR', function (): void {
     $app = McpApp::register($this);
+    // Inertia itself answers an outdated asset version this way, so the visit carries the current one.
+    $version = $this->get('/login')->inertiaPage()['version'];
 
-    $location = $this->actingAs(User::factory()->owner()->create())->get($app->authorizeUrl(), ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+    $location = $this->actingAs(User::factory()->owner()->create())->get($app->authorizeUrl(), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Requested-With' => 'XMLHttpRequest'])
         ->assertConflict()->headers->get('X-Inertia-Location');
     expect($location)->toStartWith(url('/oauth/authorize').'?')->toContain('client_id='.$app->clientId)->toContain('state=the-state');
 });
