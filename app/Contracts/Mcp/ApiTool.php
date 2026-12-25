@@ -21,9 +21,10 @@ use Opis\JsonSchema\Helper;
 use Opis\JsonSchema\Validator as SchemaValidator;
 
 /**
- * An MCP tool that reads one route of the REST API. The route decides who may call it, validates the input and shapes the
- * data; the tool only names the parameters and leaves out what an assistant does not need. It is offered to tokens that
- * hold the route's abilities. An addon tags its tools: `$this->app->tag([...], ApiTool::class)`.
+ * An MCP tool over one route of the REST API. The route decides who may call it, validates the input and does the work;
+ * the tool only names the parameters and leaves out what an assistant does not need. It is offered to tokens that hold
+ * the route's abilities. This class reads; a tool that changes something is an ApiChange. An addon tags its tools:
+ * `$this->app->tag([...], ApiTool::class)`.
  */
 abstract class ApiTool extends Tool
 {
@@ -35,7 +36,7 @@ abstract class ApiTool extends Tool
      */
     abstract protected function route(array $arguments = []): string;
 
-    /** @return array<string, mixed> every tool of this kind only reads, and only Heptapod's own data */
+    /** @return array<string, mixed> a tool that only reads, and only Heptapod's own data */
     #[\Override]
     public function annotations(): array
     {
@@ -63,19 +64,36 @@ abstract class ApiTool extends Tool
         return $body;
     }
 
-    final public function handle(Request $request, ApiReads $api): Response
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return array<array-key, mixed>
+     *
+     * @throws ApiRefusal
+     */
+    protected function answer(ApiCalls $api, array $arguments): array
+    {
+        return $this->present($api->call($this->route($arguments), $this->parameters($arguments)), $arguments);
+    }
+
+    /** Whether the caller is offered the tool: when its token may call the route. */
+    protected function offered(ApiCalls $api): bool
+    {
+        return $api->allows($this->route());
+    }
+
+    final public function handle(Request $request, ApiCalls $api): Response
     {
         $arguments = $this->arguments($request);
         try {
-            return Response::json($this->present($api->get($this->route($arguments), $this->parameters($arguments)), $arguments));
+            return Response::json($this->answer($api, $arguments));
         } catch (ApiRefusal $refusal) {
             return Response::error(json_encode(['status' => $refusal->status, ...$refusal->error], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         }
     }
 
-    final public function shouldRegister(ApiReads $api): bool
+    final public function shouldRegister(ApiCalls $api): bool
     {
-        return $api->allows($this->route());
+        return $this->offered($api);
     }
 
     /** The declared input is complete: an argument it does not name is refused. */
@@ -99,7 +117,12 @@ abstract class ApiTool extends Tool
         /** @var array<string, array<string, mixed>> $properties */
         $properties = (array) ($schema['properties'] ?? []);
         $given = array_filter($request->all(), static fn (mixed $value): bool => $value !== null);
-        $error = new SchemaValidator()->validate((object) array_map(Helper::toJSON(...), $given), json_encode($schema, JSON_THROW_ON_ERROR))->error();
+        $sent = array_map(Helper::toJSON(...), $given);
+        foreach ($sent as $name => $value) {
+            // Decoded JSON cannot tell {} from [].
+            $sent[$name] = $value === [] && ($properties[$name]['type'] ?? null) === 'object' ? new \stdClass : $value;
+        }
+        $error = new SchemaValidator()->validate((object) $sent, json_encode($schema, JSON_THROW_ON_ERROR))->error();
         if ($error instanceof ValidationError) {
             /** @var array<string, string> $messages by JSON pointer */
             $messages = new ErrorFormatter()->format($error, false);
@@ -111,10 +134,10 @@ abstract class ApiTool extends Tool
         return [...$defaults, ...array_map(self::wholeNumbers(...), $given)];
     }
 
-    /** JSON has one kind of number, so 2.0 is an integer to the schema, but a float to PHP. No tool takes a fraction. */
+    /** JSON has one kind of number, so 2.0 is an integer to the schema, but a float to PHP. */
     private static function wholeNumbers(mixed $value): mixed
     {
-        return is_array($value) ? array_map(self::wholeNumbers(...), $value) : (is_float($value) ? (int) $value : $value);
+        return is_array($value) ? array_map(self::wholeNumbers(...), $value) : (is_float($value) && floor($value) === $value && abs($value) <= 9_007_199_254_740_991 ? (int) $value : $value);
     }
 
     /** An ID, within the numbers every JSON client keeps exact. */

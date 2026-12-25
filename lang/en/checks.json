@@ -451,5 +451,6 @@
     "site_sections.expires_on": "Expires {{date}}",
     "site_sections.valid_until": "Valid until {{date}}",
     "site_sections.expired_on": "Expired {{date}}",
+    "checks.interval_incomplete": "Send frequency_value and frequency_unit together.",
     "checks.fixed_interval": "This check always runs at its fixed interval."
 }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\ChangeMemberAccess;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Mcp\OAuth\OAuthKeys;
 use Heptapod\Models\Client;
@@ -24,7 +25,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-20T12:00:00Z'));
 });
 
-it('connects an app that starts from the endpoint address alone, with read access only', function (): void {
+it('connects an app that starts from the endpoint address alone, read only unless the user chooses more', function (): void {
     $owner = User::factory()->owner()->create();
     $challenge = McpApp::send($this, '', 'ping')->assertUnauthorized()->headers->get('WWW-Authenticate');
     preg_match('/resource_metadata="([^"]+)"/', (string) $challenge, $metadata);
@@ -36,18 +37,17 @@ it('connects an app that starts from the endpoint address alone, with read acces
 
     $this->get($app->authorizeUrl())->assertRedirect('/login');
     $this->actingAs($owner)->get($app->authorizeUrl())->assertOk()->assertHeader('X-Frame-Options', 'DENY')->assertInertia(fn (Assert $page): Assert => $page
-        ->component('auth/authorize-app')->where('app_name', 'Evil name')->where('redirect_uri', McpApp::Redirect)->where('account', $owner->email)->etc());
+        ->component('auth/authorize-app')->where('app_name', 'Evil name')->where('redirect_uri', McpApp::Redirect)->where('account', $owner->email)->where('access', 'read')->where('manages', true)->etc());
     $answer = $app->allow($owner);
     expect($answer->headers->get('Location'))->toStartWith(McpApp::Redirect.'?')->toContain('state=the-state');
     $tokens = $app->exchange(McpApp::code($answer))->assertOk()->assertJsonPath('expires_in', 3600);
     $app->keep($tokens);
 
-    expect(McpApp::tool($this, $app->accessToken, 'whoami'))->toMatchArray(['account' => ['name' => $owner->name, 'email' => $owner->email], 'limited_to_client_id' => null]);
+    expect(McpApp::tool($this, $app->accessToken, 'whoami'))->toMatchArray(['account' => ['name' => $owner->name, 'email' => $owner->email], 'access' => 'read_only', 'limited_to_client_id' => null]);
     // The app's token is for this endpoint only.
     $this->withToken($app->accessToken)->getJson('/api/me')->assertUnauthorized();
-    $this->withoutToken()->actingAs($owner)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonCount(1, 'tokens')
-        ->assertJsonPath('tokens.0.name', 'Evil name')->assertJsonPath('tokens.0.is_connection', true)
-        ->assertJsonPath('tokens.0.client_id', null)->assertJsonPath('tokens.0.last_used_at', now()->toIso8601String());
+    $this->withoutToken()->actingAs($owner)->get('/settings/ai-apps')->assertInertia(fn (Assert $page): Assert => $page->has('connections', 1)
+        ->where('connections.0.app', 'Evil name')->where('connections.0.clients', null)->where('connections.0.last_used_at', now()->toIso8601String())->etc());
 });
 
 it('loads the consent as a page when the sign-in follows it by XHR', function (): void {
@@ -191,7 +191,7 @@ it('takes an answer only to the consent the user was last asked for', function (
     $owner = User::factory()->owner()->create();
     $older = $app->ask($owner);
     $newer = $app->ask($owner);
-    $answer = static fn (string $token): array => ['auth_token' => $token, 'reach' => 'all'];
+    $answer = static fn (string $token): array => ['auth_token' => $token, 'access' => 'read', 'reach' => 'all'];
 
     $this->post('/oauth/authorize', $answer($older))->assertGone();
     $this->post('/oauth/authorize', $answer($newer))->assertRedirect();
@@ -213,9 +213,11 @@ it('ends the login with its API token, whatever deletes that token', function (C
     $app->renew()->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
     $second->exchange($unusedCode)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
 })->with([
-    'revoked in the settings' => [function (User $member): void {
-        $this->actingAs($member)->deleteJson(route('settings.api-tokens.destroy', $member->tokens()->oldest('id')->firstOrFail()->id))->assertNoContent();
-        $this->deleteJson(route('settings.api-tokens.destroy', $member->tokens()->sole()->id))->assertNoContent();
+    'ended in the settings' => [function (User $member): void {
+        $this->actingAs($member);
+        foreach (OAuthConnection::query()->pluck('id') as $connection) {
+            $this->deleteJson(route('settings.ai-apps.end', $connection))->assertNoContent();
+        }
     }],
     'member removed' => [function (User $member, User $owner): void {
         $this->actingAs($owner)->deleteJson(route('settings.members.remove', $member))->assertNoContent();
@@ -235,7 +237,7 @@ it('ends the login with its API token, whatever deletes that token', function (C
 it('asks again on every connect, so an app comes back after a revoke and can change its reach', function (): void {
     $owner = User::factory()->owner()->create();
     $app = McpApp::register($this)->connect($owner);
-    $this->actingAs($owner)->deleteJson(route('settings.api-tokens.destroy', $owner->tokens()->sole()->id))->assertNoContent();
+    $this->actingAs($owner)->deleteJson(route('settings.ai-apps.end', OAuthConnection::query()->sole()->id))->assertNoContent();
 
     $app->connect($owner);
     expect($app->status())->toBe(200);
@@ -249,7 +251,7 @@ it('asks again on every connect, so an app comes back after a revoke and can cha
     $app->renew($oldRefresh)->assertBadRequest();
 });
 
-it('gives an app read access only, within what its user may see, whatever the request asks for', function (): void {
+it('gives an app at most what its user may do, whatever the request asks for', function (): void {
     $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
     $assigned = Client::factory()->create();
     $hidden = Client::factory()->create();
@@ -257,19 +259,45 @@ it('gives an app read access only, within what its user may see, whatever the re
     [$own] = [Site::factory()->for($assigned)->create(), Site::factory()->for($hidden)->create()];
     $app = McpApp::register($this)->connect($member, ['access' => 'write']);
 
-    expect($member->tokens()->sole()->abilities)->each->toEndWith(':read')->and($member->tokens()->sole()->abilities)->toContain('incidents:read')->not->toContain('servers:read')
+    expect($member->tokens()->sole()->abilities)->toContain('incidents:read', 'incidents:note', 'checks:snooze')
+        ->not->toContain('monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'tags:write', 'servers:read', 'servers:snooze', '*')
         ->and(array_column(McpApp::tool($this, $app->accessToken, 'list_sites')['data'], 'id'))->toBe([$own->id]);
 
-    $owner = User::factory()->owner()->create();
-    McpApp::register($this)->connect($owner, ['access' => 'write']);
-    expect($owner->tokens()->sole()->abilities)->each->toEndWith(':read')->and($owner->tokens()->sole()->abilities)->toContain('monitors:read', 'servers:read');
+    $this->actingAs($member);
+    // Without a choice nothing is granted.
+    $this->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'reach' => 'all'])->assertSessionHasErrors('access');
 
     // A client the user cannot see is refused at the field, and the same consent can still be answered.
-    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'reach' => 'client', 'client_id' => $hidden->id])
+    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'access' => 'write', 'reach' => 'client', 'client_id' => $hidden->id])
         ->assertRedirect($app->authorizeUrl())->assertSessionHasErrors('client_id');
     // The page opens again with the refused choice, never with a wider one.
-    $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->etc());
+    $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->where('access', 'write')->where('manages', false)->etc());
     expect($app->status())->toBe(200);
+});
+
+it('grants only what the consent page showed, and shows it again when the user may do more by now', function (string $access): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::All]);
+    $app = McpApp::register($this);
+    $answer = ['auth_token' => $app->ask($member), 'access' => $access, 'reach' => 'all'];
+    app(ChangeMemberAccess::class)(User::factory()->owner()->create(), $member, ['role' => 'Admin', 'client_ids' => []]);
+    $member = User::query()->findOrFail($member->id);
+
+    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', $answer)->assertRedirect($app->authorizeUrl())->assertSessionHasErrors('access');
+    expect($member->tokens()->count())->toBe(0);
+    // The page starts again from the narrow choice, now with what the new role covers.
+    $page = $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('manages', true)->where('access', 'read')->etc());
+    $this->post('/oauth/authorize', ['auth_token' => $page->inertiaProps('auth_token'), 'access' => $access, 'reach' => 'all'])->assertSessionHasNoErrors();
+    expect(in_array('monitors:write', $member->tokens()->sole()->abilities, true))->toBe($access === 'write');
+})->with(['write', 'read']);
+
+it('grants less than the consent page showed when the user may do less by now', function (): void {
+    $admin = User::factory()->admin()->create();
+    $app = McpApp::register($this);
+    $answer = ['auth_token' => $app->ask($admin), 'access' => 'write', 'reach' => 'all'];
+    app(ChangeMemberAccess::class)(User::factory()->owner()->create(), $admin, ['role' => 'Member', 'client_ids' => [Client::factory()->create()->id]]);
+
+    $this->actingAs(User::query()->findOrFail($admin->id))->post('/oauth/authorize', $answer)->assertSessionHasNoErrors();
+    expect($admin->tokens()->sole()->abilities)->toContain('checks:snooze')->not->toContain('monitors:write');
 });
 
 it('limits an app to the one client the user chose', function (): void {
@@ -313,7 +341,7 @@ it('takes a plain API token as well', function (): void {
 
 it('is on for a new and an upgraded instance until an Owner forbids it, which nobody else can', function (): void {
     $migration = require database_path('settings/2026_12_25_130000_add_ai_connections_to_instance.php');
-    $address = fn (User $user): ?string => $this->actingAs($user)->getJson(route('settings.api-tokens.data'))->assertOk()->json('mcp_url');
+    $address = fn (User $user): ?string => $this->actingAs($user)->get('/settings/ai-apps')->assertOk()->inertiaProps('mcp_url');
     [$owner, $member] = [User::factory()->owner()->create(), User::factory()->member()->create()];
     expect($address($member))->toBe(url('/api/mcp'));
 
@@ -328,10 +356,10 @@ it('is on for a new and an upgraded instance until an Owner forbids it, which no
     app()->forgetScopedInstances();
     expect($address($member))->toBe(url('/api/mcp'));
 
-    $this->actingAs($member)->patchJson('/settings/instance', ['name' => 'Heptapod', 'ai_connections' => false])->assertForbidden();
+    $this->actingAs($member)->patchJson('/settings/ai-apps', ['ai_connections' => false])->assertForbidden();
     expect($address($member))->toBe(url('/api/mcp'));
-    // A save that does not name it keeps the choice.
-    $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'ai_connections' => false])->assertOk();
+    // Saving the other settings keeps the choice.
+    $this->actingAs($owner)->patch('/settings/ai-apps', ['ai_connections' => false])->assertRedirect('/settings/ai-apps');
     $this->patchJson('/settings/instance', ['name' => 'Renamed again'])->assertOk();
     $migration->up();
     app()->forgetScopedInstances();
@@ -341,7 +369,7 @@ it('is on for a new and an upgraded instance until an Owner forbids it, which no
 it('hides every path while it is switched off, and brings the connections back when it is switched on', function (): void {
     $owner = User::factory()->owner()->create();
     $app = McpApp::register($this)->connect($owner);
-    $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'ai_connections' => false])->assertOk();
+    $this->actingAs($owner)->patch('/settings/ai-apps', ['ai_connections' => false])->assertRedirect('/settings/ai-apps');
     config(['app.debug' => false]);
 
     foreach (['/api/mcp', '/oauth/authorize', '/oauth/token', '/oauth/register', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp', '/.well-known/oauth-authorization-server'] as $path) {
@@ -361,7 +389,7 @@ it('hides every path while it is switched off, and brings the connections back w
     }
     expect($app->status())->toBe(404);
 
-    $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'ai_connections' => true])->assertOk();
+    $this->actingAs($owner)->patch('/settings/ai-apps', ['ai_connections' => true])->assertRedirect('/settings/ai-apps');
     expect($app->status())->toBe(200);
 });
 
@@ -407,6 +435,36 @@ it('prunes apps that never got a connection after a day, and disconnected ones o
     $owner->tokens()->getQuery()->where('name', 'Revoked')->delete();
     $this->travel(61)->days();
     expect($kept())->toBe(['Connected']);
+});
+
+it('ends a connection once nothing can renew its login, but keeps the app known so its user can connect it again', function (): void {
+    $owner = User::factory()->owner()->create();
+    $owner->createToken('Script', ['identity:read']);
+    $idle = McpApp::register($this, 'Idle')->connect($owner);
+    $end = CarbonImmutable::parse((string) DB::table('oauth_refresh_tokens')->max('expires_at'));
+    $connected = function (): array {
+        $this->artisan('heptapod:prune-oauth')->assertSuccessful();
+
+        return DB::table('personal_access_tokens')->orderBy('id')->pluck('name')->all();
+    };
+
+    $this->travelTo($end->subSecond());
+    expect($connected())->toBe(['Script', 'Idle']);
+    $this->travelTo($end);
+    expect($connected())->toBe(['Script'])->and(OAuthConnection::query()->count())->toBe(0);
+    $idle->renew()->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
+
+    // The app keeps the ID it registered with; it must still be known weeks later.
+    $this->travel(59)->days();
+    expect($connected())->toBe(['Script'])->and(DB::table('oauth_clients')->where('id', $idle->clientId)->exists())->toBeTrue();
+});
+
+it('leaves a connection alone while its user has allowed it and the app has not fetched its tokens yet', function (): void {
+    $app = McpApp::register($this);
+    $code = McpApp::code($app->allow(User::factory()->owner()->create()));
+
+    $this->artisan('heptapod:prune-oauth')->assertSuccessful();
+    $app->exchange($code)->assertOk();
 });
 
 it('prunes dead codes and tokens but nothing a login still needs', function (): void {

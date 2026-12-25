@@ -2504,6 +2504,13 @@
                             "null"
                         ]
                     },
+                    "paused_at": {
+                        "description": "UTC, Y-m-d H:i:s. Null while the monitor is not paused.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "repositories": {
                         "description": "Repository links in their saved order. Links only; Heptapod never signs in to the Git host.",
                         "items": {
@@ -2528,6 +2535,13 @@
                         },
                         "maxItems": 10,
                         "type": "array"
+                    },
+                    "resume_at": {
+                        "description": "UTC, Y-m-d H:i:s. When a paused monitor resumes by itself; null: only when someone resumes it.",
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "send_report_to_emails": {
                         "items": {
@@ -2615,6 +2629,8 @@
                     "alert_sensitivity",
                     "repositories",
                     "badge_id",
+                    "paused_at",
+                    "resume_at",
                     "marked_for_deletion_at",
                     "crawler_headers",
                     "send_report_to_emails",
@@ -3969,7 +3985,7 @@
         },
         "securitySchemes": {
             "bearerAuth": {
-                "description": "Personal access token from **Settings → API tokens**, sent as `Authorization: Bearer <token>`. Abilities are independent: write does not imply read. New tokens name their abilities: `*` is no longer issued. Existing `*` tokens still match every ability, limited by the current role and client access. `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write` are for Owners and Admins only.\nServers: `servers:read`, `servers:snooze` belong to the servers addon: Owners and Admins only, never on a token limited to a client.\nDeploys (experimental): `deploys:read`, `deploys:write` exist only while deploys are switched on; `deploys:write` is for Owners and Admins only.\n\nFrozen presets of the settings endpoint:\n- `read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `clients:read`, `maintenance:read`\n- `write` and `manage`: `identity:read`, `monitors:read`, `monitors:write`, `checks:read`, `checks:write`, `checks:snooze`, `incidents:read`, `incidents:note`, `uptime:read`, `downtime:read`, `tags:read`, `tags:write`, `maintenance:read`, `maintenance:write`\n- `agent-read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `activity:read`, `upcoming:read`\n\nStarting points of the token form (they fill the checklist; the checked abilities are the grant):\n- Read everything: every `:read` ability\n- Deploy automation (Owners and Admins): `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`\n\nOperations per ability (see `x-sanctum-abilities` of each operation):\n- `identity:read`: getMe\n- `monitors:read`: listMonitors, getMonitorByUrl, getMonitor\n- `monitors:write`: createMonitor, updateMonitor, deleteMonitor\n- `checks:read`: findings, listCheckRuns, getRun, getCheckSummary, listCronChecks\n- `checks:write`: createCheckRun, requestCheckRun, enableCheck, disableCheck, snoozeCheck, unsnoozeCheck, createCronCheck, syncCronChecks, updateCronCheck, deleteCronCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `checks:snooze`: snoozeCheck, unsnoozeCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `incidents:read`: internal.getIncidentNote, listIncidents, getIncident\n- `incidents:note`: internal.saveIncidentNote\n- `uptime:read`: getUptime, httpUptimeMetrics\n- `downtime:read`: getDowntime\n- `tags:read`: listTags\n- `tags:write`: createTag\n- `maintenance:read`: listMaintenancePeriods\n- `maintenance:write`: startMaintenance, stopMaintenance, createMaintenancePeriod, updateMaintenancePeriod, deleteMaintenancePeriod\n- `activity:read`: listActivity\n- `upcoming:read`: listUpcoming\n- `checks:run`: createCheckRun, requestCheckRun\n- `clients:read`: listClients, getClient\n- `clients:write`: createClient, updateClient, archiveClient, restoreClient\n- `servers:read`: listServers, getServer, listServerIssues\n- `servers:snooze`: snoozeServer, unsnoozeServer\n- `deploys:read`: listDeploys\n- `deploys:write`: startDeploy, finishLatestDeploy, finishDeploy",
+                "description": "Personal access token from **Settings → API tokens**, sent as `Authorization: Bearer <token>`. Abilities are independent: write does not imply read. New tokens name their abilities: `*` is no longer issued. Existing `*` tokens still match every ability, limited by the current role and client access. `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `tags:write` are for Owners and Admins only.\nServers: `servers:read`, `servers:snooze` belong to the servers addon: Owners and Admins only, never on a token limited to a client.\nDeploys (experimental): `deploys:read`, `deploys:write` exist only while deploys are switched on; `deploys:write` is for Owners and Admins only.\n\nFrozen presets of the settings endpoint:\n- `read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `uptime:read`, `downtime:read`, `tags:read`, `clients:read`, `maintenance:read`\n- `write` and `manage`: `identity:read`, `monitors:read`, `monitors:write`, `checks:read`, `checks:write`, `checks:snooze`, `incidents:read`, `incidents:note`, `uptime:read`, `downtime:read`, `tags:read`, `tags:write`, `maintenance:read`, `maintenance:write`\n- `agent-read`: `identity:read`, `monitors:read`, `checks:read`, `incidents:read`, `activity:read`, `upcoming:read`\n\nStarting points of the token form (they fill the checklist; the checked abilities are the grant):\n- Read everything: every `:read` ability\n- Deploy automation (Owners and Admins): `monitors:read`, `checks:read`, `checks:run`, `maintenance:read`, `maintenance:write`\n\nOperations per ability (see `x-sanctum-abilities` of each operation):\n- `identity:read`: getMe\n- `monitors:read`: listMonitors, getMonitorByUrl, getMonitor\n- `monitors:write`: createMonitor, updateMonitor, deleteMonitor, pauseMonitor, resumeMonitor\n- `checks:read`: findings, listCheckRuns, getRun, getCheckSummary, listCronChecks\n- `checks:write`: createCheckRun, requestCheckRun, enableCheck, disableCheck, snoozeCheck, unsnoozeCheck, createCronCheck, syncCronChecks, updateCronCheck, deleteCronCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `checks:snooze`: snoozeCheck, unsnoozeCheck, snoozeCronCheck, unsnoozeCronCheck, internal.snoozeIncident, internal.unsnoozeIncident\n- `incidents:read`: internal.getIncidentNote, listIncidents, getIncident\n- `incidents:note`: internal.saveIncidentNote\n- `uptime:read`: getUptime, httpUptimeMetrics\n- `downtime:read`: getDowntime\n- `tags:read`: listTags\n- `tags:write`: createTag\n- `maintenance:read`: listMaintenancePeriods\n- `maintenance:write`: startMaintenance, stopMaintenance, createMaintenancePeriod, updateMaintenancePeriod, deleteMaintenancePeriod\n- `activity:read`: listActivity\n- `upcoming:read`: listUpcoming\n- `checks:run`: createCheckRun, requestCheckRun\n- `clients:read`: listClients, getClient\n- `clients:write`: createClient, updateClient, archiveClient, restoreClient\n- `servers:read`: listServers, getServer, listServerIssues\n- `servers:snooze`: snoozeServer, unsnoozeServer\n- `deploys:read`: listDeploys\n- `deploys:write`: startDeploy, finishLatestDeploy, finishDeploy",
                 "scheme": "bearer",
                 "type": "http"
             }
@@ -4929,7 +4945,7 @@
                                 }
                             }
                         },
-                        "description": "Run accepted. With Idempotency-Key, a repeat returns the stored response.",
+                        "description": "Run accepted. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "Location": {
                                 "description": "Relative URL of the run receipt.",
@@ -5782,8 +5798,19 @@
                 }
             },
             "post": {
-                "description": "Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor.\n\nToken abilities: `clients:write`.",
+                "description": "Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor. Send an `Idempotency-Key`: a retry without it creates a second client.\n\nToken abilities: `clients:write`.",
                 "operationId": "createClient",
+                "parameters": [
+                    {
+                        "description": "Optional. One stable key per intended write, reused on every retry of it. A repeat within 24 hours returns the stored response; the same key with a different request returns 409 idempotency_conflict.",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "schema": {
+                            "pattern": "^[\\x21-\\x7E]{1,128}$",
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -5869,7 +5896,7 @@
                                 }
                             }
                         },
-                        "description": "`ClientResource`",
+                        "description": "The new client. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -5909,6 +5936,37 @@
                         },
                         "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Problem"
+                                        },
+                                        {
+                                            "properties": {
+                                                "code": {
+                                                    "enum": [
+                                                        "idempotency_conflict",
+                                                        "busy_try_again"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Domain error.\n- `idempotency_conflict`: The Idempotency-Key was used for another operation, target or request.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            }
+                        }
+                    },
                     "422": {
                         "content": {
                             "application/json": {
@@ -5918,11 +5976,33 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/ValidationError"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Problem"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "code": {
+                                                            "enum": [
+                                                                "invalid_idempotency_key"
+                                                            ],
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        }
+                                    ]
                                 }
                             }
                         },
-                        "description": "Invalid input."
+                        "description": "Invalid input.\n- `invalid_idempotency_key`: Idempotency-Key must be 1 to 128 visible ASCII characters."
                     },
                     "429": {
                         "content": {
@@ -9435,7 +9515,7 @@
                 }
             },
             "put": {
-                "description": "Sets the note of an incident (at most 10000 characters), or clears it with `null`. Notifications never include the note.\n\nToken abilities: `incidents:note`.",
+                "description": "Sets the note of an incident (at most 10000 characters), or clears it with `null`. With `replace: false` a note that exists stays and the answer is 409 `note_exists`, with the note in `details` for tokens with `incidents:read`. Notifications never include the note.\n\nToken abilities: `incidents:note`.",
                 "operationId": "internal.saveIncidentNote",
                 "parameters": [
                     {
@@ -9462,6 +9542,9 @@
                                             "string",
                                             "null"
                                         ]
+                                    },
+                                    "replace": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -9580,6 +9663,7 @@
                                             "properties": {
                                                 "code": {
                                                     "enum": [
+                                                        "note_exists",
                                                         "busy_try_again"
                                                     ],
                                                     "type": "string"
@@ -9591,7 +9675,7 @@
                                 }
                             }
                         },
-                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "description": "Domain error.\n- `note_exists`: The incident has a note and the request said `replace: false`. `details` holds the note for tokens with `incidents:read`.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"
@@ -10086,7 +10170,7 @@
                                 }
                             }
                         },
-                        "description": "The scheduled window. With Idempotency-Key, a repeat returns the stored response.",
+                        "description": "The scheduled window. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -10977,12 +11061,14 @@
                                             "latest_run_date": "2026-10-01 07:30:00",
                                             "marked_for_deletion_at": null,
                                             "notes": null,
+                                            "paused_at": null,
                                             "repositories": [
                                                 {
                                                     "label": "Shop",
                                                     "url": "https://github.com/acme/example-shop"
                                                 }
                                             ],
+                                            "resume_at": null,
                                             "send_report_to_emails": null,
                                             "sort_url": "example.com",
                                             "summarized_check_result": "failed",
@@ -11173,6 +11259,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11181,6 +11268,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11287,6 +11375,7 @@
                                                 "type": "array"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11295,6 +11384,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11373,6 +11463,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11381,6 +11472,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11465,6 +11557,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11473,6 +11566,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11516,6 +11610,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11524,6 +11619,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11573,6 +11669,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11581,6 +11678,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11645,6 +11743,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11653,6 +11752,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11754,6 +11854,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11762,6 +11863,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11787,6 +11889,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11795,6 +11898,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11825,6 +11929,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11833,6 +11938,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -11908,6 +12014,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -11916,6 +12023,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -12035,6 +12143,7 @@
                                                 ]
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -12043,6 +12152,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -12391,12 +12501,14 @@
                                     "latest_run_date": null,
                                     "marked_for_deletion_at": null,
                                     "notes": null,
+                                    "paused_at": null,
                                     "repositories": [
                                         {
                                             "label": "Shop",
                                             "url": "https://github.com/acme/example-shop"
                                         }
                                     ],
+                                    "resume_at": null,
                                     "send_report_to_emails": null,
                                     "sort_url": "example.com",
                                     "summarized_check_result": "pending",
@@ -12698,12 +12810,14 @@
                                     "latest_run_date": "2026-10-01 07:30:00",
                                     "marked_for_deletion_at": null,
                                     "notes": null,
+                                    "paused_at": null,
                                     "repositories": [
                                         {
                                             "label": "Shop",
                                             "url": "https://github.com/acme/example-shop"
                                         }
                                     ],
+                                    "resume_at": null,
                                     "send_report_to_emails": null,
                                     "sort_url": "example.com",
                                     "summarized_check_result": "failed",
@@ -13081,12 +13195,14 @@
                                     "latest_run_date": "2026-10-01 07:30:00",
                                     "marked_for_deletion_at": null,
                                     "notes": null,
+                                    "paused_at": null,
                                     "repositories": [
                                         {
                                             "label": "Shop",
                                             "url": "https://github.com/acme/example-shop"
                                         }
                                     ],
+                                    "resume_at": null,
                                     "send_report_to_emails": null,
                                     "sort_url": "example.com",
                                     "summarized_check_result": "failed",
@@ -13245,6 +13361,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13253,6 +13370,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13359,6 +13477,7 @@
                                                 "type": "array"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13367,6 +13486,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13445,6 +13565,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13453,6 +13574,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13534,6 +13656,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13542,6 +13665,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13585,6 +13709,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13593,6 +13718,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13642,6 +13768,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13650,6 +13777,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13714,6 +13842,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13722,6 +13851,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13823,6 +13953,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13831,6 +13962,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13856,6 +13988,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13864,6 +13997,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13894,6 +14028,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13902,6 +14037,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -13977,6 +14113,7 @@
                                                 "type": "integer"
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -13985,6 +14122,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -14104,6 +14242,7 @@
                                                 ]
                                             },
                                             "frequency_unit": {
+                                                "description": "Only together with frequency_value.",
                                                 "enum": [
                                                     "minute",
                                                     "hour",
@@ -14112,6 +14251,7 @@
                                                 "type": "string"
                                             },
                                             "frequency_value": {
+                                                "description": "Only together with frequency_unit.",
                                                 "maximum": 60,
                                                 "minimum": 1,
                                                 "type": "integer"
@@ -14455,12 +14595,14 @@
                                     "latest_run_date": "2026-10-01 07:30:00",
                                     "marked_for_deletion_at": null,
                                     "notes": null,
+                                    "paused_at": null,
                                     "repositories": [
                                         {
                                             "label": "Shop",
                                             "url": "https://github.com/acme/example-shop"
                                         }
                                     ],
+                                    "resume_at": null,
                                     "send_report_to_emails": null,
                                     "sort_url": "example.com",
                                     "summarized_check_result": "failed",
@@ -15157,7 +15299,7 @@
                 }
             },
             "post": {
-                "description": "Adds a scheduled task to the cron check of the monitor.\n\nToken abilities: `checks:write`.",
+                "description": "Adds a scheduled task to the cron check of the monitor. Send an `Idempotency-Key`: a retry without it adds a second task.\n\nToken abilities: `checks:write`.",
                 "operationId": "createCronCheck",
                 "parameters": [
                     {
@@ -15167,6 +15309,15 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Optional. One stable key per intended write, reused on every retry of it. A repeat within 24 hours returns the stored response; the same key with a different request returns 409 idempotency_conflict.",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "schema": {
+                            "pattern": "^[\\x21-\\x7E]{1,128}$",
+                            "type": "string"
                         }
                     }
                 ],
@@ -15399,7 +15550,7 @@
                                 }
                             }
                         },
-                        "description": "`CronTaskResource`",
+                        "description": "The new task. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -15466,6 +15617,7 @@
                                             "properties": {
                                                 "code": {
                                                     "enum": [
+                                                        "idempotency_conflict",
                                                         "busy_try_again"
                                                     ],
                                                     "type": "string"
@@ -15477,12 +15629,49 @@
                                 }
                             }
                         },
-                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "description": "Domain error.\n- `idempotency_conflict`: The Idempotency-Key was used for another operation, target or request.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"
                             }
                         }
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Problem"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "code": {
+                                                            "enum": [
+                                                                "invalid_idempotency_key"
+                                                            ],
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Invalid input.\n- `invalid_idempotency_key`: Idempotency-Key must be 1 to 128 visible ASCII characters."
                     },
                     "429": {
                         "content": {
@@ -16606,6 +16795,692 @@
                 }
             }
         },
+        "/monitors/{monitor}/pause": {
+            "post": {
+                "description": "Pauses a monitor (Owners and Admins): its checks stop, alerts stop and its open incidents end without a recovery notification. It resumes at `resume_at`, or when resumeMonitor is called. Pausing a paused monitor only sets a new `resume_at`; without one it stays paused until someone resumes it.\n\nToken abilities: `monitors:write`.",
+                "operationId": "pauseMonitor",
+                "parameters": [
+                    {
+                        "description": "The monitor ID",
+                        "in": "path",
+                        "name": "monitor",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "example": {
+                                "resume_at": "2026-10-02T06:00:00Z"
+                            },
+                            "schema": {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "resume_at": {
+                                        "description": "When the monitor resumes by itself, with offset, at most 365 days ahead. Omitted or null: not before resumeMonitor.",
+                                        "format": "date-time",
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "alert_sensitivity": {
+                                        "alert_after_minutes": 15,
+                                        "confirms_other_checks": true,
+                                        "inherited": true,
+                                        "preset": "relaxed",
+                                        "recovery_checks": 3,
+                                        "reminders": "daily"
+                                    },
+                                    "badge_id": "00000000-0000-4000-8000-000000000123",
+                                    "broken_links_check_settings": {
+                                        "failed_notification_threshold": 1,
+                                        "frequency_unit": "day",
+                                        "frequency_value": 1
+                                    },
+                                    "certificate_health_check_settings": {
+                                        "failed_notification_threshold": 1,
+                                        "frequency_unit": "minute",
+                                        "frequency_value": 60
+                                    },
+                                    "checks": [
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "succeeded",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 900
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 100,
+                                            "label": "Uptime",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:29:02",
+                                            "latest_run_result": "succeeded",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "uptime_check_settings": {
+                                                    "failed_notification_threshold": 15,
+                                                    "frequency_unit": "minute",
+                                                    "frequency_value": 1
+                                                }
+                                            },
+                                            "summary": "Up",
+                                            "type": "uptime",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "succeeded",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 21600
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 101,
+                                            "label": "Broken links",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:28:40",
+                                            "latest_run_result": "succeeded",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "broken_links_check_settings": {
+                                                    "failed_notification_threshold": 1,
+                                                    "frequency_unit": "day",
+                                                    "frequency_value": 1
+                                                }
+                                            },
+                                            "summary": "No broken links",
+                                            "type": "broken_links",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "failed",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 900
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 102,
+                                            "label": "Cron",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:30:00",
+                                            "latest_run_result": "failed",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "cron_check_settings": {}
+                                            },
+                                            "summary": "1 of 2 failing · Nightly backup",
+                                            "type": "cron",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "warning",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 10800
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 103,
+                                            "label": "Certificate health",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:26:10",
+                                            "latest_run_result": "warning",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "certificate_health_check_settings": {
+                                                    "failed_notification_threshold": 1,
+                                                    "frequency_unit": "minute",
+                                                    "frequency_value": 60
+                                                }
+                                            },
+                                            "summary": "Certificate expires in 27 days",
+                                            "type": "certificate_health",
+                                            "unavailable_reason": null
+                                        }
+                                    ],
+                                    "client_name": "Internal",
+                                    "client_ref": "client:1",
+                                    "crawler_headers": null,
+                                    "created_at": "2026-10-01 07:25:00",
+                                    "description": null,
+                                    "group_name": "Websites",
+                                    "id": 1,
+                                    "include_check_types_in_report": null,
+                                    "label": "example.com",
+                                    "latest_run_date": "2026-10-01 07:30:00",
+                                    "marked_for_deletion_at": null,
+                                    "notes": null,
+                                    "paused_at": "2026-10-01 08:00:00",
+                                    "repositories": [
+                                        {
+                                            "label": "Shop",
+                                            "url": "https://github.com/acme/example-shop"
+                                        }
+                                    ],
+                                    "resume_at": "2026-10-02 06:00:00",
+                                    "send_report_to_emails": null,
+                                    "sort_url": "example.com",
+                                    "summarized_check_result": "failed",
+                                    "tags": [
+                                        "production"
+                                    ],
+                                    "team_id": 1,
+                                    "type": "http",
+                                    "updated_at": "2026-10-01 07:25:00",
+                                    "uptime_check_settings": {
+                                        "failed_notification_threshold": 15,
+                                        "frequency_unit": "minute",
+                                        "frequency_value": 1
+                                    },
+                                    "url": "https://example.com",
+                                    "uses_https": true
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/MonitorResource"
+                                }
+                            }
+                        },
+                        "description": "`MonitorResource`",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "NotFound": {
+                                        "$ref": "#/components/examples/NotFound"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "Not found or not visible to this token."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Problem"
+                                        },
+                                        {
+                                            "properties": {
+                                                "code": {
+                                                    "enum": [
+                                                        "busy_try_again"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            }
+                        }
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        },
+                        "description": "Invalid input."
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "Pause monitor",
+                "tags": [
+                    "Monitors"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "monitors:write"
+                    ],
+                    "any": []
+                }
+            }
+        },
+        "/monitors/{monitor}/resume": {
+            "post": {
+                "description": "Resumes a paused monitor (Owners and Admins). A monitor that is not paused stays as it is. Repeats are harmless.\n\nToken abilities: `monitors:write`.",
+                "operationId": "resumeMonitor",
+                "parameters": [
+                    {
+                        "description": "The monitor ID",
+                        "in": "path",
+                        "name": "monitor",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "example": {
+                                    "alert_sensitivity": {
+                                        "alert_after_minutes": 15,
+                                        "confirms_other_checks": true,
+                                        "inherited": true,
+                                        "preset": "relaxed",
+                                        "recovery_checks": 3,
+                                        "reminders": "daily"
+                                    },
+                                    "badge_id": "00000000-0000-4000-8000-000000000123",
+                                    "broken_links_check_settings": {
+                                        "failed_notification_threshold": 1,
+                                        "frequency_unit": "day",
+                                        "frequency_value": 1
+                                    },
+                                    "certificate_health_check_settings": {
+                                        "failed_notification_threshold": 1,
+                                        "frequency_unit": "minute",
+                                        "frequency_value": 60
+                                    },
+                                    "checks": [
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "succeeded",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 900
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 100,
+                                            "label": "Uptime",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:29:02",
+                                            "latest_run_result": "succeeded",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "uptime_check_settings": {
+                                                    "failed_notification_threshold": 15,
+                                                    "frequency_unit": "minute",
+                                                    "frequency_value": 1
+                                                }
+                                            },
+                                            "summary": "Up",
+                                            "type": "uptime",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "succeeded",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 21600
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 101,
+                                            "label": "Broken links",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:28:40",
+                                            "latest_run_result": "succeeded",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "broken_links_check_settings": {
+                                                    "failed_notification_threshold": 1,
+                                                    "frequency_unit": "day",
+                                                    "frequency_value": 1
+                                                }
+                                            },
+                                            "summary": "No broken links",
+                                            "type": "broken_links",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "failed",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 900
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 102,
+                                            "label": "Cron",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:30:00",
+                                            "latest_run_result": "failed",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "cron_check_settings": {}
+                                            },
+                                            "summary": "1 of 2 failing · Nightly backup",
+                                            "type": "cron",
+                                            "unavailable_reason": null
+                                        },
+                                        {
+                                            "active_snooze": null,
+                                            "display_result": "warning",
+                                            "enabled": true,
+                                            "freshness": {
+                                                "awaiting_result_since": null,
+                                                "lost_attempts": 0,
+                                                "not_fresh_since": null,
+                                                "state": "fresh",
+                                                "threshold_seconds": 10800
+                                            },
+                                            "freshness_latest_error_at": null,
+                                            "freshness_suppressed_by": null,
+                                            "freshness_suppressed_since": null,
+                                            "id": 103,
+                                            "label": "Certificate health",
+                                            "last_attempt_loss": null,
+                                            "latest_run_ended_at": "2026-10-01 07:26:10",
+                                            "latest_run_result": "warning",
+                                            "performance_unavailable": null,
+                                            "settings": {
+                                                "certificate_health_check_settings": {
+                                                    "failed_notification_threshold": 1,
+                                                    "frequency_unit": "minute",
+                                                    "frequency_value": 60
+                                                }
+                                            },
+                                            "summary": "Certificate expires in 27 days",
+                                            "type": "certificate_health",
+                                            "unavailable_reason": null
+                                        }
+                                    ],
+                                    "client_name": "Internal",
+                                    "client_ref": "client:1",
+                                    "crawler_headers": null,
+                                    "created_at": "2026-10-01 07:25:00",
+                                    "description": null,
+                                    "group_name": "Websites",
+                                    "id": 1,
+                                    "include_check_types_in_report": null,
+                                    "label": "example.com",
+                                    "latest_run_date": "2026-10-01 07:30:00",
+                                    "marked_for_deletion_at": null,
+                                    "notes": null,
+                                    "paused_at": null,
+                                    "repositories": [
+                                        {
+                                            "label": "Shop",
+                                            "url": "https://github.com/acme/example-shop"
+                                        }
+                                    ],
+                                    "resume_at": null,
+                                    "send_report_to_emails": null,
+                                    "sort_url": "example.com",
+                                    "summarized_check_result": "failed",
+                                    "tags": [
+                                        "production"
+                                    ],
+                                    "team_id": 1,
+                                    "type": "http",
+                                    "updated_at": "2026-10-01 07:25:00",
+                                    "uptime_check_settings": {
+                                        "failed_notification_threshold": 15,
+                                        "frequency_unit": "minute",
+                                        "frequency_value": 1
+                                    },
+                                    "url": "https://example.com",
+                                    "uses_https": true
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/MonitorResource"
+                                }
+                            }
+                        },
+                        "description": "`MonitorResource`",
+                        "headers": {
+                            "X-RateLimit-Limit": {
+                                "$ref": "#/components/headers/X-RateLimit-Limit"
+                            },
+                            "X-RateLimit-Remaining": {
+                                "$ref": "#/components/headers/X-RateLimit-Remaining"
+                            }
+                        }
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Unauthenticated": {
+                                        "$ref": "#/components/examples/Unauthenticated"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/Unauthenticated"
+                                }
+                            }
+                        },
+                        "description": "Missing, invalid, expired or session-only credentials, or a disabled user."
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "Forbidden": {
+                                        "$ref": "#/components/examples/Forbidden"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "NotFound": {
+                                        "$ref": "#/components/examples/NotFound"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorMessage"
+                                }
+                            }
+                        },
+                        "description": "Not found or not visible to this token."
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Problem"
+                                        },
+                                        {
+                                            "properties": {
+                                                "code": {
+                                                    "enum": [
+                                                        "busy_try_again"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            }
+                        }
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "TooManyRequests": {
+                                        "$ref": "#/components/examples/TooManyRequests"
+                                    }
+                                },
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequests"
+                                }
+                            }
+                        },
+                        "description": "Rate limited: 60 requests per minute per source IP before authentication, and 60 per minute per user and per token. See Retry-After.",
+                        "headers": {
+                            "Retry-After": {
+                                "$ref": "#/components/headers/Retry-After"
+                            },
+                            "X-RateLimit-Reset": {
+                                "$ref": "#/components/headers/X-RateLimit-Reset"
+                            }
+                        }
+                    }
+                },
+                "summary": "Resume monitor",
+                "tags": [
+                    "Monitors"
+                ],
+                "x-sanctum-abilities": {
+                    "all": [
+                        "monitors:write"
+                    ],
+                    "any": []
+                }
+            }
+        },
         "/monitors/{monitor}/start-maintenance": {
             "post": {
                 "description": "Starts a window for the monitor now that ends after `stop_maintenance_after_seconds` (default 3600, at least 5). With an `Idempotency-Key`, a retry returns the first window with its original start and end.\n\nToken abilities: `maintenance:write`.",
@@ -16674,7 +17549,7 @@
                                 }
                             }
                         },
-                        "description": "The started window. With Idempotency-Key, a repeat returns the first window with its original start and end.",
+                        "description": "The started window. With Idempotency-Key, a repeat returns the first window with its original start and end and the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -18601,7 +19476,7 @@
                 }
             },
             "post": {
-                "description": "Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`).\n\nToken abilities: `tags:write`.",
+                "description": "Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`). A token limited to a client must name at least one of its monitors.\n\nToken abilities: `tags:write`.",
                 "operationId": "createTag",
                 "requestBody": {
                     "content": {
@@ -19095,7 +19970,7 @@
             "name": "Account"
         },
         {
-            "description": "Monitored sites (\"monitors\" in the Oh Dear format): list, look up by URL, create, update and delete them, and the tags that group them.",
+            "description": "Monitored sites (\"monitors\" in the Oh Dear format): list, look up by URL, create, update, pause, resume and delete them, and the tags that group them.",
             "name": "Monitors"
         },
         {

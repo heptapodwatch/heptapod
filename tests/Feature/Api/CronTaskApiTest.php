@@ -43,6 +43,16 @@ function recordCronRun(Check $check, CheckOutcome $outcome): void
     expect(app(ResultRecorder::class)->record(new RecordableRun($check->id, $context->claimToken, $context->startedAt, now(), $outcome))->accepted)->toBeTrue();
 }
 
+it('replays a repeated create whatever the order of its fields', function (): void {
+    $post = fn (array $body) => $this->postJson($this->url, $body, ['Idempotency-Key' => 'one-task']);
+    $first = $post(['name' => 'Backup', 'type' => 'simple', 'frequency_in_minutes' => 60])->assertCreated()->assertHeaderMissing('Idempotency-Replayed')->json('id');
+
+    $post(['type' => 'simple', 'frequency_in_minutes' => 60, 'cron_expression' => null, 'name' => 'Backup'])->assertCreated()->assertHeader('Idempotency-Replayed', 'true')->assertJsonPath('id', $first);
+    // An invalid request is refused as such before its key is looked at.
+    $post(['name' => 'Backup', 'type' => 'simple'])->assertUnprocessable()->assertJsonValidationErrors('frequency_in_minutes');
+    $this->getJson($this->url)->assertOk()->assertJsonCount(1, 'data');
+});
+
 it('manages cron definitions through every spec operation and preserves UUID during sync', function (): void {
     $this->getJson($this->url)->assertOk()->assertExactJson(['data' => []]);
     $this->postJson($this->url.'/sync', ['cron_checks' => []])->assertOk()->assertExactJson([]);

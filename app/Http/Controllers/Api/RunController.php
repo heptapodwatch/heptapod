@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\Group;
-use Heptapod\Actions\AuthorizeSiteWrite;
 use Heptapod\Actions\RequestCheckRun;
 use Heptapod\Checks\CheckRunPresentations;
 use Heptapod\Checks\Execution\RunOrigin;
@@ -29,21 +28,20 @@ use Illuminate\Support\Facades\Validator;
 #[Group('Check runs')]
 final class RunController extends Controller
 {
-    public function store(#[CurrentUser] User $user, Request $request, int $check, RequestCheckRun $run, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
+    public function store(#[CurrentUser] User $user, Request $request, int $check, RequestCheckRun $run, Idempotency $idempotency): JsonResponse
     {
         $token = $user->currentAccessToken();
         $target = $this->visibleCheck($user, $check);
         Gate::authorize('update', $target);
 
-        // The site lock comes first, before the idempotency record (it names the user), and a replay is authorized too.
-        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'check_run.create', 'check:'.$target->id, [], static function () use ($target, $run, $user, $token): JsonResponse {
+        return $idempotency->run($user, $request, 'check_run.create', $target, [], static function () use ($target, $run, $user, $token): JsonResponse {
             $attempt = $run($target, RunOrigin::Manual, actor: $user, actorTokenId: $token->id);
             $location = route('api.getRun', ['attemptRef' => 'attempt:'.$attempt->id], false);
 
             return response()->json(['attempt_ref' => 'attempt:'.$attempt->id, 'check_ref' => 'check:'.$target->id, 'phase' => $attempt->phase->value,
                 'requested_at' => $attempt->requested_at->toIso8601ZuluString('microsecond'), 'poll_url' => $location], 202,
                 ['Location' => $location, 'Retry-After' => '5', 'Cache-Control' => 'private, no-store']);
-        }), $target);
+        });
     }
 
     public function show(#[CurrentUser] User $user, Request $request, string $attemptRef, CheckRunPresentations $presentations): JsonResponse

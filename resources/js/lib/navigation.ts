@@ -2,6 +2,7 @@ import { edit as profileEdit } from '@/routes/profile';
 import { index as runsIndex } from '@/routes/system/runs';
 import { index as serversIndex } from '@/routes/servers';
 import { edit as securityEdit } from '@/routes/security';
+import { edit as aiAppsEdit } from '@/routes/settings/ai-apps';
 import { edit as alertsEdit } from '@/routes/settings/alerts';
 import { edit as apiTokensEdit } from '@/routes/settings/api-tokens';
 import { edit as importEdit } from '@/routes/settings/import/ohdear';
@@ -18,6 +19,7 @@ import type { Auth } from '@/types';
 import {
     Activity,
     BellRing,
+    Bot,
     Database,
     Cpu,
     Globe,
@@ -159,6 +161,13 @@ export const navigation: NavigationEntry[] = [
         href: apiTokensEdit.url(),
         icon: KeyRound,
         group: 'You',
+    },
+    {
+        title: 'ai_apps.title',
+        href: aiAppsEdit.url(),
+        icon: Bot,
+        group: 'You',
+        keywords: ['MCP'],
     },
     {
         title: 'Alerts',

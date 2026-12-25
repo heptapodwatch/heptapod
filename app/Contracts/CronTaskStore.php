@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Illuminate\Validation\ValidationException;
+
 interface CronTaskStore
 {
     public function find(int $id): CronTaskData;
@@ -16,6 +18,16 @@ interface CronTaskStore
      * @return list<CronTaskData> Ordered by task id, as in list().
      */
     public function listForChecks(array $checkIds): array;
+
+    /**
+     * The definition a create with these values stores: validated, every field in a fixed order, null when not given.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     *
+     * @throws ValidationException
+     */
+    public function definition(array $values): array;
 
     /** @param array<string, mixed> $values */
     public function create(int $checkId, array $values): CronTaskData;

@@ -3,7 +3,7 @@ title: Heptapod API
 description: Authenticate with personal access tokens, scope abilities, handle pagination and rate limits, and use Oh Dear compatible endpoints.
 ---
 
-Heptapod exposes a 59-operation REST API at `https://monitor.example.com/api` for triaging incidents, triggering check runs, managing maintenance windows, and syncing sites or scheduled tasks.
+Heptapod exposes a 61-operation REST API at `https://monitor.example.com/api` for triaging incidents, triggering check runs, managing maintenance windows, and syncing sites or scheduled tasks.
 
 For endpoint-by-endpoint request and response schemas, browse the generated [API reference](https://heptapod.watch/docs/reference/api/endpoints/) or try calls interactively in the [API explorer](https://heptapod.watch/docs/reference/api-explorer/). Every running instance also serves its live OpenAPI 3.1 schema at `GET /api/openapi.json` without authentication (each operation lists its required token abilities under `x-sanctum-abilities`).
 
@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
 
 Browser session cookies do not authenticate API requests.
 
-The same token also works for MCP clients at `https://monitor.example.com/api/mcp`, unless an Owner turned [AI connections](./ai-apps.md#turn-ai-connections-off) off. The client gets only the read tools that the token's abilities allow. **Settings → API tokens** also lists connected AI apps; their sign-in works only for MCP, not for the REST API.
+The same token also works for MCP clients at `https://monitor.example.com/api/mcp`, unless an Owner turned [AI connections](./ai-apps.md#turn-ai-connections-off) off. The client gets the tools that the token's abilities and your role allow, including tools that make changes. For a client that only reads, choose the **Read everything** starting point. Connected AI apps are listed under **Settings → AI apps**, not with your tokens. Their sign-in works only for MCP, not for the REST API.
 
 ### Create a token in the UI
 
@@ -59,11 +59,39 @@ The command rejects `*` and any ability the user's role cannot hold. CLI-created
 
 - **Abilities are independent:** Write abilities do not imply read abilities, and new tokens must list every ability explicitly (`*` is rejected).
 - **Role and client boundaries always apply:** A request succeeds only when both the token and the user's current role and client assignments permit it. A token limited to one client reaches only that client's sites.
-- **Role limits:** Members cannot receive `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `deploys:write`, `servers:read`, or `servers:snooze`. Members can receive `checks:snooze` and `incidents:note`.
+- **Role limits:** Members cannot receive `monitors:write`, `checks:write`, `checks:run`, `maintenance:write`, `clients:write`, `tags:write`, `deploys:write`, `servers:read`, or `servers:snooze`. Members can receive `checks:snooze` and `incidents:note`.
 - **Server abilities:** `servers:read` and `servers:snooze` require an Owner or Admin token with access to all clients (never a single-client token); see [Servers](./servers.md).
 - **Deploy abilities:** `deploys:read` lists a site's deploys and `deploys:write` reports them. Both exist only while experimental [deploys](./deploys.md) are enabled.
-- **High-impact writes:** `monitors:write` allows deleting sites and moving them between clients. `checks:write` also allows requesting runs and snoozing checks. `clients:write` includes archiving and restoring clients, which can pause or move sites.
+- **High-impact writes:** `monitors:write` allows deleting and pausing sites and moving them between clients. `checks:write` also allows requesting runs and snoozing checks. `clients:write` includes archiving and restoring clients, which can pause or move sites.
 - **Write-only secrets:** Secrets (such as health check secrets and secret request headers) are never returned to any token, including Owners. Responses show `null` for nullable secrets and `"********"` for required secrets. Omitting a secret or sending its mask on update preserves the stored value.
+
+- **Tags with a single-client token:** `POST /api/tags` must name at least one monitor of that client.
+
+## Change monitors, checks and notes
+
+### Pause and resume a monitor
+
+Both calls need `monitors:write`, and pausing closes the monitor's open incidents.
+
+```sh
+curl -X POST -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
+  -H "Accept: application/json" -H "Content-Type: application/json" \
+  -d '{"resume_at": "2027-01-11T08:00:00+01:00"}' \
+  https://monitor.example.com/api/monitors/12/pause
+```
+
+- **`resume_at`:** Optional. A future time with a time zone offset, at most 365 days ahead. Without it, the monitor stays paused until you resume it.
+- **Resume:** `POST /api/monitors/{monitor}/resume` takes no fields.
+- **Pause again:** Another pause replaces `resume_at`. Leaving it out removes the planned resume.
+- **State:** Monitors return `paused_at` and `resume_at` in UTC, or `null`.
+
+### Set a check interval
+
+Send `frequency_value` (1–60) and `frequency_unit` (`minute`, `hour` or `day`) together, for example `{"uptime_check_settings": {"frequency_value": 5, "frequency_unit": "minute"}}`. One without the other returns `422`.
+
+### Write an incident note without replacing one
+
+`PUT /api/internal/incidents/{incident}/note` replaces an existing note by default. Send `"replace": false` to keep it: the call then returns `409 note_exists`. With `incidents:read`, the response includes the existing note under `details`.
 
 ## Pagination, filtering, and untrusted text
 
@@ -111,13 +139,16 @@ Monitored websites and users control link text, URLs, error strings, DNS values,
 
 ## Idempotency
 
-Three write endpoints accept an optional `Idempotency-Key` header (1–128 visible ASCII characters) so retries do not create duplicate runs or windows:
+Six write endpoints accept an optional `Idempotency-Key` header (1–128 visible ASCII characters) so retries do not create duplicates:
 
 - `POST /api/checks/{check}/runs`
 - `POST /api/maintenance-periods`
 - `POST /api/monitors/{monitor}/start-maintenance`
+- `POST /api/monitors/{monitor}/cron-checks`
+- `POST /api/clients`
+- `POST /api/deploys`, while [deploys](./deploys.md) are enabled
 
-Repeating the same request with the same key within **24 hours** replays the original response. Reusing a key for a different endpoint, target, or request body returns `409 idempotency_conflict`.
+Repeating the same request with the same key within **24 hours** replays the original response with the header `Idempotency-Replayed: true`. Reusing a key for a different endpoint, target, or request body returns `409 idempotency_conflict`.
 
 ## Rate limits
 
@@ -134,15 +165,15 @@ The manual-run budget covers both `POST /api/checks/{check}/runs` and `POST /api
 
 ## Errors
 
-| Status | Shape / codes                                                                                                                     | Meaning                                                                                                                                       |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `401`  | `{"error": ...}`                                                                                                                  | Missing, expired, or invalid bearer token.                                                                                                    |
-| `403`  | `{"message": ...}`                                                                                                                | Token lacks the required ability or user role lacks permission.                                                                               |
-| `404`  | `{"message": ...}` / `not_found`                                                                                                  | Resource does not exist or is hidden from this token's client scope.                                                                          |
-| `409`  | `busy_try_again`, `cursor_stale`, `idempotency_conflict`, `no_dataset`, `unsupported`, `evidence_expired`, `baseline_unavailable` | State or concurrency conflict. `busy_try_again` includes `Retry-After` when a concurrent site, client, or access change holds the write lock. |
-| `410`  | `cursor_expired`, `evidence_expired`                                                                                              | Cursor exceeded 15 minutes or findings expired while paging.                                                                                  |
-| `422`  | `{"message", "errors"}` / `invalid_cursor`, `invalid_idempotency_key`, `invalid_baseline`, `unsupported_filter`                   | Validation error or invalid parameter combination.                                                                                            |
-| `429`  | `queue_admission_limited`, `manual_run_budget`                                                                                    | Rate limit or queue concurrency limit hit; wait `Retry-After` seconds.                                                                        |
+| Status | Shape / codes                                                                                                                                    | Meaning                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401`  | `{"error": ...}`                                                                                                                                 | Missing, expired, or invalid bearer token.                                                                                                    |
+| `403`  | `{"message": ...}`                                                                                                                               | Token lacks the required ability or user role lacks permission.                                                                               |
+| `404`  | `{"message": ...}` / `not_found`                                                                                                                 | Resource does not exist or is hidden from this token's client scope.                                                                          |
+| `409`  | `busy_try_again`, `cursor_stale`, `idempotency_conflict`, `note_exists`, `no_dataset`, `unsupported`, `evidence_expired`, `baseline_unavailable` | State or concurrency conflict. `busy_try_again` includes `Retry-After` when a concurrent site, client, or access change holds the write lock. |
+| `410`  | `cursor_expired`, `evidence_expired`                                                                                                             | Cursor exceeded 15 minutes or findings expired while paging.                                                                                  |
+| `422`  | `{"message", "errors"}` / `invalid_cursor`, `invalid_idempotency_key`, `invalid_baseline`, `unsupported_filter`                                  | Validation error or invalid parameter combination.                                                                                            |
+| `429`  | `queue_admission_limited`, `manual_run_budget`                                                                                                   | Rate limit or queue concurrency limit hit; wait `Retry-After` seconds.                                                                        |
 
 ## Oh Dear compatibility
 

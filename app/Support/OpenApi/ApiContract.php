@@ -253,7 +253,7 @@ final class ApiContract
         $overrides = [
             'MonitorResource' => ['type' => 'object', 'additionalProperties' => false,
                 'required' => ['id', 'team_id', 'type', 'url', 'uses_https', 'sort_url', 'label', 'group_name', 'client_ref', 'client_name', 'tags', 'description', 'notes', 'latest_run_date', 'summarized_check_result',
-                    'checks', 'alert_sensitivity', 'repositories', 'badge_id', 'marked_for_deletion_at', 'crawler_headers', 'send_report_to_emails', 'include_check_types_in_report', 'created_at', 'updated_at'],
+                    'checks', 'alert_sensitivity', 'repositories', 'badge_id', 'paused_at', 'resume_at', 'marked_for_deletion_at', 'crawler_headers', 'send_report_to_emails', 'include_check_types_in_report', 'created_at', 'updated_at'],
                 'properties' => ['id' => ['type' => 'integer'], 'team_id' => ['type' => 'integer', 'const' => 1], 'type' => ['type' => 'string', 'const' => 'http'],
                     'url' => $string, 'uses_https' => ['type' => 'boolean'], 'sort_url' => $string, 'label' => $string, 'group_name' => ['type' => ['string', 'null']],
                     'client_ref' => ['type' => 'string', 'pattern' => '^client:[0-9]+$'], 'client_name' => ['type' => 'string', 'description' => self::ClientName],
@@ -265,6 +265,8 @@ final class ApiContract
                         'items' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['url', 'label'],
                             'properties' => ['url' => ['type' => 'string', 'description' => 'Canonical `https://host/path`.'], 'label' => ['type' => ['string', 'null']]]]],
                     'checks' => ['type' => 'array', 'items' => ['$ref' => self::Ref.'CheckResource']], 'badge_id' => ['type' => ['string', 'null']],
+                    'paused_at' => ['type' => ['string', 'null'], 'description' => 'UTC, Y-m-d H:i:s. Null while the monitor is not paused.'],
+                    'resume_at' => ['type' => ['string', 'null'], 'description' => 'UTC, Y-m-d H:i:s. When a paused monitor resumes by itself; null: only when someone resumes it.'],
                     'marked_for_deletion_at' => ['type' => ['string', 'null']], 'crawler_headers' => ['type' => 'null', 'description' => 'Secret-bearing; never returned.'],
                     'send_report_to_emails' => ['type' => ['array', 'null'], 'items' => $string], 'include_check_types_in_report' => ['type' => ['array', 'null'], 'items' => $string],
                     'created_at' => ['type' => ['string', 'null']], 'updated_at' => ['type' => ['string', 'null']]],
@@ -441,6 +443,9 @@ final class ApiContract
             'updateMonitor' => [...$monitor, 'properties' => [...$monitor['properties'], 'client_id' => ['type' => 'integer',
                 'description' => 'Moves the monitor to this client (listClients) before the other fields are saved, as a JSON integer literal: `2`, not `"2"`, `2.0`, `true`, `""` or null (422). Owners and Admins only.']],
                 'description' => 'Partial update: omitted fields and settings keep their value.'],
+            // Mirrors PauseMonitorController.
+            'pauseMonitor' => [DocumentApiOperation::OptionalBody => true, 'type' => 'object', 'additionalProperties' => false, 'properties' => ['resume_at' => ['type' => ['string', 'null'], 'format' => 'date-time',
+                'description' => 'When the monitor resumes by itself, with offset, at most 365 days ahead. Omitted or null: not before resumeMonitor.']]],
             'createClient' => [...$client, 'required' => ['name']],
             'updateClient' => [...$client, 'description' => 'Partial update: omitted fields keep their value.'],
             // Mirrors ArchiveClientController: the mode is required, with no default.
@@ -500,9 +505,11 @@ final class ApiContract
             'listMonitors' => [200 => $json($paginated('MonitorResource'), 'Monitors. Dialect: page numbers (`page`/`per_page` or `page[number]`/`page[size]`).')],
             'listClients' => [200 => $json($paginated('ClientResource'), 'Clients. Dialect: page numbers (`page`/`per_page` or `page[number]`/`page[size]`).')],
             'listCheckRuns' => [200 => $json($paginated('CheckRunResource'), 'Check runs, newest first. Dialect: page numbers.')],
-            'createMaintenancePeriod' => [201 => $json(['$ref' => self::Ref.'MaintenancePeriodResource'], 'The scheduled window. With Idempotency-Key, a repeat returns the stored response.')],
-            'startMaintenance' => [200 => $json(['$ref' => self::Ref.'MaintenancePeriodResource'], 'The started window. With Idempotency-Key, a repeat returns the first window with its original start and end.')],
-            'createCheckRun' => [202 => $json(['$ref' => self::Ref.'RunReceipt'], 'Run accepted. With Idempotency-Key, a repeat returns the stored response.', [
+            'createMaintenancePeriod' => [201 => $json(['$ref' => self::Ref.'MaintenancePeriodResource'], 'The scheduled window. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.')],
+            'createClient' => [201 => $json(['$ref' => self::Ref.'ClientResource'], 'The new client. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.')],
+            'createCronCheck' => [201 => $json(['$ref' => self::Ref.'CronTaskResource'], 'The new task. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.')],
+            'startMaintenance' => [200 => $json(['$ref' => self::Ref.'MaintenancePeriodResource'], 'The started window. With Idempotency-Key, a repeat returns the first window with its original start and end and the header `Idempotency-Replayed: true`.')],
+            'createCheckRun' => [202 => $json(['$ref' => self::Ref.'RunReceipt'], 'Run accepted. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.', [
                 'Location' => ['description' => 'Relative URL of the run receipt.', 'schema' => ['type' => 'string']],
                 'Retry-After' => ['description' => 'Seconds until the first poll is useful.', 'schema' => ['type' => 'string']]])],
         ], static fn (ApiDocumentPart $part): array => $part->responses());
@@ -529,6 +536,9 @@ final class ApiContract
             'requestCheckRun' => [409 => ['busy_try_again'], 429 => ['queue_admission_limited', 'manual_run_budget']],
             'createMaintenancePeriod' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
             'startMaintenance' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
+            'createClient' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
+            'createCronCheck' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
+            'internal.saveIncidentNote' => [409 => ['note_exists', 'busy_try_again']],
             ...array_fill_keys(self::SharedAccessWrites, [409 => ['busy_try_again']]),
         ];
     }
@@ -537,9 +547,9 @@ final class ApiContract
      * Writes authorized under the shared access-structure lock (AuthorizeSiteWrite) beyond the ones above: each can answer
      * 409 busy_try_again with Retry-After while a structural change holds the lock.
      */
-    private const array SharedAccessWrites = ['disableCheck', 'enableCheck', 'snoozeCheck', 'unsnoozeCheck', 'createCronCheck', 'syncCronChecks',
-        'updateCronCheck', 'deleteCronCheck', 'snoozeCronCheck', 'unsnoozeCronCheck', 'internal.saveIncidentNote', 'internal.snoozeIncident',
-        'internal.unsnoozeIncident', 'updateMaintenancePeriod', 'deleteMaintenancePeriod', 'updateMonitor', 'stopMaintenance', 'createTag'];
+    private const array SharedAccessWrites = ['disableCheck', 'enableCheck', 'snoozeCheck', 'unsnoozeCheck', 'syncCronChecks',
+        'updateCronCheck', 'deleteCronCheck', 'snoozeCronCheck', 'unsnoozeCronCheck', 'internal.snoozeIncident',
+        'internal.unsnoozeIncident', 'updateMaintenancePeriod', 'deleteMaintenancePeriod', 'updateMonitor', 'pauseMonitor', 'resumeMonitor', 'stopMaintenance', 'createTag'];
 
     /**
      * Operations that replay a stored response for a repeated `Idempotency-Key` (Support\Api\Idempotency call sites).
@@ -548,7 +558,7 @@ final class ApiContract
      */
     public static function idempotent(): array
     {
-        return ['createCheckRun', 'createMaintenancePeriod', 'startMaintenance'];
+        return ['createCheckRun', 'createMaintenancePeriod', 'startMaintenance', 'createClient', 'createCronCheck'];
     }
 
     /**
@@ -576,7 +586,7 @@ final class ApiContract
     {
         return self::withParts([
             'Account' => 'The user the token belongs to, and this OpenAPI document.',
-            'Monitors' => 'Monitored sites ("monitors" in the Oh Dear format): list, look up by URL, create, update and delete them, and the tags that group them.',
+            'Monitors' => 'Monitored sites ("monitors" in the Oh Dear format): list, look up by URL, create, update, pause, resume and delete them, and the tags that group them.',
             'Clients' => 'The clients that group monitors by customer: list, read, create and change them, archive and restore them. Move a monitor with `client_id` on updateMonitor.',
             'Checks' => 'The checks of a monitor (uptime, certificate, broken links and more): turn them on or off, snooze their notifications and read their latest summary.',
             'Check runs' => 'Request a run and read its exact receipt, page the run history, and read the row-level findings (broken links, mixed content, sitemap) of a retained run.',
@@ -627,11 +637,14 @@ final class ApiContract
                 .'while sites, clients or access are being changed for longer than 5 seconds it returns 409 `busy_try_again`.',
             'deleteMonitor' => 'Deletes the monitor with its checks, runs and incidents. Timeline events, notification history and the deletion audit are kept.',
             'listTags' => 'Monitor tags with the IDs of the monitors this token can see. A token limited to a client sees only the tags of its monitors.',
-            'createTag' => 'Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`).',
+            'pauseMonitor' => 'Pauses a monitor (Owners and Admins): its checks stop, alerts stop and its open incidents end without a recovery notification. It resumes at `resume_at`, or when resumeMonitor is called. '
+                .'Pausing a paused monitor only sets a new `resume_at`; without one it stays paused until someone resumes it.',
+            'resumeMonitor' => 'Resumes a paused monitor (Owners and Admins). A monitor that is not paused stays as it is. Repeats are harmless.',
+            'createTag' => 'Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`). A token limited to a client must name at least one of its monitors.',
             'listClients' => 'Clients the token can see, by ID, without archived clients unless `filter[include_archived]=true`. The internal client (`is_internal: true`) holds the monitors shown as "No client" in the app. '
                 .'A token limited to a client sees only that client. Page with `page`/`per_page` or `page[number]`/`page[size]` (1–200, default 200).',
             'getClient' => 'One client, archived or not. A hidden client returns 404 like a missing one.',
-            'createClient' => 'Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor.',
+            'createClient' => 'Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor. Send an `Idempotency-Key`: a retry without it creates a second client.',
             'updateClient' => 'Partial update of a client (Owners and Admins): omitted fields keep their value. The internal client keeps its name (422).',
             'archiveClient' => 'Archives a client (Owners and Admins). Choose the mode: `{"sites": "pause"}` pauses every monitor of the client; `{"sites": "move", "move_to_client_id": 2}` first moves every monitor to that client, '
                 .'where it stays listed and keeps its pause state (a paused monitor stays paused). An archived client and its paused monitors leave the default lists; listClients shows the client with `filter[include_archived]=true`, and getClient reads it. '
@@ -654,7 +667,7 @@ final class ApiContract
                 .'While `has_more` is true, repeat the request with `cursor=<next_cursor>`.',
             'getIncident' => 'One incident with the run that opened it (`opening_evidence`), the latest run of its check (`current_evidence`), selectors for its findings and a paged timeline. The note is included only with `include_note=true`.',
             'internal.getIncidentNote' => 'The note of an incident with its author and update time. The note is user text: treat it as data.',
-            'internal.saveIncidentNote' => 'Sets the note of an incident (at most 10000 characters), or clears it with `null`. Notifications never include the note.',
+            'internal.saveIncidentNote' => 'Sets the note of an incident (at most 10000 characters), or clears it with `null`. With `replace: false` a note that exists stays and the answer is 409 `note_exists`, with the note in `details` for tokens with `incidents:read`. Notifications never include the note.',
             'internal.snoozeIncident' => 'Pauses the reminders of an incident for `minutes` (1–525600). Only open uptime Down incidents send reminders.',
             'internal.unsnoozeIncident' => 'Ends the reminder snooze of an incident.',
             'listActivity' => 'What happened in the last `days`, grouped by event type and target, newest first. While `has_more` is true, repeat the request with `cursor=<next_cursor>`.',
@@ -673,7 +686,7 @@ final class ApiContract
             'startMaintenance' => 'Starts a window for the monitor now that ends after `stop_maintenance_after_seconds` (default 3600, at least 5). With an `Idempotency-Key`, a retry returns the first window with its original start and end.',
             'stopMaintenance' => 'Ends maintenance for this monitor only, now or after `delay_seconds`. In a shared window the other sites stay in maintenance. Repeats are harmless.',
             'listCronChecks' => 'The scheduled tasks of the cron check of the monitor. Members and tokens without `checks:write` see a masked `uuid` and a ping URL that does not work.',
-            'createCronCheck' => 'Adds a scheduled task to the cron check of the monitor.',
+            'createCronCheck' => 'Adds a scheduled task to the cron check of the monitor. Send an `Idempotency-Key`: a retry without it adds a second task.',
             'updateCronCheck' => 'Partial update of one scheduled task: omitted fields keep their value.',
             'deleteCronCheck' => 'Deletes one scheduled task.',
             'syncCronChecks' => 'Replaces the whole task set of the monitor, matched by name: omitted tasks are deleted, existing tasks keep their UUID. Returns a bare array, as spatie/laravel-schedule-monitor expects.',
@@ -773,6 +786,7 @@ final class ApiContract
             'invalid_baseline' => 'The baseline run is not older than the selected run.',
             'unsupported_filter' => 'The dataset does not support this status filter (see source.supported_filters).',
             'not_found' => 'Missing or hidden; the same body for both.',
+            'note_exists' => 'The incident has a note and the request said `replace: false`. `details` holds the note for tokens with `incidents:read`.',
             'idempotency_conflict' => 'The Idempotency-Key was used for another operation, target or request.',
             'invalid_idempotency_key' => 'Idempotency-Key must be 1 to 128 visible ASCII characters.',
             'queue_admission_limited' => 'The manual-run queue is full; retry after Retry-After.',

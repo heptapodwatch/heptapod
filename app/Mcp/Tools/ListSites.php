@@ -42,7 +42,7 @@ final class ListSites extends ApiTool
             $enabled = array_filter($checks, static fn (array $check): bool => $check['enabled']);
 
             return ['id' => $site['id'], 'url' => $site['url'], 'name' => $site['label'], 'client' => $site['client_ref'], 'client_name' => $site['client_name'], 'tags' => $site['tags'],
-                'result' => $site['summarized_check_result'], 'enabled_checks' => count($enabled),
+                'result' => $site['summarized_check_result'], 'paused' => $site['paused_at'] !== null, 'enabled_checks' => count($enabled),
                 'not_fine' => array_values(array_map(static fn (array $check): array => ['check_id' => $check['id'], 'type' => $check['type'], 'result' => $check['display_result']],
                     array_filter($enabled, static fn (array $check): bool => $check['display_result'] !== CheckResult::Succeeded->value)))];
         });

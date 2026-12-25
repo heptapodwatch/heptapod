@@ -21,6 +21,7 @@ use Heptapod\Models\SiteRepository;
 use Heptapod\Models\User;
 use Heptapod\Queries\DeployReader;
 use Heptapod\Settings\InstanceSettings;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
@@ -41,6 +42,14 @@ final class MonitorResource extends JsonResource
         private readonly ?array $servers = null, private readonly ?array $deploys = null)
     {
         parent::__construct($resource);
+    }
+
+    /** One monitor with everything the resource shows. */
+    public static function of(Site $site): self
+    {
+        return new self($site->load(['checks' => static function (Relation $checks): void {
+            $checks->getQuery()->getQuery()->orderBy('id');
+        }, 'checks.snoozes', 'tags', 'client', 'repositories']));
     }
 
     /**
@@ -142,7 +151,7 @@ final class MonitorResource extends JsonResource
                 'reminders' => $sensitivity->reminders->value, 'inherited' => $sensitivity->inherited],
             'repositories' => $site->repositories->map(static fn (SiteRepository $repository): array => ['url' => $repository->url, 'label' => $repository->label])->values()->all(),
             'checks' => $checks->map(fn (Check $check): array => new CheckResource($check, $responseTimes, $this->freshness)->resolve($request))->all(),
-            'badge_id' => $site->badge_id, 'marked_for_deletion_at' => $site->marked_for_deletion_at?->utc()->format('Y-m-d H:i:s'),
+            'badge_id' => $site->badge_id, 'paused_at' => $site->paused_at?->utc()->format('Y-m-d H:i:s'), 'resume_at' => $site->resume_at?->utc()->format('Y-m-d H:i:s'), 'marked_for_deletion_at' => $site->marked_for_deletion_at?->utc()->format('Y-m-d H:i:s'),
             'crawler_headers' => null, 'send_report_to_emails' => $site->send_report_to_emails, 'include_check_types_in_report' => $site->include_check_types_in_report,
             'created_at' => $site->created_at?->utc()->format('Y-m-d H:i:s'), 'updated_at' => $site->updated_at?->utc()->format('Y-m-d H:i:s')];
         $server = ($this->servers ?? self::servers($request, collect([$site])))[$site->id] ?? null;

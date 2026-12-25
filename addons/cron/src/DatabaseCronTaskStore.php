@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 
 final readonly class DatabaseCronTaskStore implements CronTaskStore
 {
-    public function __construct(private Actions\CreateCronTask $create, private Actions\UpdateCronTask $update, private Actions\DeleteCronTask $delete, private Actions\SyncCronTasks $sync) {}
+    public function __construct(private Actions\CreateCronTask $create, private Actions\UpdateCronTask $update, private Actions\DeleteCronTask $delete, private Actions\SyncCronTasks $sync, private CronDefinitions $definitions) {}
 
     public function find(int $id): CronTaskData
     {
@@ -33,6 +33,11 @@ final readonly class DatabaseCronTaskStore implements CronTaskStore
         $query->getQuery()->whereIn('check_id', $checkIds)->orderBy('id');
 
         return array_values($query->get()->map(fn (CronCheck $task): CronTaskData => $this->data($task))->all());
+    }
+
+    public function definition(array $values): array
+    {
+        return array_replace(array_fill_keys(array_keys(CronDefinitions::schema()->fields), null), $this->definitions->validate($values));
     }
 
     public function create(int $checkId, array $values): CronTaskData

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Mcp\Tools;
 
 use Heptapod\Contracts\Mcp\ApiTool;
+use Heptapod\Mcp\SiteAnswer;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -44,11 +45,11 @@ final class GetSite extends ApiTool
         /** @var list<array<string, mixed>> $checks */
         $checks = $body['checks'];
         $site = self::only($body, ['id', 'url', 'label', 'group_name', 'client_ref', 'client_name', 'tags', 'summarized_check_result', 'latest_run_date',
-            'alert_sensitivity', 'repositories', 'server', 'last_deploy', 'deploys_30d', 'created_at', ...($arguments['include_notes'] === true ? ['description', 'notes'] : [])]);
+            'paused_at', 'resume_at', 'alert_sensitivity', 'repositories', 'server', 'last_deploy', 'deploys_30d', 'created_at', ...($arguments['include_notes'] === true ? ['description', 'notes'] : [])]);
 
         return [...$site, 'checks' => array_map(static fn (array $check): array => ['id' => $check['id'], 'type' => $check['type'], 'enabled' => $check['enabled'],
             'result' => $check['display_result'], 'last_run_at' => $check['latest_run_ended_at'], 'summary_untrusted' => $check['summary'],
             'snoozed_until' => Arr::get($check, 'active_snooze.ends_at'),
-            ...($arguments['include_settings'] === true ? ['settings' => Arr::get($check, 'settings.'.Arr::string($check, 'type').'_check_settings')] : [])], $checks)];
+            ...($arguments['include_settings'] === true ? ['settings' => SiteAnswer::settings($check)] : [])], $checks)];
     }
 }

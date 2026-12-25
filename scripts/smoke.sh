@@ -50,7 +50,7 @@ incident_page=$(jq -r 'if .incident then "/sites/\(.incident.site_id)/checks/\(.
 
 pages=(/status '/search?q=demo' /clients /clients/create /maintenance /incidents /sites /sites/create
     /system /system/runs /system/updates /settings/instance /settings/email
-    /settings/profile /settings/security /settings/members /settings/api-tokens /settings/alerts)
+    /settings/profile /settings/security /settings/members /settings/api-tokens /settings/ai-apps /settings/alerts)
 not_applicable=()
 if [ -n "$client" ]; then
     pages+=("/clients/$client" "/clients/$client/notifications" "/clients/$client/settings")

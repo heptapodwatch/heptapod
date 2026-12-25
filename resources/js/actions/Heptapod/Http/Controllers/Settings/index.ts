@@ -1,6 +1,7 @@
 import ProfileController from './ProfileController'
 import SecurityController from './SecurityController'
 import ApiTokensController from './ApiTokensController'
+import AiAppsController from './AiAppsController'
 import AlertsController from './AlertsController'
 import MembersController from './MembersController'
 import InvitationResendController from './InvitationResendController'
@@ -10,7 +11,6 @@ import PlanOhDearImportController from './PlanOhDearImportController'
 import StartOhDearImportController from './StartOhDearImportController'
 import RetryOhDearImportController from './RetryOhDearImportController'
 import InstanceController from './InstanceController'
-import EndAiConnectionController from './EndAiConnectionController'
 import CanaryMailSecretController from './CanaryMailSecretController'
 import EmailController from './EmailController'
 import EmailPreviewController from './EmailPreviewController'
@@ -24,6 +24,7 @@ const Settings = {
     ProfileController: Object.assign(ProfileController, ProfileController),
     SecurityController: Object.assign(SecurityController, SecurityController),
     ApiTokensController: Object.assign(ApiTokensController, ApiTokensController),
+    AiAppsController: Object.assign(AiAppsController, AiAppsController),
     AlertsController: Object.assign(AlertsController, AlertsController),
     MembersController: Object.assign(MembersController, MembersController),
     InvitationResendController: Object.assign(InvitationResendController, InvitationResendController),
@@ -33,7 +34,6 @@ const Settings = {
     StartOhDearImportController: Object.assign(StartOhDearImportController, StartOhDearImportController),
     RetryOhDearImportController: Object.assign(RetryOhDearImportController, RetryOhDearImportController),
     InstanceController: Object.assign(InstanceController, InstanceController),
-    EndAiConnectionController: Object.assign(EndAiConnectionController, EndAiConnectionController),
     CanaryMailSecretController: Object.assign(CanaryMailSecretController, CanaryMailSecretController),
     EmailController: Object.assign(EmailController, EmailController),
     EmailPreviewController: Object.assign(EmailPreviewController, EmailPreviewController),

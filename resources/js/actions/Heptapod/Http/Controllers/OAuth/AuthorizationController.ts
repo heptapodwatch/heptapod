@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 export const show = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 show.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ show.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 show.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ show.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 show.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ show.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 const showForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -55,7 +55,7 @@ const showForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 showForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -65,7 +65,7 @@ showForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::show
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:36
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:40
 * @route '/oauth/authorize'
 */
 showForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -82,7 +82,7 @@ show.form = showForm
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::store
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:73
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:79
 * @route '/oauth/authorize'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -97,7 +97,7 @@ store.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::store
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:73
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:79
 * @route '/oauth/authorize'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -106,7 +106,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::store
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:73
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:79
 * @route '/oauth/authorize'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -116,7 +116,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::store
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:73
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:79
 * @route '/oauth/authorize'
 */
 const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -126,7 +126,7 @@ const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::store
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:73
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:79
 * @route '/oauth/authorize'
 */
 storeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -138,7 +138,7 @@ store.form = storeForm
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::destroy
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:85
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:97
 * @route '/oauth/authorize'
 */
 export const destroy = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -153,7 +153,7 @@ destroy.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::destroy
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:85
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:97
 * @route '/oauth/authorize'
 */
 destroy.url = (options?: RouteQueryOptions) => {
@@ -162,7 +162,7 @@ destroy.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::destroy
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:85
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:97
 * @route '/oauth/authorize'
 */
 destroy.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -172,7 +172,7 @@ destroy.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::destroy
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:85
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:97
 * @route '/oauth/authorize'
 */
 const destroyForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -187,7 +187,7 @@ const destroyForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> =
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\AuthorizationController::destroy
-* @see app/Http/Controllers/OAuth/AuthorizationController.php:85
+* @see app/Http/Controllers/OAuth/AuthorizationController.php:97
 * @route '/oauth/authorize'
 */
 destroyForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

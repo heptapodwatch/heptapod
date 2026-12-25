@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\Group;
-use Heptapod\Actions\AuthorizeSiteWrite;
 use Heptapod\Actions\StartMaintenance;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Resources\OhDear\MaintenancePeriodResource;
@@ -21,7 +20,7 @@ use Illuminate\Support\Facades\Validator;
 #[Group('Maintenance')]
 final class StartMaintenanceController extends Controller
 {
-    public function __invoke(#[CurrentUser] User $user, Request $request, Site $monitor, StartMaintenance $start, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
+    public function __invoke(#[CurrentUser] User $user, Request $request, Site $monitor, StartMaintenance $start, Idempotency $idempotency): JsonResponse
     {
         Gate::authorize('update', $monitor);
         /** @var array{stop_maintenance_after_seconds?: int, name?: string|null} $data */
@@ -32,10 +31,9 @@ final class StartMaintenanceController extends Controller
 
         $effective = ['name' => $data['name'] ?? null, 'stop_maintenance_after_seconds' => $data['stop_maintenance_after_seconds'] ?? 3600];
 
-        // A replay returns the first window with its original start and end, not a window relative to the retry. The site lock
-        // comes first, before the idempotency record (it names the user), and a replay is authorized too.
-        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'maintenance.start', 'site:'.$monitor->id, $effective,
+        // A replay returns the first window with its original start and end, not a window relative to the retry.
+        return $idempotency->run($user, $request, 'maintenance.start', $monitor, $effective,
             static fn (): JsonResponse => new MaintenancePeriodResource($start($monitor, $effective['name'], $effective['stop_maintenance_after_seconds']))
-                ->response()->setStatusCode(200)), $monitor);
+                ->response()->setStatusCode(200));
     }
 }

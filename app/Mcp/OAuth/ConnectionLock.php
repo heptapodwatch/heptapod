@@ -24,6 +24,18 @@ final class ConnectionLock
             ->select('access.oauth_connection_id')->where('refresh.id', $refreshTokenId));
     }
 
+    /**
+     * Locks those of the connections that nothing holds right now, so none is being issued tokens.
+     *
+     * @param  array<array-key, mixed>  $ids
+     * @return list<int>
+     */
+    public static function ofUnused(array $ids): array
+    {
+        /** @var list<int> */
+        return DB::table('oauth_connections')->whereIn('id', $ids)->orderBy('id')->lock('FOR UPDATE SKIP LOCKED')->pluck('id')->all();
+    }
+
     private static function lock(Builder $connectionId): void
     {
         DB::table('oauth_connections')->whereIn('id', $connectionId)->lockForUpdate()->first(['id']);

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Heptapod\Support\Api;
 
+use Heptapod\Actions\AuthorizeSiteWrite;
 use Heptapod\Events\Notifications\NotificationLocks;
+use Heptapod\Models\Check;
+use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,11 +19,16 @@ use Laravel\Sanctum\PersonalAccessToken;
  * transaction, so a refused or failed request leaves no record and a concurrent same-key request waits
  * on the unique index and then replays the committed response.
  */
-final class Idempotency
+final readonly class Idempotency
 {
+    /** On an answer that was stored by an earlier request with the same key: this request changed nothing. */
+    public const string ReplayedHeader = 'Idempotency-Replayed';
+
     private const int RetentionHours = 24;
 
     private const int PruneChunk = 1000;
+
+    public function __construct(private AuthorizeSiteWrite $authorize) {}
 
     /** Deletes expired records in short index-backed chunks so the prune never holds long locks. */
     public function pruneExpired(): int
@@ -36,20 +44,36 @@ final class Idempotency
     }
 
     /**
-     * @param  array<string, mixed>  $canonicalRequest  validated effective parameters, never raw input or secrets
-     * @param  \Closure(): JsonResponse  $perform  authorization must already have passed for this caller
+     * The one way to write with an optional key, in this order: the caller has validated the request and gives its
+     * canonical form; the write is authorized under the access-structure lock (AuthorizeSiteWrite: 'update' on the subject,
+     * or the Owner or Admin role without one), a replay too; then the stored answer replays or $perform runs. The lock
+     * comes before the record, which names the user.
+     *
+     * @param  array<string, mixed>  $canonicalRequest  every effective parameter in a fixed order, null when not given; never raw input or secrets
+     * @param  \Closure(): JsonResponse  $perform
      */
-    public function run(Request $request, string $operation, string $target, array $canonicalRequest, \Closure $perform): JsonResponse
+    public function run(User $user, Request $request, string $operation, Site|Check|null $subject, array $canonicalRequest, \Closure $perform): JsonResponse
     {
         $key = $request->header('Idempotency-Key');
-        if ($key === null) {
-            return NotificationLocks::transaction($perform);
-        }
-        if (preg_match('/^[\x21-\x7E]{1,128}$/', $key) !== 1) {
+        if ($key !== null && preg_match('/^[\x21-\x7E]{1,128}$/D', $key) !== 1) {
             throw new ApiProblem('invalid_idempotency_key', 422, ['rule' => '1 to 128 visible ASCII characters']);
         }
-        $user = $request->user();
-        abort_unless($user instanceof User, 401);
+        $target = match (true) {
+            $subject instanceof Site => 'site:'.$subject->id,
+            $subject instanceof Check => 'check:'.$subject->id,
+            default => 'instance',
+        };
+        $write = fn (): JsonResponse => $key === null ? $perform() : $this->once($user, $key, $operation, $target, $canonicalRequest, $perform);
+
+        return $subject === null ? $this->authorize->asManager($user, $write) : ($this->authorize)($user, 'update', $write, $subject);
+    }
+
+    /**
+     * @param  array<string, mixed>  $canonicalRequest
+     * @param  \Closure(): JsonResponse  $perform
+     */
+    private function once(User $user, string $key, string $operation, string $target, array $canonicalRequest, \Closure $perform): JsonResponse
+    {
         $token = $user->currentAccessToken();
         abort_unless($token instanceof PersonalAccessToken, 401); // @phpstan-ignore function.alreadyNarrowedType, instanceof.alwaysTrue
         $principal = ['user_id' => $user->id, 'token_id' => $token->id, 'key_hash' => hash('sha256', $key)];
@@ -74,7 +98,7 @@ final class Idempotency
                 /** @var array<string, string> $headers */
                 $headers = json_decode($record->response_headers ?? throw new \LogicException('Stored response headers missing.'), true, flags: JSON_THROW_ON_ERROR);
 
-                return response()->json($body, $record->response_status, $headers);
+                return response()->json($body, $record->response_status, [...$headers, self::ReplayedHeader => 'true']);
             }
             $response = $perform();
             $headers = array_filter(['Location' => $response->headers->get('Location'), 'Retry-After' => $response->headers->get('Retry-After')],

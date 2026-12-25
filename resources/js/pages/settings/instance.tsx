@@ -1,5 +1,4 @@
 import { AbsoluteTime } from '@/components/absolute-time';
-import { AiConnectionsList } from '@/components/ai-connections-list';
 import { SectionHeading } from '@/components/section-heading';
 import {
     FormSection,
@@ -149,9 +148,9 @@ function CanaryMailSecret({
 
 export default function Instance({
     instancePage,
-    connections,
-    connections_pagination,
-}: Heptapod.Data.Ui.InstancePageData) {
+}: {
+    instancePage: Heptapod.Data.Ui.InstanceSettingsData;
+}) {
     const { t } = useTranslation();
     const { number } = useFormat();
     const featureToggles = (page: Heptapod.Data.Ui.InstanceSettingsData) =>
@@ -165,7 +164,6 @@ export default function Instance({
         name: instancePage.name,
         timezone: instancePage.timezone,
         features: featureToggles(instancePage),
-        ai_connections: instancePage.ai_connections,
         canary_mail_address: instancePage.canary_mail_address ?? '',
     });
 
@@ -199,14 +197,7 @@ export default function Instance({
                     // and a hidden toggle (the environment's hard off) is never changed.
                     const loaded = featureToggles(instancePage);
                     form.transform(
-                        ({
-                            features,
-                            ai_connections,
-                            canary_mail_address,
-                            ...data
-                        }) => {
-                            if (ai_connections !== instancePage.ai_connections)
-                                Object.assign(data, { ai_connections });
+                        ({ features, canary_mail_address, ...data }) => {
                             // The canary address is sent only while mail delivery shows its section.
                             if (instancePage.canary_mail_endpoint !== null) {
                                 Object.assign(data, { canary_mail_address });
@@ -233,7 +224,6 @@ export default function Instance({
                                 name: page.name,
                                 timezone: page.timezone,
                                 features: featureToggles(page),
-                                ai_connections: page.ai_connections,
                                 canary_mail_address:
                                     page.canary_mail_address ?? '',
                             };
@@ -329,26 +319,6 @@ export default function Instance({
                             </div>
                         </div>
                     </div>
-                </FormSection>
-                <FormSection
-                    title={t('instance.ai_connections.title')}
-                    description={t('instance.ai_connections.description')}
-                >
-                    <CheckboxField
-                        checked={form.data.ai_connections}
-                        disabled={form.processing}
-                        onCheckedChange={(checked) =>
-                            form.setData('ai_connections', checked === true)
-                        }
-                        description={t('instance.ai_connections.consequence')}
-                    >
-                        {t('instance.ai_connections.label')}
-                    </CheckboxField>
-                    <AiConnectionsList
-                        connections={connections}
-                        pagination={connections_pagination}
-                        enabled={instancePage.ai_connections}
-                    />
                 </FormSection>
                 {instancePage.feature_toggles.length > 0 && (
                     <FormSection

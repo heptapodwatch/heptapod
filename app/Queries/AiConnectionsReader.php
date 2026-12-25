@@ -11,20 +11,26 @@ use Heptapod\Enums\Capability;
 use Heptapod\Models\Client;
 use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\User;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
-/** Every AI connection of the team, newest first. For Owners only: the caller's route holds manage-instance. */
+/** AI connections, most recently used first and never used ones last. */
 final readonly class AiConnectionsReader
 {
     public function __construct(private ListPaging $paging, private ResolveClientAvatar $avatar) {}
 
-    /** @return LengthAwarePaginator<int, AiConnectionData> */
-    public function read(): LengthAwarePaginator
+    /**
+     * @param  User|null  $user  whose; null is everyone's, for Owners only
+     * @return LengthAwarePaginator<int, AiConnectionData>
+     */
+    public function read(?User $user): LengthAwarePaginator
     {
         $query = OAuthConnection::query()->with(['token', 'user.roles', 'user.clients:id']);
-        $query->getQuery()->orderByDesc('id');
+        $query->getQuery()->select('oauth_connections.*')->join('personal_access_tokens', 'personal_access_tokens.id', '=', 'oauth_connections.personal_access_token_id')
+            ->when($user instanceof User, static fn (QueryBuilder $own): QueryBuilder => $own->where('oauth_connections.user_id', $user?->id))
+            ->orderByRaw('personal_access_tokens.last_used_at DESC NULLS LAST')->orderByDesc('oauth_connections.id');
         /** @var LengthAwarePaginator<int, OAuthConnection> $page */
-        $page = $this->paging->paginate($query, 'ai_connections');
+        $page = $this->paging->paginate($query, 'ai_connections', 'page');
         $reach = [];
         foreach ($page->items() as $connection) {
             $reach[$connection->id] = $this->reach($connection);

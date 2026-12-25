@@ -639,7 +639,7 @@ listMaintenancePeriods.form = listMaintenancePeriodsForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\StartMaintenanceController::__invoke
-* @see app/Http/Controllers/Api/StartMaintenanceController.php:24
+* @see app/Http/Controllers/Api/StartMaintenanceController.php:23
 * @route '/api/monitors/{monitor}/start-maintenance'
 */
 export const startMaintenance = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -654,7 +654,7 @@ startMaintenance.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\StartMaintenanceController::__invoke
-* @see app/Http/Controllers/Api/StartMaintenanceController.php:24
+* @see app/Http/Controllers/Api/StartMaintenanceController.php:23
 * @route '/api/monitors/{monitor}/start-maintenance'
 */
 startMaintenance.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -687,7 +687,7 @@ startMaintenance.url = (args: { monitor: number | { id: number } } | [monitor: n
 
 /**
 * @see \Heptapod\Http\Controllers\Api\StartMaintenanceController::__invoke
-* @see app/Http/Controllers/Api/StartMaintenanceController.php:24
+* @see app/Http/Controllers/Api/StartMaintenanceController.php:23
 * @route '/api/monitors/{monitor}/start-maintenance'
 */
 startMaintenance.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -697,7 +697,7 @@ startMaintenance.post = (args: { monitor: number | { id: number } } | [monitor: 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\StartMaintenanceController::__invoke
-* @see app/Http/Controllers/Api/StartMaintenanceController.php:24
+* @see app/Http/Controllers/Api/StartMaintenanceController.php:23
 * @route '/api/monitors/{monitor}/start-maintenance'
 */
 const startMaintenanceForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -707,7 +707,7 @@ const startMaintenanceForm = (args: { monitor: number | { id: number } } | [moni
 
 /**
 * @see \Heptapod\Http\Controllers\Api\StartMaintenanceController::__invoke
-* @see app/Http/Controllers/Api/StartMaintenanceController.php:24
+* @see app/Http/Controllers/Api/StartMaintenanceController.php:23
 * @route '/api/monitors/{monitor}/start-maintenance'
 */
 startMaintenanceForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -855,7 +855,7 @@ createMaintenancePeriod.form = createMaintenancePeriodForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::updateMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 export const updateMaintenancePeriod = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -870,7 +870,7 @@ updateMaintenancePeriod.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::updateMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 updateMaintenancePeriod.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -897,7 +897,7 @@ updateMaintenancePeriod.url = (args: { maintenancePeriod: string | number } | [m
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::updateMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 updateMaintenancePeriod.put = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -907,7 +907,7 @@ updateMaintenancePeriod.put = (args: { maintenancePeriod: string | number } | [m
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::updateMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 const updateMaintenancePeriodForm = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -922,7 +922,7 @@ const updateMaintenancePeriodForm = (args: { maintenancePeriod: string | number 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::updateMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 updateMaintenancePeriodForm.put = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -939,7 +939,7 @@ updateMaintenancePeriod.form = updateMaintenancePeriodForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::deleteMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 export const deleteMaintenancePeriod = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -954,7 +954,7 @@ deleteMaintenancePeriod.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::deleteMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 deleteMaintenancePeriod.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -981,7 +981,7 @@ deleteMaintenancePeriod.url = (args: { maintenancePeriod: string | number } | [m
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::deleteMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 deleteMaintenancePeriod.delete = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -991,7 +991,7 @@ deleteMaintenancePeriod.delete = (args: { maintenancePeriod: string | number } |
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::deleteMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 const deleteMaintenancePeriodForm = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1006,7 +1006,7 @@ const deleteMaintenancePeriodForm = (args: { maintenancePeriod: string | number 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::deleteMaintenancePeriod
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 deleteMaintenancePeriodForm.delete = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1023,7 +1023,7 @@ deleteMaintenancePeriod.form = deleteMaintenancePeriodForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 export const listDeploys = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1038,7 +1038,7 @@ listDeploys.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 listDeploys.url = (options?: RouteQueryOptions) => {
@@ -1047,7 +1047,7 @@ listDeploys.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 listDeploys.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1057,7 +1057,7 @@ listDeploys.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 listDeploys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1067,7 +1067,7 @@ listDeploys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 const listDeploysForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1077,7 +1077,7 @@ const listDeploysForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 listDeploysForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1087,7 +1087,7 @@ listDeploysForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::listDeploys
-* @see app/Http/Controllers/Api/DeployController.php:28
+* @see app/Http/Controllers/Api/DeployController.php:27
 * @route '/api/deploys'
 */
 listDeploysForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1104,7 +1104,7 @@ listDeploys.form = listDeploysForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
-* @see app/Http/Controllers/Api/DeployController.php:40
+* @see app/Http/Controllers/Api/DeployController.php:39
 * @route '/api/deploys'
 */
 export const startDeploy = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1119,7 +1119,7 @@ startDeploy.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
-* @see app/Http/Controllers/Api/DeployController.php:40
+* @see app/Http/Controllers/Api/DeployController.php:39
 * @route '/api/deploys'
 */
 startDeploy.url = (options?: RouteQueryOptions) => {
@@ -1128,7 +1128,7 @@ startDeploy.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
-* @see app/Http/Controllers/Api/DeployController.php:40
+* @see app/Http/Controllers/Api/DeployController.php:39
 * @route '/api/deploys'
 */
 startDeploy.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1138,7 +1138,7 @@ startDeploy.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
-* @see app/Http/Controllers/Api/DeployController.php:40
+* @see app/Http/Controllers/Api/DeployController.php:39
 * @route '/api/deploys'
 */
 const startDeployForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1148,7 +1148,7 @@ const startDeployForm = (options?: RouteQueryOptions): RouteFormDefinition<'post
 
 /**
 * @see \Heptapod\Http\Controllers\Api\DeployController::startDeploy
-* @see app/Http/Controllers/Api/DeployController.php:40
+* @see app/Http/Controllers/Api/DeployController.php:39
 * @route '/api/deploys'
 */
 startDeployForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1296,7 +1296,7 @@ finishDeploy.form = finishDeployForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 export const listCronChecks = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1311,7 +1311,7 @@ listCronChecks.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 listCronChecks.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -1344,7 +1344,7 @@ listCronChecks.url = (args: { monitor: number | { id: number } } | [monitor: num
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 listCronChecks.get = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1354,7 +1354,7 @@ listCronChecks.get = (args: { monitor: number | { id: number } } | [monitor: num
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 listCronChecks.head = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1364,7 +1364,7 @@ listCronChecks.head = (args: { monitor: number | { id: number } } | [monitor: nu
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 const listCronChecksForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1374,7 +1374,7 @@ const listCronChecksForm = (args: { monitor: number | { id: number } } | [monito
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 listCronChecksForm.get = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1384,7 +1384,7 @@ listCronChecksForm.get = (args: { monitor: number | { id: number } } | [monitor:
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::listCronChecks
-* @see app/Http/Controllers/Api/CronTaskController.php:29
+* @see app/Http/Controllers/Api/CronTaskController.php:30
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 listCronChecksForm.head = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -1401,7 +1401,7 @@ listCronChecks.form = listCronChecksForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::createCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:36
+* @see app/Http/Controllers/Api/CronTaskController.php:37
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 export const createCronCheck = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1416,7 +1416,7 @@ createCronCheck.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::createCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:36
+* @see app/Http/Controllers/Api/CronTaskController.php:37
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 createCronCheck.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -1449,7 +1449,7 @@ createCronCheck.url = (args: { monitor: number | { id: number } } | [monitor: nu
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::createCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:36
+* @see app/Http/Controllers/Api/CronTaskController.php:37
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 createCronCheck.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1459,7 +1459,7 @@ createCronCheck.post = (args: { monitor: number | { id: number } } | [monitor: n
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::createCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:36
+* @see app/Http/Controllers/Api/CronTaskController.php:37
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 const createCronCheckForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1469,7 +1469,7 @@ const createCronCheckForm = (args: { monitor: number | { id: number } } | [monit
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::createCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:36
+* @see app/Http/Controllers/Api/CronTaskController.php:37
 * @route '/api/monitors/{monitor}/cron-checks'
 */
 createCronCheckForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1561,7 +1561,7 @@ syncCronChecks.form = syncCronChecksForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::updateCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:46
+* @see app/Http/Controllers/Api/CronTaskController.php:48
 * @route '/api/cron-checks/{cronTask}'
 */
 export const updateCronCheck = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -1576,7 +1576,7 @@ updateCronCheck.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::updateCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:46
+* @see app/Http/Controllers/Api/CronTaskController.php:48
 * @route '/api/cron-checks/{cronTask}'
 */
 updateCronCheck.url = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1603,7 +1603,7 @@ updateCronCheck.url = (args: { cronTask: string | number } | [cronTask: string |
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::updateCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:46
+* @see app/Http/Controllers/Api/CronTaskController.php:48
 * @route '/api/cron-checks/{cronTask}'
 */
 updateCronCheck.put = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -1613,7 +1613,7 @@ updateCronCheck.put = (args: { cronTask: string | number } | [cronTask: string |
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::updateCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:46
+* @see app/Http/Controllers/Api/CronTaskController.php:48
 * @route '/api/cron-checks/{cronTask}'
 */
 const updateCronCheckForm = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1628,7 +1628,7 @@ const updateCronCheckForm = (args: { cronTask: string | number } | [cronTask: st
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::updateCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:46
+* @see app/Http/Controllers/Api/CronTaskController.php:48
 * @route '/api/cron-checks/{cronTask}'
 */
 updateCronCheckForm.put = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1645,7 +1645,7 @@ updateCronCheck.form = updateCronCheckForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::deleteCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:56
+* @see app/Http/Controllers/Api/CronTaskController.php:58
 * @route '/api/cron-checks/{cronTask}'
 */
 export const deleteCronCheck = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -1660,7 +1660,7 @@ deleteCronCheck.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::deleteCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:56
+* @see app/Http/Controllers/Api/CronTaskController.php:58
 * @route '/api/cron-checks/{cronTask}'
 */
 deleteCronCheck.url = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1687,7 +1687,7 @@ deleteCronCheck.url = (args: { cronTask: string | number } | [cronTask: string |
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::deleteCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:56
+* @see app/Http/Controllers/Api/CronTaskController.php:58
 * @route '/api/cron-checks/{cronTask}'
 */
 deleteCronCheck.delete = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -1697,7 +1697,7 @@ deleteCronCheck.delete = (args: { cronTask: string | number } | [cronTask: strin
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::deleteCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:56
+* @see app/Http/Controllers/Api/CronTaskController.php:58
 * @route '/api/cron-checks/{cronTask}'
 */
 const deleteCronCheckForm = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -1712,7 +1712,7 @@ const deleteCronCheckForm = (args: { cronTask: string | number } | [cronTask: st
 
 /**
 * @see \Heptapod\Http\Controllers\Api\CronTaskController::deleteCronCheck
-* @see app/Http/Controllers/Api/CronTaskController.php:56
+* @see app/Http/Controllers/Api/CronTaskController.php:58
 * @route '/api/cron-checks/{cronTask}'
 */
 deleteCronCheckForm.delete = (args: { cronTask: string | number } | [cronTask: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2039,7 +2039,7 @@ listMonitors.form = listMonitorsForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 export const getMonitorByUrl = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2054,7 +2054,7 @@ getMonitorByUrl.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.url = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -2081,7 +2081,7 @@ getMonitorByUrl.url = (args: { url: string | number } | [url: string | number ] 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.get = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2091,7 +2091,7 @@ getMonitorByUrl.get = (args: { url: string | number } | [url: string | number ] 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrl.head = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -2101,7 +2101,7 @@ getMonitorByUrl.head = (args: { url: string | number } | [url: string | number ]
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 const getMonitorByUrlForm = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2111,7 +2111,7 @@ const getMonitorByUrlForm = (args: { url: string | number } | [url: string | num
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrlForm.get = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2121,7 +2121,7 @@ getMonitorByUrlForm.get = (args: { url: string | number } | [url: string | numbe
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorUrlController::__invoke
-* @see app/Http/Controllers/Api/MonitorUrlController.php:18
+* @see app/Http/Controllers/Api/MonitorUrlController.php:17
 * @route '/api/monitors/url/{url}'
 */
 getMonitorByUrlForm.head = (args: { url: string | number } | [url: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2243,7 +2243,7 @@ getMonitor.form = getMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 export const createMonitor = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -2258,7 +2258,7 @@ createMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitor.url = (options?: RouteQueryOptions) => {
@@ -2267,7 +2267,7 @@ createMonitor.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitor.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -2277,7 +2277,7 @@ createMonitor.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => (
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 const createMonitorForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2287,7 +2287,7 @@ const createMonitorForm = (options?: RouteQueryOptions): RouteFormDefinition<'po
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::createMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:72
+* @see app/Http/Controllers/Api/MonitorController.php:70
 * @route '/api/monitors'
 */
 createMonitorForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2299,7 +2299,7 @@ createMonitor.form = createMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 export const updateMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -2314,7 +2314,7 @@ updateMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -2347,7 +2347,7 @@ updateMonitor.url = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitor.put = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -2357,7 +2357,7 @@ updateMonitor.put = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 const updateMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2372,7 +2372,7 @@ const updateMonitorForm = (args: { monitor: number | { id: number } } | [monitor
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::updateMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:93
+* @see app/Http/Controllers/Api/MonitorController.php:89
 * @route '/api/monitors/{monitor}'
 */
 updateMonitorForm.put = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2389,7 +2389,7 @@ updateMonitor.form = updateMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 export const deleteMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -2404,7 +2404,7 @@ deleteMonitor.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -2437,7 +2437,7 @@ deleteMonitor.url = (args: { monitor: number | { id: number } } | [monitor: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitor.delete = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -2447,7 +2447,7 @@ deleteMonitor.delete = (args: { monitor: number | { id: number } } | [monitor: n
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 const deleteMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2462,7 +2462,7 @@ const deleteMonitorForm = (args: { monitor: number | { id: number } } | [monitor
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MonitorController::deleteMonitor
-* @see app/Http/Controllers/Api/MonitorController.php:115
+* @see app/Http/Controllers/Api/MonitorController.php:109
 * @route '/api/monitors/{monitor}'
 */
 deleteMonitorForm.delete = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -2476,6 +2476,166 @@ deleteMonitorForm.delete = (args: { monitor: number | { id: number } } | [monito
 })
 
 deleteMonitor.form = deleteMonitorForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+export const pauseMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+pauseMonitor.definition = {
+    methods: ["post"],
+    url: '/api/monitors/{monitor}/pause',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { monitor: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { monitor: args.id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            monitor: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        monitor: typeof args.monitor === 'object'
+        ? args.monitor.id
+        : args.monitor,
+    }
+
+    return pauseMonitor.definition.url
+            .replace('{monitor}', parsedArgs.monitor.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitor.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+const pauseMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\PauseMonitorController::__invoke
+* @see app/Http/Controllers/Api/PauseMonitorController.php:27
+* @route '/api/monitors/{monitor}/pause'
+*/
+pauseMonitorForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: pauseMonitor.url(args, options),
+    method: 'post',
+})
+
+pauseMonitor.form = pauseMonitorForm
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
+* @route '/api/monitors/{monitor}/resume'
+*/
+export const resumeMonitor = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+resumeMonitor.definition = {
+    methods: ["post"],
+    url: '/api/monitors/{monitor}/resume',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitor.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { monitor: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'id' in args) {
+        args = { monitor: args.id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            monitor: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        monitor: typeof args.monitor === 'object'
+        ? args.monitor.id
+        : args.monitor,
+    }
+
+    return resumeMonitor.definition.url
+            .replace('{monitor}', parsedArgs.monitor.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitor.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
+* @route '/api/monitors/{monitor}/resume'
+*/
+const resumeMonitorForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
+* @route '/api/monitors/{monitor}/resume'
+*/
+resumeMonitorForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: resumeMonitor.url(args, options),
+    method: 'post',
+})
+
+resumeMonitor.form = resumeMonitorForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\IncidentController::listIncidents
@@ -3262,7 +3422,7 @@ disableCheck.form = disableCheckForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::createCheckRun
-* @see app/Http/Controllers/Api/RunController.php:32
+* @see app/Http/Controllers/Api/RunController.php:31
 * @route '/api/checks/{check}/runs'
 */
 export const createCheckRun = (args: { check: string | number } | [check: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -3277,7 +3437,7 @@ createCheckRun.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::createCheckRun
-* @see app/Http/Controllers/Api/RunController.php:32
+* @see app/Http/Controllers/Api/RunController.php:31
 * @route '/api/checks/{check}/runs'
 */
 createCheckRun.url = (args: { check: string | number } | [check: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -3304,7 +3464,7 @@ createCheckRun.url = (args: { check: string | number } | [check: string | number
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::createCheckRun
-* @see app/Http/Controllers/Api/RunController.php:32
+* @see app/Http/Controllers/Api/RunController.php:31
 * @route '/api/checks/{check}/runs'
 */
 createCheckRun.post = (args: { check: string | number } | [check: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -3314,7 +3474,7 @@ createCheckRun.post = (args: { check: string | number } | [check: string | numbe
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::createCheckRun
-* @see app/Http/Controllers/Api/RunController.php:32
+* @see app/Http/Controllers/Api/RunController.php:31
 * @route '/api/checks/{check}/runs'
 */
 const createCheckRunForm = (args: { check: string | number } | [check: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -3324,7 +3484,7 @@ const createCheckRunForm = (args: { check: string | number } | [check: string | 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::createCheckRun
-* @see app/Http/Controllers/Api/RunController.php:32
+* @see app/Http/Controllers/Api/RunController.php:31
 * @route '/api/checks/{check}/runs'
 */
 createCheckRunForm.post = (args: { check: string | number } | [check: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -3336,7 +3496,7 @@ createCheckRun.form = createCheckRunForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 export const getRun = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -3351,7 +3511,7 @@ getRun.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 getRun.url = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -3378,7 +3538,7 @@ getRun.url = (args: { attemptRef: string | number } | [attemptRef: string | numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 getRun.get = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -3388,7 +3548,7 @@ getRun.get = (args: { attemptRef: string | number } | [attemptRef: string | numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 getRun.head = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -3398,7 +3558,7 @@ getRun.head = (args: { attemptRef: string | number } | [attemptRef: string | num
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 const getRunForm = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -3408,7 +3568,7 @@ const getRunForm = (args: { attemptRef: string | number } | [attemptRef: string 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 getRunForm.get = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -3418,7 +3578,7 @@ getRunForm.get = (args: { attemptRef: string | number } | [attemptRef: string | 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\RunController::getRun
-* @see app/Http/Controllers/Api/RunController.php:49
+* @see app/Http/Controllers/Api/RunController.php:47
 * @route '/api/runs/{attemptRef}'
 */
 getRunForm.head = (args: { attemptRef: string | number } | [attemptRef: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4127,7 +4287,7 @@ createTag.form = createTagForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 export const listClients = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -4142,7 +4302,7 @@ listClients.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 listClients.url = (options?: RouteQueryOptions) => {
@@ -4151,7 +4311,7 @@ listClients.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 listClients.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -4161,7 +4321,7 @@ listClients.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 listClients.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -4171,7 +4331,7 @@ listClients.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 const listClientsForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4181,7 +4341,7 @@ const listClientsForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 listClientsForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4191,7 +4351,7 @@ listClientsForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::listClients
-* @see app/Http/Controllers/Api/ClientController.php:49
+* @see app/Http/Controllers/Api/ClientController.php:50
 * @route '/api/clients'
 */
 listClientsForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4208,7 +4368,7 @@ listClients.form = listClientsForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 export const getClient = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -4223,7 +4383,7 @@ getClient.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 getClient.url = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -4256,7 +4416,7 @@ getClient.url = (args: { client: number | { id: number } } | [client: number | {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 getClient.get = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -4266,7 +4426,7 @@ getClient.get = (args: { client: number | { id: number } } | [client: number | {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 getClient.head = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -4276,7 +4436,7 @@ getClient.head = (args: { client: number | { id: number } } | [client: number | 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 const getClientForm = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4286,7 +4446,7 @@ const getClientForm = (args: { client: number | { id: number } } | [client: numb
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 getClientForm.get = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4296,7 +4456,7 @@ getClientForm.get = (args: { client: number | { id: number } } | [client: number
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::getClient
-* @see app/Http/Controllers/Api/ClientController.php:59
+* @see app/Http/Controllers/Api/ClientController.php:60
 * @route '/api/clients/{client}'
 */
 getClientForm.head = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -4313,7 +4473,7 @@ getClient.form = getClientForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::createClient
-* @see app/Http/Controllers/Api/ClientController.php:67
+* @see app/Http/Controllers/Api/ClientController.php:68
 * @route '/api/clients'
 */
 export const createClient = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -4328,7 +4488,7 @@ createClient.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::createClient
-* @see app/Http/Controllers/Api/ClientController.php:67
+* @see app/Http/Controllers/Api/ClientController.php:68
 * @route '/api/clients'
 */
 createClient.url = (options?: RouteQueryOptions) => {
@@ -4337,7 +4497,7 @@ createClient.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::createClient
-* @see app/Http/Controllers/Api/ClientController.php:67
+* @see app/Http/Controllers/Api/ClientController.php:68
 * @route '/api/clients'
 */
 createClient.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -4347,7 +4507,7 @@ createClient.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::createClient
-* @see app/Http/Controllers/Api/ClientController.php:67
+* @see app/Http/Controllers/Api/ClientController.php:68
 * @route '/api/clients'
 */
 const createClientForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -4357,7 +4517,7 @@ const createClientForm = (options?: RouteQueryOptions): RouteFormDefinition<'pos
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::createClient
-* @see app/Http/Controllers/Api/ClientController.php:67
+* @see app/Http/Controllers/Api/ClientController.php:68
 * @route '/api/clients'
 */
 createClientForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -4369,7 +4529,7 @@ createClient.form = createClientForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::updateClient
-* @see app/Http/Controllers/Api/ClientController.php:77
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 export const updateClient = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -4384,7 +4544,7 @@ updateClient.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::updateClient
-* @see app/Http/Controllers/Api/ClientController.php:77
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 updateClient.url = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -4417,7 +4577,7 @@ updateClient.url = (args: { client: number | { id: number } } | [client: number 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::updateClient
-* @see app/Http/Controllers/Api/ClientController.php:77
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 updateClient.put = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -4427,7 +4587,7 @@ updateClient.put = (args: { client: number | { id: number } } | [client: number 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::updateClient
-* @see app/Http/Controllers/Api/ClientController.php:77
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 const updateClientForm = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -4442,7 +4602,7 @@ const updateClientForm = (args: { client: number | { id: number } } | [client: n
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::updateClient
-* @see app/Http/Controllers/Api/ClientController.php:77
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 updateClientForm.put = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -4649,6 +4809,8 @@ const api = {
     createMonitor: Object.assign(createMonitor, createMonitor),
     updateMonitor: Object.assign(updateMonitor, updateMonitor),
     deleteMonitor: Object.assign(deleteMonitor, deleteMonitor),
+    pauseMonitor: Object.assign(pauseMonitor, pauseMonitor),
+    resumeMonitor: Object.assign(resumeMonitor, resumeMonitor),
     listIncidents: Object.assign(listIncidents, listIncidents),
     getIncident: Object.assign(getIncident, getIncident),
     listActivity: Object.assign(listActivity, listActivity),

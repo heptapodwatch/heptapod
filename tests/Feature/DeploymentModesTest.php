@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-use Illuminate\Support\Env as Environment;
 use Illuminate\Support\Facades\URL;
 
 it('trusts forwarded origins only from configured proxies', function (array $proxies, string $remote, string $origin): void {
-    Environment::getRepository()->set('TRUSTED_PROXIES', implode(', ', $proxies));
+    // Laravel's own repository never overwrites a variable the process already has, such as one from a checkout's .env.
+    $before = $_SERVER;
+    $_SERVER['TRUSTED_PROXIES'] = implode(', ', $proxies);
     config(['trustedproxy' => require config_path('trustedproxy.php')]);
+    $_SERVER = $before;
 
     $this->withServerVariables(['REMOTE_ADDR' => $remote])
         ->withHeaders([

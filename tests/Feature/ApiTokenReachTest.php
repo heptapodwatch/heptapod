@@ -58,7 +58,7 @@ it('issues the full-access starting point as exactly the role\'s current abiliti
     expect($full)->toBe($data['abilities'])->toHaveCount($count)->not->toContain('*');
     $this->postJson(route('settings.api-tokens.store'), ['name' => 'Full', 'abilities' => $full])->assertCreated();
     expect($user->tokens()->sole()->abilities)->toBe($full);
-})->with([['Owner', 21], ['Admin', 21], ['Member', 14]]);
+})->with([['Owner', 21], ['Admin', 21], ['Member', 13]]);
 
 it('rejects session authentication with a forged bearer header', function (): void {
     $owner = User::factory()->create();
@@ -103,7 +103,7 @@ it('keeps the legacy API presets as frozen aliases with role limits', function (
     $member = User::factory()->create();
     $member->assignRole('Member');
     $this->actingAs($member)->postJson(route('settings.api-tokens.store'), ['name' => 'scoped manager', 'preset' => 'manage'])->assertCreated();
-    expect($member->tokens()->sole()->abilities)->toBe(array_values(array_diff($historical, ['monitors:write', 'checks:write', 'maintenance:write'])));
+    expect($member->tokens()->sole()->abilities)->toBe(array_values(array_diff($historical, ['monitors:write', 'checks:write', 'tags:write', 'maintenance:write'])));
 });
 
 it('lets a deploy token request a run and open a window but not change configuration', function (): void {

@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\CreateApiToken;
 use Heptapod\Addons\Cron\CronDefinitions;
 use Heptapod\Addons\Servers\Server;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\Mcp\ApiReads;
+use Heptapod\Contracts\Mcp\ApiCalls;
 use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Contracts\RunPhase;
 use Heptapod\Contracts\RunResult;
@@ -40,20 +41,21 @@ function mcpToken(User $user, array $abilities = ['*'], ?int $clientId = null): 
     return $token->plainTextToken;
 }
 
-it('offers each tool to the tokens the API route behind it accepts, all on one page and marked as reading only', function (): void {
+it('offers each tool to the tokens the API route behind it accepts, all on one page, and only reading ones to a token that only reads', function (): void {
     $owner = User::factory()->owner()->create();
     $everyone = ['whoami', 'list_sites', 'get_site', 'list_check_runs', 'get_run', 'list_incidents', 'get_incident', 'list_findings', 'list_activity', 'list_upcoming',
         'get_uptime', 'list_downtime', 'list_clients', 'list_tags', 'list_scheduled_tasks', 'list_maintenance_windows'];
     $servers = ['list_servers', 'get_server', 'list_server_issues'];
 
-    $listed = McpApp::send($this, mcpToken($owner), 'tools/list')->assertOk()->assertJsonMissingPath('result.nextCursor')->json('result.tools');
+    $reading = CreateApiToken::readAbilities(CreateApiToken::Abilities);
+    $listed = McpApp::send($this, mcpToken($owner, $reading), 'tools/list')->assertOk()->assertJsonMissingPath('result.nextCursor')->json('result.tools');
     expect(array_column($listed, 'name'))->toBe([...$everyone, ...$servers])
         ->and(array_unique(array_column(array_column($listed, 'annotations'), 'readOnlyHint')))->toBe([true]);
 
     config(['heptapod.features.deploys' => true]);
     InstanceFeature::Deploys->turn(true);
-    expect(McpApp::tools($this, mcpToken($owner)))->toContain('list_deploys')
-        ->and(McpApp::tools($this, mcpToken($owner, ['incidents:read', 'checks:write'])))->toBe(['list_incidents', 'get_incident']);
+    expect(McpApp::tools($this, mcpToken($owner)))->toContain('list_deploys', 'start_deploy')
+        ->and(McpApp::tools($this, mcpToken($owner, ['incidents:read', 'checks:run'])))->toBe(['list_incidents', 'get_incident', 'run_check']);
     McpApp::send($this, mcpToken($owner, ['incidents:read']), 'tools/call', ['name' => 'list_sites', 'arguments' => []])->assertBadRequest();
 });
 
@@ -262,7 +264,7 @@ it('refuses a wrong type and an empty text for every argument of every tool', fu
 });
 
 it('runs the API route a tool names or none, whatever the parameters say', function (string $route, array $parameters): void {
-    expect(static fn (): array => app(ApiReads::class)->get($route, $parameters))->toThrow(ApiRefusal::class, 'The API answered 404.');
+    expect(static fn (): array => app(ApiCalls::class)->call($route, $parameters))->toThrow(ApiRefusal::class, 'The API answered 404.');
 })->with([
     ['getServer', ['server' => '1/issues']],
     ['getMonitor', ['monitor' => '1/cron-checks']],

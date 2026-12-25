@@ -42,15 +42,12 @@ import {
     TokenGrant,
     abilityLabel,
 } from '@/components/token-abilities';
-import { TextLink } from '@/components/text-link';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import { Badge } from '@/components/ui/badge';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { cn } from '@/lib/utils';
 import { data as readData, destroy, store } from '@/routes/settings/api-tokens';
 import 'virtual:page-catalog/settings';
-
-const aiAppsDocsUrl = 'https://heptapod.watch/docs/reference/ai-apps/';
 
 type TokenPage = Heptapod.Data.Ui.ApiTokenSettingsData;
 type Token = TokenPage['tokens'][number];
@@ -514,7 +511,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
     const [revokeError, setRevokeError] = useState<string | null>(null);
     const revokeNoteId = useId();
     const [failureMessage, setFailureMessage] = useState<string | null>(null);
-    const [revoked, setRevoked] = useState<'token' | 'connection' | null>(null);
+    const [revoked, setRevoked] = useState(false);
     const query = useHttpRequest<Record<string, never>, TokenPage>();
     const revoke = useHttpRequest<Record<string, never>, null>();
     useEffect(() => {
@@ -608,7 +605,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
             ...current,
             tokens: current.tokens.filter((token) => token.id !== revoking.id),
         }));
-        setRevoked(revoking.is_connection ? 'connection' : 'token');
+        setRevoked(true);
         setRevokeError(null);
         return true;
     };
@@ -624,7 +621,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             data-shortcut-create
                             onClick={() => {
                                 setCreating(true);
-                                setRevoked(null);
+                                setRevoked(false);
                             }}
                         >
                             <Plus />
@@ -633,23 +630,6 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     </>
                 }
             />
-            {page.mcp_url !== null && (
-                <div className="mb-4 space-y-2 rounded-lg border p-4">
-                    <SectionHeading>{t('api_tokens.mcp.title')}</SectionHeading>
-                    <p className="text-sm text-muted-foreground">
-                        {t('api_tokens.mcp.description')}{' '}
-                        <TextLink external href={aiAppsDocsUrl}>
-                            {t('api_tokens.mcp.guide')}
-                        </TextLink>
-                    </p>
-                    <div className="flex min-w-0 items-center gap-2">
-                        <code className="min-w-0 font-mono text-xs break-all select-all">
-                            {page.mcp_url}
-                        </code>
-                        <CopyButton value={page.mcp_url} inline />
-                    </div>
-                </div>
-            )}
             <p className="pb-3 text-xs text-muted-foreground">
                 {t('Your tokens only. Dates use :timezone.', {
                     timezone: page.timezone,
@@ -658,11 +638,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
             <InputError className="mb-3" message={failureMessage} />
             {revoked && (
                 <p role="status" className="mb-3 text-sm">
-                    {t(
-                        revoked === 'connection'
-                            ? 'api_tokens.connection.revoked'
-                            : 'Token revoked.',
-                    )}
+                    {t('Token revoked.')}
                 </p>
             )}
             <div className="@container/table overflow-hidden rounded-lg border">
@@ -703,15 +679,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     const cells = [
                         {
                             label: 'Can',
-                            value: token.is_connection ? (
-                                <TooltipHint
-                                    content={`${t('api_tokens.connection.hint')} ${token.abilities.join(', ')}`}
-                                >
-                                    <Badge className="font-normal">
-                                        {t('api_tokens.connection.access')}
-                                    </Badge>
-                                </TooltipHint>
-                            ) : (
+                            value: (
                                 <TokenGrant
                                     abilities={token.abilities}
                                     grantable={page.abilities}
@@ -768,20 +736,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                         },
                         {
                             label: 'Expires',
-                            value: token.is_connection ? (
-                                <TooltipHint
-                                    content={t(
-                                        'api_tokens.connection.lifetime.detail',
-                                        { days: page.connection_days },
-                                    )}
-                                >
-                                    <span className="text-right text-muted-foreground @3xl/table:text-left">
-                                        {t('api_tokens.connection.lifetime', {
-                                            days: page.connection_days,
-                                        })}
-                                    </span>
-                                </TooltipHint>
-                            ) : (
+                            value: (
                                 <span
                                     className={cn(
                                         'inline-flex items-center gap-1.5 whitespace-nowrap',
@@ -846,11 +801,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                     setRevokeError(null);
                                 }}
                             >
-                                {t(
-                                    token.is_connection
-                                        ? 'api_tokens.connection.end'
-                                        : 'Revoke',
-                                )}
+                                {t('Revoke')}
                             </Button>
                         </ListRow>
                     );
@@ -893,22 +844,12 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     }
                 }}
                 destructive
-                title={t(
-                    revoking?.is_connection
-                        ? 'api_tokens.connection.revoke_title'
-                        : 'Revoke token?',
-                )}
+                title={t('Revoke token?')}
                 description={t(
-                    revoking?.is_connection
-                        ? 'api_tokens.connection.revoke_description'
-                        : 'Requests using :name will stop working immediately. This cannot be undone.',
+                    'Requests using :name will stop working immediately. This cannot be undone.',
                     { name: revoking?.name },
                 )}
-                confirmLabel={t(
-                    revoking?.is_connection
-                        ? 'api_tokens.connection.revoke'
-                        : 'Revoke token',
-                )}
+                confirmLabel={t('Revoke token')}
                 confirmTestId="confirm-revoke-token"
                 confirmDescribedBy={revokeError ? revokeNoteId : undefined}
                 onConfirm={revokeToken}

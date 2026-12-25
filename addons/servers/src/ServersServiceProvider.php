@@ -15,6 +15,7 @@ use Heptapod\Addons\Servers\Mcp\ListServers;
 use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\HostServer;
 use Heptapod\Contracts\Mcp\ApiTool;
+use Heptapod\Contracts\Mcp\SnoozeTarget;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServerSearch;
 use Heptapod\Contracts\SiteServers;
@@ -37,6 +38,8 @@ final class ServersServiceProvider extends ServiceProvider
         $this->app->bind(HostServer::class, DatabaseHostServer::class);
         $this->app->tag([ServersApiDocument::class], ApiDocumentPart::class);
         $this->app->tag([ListServers::class, GetServer::class, ListServerIssues::class], ApiTool::class);
+        $this->app->bind('servers.snooze-target', static fn (): SnoozeTarget => new SnoozeTarget('server', 'server', 'snoozeServer', 'unsnoozeServer', takesTime: true));
+        $this->app->tag(['servers.snooze-target'], SnoozeTarget::class);
     }
 
     public function boot(): void

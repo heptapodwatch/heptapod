@@ -4,13 +4,13 @@ use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\Notifications\DismissNotificationMigrationReportController;
 use Heptapod\Http\Controllers\Notifications\OwnNotificationSettingsController;
 use Heptapod\Http\Controllers\Notifications\TeamNotificationSettingsController;
+use Heptapod\Http\Controllers\Settings\AiAppsController;
 use Heptapod\Http\Controllers\Settings\AlertsController;
 use Heptapod\Http\Controllers\Settings\ApiTokensController;
 use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
 use Heptapod\Http\Controllers\Settings\EmailController;
 use Heptapod\Http\Controllers\Settings\EmailLogoController;
 use Heptapod\Http\Controllers\Settings\EmailPreviewController;
-use Heptapod\Http\Controllers\Settings\EndAiConnectionController;
 use Heptapod\Http\Controllers\Settings\ImportOhDearController;
 use Heptapod\Http\Controllers\Settings\InstanceController;
 use Heptapod\Http\Controllers\Settings\InvitationResendController;
@@ -51,6 +51,8 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('settings/api-tokens/data', [ApiTokensController::class, 'index'])->name('settings.api-tokens.data');
     Route::post('settings/api-tokens', [ApiTokensController::class, 'store'])->name('settings.api-tokens.store');
     Route::delete('settings/api-tokens/{token}', [ApiTokensController::class, 'destroy'])->whereNumber('token')->name('settings.api-tokens.destroy');
+    Route::get('settings/ai-apps', [AiAppsController::class, 'edit'])->name('settings.ai-apps.edit');
+    Route::delete('settings/ai-apps/{connection}', [AiAppsController::class, 'destroy'])->whereNumber('connection')->name('settings.ai-apps.end');
     Route::get('settings/alerts', [AlertsController::class, 'edit'])->name('settings.alerts.edit');
     Route::get('settings/notifications/data', [OwnNotificationSettingsController::class, 'show'])->name('settings.notifications.data');
 
@@ -78,7 +80,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('settings/instance', [InstanceController::class, 'edit'])->name('settings.instance.edit');
         Route::get('settings/instance/data', [InstanceController::class, 'show'])->name('settings.instance.data');
         Route::patch('settings/instance', [InstanceController::class, 'update'])->name('settings.instance.update');
-        Route::delete('settings/instance/ai-connections/{connection}', EndAiConnectionController::class)->whereNumber('connection')->name('settings.instance.ai-connections.end');
+        Route::patch('settings/ai-apps', [AiAppsController::class, 'update'])->name('settings.ai-apps.update');
         Route::post('settings/canary-mail/secret', CanaryMailSecretController::class)->name('settings.canary-mail.secret');
         Route::get('settings/email', [EmailController::class, 'edit'])->name('settings.email.edit');
         Route::patch('settings/email', [EmailController::class, 'update'])->name('settings.email.update');

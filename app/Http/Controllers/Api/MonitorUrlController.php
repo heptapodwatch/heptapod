@@ -8,7 +8,6 @@ use Dedoc\Scramble\Attributes\Group;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Http\Resources\OhDear\MonitorResource;
 use Heptapod\Models\Site;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -23,8 +22,6 @@ final class MonitorUrlController extends Controller
         $site = Site::query()->where('url', $url)->firstOrFail();
         Gate::authorize('view', $site);
 
-        return new MonitorResource($site->load(['checks' => static function (Relation $checks): void {
-            $checks->getQuery()->getQuery()->orderBy('id');
-        }, 'checks.snoozes', 'tags', 'client', 'repositories']));
+        return MonitorResource::of($site);
     }
 }

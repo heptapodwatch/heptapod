@@ -14,6 +14,8 @@ import IncidentNoteController from './IncidentNoteController'
 import IncidentRemindersController from './IncidentRemindersController'
 import MonitorController from './MonitorController'
 import MonitorUrlController from './MonitorUrlController'
+import PauseMonitorController from './PauseMonitorController'
+import ResumeMonitorController from './ResumeMonitorController'
 import IncidentController from './IncidentController'
 import ActivityController from './ActivityController'
 import UpcomingController from './UpcomingController'
@@ -51,6 +53,8 @@ const Api = {
     IncidentRemindersController: Object.assign(IncidentRemindersController, IncidentRemindersController),
     MonitorController: Object.assign(MonitorController, MonitorController),
     MonitorUrlController: Object.assign(MonitorUrlController, MonitorUrlController),
+    PauseMonitorController: Object.assign(PauseMonitorController, PauseMonitorController),
+    ResumeMonitorController: Object.assign(ResumeMonitorController, ResumeMonitorController),
     IncidentController: Object.assign(IncidentController, IncidentController),
     ActivityController: Object.assign(ActivityController, ActivityController),
     UpcomingController: Object.assign(UpcomingController, UpcomingController),
