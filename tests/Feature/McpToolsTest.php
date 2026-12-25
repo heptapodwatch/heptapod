@@ -251,7 +251,7 @@ it('refuses a wrong type and an empty text for every argument of every tool', fu
 });
 
 it('runs the API route a tool names or none, whatever the parameters say', function (string $route, array $parameters): void {
-    expect(static fn (): array => app(ApiReads::class)->get($route, $parameters))->toThrow(fn (ApiRefusal $refusal) => expect($refusal->status)->toBe(404));
+    expect(static fn (): array => app(ApiReads::class)->get($route, $parameters))->toThrow(ApiRefusal::class, 'The API answered 404.');
 })->with([
     ['getServer', ['server' => '1/issues']],
     ['getMonitor', ['monitor' => '1/cron-checks']],
