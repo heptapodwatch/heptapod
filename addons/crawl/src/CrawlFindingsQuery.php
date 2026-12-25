@@ -16,13 +16,14 @@ use Heptapod\Contracts\Findings\FindingsSourceGroup;
 use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\Findings\FindingsUnavailableReason;
 use Heptapod\Contracts\Findings\FindingsUnavailableStatus;
+use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 use Heptapod\Contracts\FindingsQueryProvider;
 use Heptapod\Contracts\RunReference;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
-final class CrawlFindingsQuery implements FindingsQueryProvider
+final readonly class CrawlFindingsQuery implements FindingsQueryProvider
 {
     private const string UrlHash = "encode(sha256(replace(finding.crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')";
 
@@ -33,6 +34,19 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
     private const string OldMixedHash = "encode(sha256(replace(old.element_name || '|' || old.mixed_content_url || '|' || old.found_on_url, chr(92), chr(92) || chr(92))::bytea), 'hex')";
 
     private const string RetainedUrlHash = "encode(sha256(replace(retained_finding.crawled_url, chr(92), chr(92) || chr(92))::bytea), 'hex')";
+
+    public function __construct(private IgnoredFindings $ignored) {}
+
+    public function latest(CheckKey $type, int $checkId): ?RunReference
+    {
+        $row = DB::table('crawl_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['run_id', 'run_ended_at']);
+        if ($row === null) {
+            return null;
+        }
+        /** @var \stdClass&object{run_id: int, run_ended_at: string} $row */
+
+        return new RunReference($row->run_id, CarbonImmutable::parse($row->run_ended_at)->utc());
+    }
 
     public function snapshot(CheckKey $type, int $checkId, RunReference $run): AvailableFindingsSnapshot|UnavailableFindingsSnapshot
     {
@@ -81,6 +95,7 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
             throw new \InvalidArgumentException('Invalid crawl findings page.');
         }
         $id = (int) substr($source->snapshot_ref, 6);
+        $ignored = ! $mixed && $filter->view === FindingsView::Current ? $this->ignoredIn($id) : [];
         $found = [];
         foreach ($groups as $group) {
             if ($after instanceof FindingsPosition && array_search($group, $groups, true) < array_search($after->group, $groups, true)) {
@@ -88,6 +103,9 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
             }
             $query = $this->query($id, $group, $filter, $baseline);
             $query->where('finding.id', '>', $after?->group === $group ? $after->position : 0);
+            if ($ignored !== []) {
+                $query->whereIntegerInRaw('finding.id', $ignored, not: true);
+            }
             foreach ($query->orderBy('finding.id')->limit($limit + 1 - count($found))->get() as $row) {
                 $found[] = [$group, $row];
             }
@@ -123,7 +141,7 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
             $position = new FindingsPosition($group, $row->id);
         }
 
-        return new FindingsPage($source, $baseline, $baseline instanceof AvailableFindingsSnapshot ? 'available' : 'not_requested', $rows, $hasMore ? $position : null, $hasMore);
+        return new FindingsPage($source, $baseline, $baseline instanceof AvailableFindingsSnapshot ? 'available' : 'not_requested', $rows, $hasMore ? $position : null, $hasMore, count($ignored));
     }
 
     private function query(int $snapshotId, FindingsSourceGroup $group, FindingsFilter $filter, ?AvailableFindingsSnapshot $baseline): Builder
@@ -137,11 +155,14 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
         $query = DB::table($table.' as finding')->where('finding.snapshot_id', $snapshotId)
             ->select($mixed ? ['finding.*'] : ['finding.id', 'finding.crawled_url', 'finding.status_code', 'finding.found_on_url', 'finding.link_text', 'finding.type', 'finding.internal', 'finding.carried_forward', 'finding.current_error_message', 'finding.failing_since', LinkClassificationPolicy::labelSql($legacy, 'finding')])
             ->selectRaw($hash.' AS finding_identity, '.$status.' AS finding_status');
-        // Every mixed-content row is evaluated; only broken links have whitelist/external-link exclusions.
-        if (! $mixed) {
+        // Every mixed-content row is evaluated; only broken links have whitelist/external-link exclusions. The current view
+        // takes today's ignored URLs instead of those of the run, as the check page does (ignoredIn()).
+        if (! $mixed && $filter->view === FindingsView::Raw) {
             $query->where(function (Builder $eligible) use ($status, $hash, $snapshotId): void {
                 $eligible->whereRaw("($status) <> 'broken'")->orWhereIn(DB::raw($hash), $this->evaluatedIdentities($snapshotId));
             });
+        }
+        if (! $mixed) {
             $query->whereRaw("($status) IS NOT NULL");
             if ($group === FindingsSourceGroup::Verification) {
                 $query->where('finding.internal', true)->where('finding.type', 'link')->whereRaw("($status) <> 'broken'");
@@ -181,6 +202,17 @@ final class CrawlFindingsQuery implements FindingsQueryProvider
         }
 
         return $query;
+    }
+
+    /** @return list<int> the findings of the snapshot the site's current settings hide, as on the check page */
+    private function ignoredIn(int $snapshotId): array
+    {
+        /** @var int $siteId */
+        $siteId = DB::table('crawl_snapshots')->where('id', $snapshotId)->value('site_id');
+        $reported = DB::table('crawl_findings')->where('snapshot_id', $snapshotId)
+            ->where(static fn (Builder $query): Builder => $query->where('status_code', '>=', 400)->orWhereNull('status_code'));
+
+        return array_keys($this->ignored->among($reported, $this->ignored->whitelist($siteId), $this->legacy($snapshotId)));
     }
 
     /** @return literal-string */

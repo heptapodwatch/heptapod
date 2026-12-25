@@ -10,5 +10,5 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class FindingsFilter extends Data
 {
-    public function __construct(public readonly ?FindingStatus $status = null, public readonly bool $only_new_since = false) {}
+    public function __construct(public readonly ?FindingStatus $status = null, public readonly bool $only_new_since = false, public readonly FindingsView $view = FindingsView::Raw) {}
 }

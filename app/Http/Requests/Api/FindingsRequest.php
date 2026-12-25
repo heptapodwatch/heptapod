@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Http\Requests\Api;
 
 use Heptapod\Contracts\Findings\FindingStatus;
+use Heptapod\Contracts\Findings\FindingsView;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -25,13 +26,14 @@ final class FindingsRequest extends FormRequest
             'incident_id' => ['required_without:check_id', 'prohibits:check_id,run_ref,baseline_run_ref', 'integer', 'min:1'],
             'snapshot' => [Rule::prohibitedIf(! $this->has('incident_id')), Rule::in(['opening', 'current'])],
             'check_id' => ['required_without:incident_id', 'prohibits:incident_id,snapshot', 'integer', 'min:1'],
-            'run_ref' => ['required_with:check_id', 'array:id,endedAt', 'required_array_keys:id,endedAt'],
+            'run_ref' => ['sometimes', 'array:id,endedAt', 'required_array_keys:id,endedAt'],
             'run_ref.id' => ['required_with:run_ref', 'integer', 'min:1'],
             'run_ref.endedAt' => ['required_with:run_ref', ...array_slice($reference, 1)],
             'baseline_run_ref' => ['sometimes', 'array:id,endedAt', 'required_array_keys:id,endedAt'],
             'baseline_run_ref.id' => ['required_with:baseline_run_ref', 'integer', 'min:1'],
             'baseline_run_ref.endedAt' => ['required_with:baseline_run_ref', ...array_slice($reference, 1)],
             'status' => ['sometimes', Rule::enum(FindingStatus::class)],
+            'view' => ['sometimes', Rule::in([FindingsView::Raw->value, FindingsView::Current->value])],
             'only_new_since' => ['sometimes', Rule::in(['opening', 'baseline'])],
             'limit' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'cursor' => ['sometimes', 'string', 'max:16384'],

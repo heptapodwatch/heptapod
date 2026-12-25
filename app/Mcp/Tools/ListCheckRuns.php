@@ -10,16 +10,16 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
-#[Description('Lists the runs of one check of a site, newest first: when it ran and what came out.')]
+#[Description('Lists the runs of one check of a site, newest first: when it ran and what came out. To see what a broken_links, mixed_content or sitemap run found, pass its run_ref to list_findings.')]
 #[Name('list_check_runs')]
 final class ListCheckRuns extends ApiTool
 {
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => $schema->integer()->min(1)->required(), 'check_type' => $schema->string()->enum(CheckKey::class)->required(),
+        return ['site_id' => self::id($schema)->required(), 'check_type' => $schema->string()->enum(CheckKey::class)->required(),
             'result' => $schema->string()->enum(['succeeded', 'warning', 'failed'])->description('failed also covers check errors.'),
-            'from' => $schema->string()->description('ISO 8601 time.'), 'until' => $schema->string()->description('ISO 8601 time.'), ...$this->pageSchema($schema, 50)];
+            'from' => self::time($schema), 'until' => self::time($schema), ...$this->pageSchema($schema, 50)];
     }
 
     protected function route(array $arguments = []): string
@@ -37,6 +37,6 @@ final class ListCheckRuns extends ApiTool
     #[\Override]
     protected function present(array $body, array $arguments): array
     {
-        return $this->page($body, static fn (array $run): array => self::only($run, ['id', 'check_id', 'result', 'started_at', 'ended_at']));
+        return $this->page($body, static fn (array $run): array => self::only($run, ['check_id', 'result', 'started_at', 'run_ref']));
     }
 }

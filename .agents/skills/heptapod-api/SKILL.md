@@ -71,6 +71,8 @@ Several sites may link one repository; collect every page. Empty means no visibl
 
 `findings_selectors` on an incident says the check supports row-level findings, not that rows are retained; the findings request tells you that.
 
+Without an incident, `GET /api/findings?check_id=111` answers for the newest run that has findings (`source.run`); `newer_run` names a later run that could not check. It leaves out ignored URLs like the check page and counts them in `ignored_count`. For one earlier run, add its `run_ref` from the check run list.
+
 - **An incomplete list is not a total.** Read `source.coverage` first and say when rows are incomplete, truncated or capped.
 - `coverage_limit` rows describe crawl limits, not site failures.
 - An unavailable dataset (`no_dataset`, `unsupported`, `evidence_expired`) has no rows; report the reason the API gives.

@@ -18,5 +18,7 @@ final class FindingsPage extends Data
         public readonly array $rows,
         public readonly ?FindingsPosition $next_position,
         public readonly bool $has_more,
+        /** How many findings of the run FindingsView::Current left out because their URL is ignored now; 0 in the raw view. */
+        public readonly int $ignored_count = 0,
     ) {}
 }

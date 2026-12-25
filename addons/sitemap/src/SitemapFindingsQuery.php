@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Addons\Sitemap;
 
+use Carbon\CarbonImmutable;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\Findings\AvailableFindingsSnapshot;
 use Heptapod\Contracts\Findings\FindingsCoverage;
@@ -23,6 +24,17 @@ use Illuminate\Support\Facades\DB;
 
 final class SitemapFindingsQuery implements FindingsQueryProvider
 {
+    public function latest(CheckKey $type, int $checkId): ?RunReference
+    {
+        $row = DB::table('sitemap_snapshots')->where('check_id', $checkId)->whereNotNull('run_ended_at')->whereNotNull('findings_coverage')->orderByDesc('run_ended_at')->orderByDesc('run_id')->first(['run_id', 'run_ended_at']);
+        if ($row === null) {
+            return null;
+        }
+        /** @var \stdClass&object{run_id: int, run_ended_at: string} $row */
+
+        return new RunReference($row->run_id, CarbonImmutable::parse($row->run_ended_at)->utc());
+    }
+
     public function snapshot(CheckKey $type, int $checkId, RunReference $run): AvailableFindingsSnapshot|UnavailableFindingsSnapshot
     {
         if ($type !== CheckKey::Sitemap) {

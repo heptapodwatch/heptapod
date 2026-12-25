@@ -113,7 +113,8 @@ final class CheckDetailReviewSeeder extends Seeder
             'config_fingerprint' => hash('sha256', json_encode($check->executionConfig(), JSON_THROW_ON_ERROR)),
             'collected_at' => $at->toIso8601String(),
             'settings' => ['max_pages' => 1204], 'truncated' => true, 'page_cap_reached' => true, 'time_limit_reached' => false,
-            'observed_urls' => [], 'observed_pages' => [], 'discovered_urls' => [], 'discovery_complete' => false, 'evaluated_finding_ids' => [],
+            'observed_urls' => [], 'observed_pages' => [], 'discovered_urls' => [], 'discovery_complete' => false,
+            'evaluated_finding_ids' => $type === CheckKey::BrokenLinks ? [hash('sha256', $site->url.'/missing')] : [],
             // Literal crawl-addon contract values: core seeders do not import addon classes.
             'classification_policy_version' => 2, 'notes' => [['key' => 'crawl.discovery.page_limit', 'params' => [], 'labels' => []]],
             'urls' => $type === CheckKey::BrokenLinks ? [[

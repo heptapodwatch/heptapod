@@ -10,7 +10,7 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
-#[Description('Lists the monitored sites with their overall result and the checks that are not fine. Use get_site for one site in full.')]
+#[Description('Lists the monitored sites with their overall result and, under not_fine, each check that needs a look with its check_id. For the broken links of a site go straight to list_findings with the check_id of its broken_links check. Use get_site for one site in full.')]
 #[Name('list_sites')]
 final class ListSites extends ApiTool
 {
@@ -18,7 +18,7 @@ final class ListSites extends ApiTool
     public function schema(JsonSchema $schema): array
     {
         return [...$this->pageSchema($schema, 50),
-            'repository_url' => $schema->string()->description('Only the sites linked to this Git repository.')];
+            'repository_url' => self::url($schema)->description('Only the sites linked to this Git repository.')];
     }
 
     protected function route(array $arguments = []): string
