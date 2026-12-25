@@ -10,6 +10,7 @@ use Heptapod\Http\Controllers\Settings\CanaryMailSecretController;
 use Heptapod\Http\Controllers\Settings\EmailController;
 use Heptapod\Http\Controllers\Settings\EmailLogoController;
 use Heptapod\Http\Controllers\Settings\EmailPreviewController;
+use Heptapod\Http\Controllers\Settings\EndAiConnectionController;
 use Heptapod\Http\Controllers\Settings\ImportOhDearController;
 use Heptapod\Http\Controllers\Settings\InstanceController;
 use Heptapod\Http\Controllers\Settings\InvitationResendController;
@@ -77,6 +78,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('settings/instance', [InstanceController::class, 'edit'])->name('settings.instance.edit');
         Route::get('settings/instance/data', [InstanceController::class, 'show'])->name('settings.instance.data');
         Route::patch('settings/instance', [InstanceController::class, 'update'])->name('settings.instance.update');
+        Route::delete('settings/instance/ai-connections/{connection}', EndAiConnectionController::class)->whereNumber('connection')->name('settings.instance.ai-connections.end');
         Route::post('settings/canary-mail/secret', CanaryMailSecretController::class)->name('settings.canary-mail.secret');
         Route::get('settings/email', [EmailController::class, 'edit'])->name('settings.email.edit');
         Route::patch('settings/email', [EmailController::class, 'update'])->name('settings.email.update');
