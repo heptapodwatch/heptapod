@@ -15,7 +15,7 @@ The cron check watches background jobs that Heptapod cannot reach from outside, 
 ## Set up scheduled tasks
 
 1. Open the site, go to **Settings**, and turn on **Cron**.
-2. Add your tasks through the [API](../api.md) (`POST /api/monitors/{monitor}/cron-checks` or `POST /api/monitors/{monitor}/cron-checks/sync`) using a token from **Settings → API tokens**, or sync a Laravel schedule automatically with [`spatie/laravel-schedule-monitor`](https://github.com/spatie/laravel-schedule-monitor).
+2. Add your tasks through the [API](../api.md) (`POST /api/monitors/{monitor}/cron-checks` or `POST /api/monitors/{monitor}/cron-checks/sync`) using a token from **Settings → API tokens**, or sync a Laravel schedule automatically with [`spatie/laravel-schedule-monitor`](https://github.com/spatie/laravel-schedule-monitor). A connected [AI app](../ai-apps.md) with **Read and write** can also add them.
 3. Open the **Cron** tab on the site to view each task's schedule, next due time, and **Ping URL**.
 
 Each task uses either a standard 5-field cron expression with an IANA timezone (such as `0 3 * * *` in `Europe/Berlin`) or a simple interval in minutes (minimum `1` minute). Every task also has a **Grace** window (default `5` minutes, minimum `0`) and an optional description. Leave enough grace time for the job's normal runtime when you ping only at the end.
@@ -76,7 +76,7 @@ The worst task determines the check's overall state.
 
 ## Snoozing, Laravel schedules, and testing
 
-- **Per-task snoozing:** You can snooze the whole **Cron** check from its header (**Snooze**), or snooze an individual task through the API (`POST /api/cron-checks/{cronTask}/snooze` and `POST /api/cron-checks/{cronTask}/unsnooze`). See [API](../api.md) and [Alert sensitivity](../alert-sensitivity.md).
+- **Per-task snoozing:** You can snooze the whole **Cron** check from its header (**Snooze**), or snooze an individual task through an [AI app](../ai-apps.md) or the API (`POST /api/cron-checks/{cronTask}/snooze` and `POST /api/cron-checks/{cronTask}/unsnooze`). See [API](../api.md) and [Alert sensitivity](../alert-sensitivity.md).
 - **Laravel schedules:** [`spatie/laravel-schedule-monitor`](https://github.com/spatie/laravel-schedule-monitor) syncs a Laravel app's `Schedule` definitions and sends pings automatically using Heptapod's Oh Dear-compatible endpoints. See [Oh Dear compatibility](../api.md#oh-dear-compatibility).
 - **Unevaluated failures:** Suppose a task sends a failure ping and then a quick success ping before the next evaluation minute. Heptapod still records that failure once so it is never silently lost.
 - **Test a missed run:** Pause a non-critical test job and wait past its grace window. Confirm the failure alert arrives, resume the job, and confirm the recovery alert.

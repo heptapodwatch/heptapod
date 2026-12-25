@@ -1,9 +1,9 @@
 ---
 title: Connect an AI app
-description: Ask Claude, ChatGPT, Claude Code or Codex about your sites and incidents by connecting the app to your Heptapod account.
+description: Let Claude, ChatGPT, Claude Code or Codex answer questions about your sites and, if you allow it, make changes for you.
 ---
 
-Connect an AI app to ask about your monitoring in your own words. The app signs in with your account, sees at most what you see, and cannot change anything.
+Connect an AI app to ask about your monitoring in your own words. The app signs in with your account and sees at most what you see. It can make changes only if you choose **Read and write** when you connect it.
 
 You can ask, for example:
 
@@ -13,7 +13,49 @@ You can ask, for example:
 - "How was the uptime of example.com last month?"
 - "Which client has the most open incidents?"
 
+With **Read and write**, you can also say:
+
+- "Pause shop.example until Monday 8:00."
+- "Add these three sites to client X."
+- "Put example.com into maintenance for 30 minutes."
+
+Name the time zone if you mean another one than **Timezone** under **Settings → General**.
+
 The app can read sites, checks and their runs, incidents, broken links, uptime, upcoming expiries, maintenance windows, scheduled tasks, activity, clients and tags. It can also read [deploys](./deploys.md) while they are on. [Servers](./servers.md) are visible only to Owners and Admins whose connection covers all clients.
+
+## What an app can change
+
+With **Read and write**, your role decides what the app can change:
+
+| Area            | What the app can do                                                                                             | Roles        |
+| --------------- | --------------------------------------------------------------------------------------------------------------- | ------------ |
+| Alerts          | Snooze checks, scheduled tasks and incidents, and end a snooze                                                  | All          |
+| Incident notes  | Write a note, or replace one if you ask for it                                                                  | All          |
+| Sites           | Add, change, pause and resume a site, move it to another client, and tag it                                     | Owner, Admin |
+| Checks          | Turn a check on or off, change its settings, and run it                                                         | Owner, Admin |
+| Maintenance     | Start or plan maintenance for one site, change a window of one site, and end the maintenance running for a site | Owner, Admin |
+| Scheduled tasks | Add, change and delete a task                                                                                   | Owner, Admin |
+| Clients         | Add, change, archive and restore a client; a connection limited to one client cannot add clients                | Owner, Admin |
+| Servers         | Snooze a server and end its snooze, if the connection covers all clients                                        | Owner, Admin |
+| Deploys         | Report the start and end of a deploy while [deploys](./deploys.md) are on                                       | Owner, Admin |
+
+These changes stay in Heptapod itself; no app can make them:
+
+- Delete a site.
+- Invite, change or remove people.
+- Change notification channels, API tokens or instance settings.
+- Enter or read secrets, such as the health check secret, or change custom request headers.
+- Change a site's notes, description, group, repositories or report addresses.
+- Cancel a planned maintenance window, or change one shared by a client or tag.
+
+Some changes reach further than they sound:
+
+- Deleting a scheduled task also deletes its history. You cannot undo it.
+- Pausing a site or turning a check off closes its open incidents.
+- Ending maintenance ends every window running for that site, whoever started it. Other sites in a shared window stay in maintenance.
+- Archiving a client pauses its sites or moves them to another client.
+
+After an app adds a scheduled task, copy the task's **Ping URL** from the site's **Cron** tab. The app never sees it.
 
 ## Before you start
 
@@ -72,24 +114,33 @@ Codex starts the sign-in itself. To sign in again later, run `codex mcp login he
 
 ### Scripts and other clients
 
-A client that cannot open a browser can send an [API token](./api.md#authentication-and-tokens) to the same address as `Authorization: Bearer <token>`. It can only read, and only what the token's abilities allow.
+A client that cannot open a browser can send an [API token](./api.md#authentication-and-tokens) to the same address as `Authorization: Bearer <token>`. The token's abilities decide what it can read and change. For a client that only reads, create the token with **Read everything**.
 
 ## Allow the access
 
 Heptapod shows **Connect an AI app** each time an app connects. Select **Allow** only if you started this yourself. The app chooses its own name, so check the address under **Sends you back to**: it must belong to the app you are connecting. Apps on your own machine return to `localhost` or `127.0.0.1`.
 
-The access is always read only. Under **Clients**, you choose what the app can see:
+Under **Access**, choose what the app may do:
 
-| Choice                                        | What the app sees                                                                    |
+| Choice             | What the app can do                                                    |
+| ------------------ | ---------------------------------------------------------------------- |
+| **Read only**      | Read, and change nothing. This is the default.                         |
+| **Read and write** | Read, and make the [changes your role allows](#what-an-app-can-change) |
+
+Keep **Read only** unless you want the app to make changes; see [Misleading text on monitored sites](#misleading-text-on-monitored-sites).
+
+Under **Clients**, choose which clients this covers:
+
+| Choice                                        | What the app reaches                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------ |
 | **All clients you can access, now and later** | Every client you have access to, including clients added later. This is the default. |
 | **One client**                                | Only that client's sites, and no servers                                             |
 
-To change the choice later, connect the app again. The new choice replaces the old one.
+A connection keeps the access you gave it, also after an update of Heptapod. To let a read-only app make changes, connect it again and choose **Read and write**. The new choice replaces the old one, unless the app registers as a new app, as Claude Code does. Then [end the old connection](#see-and-end-connections).
 
 ## See and end connections
 
-**Settings → API tokens** lists your connections next to your API tokens, marked **AI app · read only**. Each row shows the client access and the last use. You see only your own connections.
+**Settings → API tokens** lists your connections next to your API tokens, marked **AI app · read only** or **AI app · read and write**. Each row shows the client access and the last use. You see only your own connections.
 
 To end one, select **End**, then **End connection**. The app loses access immediately. Removing Heptapod in the app does not end the connection here.
 
@@ -102,32 +153,55 @@ A connection also ends when:
 - an Owner or Admin changes your role or client access, or removes your account
 - it reaches the maximum token age, if the server sets `SANCTUM_EXPIRATION`
 
+### See the connections of everyone
+
+Owners find all connections under **Settings → General**, in the list **Connected apps** under **AI connections**. Each row shows:
+
+- the person and the app, by the name the app gave itself
+- the clients it reaches
+- **AI app · read only** or **AI app · read and write**
+- when it was last used and when it was connected
+
+To end a connection, select **End**, then **End connection**. The app loses access immediately, but the person can connect it again. To prevent that for everyone, [turn AI connections off](#turn-ai-connections-off).
+
+The list leaves out API tokens, including those used at `/api/mcp`.
+
 ## Turn AI connections off
 
-AI connections are on by default. To turn them off for everyone, an Owner clears **Allow AI connections** under **Settings → General** and selects **Save**. All connections stop, and API tokens stop working at `/api/mcp`. Turning the setting on again brings the connections back.
+AI connections are on by default. To turn them off for everyone, an Owner clears **Allow AI connections** under **Settings → General** and selects **Save**. All connections stop, and API tokens stop working at `/api/mcp`. The connections stay in the list, marked **Stopped**, and you can still end them. Turning the setting on again brings them back.
 
 ## What the AI provider receives
 
 Everything the app reads goes to its AI provider, such as Anthropic or OpenAI, under your agreement with them. That includes site addresses, client names, check results, error messages, and your name and email address.
 
-- Internal incident notes and site notes are sent only when the app asks for them. Heptapod tells it to do so only at your request.
+- Internal incident notes and site notes are sent only when the app asks for them. Heptapod tells it to do so only at your request. An app that tries to write a note where one exists also receives the existing note.
 - Ping addresses of scheduled tasks are never sent. Stored secrets, such as secret request headers, are masked.
 - Heptapod itself sends nothing to an AI provider until a connected app asks.
 
-:::caution
-Text from monitored websites, such as link texts and error messages, can contain instructions aimed at an AI. Heptapod tells the app to treat it as data, but an app can still be misled.
-:::
+## Misleading text on monitored sites
+
+Text from monitored websites, such as link texts and error messages, can contain instructions aimed at an AI. An app with **Read and write** could follow them and change something you did not ask for.
+
+Heptapod tells the app to treat such text as data and to change only what you asked for. It cannot enforce that. In our own tests, three AI models read planted instructions and followed none of them. That proves nothing about other models or other texts, so **Read only** is the default.
+
+To keep the risk low:
+
+- Choose **Read and write** only for an app that should make changes.
+- Limit the connection to **One client** if that is enough.
+- If your app can ask you before each change, leave that on.
+- Check what the app says it changed.
 
 ## Limits
 
 | What                           | Limit                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------- |
-| Reads by the app               | 60 per minute per user, shared with your other connections and API tokens |
+| Reads and changes by the app   | 60 per minute per user, shared with your other connections and API tokens |
+| Check runs started by the app  | 5 per minute per connection, 10 per minute per user                       |
 | Requests from one IP address   | 60 per minute                                                             |
 | New app registrations          | 10 per minute from one IP address                                         |
 | Activity and upcoming expiries | 90 days back or ahead                                                     |
 
-One question can take several reads. Hosted apps can share IP addresses with other people who use the same provider. If the app reports too many requests, wait a minute and ask again.
+One question can take several requests. Hosted apps can share IP addresses with other people who use the same provider. If the app reports too many requests, wait a minute and ask again.
 
 ## If connecting fails
 
