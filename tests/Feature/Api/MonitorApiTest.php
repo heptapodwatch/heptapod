@@ -315,6 +315,15 @@ it('rejects invalid uptime thresholds with exact errors and leaves alert timing 
     'non-numeric' => ['invalid', ['The failed notification threshold field must be an integer.']],
 ]);
 
+it('refuses half an interval instead of guessing the other half', function (array $half, string $missing): void {
+    $check = Check::factory()->create(['type' => CheckKey::BrokenLinks, 'interval_seconds' => 86400]);
+
+    $this->putJson('/api/monitors/'.$check->site_id, ['broken_links_check_settings' => $half])
+        ->assertUnprocessable()->assertJsonPath('errors.'.$missing, [__('checks.interval_incomplete')]);
+
+    expect($check->refresh()->interval_seconds)->toBe(86400);
+})->with(['value alone' => [['frequency_value' => 2], 'frequency_unit'], 'unit alone' => [['frequency_unit' => 'hour'], 'frequency_value']]);
+
 it('rejects blank frequency values without changing the stored schedule', function (string $blank): void {
     $check = Check::factory()->create(['type' => CheckKey::Uptime, 'interval_seconds' => 300]);
 

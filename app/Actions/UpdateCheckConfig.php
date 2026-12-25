@@ -98,8 +98,8 @@ final readonly class UpdateCheckConfig
                 }
             }
             $check->setAttribute('config', $validated);
-            if (isset($schedule['frequency_value'])) {
-                $check->interval_seconds = $schedule['frequency_value'] * match ($schedule['frequency_unit'] ?? 'minute') {
+            if (isset($schedule['frequency_value'], $schedule['frequency_unit'])) {
+                $check->interval_seconds = $schedule['frequency_value'] * match ($schedule['frequency_unit']) {
                     'minute' => 60, 'hour' => 3600, 'day' => 86400,
                 };
                 $definition = $this->registry->definition($check->type);
@@ -144,10 +144,10 @@ final readonly class UpdateCheckConfig
 
         /** @var array{frequency_value?: int|numeric-string, frequency_unit?: 'minute'|'hour'|'day', failed_notification_threshold?: int|numeric-string|null} $validated */
         $validated = Validator::make(Arr::only($settings, ['frequency_value', 'frequency_unit', 'failed_notification_threshold']), [
-            'frequency_value' => ['sometimes', 'filled', 'integer', 'min:1', 'max:60'], 'frequency_unit' => ['sometimes', 'filled', 'in:minute,hour,day'],
+            'frequency_value' => ['required_with:frequency_unit', 'filled', 'integer', 'min:1', 'max:60'], 'frequency_unit' => ['required_with:frequency_value', 'filled', 'in:minute,hour,day'],
             'failed_notification_threshold' => ['sometimes', $uptime ? 'nullable' : 'filled', 'integer',
                 'min:'.AlertSensitivity::MinStoredMinutes, 'max:'.AlertSensitivity::MaxStoredMinutes],
-        ])->validate();
+        ], array_fill_keys(['frequency_value.required_with', 'frequency_unit.required_with'], __('checks.interval_incomplete')))->validate();
 
         return [
             ...(isset($validated['frequency_value']) ? ['frequency_value' => (int) $validated['frequency_value']] : []),

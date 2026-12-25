@@ -451,5 +451,6 @@
     "site_sections.expires_on": "Läuft am {{date}} ab",
     "site_sections.valid_until": "Gültig bis {{date}}",
     "site_sections.expired_on": "Abgelaufen am {{date}}",
+    "checks.interval_incomplete": "Senden Sie frequency_value und frequency_unit zusammen.",
     "checks.fixed_interval": "Diese Prüfung läuft immer in ihrem festen Intervall."
 }
