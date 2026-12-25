@@ -22,6 +22,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\Invitation;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\NotificationDestination;
+use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\RecurringMaintenancePeriod;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
@@ -75,6 +76,7 @@ const RouteAccess = [
     'DELETE servers/{server}/sites/{site}' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE servers/{server}/snooze' => ['owner' => 302, 'admin' => 302, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE settings/api-tokens/{token}' => ['owner' => 204, 'admin' => 204, 'member' => 204, 'memberall' => 204, 'outsider' => 204, 'unroled' => 204, 'bearer' => 401, 'guest' => 401],
+    'DELETE settings/instance/ai-connections/{connection}' => ['owner' => 204, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE settings/members/invitations/{invitation}' => ['owner' => 204, 'admin' => 204, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE settings/members/{member}' => ['owner' => 204, 'admin' => 204, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
     'DELETE settings/notifications/team/migration-report' => ['owner' => 204, 'admin' => 403, 'member' => 403, 'memberall' => 403, 'outsider' => 403, 'unroled' => 403, 'bearer' => 401, 'guest' => 401],
@@ -336,6 +338,10 @@ function routeAccessFixture(string $key): array
     $server->issueToken();
     // Heptapod's own host (System → Server), as provisioning records it.
     Server::named('Heptapod')->forceFill(['own_host' => true])->issueToken();
+    $app = (string) Str::uuid();
+    DB::table('oauth_clients')->insert(['id' => $app, 'name' => 'Claude', 'redirect_uris' => '[]', 'grant_types' => '[]', 'revoked' => false]);
+    $connection = OAuthConnection::query()->create(['user_id' => $colleague->id, 'oauth_client_id' => $app,
+        'personal_access_token_id' => $colleague->createToken('Claude', ['identity:read'])->accessToken->id]);
     $hash = str_repeat('a', 64);
     // The stored icon, logo and message only for the routes that serve them: a logo conversion per case would carry
     // every one of the many cases in a worker towards its memory limit.
@@ -362,7 +368,7 @@ function routeAccessFixture(string $key): array
         'task' => (string) $task->id, 'cronTask' => (string) $task->id,
         'dns' => (string) $dns->id, 'health' => (string) $health->id, 'cron' => (string) $cron->id, 'mailDelivery' => (string) $mailDelivery->id,
         'channel' => (string) $channel->id, 'kind' => 'team', 'id' => '',
-        'invitation' => (string) $invitation->id, 'member' => (string) $colleague->id, 'run' => $run->id,
+        'connection' => (string) $connection->id, 'invitation' => (string) $invitation->id, 'member' => (string) $colleague->id, 'run' => $run->id,
         'variant' => 'light', 'file' => $hash.'.png', 'server' => (string) $server->id, 'deploy' => (string) $deploy,
     ]];
 }
