@@ -12,7 +12,7 @@ use Heptapod\Mcp\HeptapodServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 
-// laravel/mcp loads this file. Switched off, every path here answers like an unknown one (InstanceFeature::Mcp->gatedPaths()).
+// laravel/mcp loads this file. Switched off, every path here answers like an unknown one (AiConnections).
 // The route names passport.* are the ones laravel/mcp looks up for its metadata and its framing headers.
 Route::middleware(['web', 'auth', 'verified', LoadConsentAsPage::class])->get('oauth/authorize', [AuthorizationController::class, 'show'])->name('passport.authorizations.authorize');
 Route::middleware(['web', 'auth', 'verified'])->group(static function (): void {

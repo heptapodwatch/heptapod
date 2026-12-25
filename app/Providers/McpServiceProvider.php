@@ -25,7 +25,7 @@ use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\CryptKey;
 
 /**
- * OAuth for AI apps (InstanceFeature::Mcp, routes/ai.php). Replaces Passport's own provider, which composer.json excludes
+ * OAuth for AI apps (AiConnections, routes/ai.php). Replaces Passport's own provider, which composer.json excludes
  * from discovery: only the authorization code and refresh token grants exist, there is no Passport guard, command or
  * cookie, and the keys come from the database (OAuthKeys), read only when a request needs the OAuth server.
  */

@@ -28,7 +28,7 @@ Route::middleware(['auth:sanctum', RequireApiToken::class, 'throttle:api'])->nam
         Route::delete('maintenance-periods/{maintenancePeriod}', [Api\MaintenancePeriodController::class, 'destroy'])
             ->whereNumber('maintenancePeriod')->name('deleteMaintenancePeriod');
     });
-    // Switched off, every method on api/deploys answers like an unknown API path (InstanceFeature::Deploys->gatedPaths()).
+    // Switched off, every method on api/deploys answers like an unknown API path (InstanceFeature::Deploys->apiPaths()).
     Route::get('deploys', [Api\DeployController::class, 'index'])->middleware(CheckAbilities::class.':deploys:read')->name('listDeploys');
     Route::middleware(CheckAbilities::class.':deploys:write')->group(function (): void {
         Route::post('deploys', [Api\DeployController::class, 'store'])->name('startDeploy');

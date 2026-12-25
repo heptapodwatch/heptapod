@@ -42,12 +42,15 @@ import {
     TokenGrant,
     abilityLabel,
 } from '@/components/token-abilities';
+import { TextLink } from '@/components/text-link';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import { Badge } from '@/components/ui/badge';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { cn } from '@/lib/utils';
 import { data as readData, destroy, store } from '@/routes/settings/api-tokens';
 import 'virtual:page-catalog/settings';
+
+const aiAppsDocsUrl = 'https://heptapod.watch/docs/reference/ai-apps/';
 
 type TokenPage = Heptapod.Data.Ui.ApiTokenSettingsData;
 type Token = TokenPage['tokens'][number];
@@ -630,6 +633,23 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     </>
                 }
             />
+            {page.mcp_url !== null && (
+                <div className="mb-4 space-y-2 rounded-lg border p-4">
+                    <SectionHeading>{t('api_tokens.mcp.title')}</SectionHeading>
+                    <p className="text-sm text-muted-foreground">
+                        {t('api_tokens.mcp.description')}{' '}
+                        <TextLink external href={aiAppsDocsUrl}>
+                            {t('api_tokens.mcp.guide')}
+                        </TextLink>
+                    </p>
+                    <div className="flex min-w-0 items-center gap-2">
+                        <code className="min-w-0 font-mono text-xs break-all select-all">
+                            {page.mcp_url}
+                        </code>
+                        <CopyButton value={page.mcp_url} inline />
+                    </div>
+                </div>
+            )}
             <p className="pb-3 text-xs text-muted-foreground">
                 {t('Your tokens only. Dates use :timezone.', {
                     timezone: page.timezone,
@@ -688,11 +708,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                     content={`${t('api_tokens.connection.hint')} ${token.abilities.join(', ')}`}
                                 >
                                     <Badge className="font-normal">
-                                        {t(
-                                            token.read_only
-                                                ? 'api_tokens.connection.read'
-                                                : 'api_tokens.connection.write',
-                                        )}
+                                        {t('api_tokens.connection.access')}
                                     </Badge>
                                 </TooltipHint>
                             ) : (

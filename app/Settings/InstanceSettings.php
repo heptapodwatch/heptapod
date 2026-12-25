@@ -21,6 +21,9 @@ final class InstanceSettings extends Settings
 
     public bool $updates_enabled;
 
+    // Whether AI apps may connect (AiConnections).
+    public bool $ai_connections;
+
     public int $alert_after_minutes;
 
     public int $alert_recovery_checks;

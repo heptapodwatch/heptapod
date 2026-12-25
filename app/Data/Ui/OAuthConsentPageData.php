@@ -17,8 +17,9 @@ final class OAuthConsentPageData extends Data
         public readonly string $redirect_uri,
         public readonly string $account,
         public readonly bool $has_clients,
-        /** The choices a refused answer made (read or write, all or client), so correcting it never starts from a wider one; otherwise the defaults. */
-        public readonly string $access,
+        /** Whether the user can see servers, which a connection limited to one client cannot. */
+        public readonly bool $servers_available,
+        /** all or client: the choice of a refused answer, so correcting it never starts from a wider one; otherwise all. */
         public readonly string $reach,
         public readonly string $auth_token,
         public readonly string $csrf_token,

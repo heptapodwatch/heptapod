@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * AI apps connected through OAuth (InstanceFeature::Mcp). A connection owns one API token, and everything issued for it
+ * AI apps connected through OAuth (AiConnections). A connection owns one API token, and everything issued for it
  * hangs below that token by cascading foreign keys, so every path that deletes an API token also ends the app's login.
  * Additive only: an older release never reads these tables.
  */

@@ -77,7 +77,6 @@ const page: Heptapod.Data.Ui.ApiTokenSettingsData = {
             last_used_at: null,
             expires_at: null,
             is_connection: false,
-            read_only: true,
         },
     ],
     abilities: [
@@ -130,6 +129,7 @@ const page: Heptapod.Data.Ui.ApiTokenSettingsData = {
     clients: [],
     has_clients: false,
     timezone: 'Europe/Berlin',
+    mcp_url: null,
     connection_days: 60,
 };
 

@@ -274,9 +274,8 @@ dataset('route access', function (): iterable {
  */
 function routeAccessFixture(string $key): array
 {
-    config(['heptapod.features.deploys' => true, 'heptapod.features.mcp' => true]);
+    config(['heptapod.features.deploys' => true]);
     InstanceFeature::Deploys->turn(true);
-    InstanceFeature::Mcp->turn(true);
 
     Storage::fake();
     $client = Client::factory()->create(['name' => 'isolation-main client']);

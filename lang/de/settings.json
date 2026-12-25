@@ -443,11 +443,7 @@
     "alerts.team_channels": "Team-Kanäle",
     "alerts.your_channels": "Ihre Kanäle",
     "alerts.client_channels": "Die Kanäle eines Kunden stellen Sie beim Kunden ein:",
-    "instance.mcp.label": "KI-Verbindungen (experimentell)",
-    "instance.mcp.description": "Erlaubt es, KI-Apps wie Claude oder ChatGPT mit Heptapod zu verbinden, jeweils mit den eigenen Rechten. Die Monitoring-Daten, die eine App liest, gehen an deren KI-Anbieter. Ausschalten stoppt alle Verbindungen sofort, Einschalten stellt sie wieder her.",
     "api_tokens.connection.hint": "Durch Anmeldung in der App verbunden. Den Namen hat die App gewählt.",
-    "api_tokens.connection.read": "KI-App · Lesezugriff",
-    "api_tokens.connection.write": "KI-App · Schreibzugriff",
     "api_tokens.connection.revoke_title": "Verbindung beenden?",
     "api_tokens.connection.revoke_description": ":name verliert den Zugriff sofort. Um die App wieder zu verwenden, verbinden Sie sie dort erneut.",
     "api_tokens.connection.revoke": "Verbindung beenden",
@@ -455,5 +451,13 @@
     "api_tokens.connection.lifetime": "Nach :days Tagen ohne Nutzung",
     "api_tokens.connection.lifetime.detail": "Die Verbindung endet, wenn die App sie :days Tage lang nicht verwendet hat.",
     "api_tokens.connection.end": "Beenden",
-    "api_tokens.client_unavailable": "Auf diesen Kunden haben Sie keinen Zugriff. Wählen Sie einen anderen."
+    "api_tokens.client_unavailable": "Auf diesen Kunden haben Sie keinen Zugriff. Wählen Sie einen anderen.",
+    "instance.ai_connections.title": "KI-Verbindungen",
+    "instance.ai_connections.description": "KI-Apps wie Claude oder ChatGPT lesen nach dem Verbinden, was das jeweilige Konto sehen darf, und senden es an den KI-Anbieter.",
+    "instance.ai_connections.label": "KI-Verbindungen erlauben",
+    "instance.ai_connections.consequence": "Ausschalten stoppt alle Verbindungen, Einschalten stellt sie wieder her.",
+    "api_tokens.connection.access": "KI-App · Lesezugriff",
+    "api_tokens.mcp.title": "KI-App verbinden",
+    "api_tokens.mcp.description": "Fügen Sie diese Adresse in Claude, ChatGPT oder einer anderen KI-App hinzu und melden Sie sich an.",
+    "api_tokens.mcp.guide": "So verbinden Sie eine App"
 }

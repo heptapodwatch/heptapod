@@ -18,7 +18,7 @@ final readonly class LoadConsentAsPage
         if ($request->header('X-Inertia') !== null) {
             return Inertia::location($request->fullUrl());
         }
-        // Passport skips the consent of an app that still holds a token; asking every time is how its access changes.
+        // Passport skips the consent of an app that still holds a token; asking every time is how its reach changes.
         $request->query->set('prompt', 'consent');
 
         return $next($request);

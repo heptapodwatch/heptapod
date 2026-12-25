@@ -891,7 +891,7 @@ readonly client_name: string | null,
 };
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
-export type InstanceFeature = 'deploys' | 'mcp';
+export type InstanceFeature = 'deploys';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -1302,7 +1302,6 @@ created_at: string | null,
 last_used_at: string | null,
 expires_at: string | null,
 is_connection: boolean,
-read_only: boolean,
 }[],
 readonly abilities: string[],
 readonly client_abilities: string[],
@@ -1327,6 +1326,7 @@ is_internal: boolean,
 }[],
 readonly has_clients: boolean,
 readonly timezone: string,
+readonly mcp_url: string | null,
 readonly connection_days: number,
 };
 export type ApiTokensPageData = {
@@ -1865,6 +1865,7 @@ enabled: boolean,
 label_key: string,
 description_key: string,
 }[],
+readonly ai_connections: boolean,
 readonly canary_mail_endpoint: string | null,
 readonly canary_mail_address: string | null,
 readonly canary_mail_secret_set: boolean,
@@ -2080,7 +2081,7 @@ readonly app_name: string,
 readonly redirect_uri: string,
 readonly account: string,
 readonly has_clients: boolean,
-readonly access: string,
+readonly servers_available: boolean,
 readonly reach: string,
 readonly auth_token: string,
 readonly csrf_token: string,

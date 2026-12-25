@@ -29,7 +29,6 @@ use Tests\Support\McpApp;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-20T12:00:00Z'));
-    McpApp::switchOn();
 });
 
 /** @param list<string> $abilities */

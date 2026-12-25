@@ -443,11 +443,7 @@
     "alerts.team_channels": "Team channels",
     "alerts.your_channels": "Your channels",
     "alerts.client_channels": "A client’s own channels are set on the client:",
-    "instance.mcp.label": "AI connections (experimental)",
-    "instance.mcp.description": "Lets people connect AI apps such as Claude or ChatGPT to Heptapod, each within their own rights. The monitoring data an app reads goes to its AI provider. Switching off stops every connection at once; switching on again brings them back.",
     "api_tokens.connection.hint": "Connected through sign-in in the app. The app chose this name.",
-    "api_tokens.connection.read": "AI app · read only",
-    "api_tokens.connection.write": "AI app · read and write",
     "api_tokens.connection.revoke_title": "End connection?",
     "api_tokens.connection.revoke_description": ":name loses its access immediately. To use it again, connect it again in the app.",
     "api_tokens.connection.revoke": "End connection",
@@ -455,5 +451,13 @@
     "api_tokens.connection.lifetime": "After :days days unused",
     "api_tokens.connection.lifetime.detail": "The connection ends when the app has not used it for :days days.",
     "api_tokens.connection.end": "End",
-    "api_tokens.client_unavailable": "You cannot access this client. Choose another one."
+    "api_tokens.client_unavailable": "You cannot access this client. Choose another one.",
+    "instance.ai_connections.title": "AI connections",
+    "instance.ai_connections.description": "People can connect AI apps such as Claude or ChatGPT, which read what their account may see and send it to the AI provider.",
+    "instance.ai_connections.label": "Allow AI connections",
+    "instance.ai_connections.consequence": "Switching off stops every connection; switching on brings them back.",
+    "api_tokens.connection.access": "AI app · read only",
+    "api_tokens.mcp.title": "Connect an AI app",
+    "api_tokens.mcp.description": "Add this address in Claude, ChatGPT or another AI app and sign in.",
+    "api_tokens.mcp.guide": "How to connect an app"
 }

@@ -12,6 +12,7 @@ use Heptapod\Data\Ui\ApiTokenSettingsData;
 use Heptapod\Data\Ui\ApiTokensPageData;
 use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\Controller;
+use Heptapod\Mcp\AiConnections;
 use Heptapod\Models\Client;
 use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\User;
@@ -68,11 +69,11 @@ final class ApiTokensController extends Controller
                 'client_id' => $clientId, 'client_name' => $clientId === null ? null : ($names[$clientId] ?? null),
                 'created_at' => $token->created_at?->toIso8601String(),
                 'last_used_at' => $token->last_used_at?->toIso8601String(), 'expires_at' => $token->expires_at?->toIso8601String(),
-                'is_connection' => in_array($token->id, $connected, true), 'read_only' => CreateApiToken::readAbilities($abilities) === $abilities];
+                'is_connection' => in_array($token->id, $connected, true)];
         })->all();
 
         return new ApiTokenSettingsData(array_values($tokens), $create->allowedAbilities($user), $create->allowedAbilities($user, limitedToClient: true), $create->presets($user), $create->startingPoints($user),
-            array_values($clients->map(static fn (Client $client): array => ['id' => $client->id, 'name' => $client->displayName(), 'short_name' => $client->short_name, 'accent_color' => $client->accent_color, 'avatar' => app(ResolveClientAvatar::class)($client), 'is_internal' => $client->is_internal])->all()), $hasClients, $user->resolvedTimezone());
+            array_values($clients->map(static fn (Client $client): array => ['id' => $client->id, 'name' => $client->displayName(), 'short_name' => $client->short_name, 'accent_color' => $client->accent_color, 'avatar' => app(ResolveClientAvatar::class)($client), 'is_internal' => $client->is_internal])->all()), $hasClients, $user->resolvedTimezone(), AiConnections::enabled() ? url('/api/mcp') : null);
     }
 
     public function store(#[CurrentUser] User $user, Request $request, CreateApiToken $create): JsonResponse

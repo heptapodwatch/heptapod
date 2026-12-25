@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
-use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Models\User;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -21,12 +20,6 @@ final class McpApp
     public string $refreshToken = '';
 
     private function __construct(private readonly TestCase $test, public readonly string $clientId) {}
-
-    public static function switchOn(): void
-    {
-        config(['heptapod.features.mcp' => true]);
-        InstanceFeature::Mcp->turn(true);
-    }
 
     public static function register(TestCase $test, string $name = 'Test app'): self
     {
@@ -51,7 +44,7 @@ final class McpApp
     /** @param array<string, mixed> $choice */
     public function allow(User $user, array $choice = []): TestResponse
     {
-        return $this->test->from($this->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $this->ask($user), 'access' => 'read', 'reach' => 'all', ...$choice]);
+        return $this->test->from($this->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $this->ask($user), 'reach' => 'all', ...$choice]);
     }
 
     /**
