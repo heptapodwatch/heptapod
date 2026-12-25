@@ -24,7 +24,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-20T12:00:00Z'));
 });
 
-it('connects an app that starts from the endpoint address alone, with read access only', function (): void {
+it('connects an app that starts from the endpoint address alone, read only unless the user chooses more', function (): void {
     $owner = User::factory()->owner()->create();
     $challenge = McpApp::send($this, '', 'ping')->assertUnauthorized()->headers->get('WWW-Authenticate');
     preg_match('/resource_metadata="([^"]+)"/', (string) $challenge, $metadata);
@@ -36,17 +36,17 @@ it('connects an app that starts from the endpoint address alone, with read acces
 
     $this->get($app->authorizeUrl())->assertRedirect('/login');
     $this->actingAs($owner)->get($app->authorizeUrl())->assertOk()->assertHeader('X-Frame-Options', 'DENY')->assertInertia(fn (Assert $page): Assert => $page
-        ->component('auth/authorize-app')->where('app_name', 'Evil name')->where('redirect_uri', McpApp::Redirect)->where('account', $owner->email)->etc());
+        ->component('auth/authorize-app')->where('app_name', 'Evil name')->where('redirect_uri', McpApp::Redirect)->where('account', $owner->email)->where('access', 'read')->where('manages', true)->etc());
     $answer = $app->allow($owner);
     expect($answer->headers->get('Location'))->toStartWith(McpApp::Redirect.'?')->toContain('state=the-state');
     $tokens = $app->exchange(McpApp::code($answer))->assertOk()->assertJsonPath('expires_in', 3600);
     $app->keep($tokens);
 
-    expect(McpApp::tool($this, $app->accessToken, 'whoami'))->toMatchArray(['account' => ['name' => $owner->name, 'email' => $owner->email], 'limited_to_client_id' => null]);
+    expect(McpApp::tool($this, $app->accessToken, 'whoami'))->toMatchArray(['account' => ['name' => $owner->name, 'email' => $owner->email], 'access' => 'read_only', 'limited_to_client_id' => null]);
     // The app's token is for this endpoint only.
     $this->withToken($app->accessToken)->getJson('/api/me')->assertUnauthorized();
     $this->withoutToken()->actingAs($owner)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonCount(1, 'tokens')
-        ->assertJsonPath('tokens.0.name', 'Evil name')->assertJsonPath('tokens.0.is_connection', true)
+        ->assertJsonPath('tokens.0.name', 'Evil name')->assertJsonPath('tokens.0.is_connection', true)->assertJsonPath('tokens.0.read_only', true)
         ->assertJsonPath('tokens.0.client_id', null)->assertJsonPath('tokens.0.last_used_at', now()->toIso8601String());
 });
 
@@ -191,7 +191,7 @@ it('takes an answer only to the consent the user was last asked for', function (
     $owner = User::factory()->owner()->create();
     $older = $app->ask($owner);
     $newer = $app->ask($owner);
-    $answer = static fn (string $token): array => ['auth_token' => $token, 'reach' => 'all'];
+    $answer = static fn (string $token): array => ['auth_token' => $token, 'access' => 'read', 'reach' => 'all'];
 
     $this->post('/oauth/authorize', $answer($older))->assertGone();
     $this->post('/oauth/authorize', $answer($newer))->assertRedirect();
@@ -249,7 +249,7 @@ it('asks again on every connect, so an app comes back after a revoke and can cha
     $app->renew($oldRefresh)->assertBadRequest();
 });
 
-it('gives an app read access only, within what its user may see, whatever the request asks for', function (): void {
+it('gives an app at most what its user may do, whatever the request asks for', function (): void {
     $member = User::factory()->member()->create(['client_scope' => ClientScope::Restricted]);
     $assigned = Client::factory()->create();
     $hidden = Client::factory()->create();
@@ -257,18 +257,19 @@ it('gives an app read access only, within what its user may see, whatever the re
     [$own] = [Site::factory()->for($assigned)->create(), Site::factory()->for($hidden)->create()];
     $app = McpApp::register($this)->connect($member, ['access' => 'write']);
 
-    expect($member->tokens()->sole()->abilities)->each->toEndWith(':read')->and($member->tokens()->sole()->abilities)->toContain('incidents:read')->not->toContain('servers:read')
+    expect($member->tokens()->sole()->abilities)->toContain('incidents:read', 'incidents:note', 'checks:snooze')
+        ->not->toContain('monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'servers:read', 'servers:snooze', '*')
         ->and(array_column(McpApp::tool($this, $app->accessToken, 'list_sites')['data'], 'id'))->toBe([$own->id]);
 
-    $owner = User::factory()->owner()->create();
-    McpApp::register($this)->connect($owner, ['access' => 'write']);
-    expect($owner->tokens()->sole()->abilities)->each->toEndWith(':read')->and($owner->tokens()->sole()->abilities)->toContain('monitors:read', 'servers:read');
+    $this->actingAs($member)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonPath('tokens.0.read_only', false);
+    // Without a choice nothing is granted.
+    $this->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'reach' => 'all'])->assertSessionHasErrors('access');
 
     // A client the user cannot see is refused at the field, and the same consent can still be answered.
-    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'reach' => 'client', 'client_id' => $hidden->id])
+    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'access' => 'write', 'reach' => 'client', 'client_id' => $hidden->id])
         ->assertRedirect($app->authorizeUrl())->assertSessionHasErrors('client_id');
     // The page opens again with the refused choice, never with a wider one.
-    $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->etc());
+    $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->where('access', 'write')->where('manages', false)->etc());
     expect($app->status())->toBe(200);
 });
 

@@ -467,7 +467,8 @@
     "instance.ai_connections.description": "KI-Apps wie Claude oder ChatGPT lesen nach dem Verbinden, was das jeweilige Konto sehen darf, und senden es an den KI-Anbieter.",
     "instance.ai_connections.label": "KI-Verbindungen erlauben",
     "instance.ai_connections.consequence": "Ausschalten stoppt alle Verbindungen, Einschalten stellt sie wieder her.",
-    "api_tokens.connection.access": "KI-App · Lesezugriff",
+    "api_tokens.connection.read": "KI-App · Lesezugriff",
+    "api_tokens.connection.write": "KI-App · Schreibzugriff",
     "api_tokens.mcp.title": "KI-App verbinden",
     "api_tokens.mcp.description": "Fügen Sie diese Adresse in Claude, ChatGPT oder einer anderen KI-App hinzu und melden Sie sich an.",
     "api_tokens.mcp.guide": "So verbinden Sie eine App"

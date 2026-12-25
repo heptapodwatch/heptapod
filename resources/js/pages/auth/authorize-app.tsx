@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioCards } from '@/components/ui/radio-cards';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ViewerTimezoneProvider } from '@/hooks/use-viewer-timezone';
 import LoginLayout from '@/layouts/auth/login-layout';
@@ -25,6 +26,8 @@ export default function AuthorizeApp({
     account,
     has_clients,
     servers_available,
+    manages,
+    access: initialAccess,
     reach: initialReach,
     auth_token,
     csrf_token,
@@ -32,6 +35,9 @@ export default function AuthorizeApp({
 }: Props) {
     const { t } = useTranslation();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const [access, setAccess] = useState<'read' | 'write'>(
+        initialAccess === 'write' ? 'write' : 'read',
+    );
     const [reach, setReach] = useState<'all' | 'client'>(
         initialReach === 'client' ? 'client' : 'all',
     );
@@ -42,10 +48,6 @@ export default function AuthorizeApp({
         { label: t('oauth.consent.app'), value: app_name },
         { label: t('oauth.consent.redirect'), value: redirect_uri, mono: true },
         { label: t('Account'), value: account },
-        {
-            label: t('oauth.consent.access'),
-            value: t('oauth.consent.access.read'),
-        },
     ];
     const tokens = (
         <>
@@ -91,10 +93,35 @@ export default function AuthorizeApp({
                 className="grid min-w-0 gap-[22px]"
             >
                 {tokens}
+                <Input type="hidden" name="access" value={access} />
                 <Input type="hidden" name="reach" value={reach} />
                 {reach === 'client' && (
                     <Input type="hidden" name="client_id" value={clientId} />
                 )}
+                <div className="grid gap-1.5">
+                    <Label id="access-label">{t('oauth.consent.access')}</Label>
+                    <RadioCards
+                        labelledBy="access-label"
+                        value={access}
+                        onChange={setAccess}
+                        options={[
+                            {
+                                value: 'read',
+                                label: t('oauth.access.read'),
+                                description: t('oauth.access.read.description'),
+                            },
+                            {
+                                value: 'write',
+                                label: t('oauth.access.write'),
+                                description: t(
+                                    manages
+                                        ? 'oauth.access.write.manager'
+                                        : 'oauth.access.write.member',
+                                ),
+                            },
+                        ]}
+                    />
+                </div>
                 <div className="grid gap-1.5">
                     <Label id="reach-label">{t('oauth.consent.reach')}</Label>
                     <RadioGroup

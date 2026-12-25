@@ -12,7 +12,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class ApiTokenSettingsData extends Data
 {
     /**
-     * @param  list<array{id: int, name: string, abilities: list<string>, client_id: int|null, client_name: string|null, created_at: string|null, last_used_at: string|null, expires_at: string|null, is_connection: bool}>  $tokens  is_connection: an AI app's connection owns it (OAuthConnection)
+     * @param  list<array{id: int, name: string, abilities: list<string>, client_id: int|null, client_name: string|null, created_at: string|null, last_used_at: string|null, expires_at: string|null, is_connection: bool, read_only: bool}>  $tokens  is_connection: an AI app's connection owns it (OAuthConnection)
      * @param  list<string>  $abilities  the abilities this role may grant
      * @param  list<string>  $client_abilities  the abilities it may grant a token limited to one client
      * @param  array{read: list<string>, write: list<string>, manage: list<string>, agent-read: list<string>}  $presets

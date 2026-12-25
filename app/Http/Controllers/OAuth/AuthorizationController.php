@@ -28,7 +28,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
-/** The consent of an AI app's connection. Passport checks the request and issues the code; its reach is chosen here. */
+/** The consent of an AI app's connection. Passport checks the request and issues the code; its access and reach are chosen here. */
 final class AuthorizationController extends Controller
 {
     private const string ClientKey = 'oauthClientId';
@@ -50,6 +50,8 @@ final class AuthorizationController extends Controller
                 account: $user->email,
                 has_clients: Capability::ViewInstance->allows($user) && $policy->visibleClients($user, includeArchived: true)->getQuery()->exists(),
                 servers_available: app(ServersAccess::class)->allows($user),
+                manages: Capability::Manage->allows($user),
+                access: $request->old('access') === 'write' ? 'write' : 'read',
                 reach: $request->old('reach') === 'client' ? 'client' : 'all',
                 auth_token: $authToken,
                 csrf_token: $request->session()->token(),
@@ -73,12 +75,12 @@ final class AuthorizationController extends Controller
     public function store(#[CurrentUser] User $user, Request $request, ResponseInterface $psrResponse, ApproveAuthorizationController $passport, ConnectOAuthApp $connect): Response
     {
         $this->ensurePending($request);
-        /** @var array{reach: 'all'|'client', client_id?: int|string|null} $data */
-        $data = Validator::make($request->all(), ['reach' => ['required', 'in:all,client'],
+        /** @var array{access: 'read'|'write', reach: 'all'|'client', client_id?: int|string|null} $data */
+        $data = Validator::make($request->all(), ['access' => ['required', 'in:read,write'], 'reach' => ['required', 'in:all,client'],
             'client_id' => ['exclude_unless:reach,client', 'required', 'integer']])->validate();
         $client = OAuthClient::query()->whereKey($request->session()->get(self::ClientKey))->first() ?? throw $this->expired();
 
-        return $connect($user, $client, isset($data['client_id']) ? (int) $data['client_id'] : null,
+        return $connect($user, $client, $data['access'] === 'write', isset($data['client_id']) ? (int) $data['client_id'] : null,
             static fn (): Response => $passport->approve($request, $psrResponse));
     }
 

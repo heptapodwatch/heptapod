@@ -467,7 +467,8 @@
     "instance.ai_connections.description": "People can connect AI apps such as Claude or ChatGPT, which read what their account may see and send it to the AI provider.",
     "instance.ai_connections.label": "Allow AI connections",
     "instance.ai_connections.consequence": "Switching off stops every connection; switching on brings them back.",
-    "api_tokens.connection.access": "AI app · read only",
+    "api_tokens.connection.read": "AI app · read only",
+    "api_tokens.connection.write": "AI app · read and write",
     "api_tokens.mcp.title": "Connect an AI app",
     "api_tokens.mcp.description": "Add this address in Claude, ChatGPT or another AI app and sign in.",
     "api_tokens.mcp.guide": "How to connect an app"

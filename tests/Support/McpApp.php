@@ -44,7 +44,7 @@ final class McpApp
     /** @param array<string, mixed> $choice */
     public function allow(User $user, array $choice = []): TestResponse
     {
-        return $this->test->from($this->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $this->ask($user), 'reach' => 'all', ...$choice]);
+        return $this->test->from($this->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $this->ask($user), 'access' => 'read', 'reach' => 'all', ...$choice]);
     }
 
     /**

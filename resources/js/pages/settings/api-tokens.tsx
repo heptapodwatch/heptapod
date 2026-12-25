@@ -708,7 +708,11 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                     content={`${t('api_tokens.connection.hint')} ${token.abilities.join(', ')}`}
                                 >
                                     <Badge className="font-normal">
-                                        {t('api_tokens.connection.access')}
+                                        {t(
+                                            token.read_only
+                                                ? 'api_tokens.connection.read'
+                                                : 'api_tokens.connection.write',
+                                        )}
                                     </Badge>
                                 </TooltipHint>
                             ) : (

@@ -1320,6 +1320,7 @@ created_at: string | null,
 last_used_at: string | null,
 expires_at: string | null,
 is_connection: boolean,
+read_only: boolean,
 }[],
 readonly abilities: string[],
 readonly client_abilities: string[],
@@ -2102,6 +2103,8 @@ readonly redirect_uri: string,
 readonly account: string,
 readonly has_clients: boolean,
 readonly servers_available: boolean,
+readonly manages: boolean,
+readonly access: string,
 readonly reach: string,
 readonly auth_token: string,
 readonly csrf_token: string,
@@ -2604,6 +2607,9 @@ readonly paused: 7,
 readonly disabled: 7,
 readonly unavailable: 7,
 };
+}
+namespace Mcp {
+export type SnoozeTarget = 'check' | 'scheduled_task' | 'incident' | 'server';
 }
 namespace SystemHealth {
 export type CheckDataMaintenanceHealth = {

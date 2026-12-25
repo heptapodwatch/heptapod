@@ -77,6 +77,7 @@ const page: Heptapod.Data.Ui.ApiTokenSettingsData = {
             last_used_at: null,
             expires_at: null,
             is_connection: false,
+            read_only: true,
         },
     ],
     abilities: [
