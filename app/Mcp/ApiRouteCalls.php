@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Heptapod\Mcp;
 
 use Heptapod\Contracts\InstanceFeature;
-use Heptapod\Contracts\Mcp\ApiReads;
+use Heptapod\Contracts\Mcp\ApiCalls;
 use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Models\User;
+use Heptapod\Support\Api\Idempotency;
 use Heptapod\Support\RunRoute;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -17,10 +18,10 @@ use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 
 /**
- * Runs a tool's read on the API route it names, middleware included: token abilities, policies, client limits, the
- * per-token rate limit and validation all apply there, so a tool cannot see more than the same token sees on the API.
+ * Runs a tool's call on the API route it names, middleware included: token abilities, policies, client limits, the
+ * per-token rate limit and validation all apply there, so a tool cannot see or change more than the same token on the API.
  */
-final readonly class ApiRouteReads implements ApiReads
+final readonly class ApiRouteCalls implements ApiCalls
 {
     public function __construct(private Router $router, private RunRoute $run) {}
 
@@ -45,12 +46,14 @@ final readonly class ApiRouteReads implements ApiReads
         return true;
     }
 
-    public function get(string $route, array $parameters = []): array
+    public function call(string $route, array $parameters = [], array $body = [], ?string $idempotencyKey = null): array
     {
         $target = $this->served($route) ?? throw new \LogicException("The API does not serve the route {$route}.");
         $outer = request();
-        $request = Request::create(route('api.'.$route, self::query($parameters)), 'GET', server: ['REMOTE_ADDR' => $outer->ip(), 'HTTP_ACCEPT' => 'application/json',
-            'HTTP_AUTHORIZATION' => $outer->headers->get('Authorization', '')]);
+        $method = $target->methods()[0];
+        $request = Request::create(route('api.'.$route, self::query($parameters)), $method, server: ['REMOTE_ADDR' => $outer->ip(), 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => $outer->headers->get('Authorization', ''), ...($method === 'GET' ? [] : ['CONTENT_TYPE' => 'application/json']),
+            ...($idempotencyKey === null ? [] : ['HTTP_IDEMPOTENCY_KEY' => $idempotencyKey])], content: $method === 'GET' ? null : json_encode((object) $body, JSON_THROW_ON_ERROR));
         // Form requests, guards and resources read the container's request, so the API's own request stands in for it.
         app()->instance('request', $request);
         try {
@@ -58,18 +61,22 @@ final readonly class ApiRouteReads implements ApiReads
         } finally {
             app()->instance('request', $outer);
         }
-        $body = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        if (! is_array($body)) {
+        if ($response->getStatusCode() === 204) {
+            return [];
+        }
+        $answer = json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        if (! is_array($answer)) {
             throw new \LogicException("The API route {$route} did not answer with a JSON object or list.");
         }
         if ($response->getStatusCode() >= 400) {
             // Never the debug fields of a local environment.
             /** @var array<string, mixed> $error */
-            $error = Arr::only($body, ['error', 'code', 'message', 'errors', 'details']);
-            throw new ApiRefusal($response->getStatusCode(), $error);
+            $error = Arr::only($answer, ['error', 'code', 'message', 'errors', 'details']);
+            $wait = $response->headers->get('Retry-After');
+            throw new ApiRefusal($response->getStatusCode(), [...$error, ...($wait === null ? [] : ['retry_after_seconds' => (int) $wait])]);
         }
 
-        return $body;
+        return $response->headers->has(Idempotency::ReplayedHeader) ? [...$answer, 'replayed' => true] : $answer;
     }
 
     /**
@@ -85,7 +92,7 @@ final readonly class ApiRouteReads implements ApiReads
         }, array_filter($parameters, static fn (mixed $value): bool => $value !== null));
     }
 
-    /** The gate of a switched-off feature runs before routing, so a read in process has to ask it here. */
+    /** The gate of a switched-off feature runs before routing, so a call in process has to ask it here. */
     private function served(string $route): ?Route
     {
         $target = $this->router->getRoutes()->getByName('api.'.$route);

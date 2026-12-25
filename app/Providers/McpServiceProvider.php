@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Heptapod\Providers;
 
 use Carbon\CarbonInterval;
-use Heptapod\Contracts\Mcp\ApiReads;
-use Heptapod\Mcp\ApiRouteReads;
+use Heptapod\Contracts\Mcp\ApiCalls;
+use Heptapod\Mcp\ApiRouteCalls;
 use Heptapod\Mcp\OAuth\AuthCodes;
 use Heptapod\Mcp\OAuth\OAuthKeys;
 use Heptapod\Mcp\OAuth\RefreshTokens;
@@ -37,7 +37,7 @@ final class McpServiceProvider extends PassportServiceProvider
     {
         Passport::ignoreRoutes();
         parent::register();
-        $this->app->bind(ApiReads::class, ApiRouteReads::class);
+        $this->app->bind(ApiCalls::class, ApiRouteCalls::class);
         $this->app->scoped(OAuthKeys::class);
         $this->app->bind(AuthCodeRepository::class, AuthCodes::class);
         $this->app->bind(RefreshTokenRepository::class, RefreshTokens::class);
