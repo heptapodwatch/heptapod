@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Data\Ui;
 
+use Heptapod\Models\OAuthConnection;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -28,5 +29,7 @@ final class ApiTokenSettingsData extends Data
         /** Whether the user can limit a token to one client at all. */
         public readonly bool $has_clients,
         public readonly string $timezone,
+        /** After how many days without use an app's connection ends. */
+        public readonly int $connection_days = OAuthConnection::UnusedDays,
     ) {}
 }

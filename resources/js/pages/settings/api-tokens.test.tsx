@@ -130,6 +130,7 @@ const page: Heptapod.Data.Ui.ApiTokenSettingsData = {
     clients: [],
     has_clients: false,
     timezone: 'Europe/Berlin',
+    connection_days: 60,
 };
 
 it.each([

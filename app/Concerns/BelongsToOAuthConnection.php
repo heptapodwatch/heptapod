@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use League\OAuth2\Server\Exception\OAuthServerException;
 
 /**
- * Ties a code or access token Passport issues to the connection it is for. Without one (the connection was revoked while
- * the app was exchanging or renewing) nothing is issued and the app is told to ask for consent again.
+ * Ties a code or access token Passport issues to the connection it is for. Without one that is alive (it was revoked
+ * while the app was exchanging or renewing) nothing is issued and the app is told to ask for consent again.
  *
  * @mixin Model
  *
@@ -23,7 +23,7 @@ trait BelongsToOAuthConnection
     public static function bootBelongsToOAuthConnection(): void
     {
         static::creating(static function (self $issued): void {
-            $connection = OAuthConnection::query();
+            $connection = OAuthConnection::alive();
             $connection->getQuery()->where('user_id', $issued->user_id)->where('oauth_client_id', $issued->client_id);
             $issued->oauth_connection_id = $connection->first()->id ?? throw OAuthServerException::invalidGrant('The connection was revoked.');
         });

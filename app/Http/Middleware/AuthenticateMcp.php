@@ -45,25 +45,17 @@ final readonly class AuthenticateMcp
             // An expired or ended login is the app's cue to renew or to ask for consent again.
             throw new AuthenticationException;
         }
-        $connections = OAuthConnection::query()->with('token');
+        $connections = OAuthConnection::alive()->with('token');
         $connections->getQuery()->join('oauth_access_tokens', 'oauth_access_tokens.oauth_connection_id', '=', 'oauth_connections.id')
             ->where('oauth_access_tokens.id', $accessTokenId)->where('oauth_access_tokens.expires_at', '>', now())->select('oauth_connections.*');
         $connection = $connections->first();
         $token = $connection?->token;
         $user = $connection === null ? null : User::query()->find($connection->user_id);
-        if (! $token instanceof PersonalAccessToken || ! $user instanceof User || $this->tooOld($token)) {
+        if (! $token instanceof PersonalAccessToken || ! $user instanceof User) {
             throw new AuthenticationException;
         }
         $token->forceFill(['last_used_at' => now()])->save();
 
         return $user->withAccessToken($token);
-    }
-
-    /** The operator's maximum API token age (SANCTUM_EXPIRATION) holds for a connection's token too. */
-    private function tooOld(PersonalAccessToken $token): bool
-    {
-        $minutes = config('sanctum.expiration');
-
-        return is_numeric($minutes) && (int) $minutes > 0 && ($token->created_at?->addMinutes((int) $minutes)->isPast() ?? true);
     }
 }

@@ -2,8 +2,8 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFo
 import protectedResourceCb2df8 from './protected-resource'
 import authorizationServer94ebaf from './authorization-server'
 /**
-* @see \Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController::__invoke
-* @see vendor/laravel/mcp/src/Server/Http/Controllers/OAuthRegisterController.php:25
+* @see \Heptapod\Http\Controllers\OAuth\ClientController::register
+* @see app/Http/Controllers/OAuth/ClientController.php:14
 * @route '/oauth/register'
 */
 export const register = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -17,8 +17,8 @@ register.definition = {
 } satisfies RouteDefinition<["post"]>
 
 /**
-* @see \Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController::__invoke
-* @see vendor/laravel/mcp/src/Server/Http/Controllers/OAuthRegisterController.php:25
+* @see \Heptapod\Http\Controllers\OAuth\ClientController::register
+* @see app/Http/Controllers/OAuth/ClientController.php:14
 * @route '/oauth/register'
 */
 register.url = (options?: RouteQueryOptions) => {
@@ -26,8 +26,8 @@ register.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see \Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController::__invoke
-* @see vendor/laravel/mcp/src/Server/Http/Controllers/OAuthRegisterController.php:25
+* @see \Heptapod\Http\Controllers\OAuth\ClientController::register
+* @see app/Http/Controllers/OAuth/ClientController.php:14
 * @route '/oauth/register'
 */
 register.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -36,8 +36,8 @@ register.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 })
 
 /**
-* @see \Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController::__invoke
-* @see vendor/laravel/mcp/src/Server/Http/Controllers/OAuthRegisterController.php:25
+* @see \Heptapod\Http\Controllers\OAuth\ClientController::register
+* @see app/Http/Controllers/OAuth/ClientController.php:14
 * @route '/oauth/register'
 */
 const registerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -46,8 +46,8 @@ const registerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> 
 })
 
 /**
-* @see \Laravel\Mcp\Server\Http\Controllers\OAuthRegisterController::__invoke
-* @see vendor/laravel/mcp/src/Server/Http/Controllers/OAuthRegisterController.php:25
+* @see \Heptapod\Http\Controllers\OAuth\ClientController::register
+* @see app/Http/Controllers/OAuth/ClientController.php:14
 * @route '/oauth/register'
 */
 registerForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

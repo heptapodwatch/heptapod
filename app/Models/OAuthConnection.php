@@ -7,8 +7,10 @@ namespace Heptapod\Models;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Attributes\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -27,6 +29,30 @@ use Laravel\Sanctum\PersonalAccessToken;
 final class OAuthConnection extends Model
 {
     public const null UPDATED_AT = null;
+
+    /** A login lives this long after its last renewal, so an app that stops using it loses it. */
+    public const int UnusedDays = 60;
+
+    /**
+     * The connections that still give access: the account is active and the API token has not reached its own end or the
+     * operator's maximum age (SANCTUM_EXPIRATION). Nothing is served, exchanged or renewed for any other, so an app whose
+     * access ended asks for consent again instead of renewing a login that no longer opens anything.
+     *
+     * @return Builder<self>
+     */
+    public static function alive(): Builder
+    {
+        $configured = config('sanctum.expiration');
+        $maximumAge = is_numeric($configured) ? (int) $configured : 0;
+        $connections = self::query();
+        $connections->getQuery()->whereExists(static fn (QueryBuilder $token): QueryBuilder => $token->selectRaw('1')->from('personal_access_tokens')
+            ->whereColumn('personal_access_tokens.id', 'oauth_connections.personal_access_token_id')
+            ->where(static fn (QueryBuilder $end): QueryBuilder => $end->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->when($maximumAge > 0, static fn (QueryBuilder $young): QueryBuilder => $young->where('created_at', '>', now()->subMinutes($maximumAge))))
+            ->whereExists(static fn (QueryBuilder $user): QueryBuilder => $user->selectRaw('1')->from('users')->whereColumn('users.id', 'oauth_connections.user_id')->whereNull('disabled_at'));
+
+        return $connections;
+    }
 
     /** @return BelongsTo<PersonalAccessToken, $this> */
     public function token(): BelongsTo

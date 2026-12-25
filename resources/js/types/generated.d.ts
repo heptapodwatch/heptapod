@@ -1021,6 +1021,7 @@ readonly limits: Record<string, number | null> | null,
 export type FindingsFilter = {
 readonly status: Heptapod.Contracts.Findings.FindingStatus | null,
 readonly only_new_since: boolean,
+readonly view: Heptapod.Contracts.Findings.FindingsView,
 };
 export type FindingsPage = {
 readonly snapshot: Heptapod.Contracts.Findings.AvailableFindingsSnapshot,
@@ -1029,6 +1030,7 @@ readonly baseline_status: string,
 readonly rows: Heptapod.Contracts.Findings.FindingsRow[],
 readonly next_position: Heptapod.Contracts.Findings.FindingsPosition | null,
 readonly has_more: boolean,
+readonly ignored_count: number,
 };
 export type FindingsPosition = {
 readonly group: Heptapod.Contracts.Findings.FindingsSourceGroup,
@@ -1325,6 +1327,7 @@ is_internal: boolean,
 }[],
 readonly has_clients: boolean,
 readonly timezone: string,
+readonly connection_days: number,
 };
 export type ApiTokensPageData = {
 readonly tokensPage: Heptapod.Data.Ui.ApiTokenSettingsData,
@@ -2077,6 +2080,8 @@ readonly app_name: string,
 readonly redirect_uri: string,
 readonly account: string,
 readonly has_clients: boolean,
+readonly access: string,
+readonly reach: string,
 readonly auth_token: string,
 readonly csrf_token: string,
 readonly instance: string,

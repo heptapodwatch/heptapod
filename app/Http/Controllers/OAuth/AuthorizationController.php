@@ -48,6 +48,8 @@ final class AuthorizationController extends Controller
                 redirect_uri: $request->string('redirect_uri', $client->redirect_uris[0] ?? '')->toString(),
                 account: $user->email,
                 has_clients: Capability::ViewInstance->allows($user) && $policy->visibleClients($user, includeArchived: true)->getQuery()->exists(),
+                access: $request->old('access') === 'write' ? 'write' : 'read',
+                reach: $request->old('reach') === 'client' ? 'client' : 'all',
                 auth_token: $authToken,
                 csrf_token: $request->session()->token(),
                 instance: $instance->name,
@@ -55,11 +57,15 @@ final class AuthorizationController extends Controller
             ))->toResponse($request);
         });
 
+        // The metadata promises S256 alone. The library would also take a challenge that is the secret itself.
+        if ($request->query('code_challenge_method') !== 'S256') {
+            throw $this->invalid();
+        }
         try {
             return $passport->authorize($psrRequest, $request, $psrResponse, $consent);
         } catch (OAuthServerException $exception) {
             // Without a valid client and address there is nowhere to send the answer: the user reads it here.
-            throw $exception->getResponse()->isRedirect() ? $exception : new ExpectedRefusal(410, 'oauth.invalid_request.description', titleKey: 'oauth.invalid_request.title');
+            throw $exception->getResponse()->isRedirect() ? $exception : $this->invalid();
         }
     }
 
@@ -89,6 +95,11 @@ final class AuthorizationController extends Controller
         if (! is_string($asked) || ! hash_equals($asked, $request->string('auth_token')->toString())) {
             throw $this->expired();
         }
+    }
+
+    private function invalid(): ExpectedRefusal
+    {
+        return new ExpectedRefusal(410, 'oauth.invalid_request.description', titleKey: 'oauth.invalid_request.title');
     }
 
     private function expired(): ExpectedRefusal

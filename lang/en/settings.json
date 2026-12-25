@@ -451,5 +451,9 @@
     "api_tokens.connection.revoke_title": "End connection?",
     "api_tokens.connection.revoke_description": ":name loses its access immediately. To use it again, connect it again in the app.",
     "api_tokens.connection.revoke": "End connection",
-    "api_tokens.connection.revoked": "Connection ended."
+    "api_tokens.connection.revoked": "Connection ended.",
+    "api_tokens.connection.lifetime": ":days days unused",
+    "api_tokens.connection.lifetime.detail": "The connection ends when the app has not used it for :days days.",
+    "api_tokens.connection.end": "End",
+    "api_tokens.client_unavailable": "You cannot access this client. Choose another one."
 }

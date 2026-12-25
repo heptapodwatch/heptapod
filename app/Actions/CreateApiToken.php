@@ -88,7 +88,7 @@ final readonly class CreateApiToken
             Validator::make(['name' => $name, 'abilities' => $abilities], ['name' => ['required', 'string', 'max:255'], 'abilities' => ['required', 'array', 'min:1'], 'abilities.*' => ['string', 'distinct', Rule::in($this->allowedAbilities($user, $clientId !== null))]])->validate();
 
             if ($clientId !== null && ! Capability::ViewClient->allows($user, $clientId)) {
-                throw ValidationException::withMessages(['client_id' => __('validation.exists', ['attribute' => 'client_id'])]);
+                throw ValidationException::withMessages(['client_id' => __('api_tokens.client_unavailable')]);
             }
             if ($expiresAt instanceof DateTimeInterface && $expiresAt <= now()) {
                 throw ValidationException::withMessages(['expires_at' => __('validation.after', ['attribute' => 'expires_at', 'date' => 'now'])]);

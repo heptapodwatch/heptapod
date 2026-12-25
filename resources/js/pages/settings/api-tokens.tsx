@@ -752,7 +752,20 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                         },
                         {
                             label: 'Expires',
-                            value: (
+                            value: token.is_connection ? (
+                                <TooltipHint
+                                    content={t(
+                                        'api_tokens.connection.lifetime.detail',
+                                        { days: page.connection_days },
+                                    )}
+                                >
+                                    <span className="whitespace-nowrap text-muted-foreground">
+                                        {t('api_tokens.connection.lifetime', {
+                                            days: page.connection_days,
+                                        })}
+                                    </span>
+                                </TooltipHint>
+                            ) : (
                                 <span
                                     className={cn(
                                         'inline-flex items-center gap-1.5 whitespace-nowrap',
@@ -817,7 +830,11 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                     setRevokeError(null);
                                 }}
                             >
-                                {t('Revoke')}
+                                {t(
+                                    token.is_connection
+                                        ? 'api_tokens.connection.end'
+                                        : 'Revoke',
+                                )}
                             </Button>
                         </ListRow>
                     );

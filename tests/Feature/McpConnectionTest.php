@@ -68,17 +68,23 @@ it('answers a request with a wrong address, an unknown app or no PKCE itself, ne
     'wrong address' => [['redirect_uri' => 'https://elsewhere.example/callback']],
     'unknown app' => [['client_id' => '01a2acc2-e400-7000-8000-000000000000']],
     'no PKCE' => [['code_challenge' => null, 'code_challenge_method' => null]],
+    'a PKCE challenge without a method' => [['code_challenge_method' => null]],
+    'a plain PKCE challenge' => [['code_challenge_method' => 'plain']],
 ]);
 
 it('registers only apps that take their answer over HTTPS or on the user\'s own machine, a few per minute', function (): void {
     $register = fn (string $address) => $this->postJson('/oauth/register', ['client_name' => 'App', 'redirect_uris' => [$address]]);
 
     $register('http://elsewhere.example/callback')->assertBadRequest()->assertJsonPath('error', 'invalid_redirect_uri');
-    $register('javascript:alert(1)')->assertBadRequest();
+    foreach (['javascript:alert(1)', "cursor://app.example/\u{202E}cb", "cursor://app.example/c\nb", 'https://claude.example/callback#part', 'https://claude.example/call back', 'https://cläude.example/callback'] as $address) {
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.'.strlen($address)]);
+        $register($address)->assertBadRequest()->assertJsonPath('error', 'invalid_redirect_uri');
+    }
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1']);
     foreach (['https://claude.example/callback', 'http://localhost:3334/callback', 'http://127.0.0.1:9/callback', 'cursor://anysphere.cursor-mcp/oauth/callback'] as $address) {
         $register($address)->assertCreated();
     }
-    foreach (range(7, 10) as $attempt) {
+    foreach (range(5, 10) as $attempt) {
         $register('https://claude.example/callback')->assertCreated();
     }
     $register('https://claude.example/callback')->assertTooManyRequests();
@@ -151,17 +157,19 @@ it('ends the login with its API token, whatever deletes that token', function (C
     $member = User::factory()->member()->create(['client_scope' => ClientScope::All]);
     $app = McpApp::register($this)->connect($member);
     expect($app->status())->toBe(200);
-    $unusedCode = McpApp::code($app->allow($member));
-    $app->connect($member);
+    $second = McpApp::register($this);
+    $unusedCode = McpApp::code($second->allow($member));
+    expect(DB::table('oauth_auth_codes')->where('revoked', false)->where('client_id', $second->clientId)->count())->toBe(1);
 
     $delete->call($this, $member, User::factory()->owner()->create());
 
     expect($app->status())->toBe(401)->and(OAuthConnection::query()->count())->toBe(0);
     $app->renew()->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
-    $app->exchange($unusedCode)->assertBadRequest();
+    $second->exchange($unusedCode)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
 })->with([
     'revoked in the settings' => [function (User $member): void {
-        $this->actingAs($member)->deleteJson(route('settings.api-tokens.destroy', $member->tokens()->sole()->id))->assertNoContent();
+        $this->actingAs($member)->deleteJson(route('settings.api-tokens.destroy', $member->tokens()->oldest('id')->firstOrFail()->id))->assertNoContent();
+        $this->deleteJson(route('settings.api-tokens.destroy', $member->tokens()->sole()->id))->assertNoContent();
     }],
     'member removed' => [function (User $member, User $owner): void {
         $this->actingAs($owner)->deleteJson(route('settings.members.remove', $member))->assertNoContent();
@@ -207,8 +215,10 @@ it('never gives an app more than its user may do', function (): void {
         ->and(array_column(McpApp::tool($this, $app->accessToken, 'list_sites')['data'], 'id'))->toBe([$own->id]);
 
     // A client the user cannot see is refused at the field, and the same consent can still be answered.
-    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'access' => 'read', 'reach' => 'client', 'client_id' => $hidden->id])
+    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'access' => 'write', 'reach' => 'client', 'client_id' => $hidden->id])
         ->assertRedirect($app->authorizeUrl())->assertSessionHasErrors('client_id');
+    // The page opens again with the refused choice, never with a wider one.
+    $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->where('access', 'write')->etc());
     expect($app->status())->toBe(200);
 });
 
@@ -222,19 +232,26 @@ it('limits an app to the one client the user chose', function (): void {
         ->and(McpApp::tool($this, $app->accessToken, 'whoami')['limited_to_client_id'])->toBe($site->client_id);
 });
 
-it('refuses the app of a disabled account and one older than the operator\'s token age', function (): void {
+it('ends the login of an app whose user or API token is no longer valid, instead of renewing it for nothing', function (Closure $end): void {
     $owner = User::factory()->owner()->create();
     $app = McpApp::register($this)->connect($owner);
-
-    $owner->forceFill(['disabled_at' => now()])->save();
-    expect($app->status())->toBe(401);
-    $owner->forceFill(['disabled_at' => null])->save();
+    $waiting = McpApp::register($this);
+    $code = McpApp::code($waiting->allow($owner));
     expect($app->status())->toBe(200);
 
-    config(['sanctum.expiration' => 60]);
-    $this->travel(61)->minutes();
+    $end->call($this, $owner);
+
     expect($app->status())->toBe(401);
-});
+    $app->renew()->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
+    $waiting->exchange($code)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
+})->with([
+    'account disabled' => [fn (User $owner) => $owner->forceFill(['disabled_at' => now()])->save()],
+    'older than the operator allows' => [function (): void {
+        config(['sanctum.expiration' => 5]);
+        $this->travel(6)->minutes();
+    }],
+    'API token expired' => [fn (User $owner) => $owner->tokens()->getQuery()->update(['expires_at' => now()->subSecond()])],
+]);
 
 it('takes a plain API token as well', function (): void {
     $token = User::factory()->owner()->create()->createToken('CI', ['identity:read'])->plainTextToken;

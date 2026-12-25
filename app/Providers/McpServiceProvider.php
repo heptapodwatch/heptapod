@@ -13,12 +13,12 @@ use Heptapod\Mcp\OAuth\RefreshTokens;
 use Heptapod\Models\OAuthAccessToken;
 use Heptapod\Models\OAuthAuthCode;
 use Heptapod\Models\OAuthClient;
+use Heptapod\Models\OAuthConnection;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Passport\Bridge\AuthCodeRepository;
 use Laravel\Passport\Bridge\RefreshTokenRepository;
-use Laravel\Passport\ClientRepository;
 use Laravel\Passport\Passport;
 use Laravel\Passport\PassportServiceProvider;
 use League\OAuth2\Server\AuthorizationServer;
@@ -38,8 +38,6 @@ final class McpServiceProvider extends PassportServiceProvider
         parent::register();
         $this->app->bind(ApiReads::class, ApiRouteReads::class);
         $this->app->scoped(OAuthKeys::class);
-        // Passport's singleton remembers every client it looked up, which an Octane worker would keep after a prune.
-        $this->app->bind(ClientRepository::class);
         $this->app->bind(AuthCodeRepository::class, AuthCodes::class);
         $this->app->bind(RefreshTokenRepository::class, RefreshTokens::class);
     }
@@ -51,7 +49,7 @@ final class McpServiceProvider extends PassportServiceProvider
         Passport::useAuthCodeModel(OAuthAuthCode::class);
         Passport::useTokenModel(OAuthAccessToken::class);
         Passport::tokensExpireIn(CarbonInterval::hour());
-        Passport::refreshTokensExpireIn(CarbonInterval::days(60));
+        Passport::refreshTokensExpireIn(CarbonInterval::days(OAuthConnection::UnusedDays));
         Passport::encryptTokensUsing(static fn (): string => app(OAuthKeys::class)->encryptionKey());
         // Every app login registers a new client; the apps' servers may share one address.
         RateLimiter::for('oauth-register', static fn (Request $request): Limit => Limit::perMinute(10)->by('ip:'.($request->ip() ?? 'unknown')));

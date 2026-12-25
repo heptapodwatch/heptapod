@@ -25,14 +25,20 @@ export default function AuthorizeApp({
     redirect_uri,
     account,
     has_clients,
+    access: initialAccess,
+    reach: initialReach,
     auth_token,
     csrf_token,
     instance,
 }: Props) {
     const { t } = useTranslation();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [access, setAccess] = useState<'read' | 'write'>('read');
-    const [reach, setReach] = useState<'all' | 'client'>('all');
+    const [access, setAccess] = useState<'read' | 'write'>(
+        initialAccess === 'write' ? 'write' : 'read',
+    );
+    const [reach, setReach] = useState<'all' | 'client'>(
+        initialReach === 'client' ? 'client' : 'all',
+    );
     const [clientId, setClientId] = useState('');
     const [answered, setAnswered] = useState(false);
     const missingClient = reach === 'client' && !clientId;
