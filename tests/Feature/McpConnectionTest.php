@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Heptapod\Actions\ChangeMemberAccess;
 use Heptapod\Enums\ClientScope;
 use Heptapod\Mcp\OAuth\OAuthKeys;
 use Heptapod\Models\Client;
@@ -271,6 +272,31 @@ it('gives an app at most what its user may do, whatever the request asks for', f
     // The page opens again with the refused choice, never with a wider one.
     $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('reach', 'client')->where('access', 'write')->where('manages', false)->etc());
     expect($app->status())->toBe(200);
+});
+
+it('grants only what the consent page showed, and shows it again when the user may do more by now', function (string $access): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::All]);
+    $app = McpApp::register($this);
+    $answer = ['auth_token' => $app->ask($member), 'access' => $access, 'reach' => 'all'];
+    app(ChangeMemberAccess::class)(User::factory()->owner()->create(), $member, ['role' => 'Admin', 'client_ids' => []]);
+    $member = User::query()->findOrFail($member->id);
+
+    $this->actingAs($member)->from($app->authorizeUrl())->post('/oauth/authorize', $answer)->assertRedirect($app->authorizeUrl())->assertSessionHasErrors('access');
+    expect($member->tokens()->count())->toBe(0);
+    // The page starts again from the narrow choice, now with what the new role covers.
+    $page = $this->get($app->authorizeUrl())->assertInertia(fn (Assert $page): Assert => $page->where('manages', true)->where('access', 'read')->etc());
+    $this->post('/oauth/authorize', ['auth_token' => $page->inertiaProps('auth_token'), 'access' => $access, 'reach' => 'all'])->assertSessionHasNoErrors();
+    expect(in_array('monitors:write', $member->tokens()->sole()->abilities, true))->toBe($access === 'write');
+})->with(['write', 'read']);
+
+it('grants less than the consent page showed when the user may do less by now', function (): void {
+    $admin = User::factory()->admin()->create();
+    $app = McpApp::register($this);
+    $answer = ['auth_token' => $app->ask($admin), 'access' => 'write', 'reach' => 'all'];
+    app(ChangeMemberAccess::class)(User::factory()->owner()->create(), $admin, ['role' => 'Member', 'client_ids' => [Client::factory()->create()->id]]);
+
+    $this->actingAs(User::query()->findOrFail($admin->id))->post('/oauth/authorize', $answer)->assertSessionHasNoErrors();
+    expect($admin->tokens()->sole()->abilities)->toContain('checks:snooze')->not->toContain('monitors:write');
 });
 
 it('limits an app to the one client the user chose', function (): void {

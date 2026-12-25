@@ -24,12 +24,13 @@ final readonly class ConnectOAuthApp
     /**
      * @template TResult
      *
+     * @param  list<string>  $approved  the abilities the user allowed on the consent page
      * @param  Closure(): TResult  $issueCode
      * @return TResult
      */
-    public function __invoke(User $user, OAuthClient $client, bool $write, ?int $clientId, Closure $issueCode): mixed
+    public function __invoke(User $user, OAuthClient $client, array $approved, ?int $clientId, Closure $issueCode): mixed
     {
-        return DB::transaction(function () use ($user, $client, $write, $clientId, $issueCode): mixed {
+        return DB::transaction(function () use ($user, $client, $approved, $clientId, $issueCode): mixed {
             NotificationLocks::accessExclusive();
             $connections = OAuthConnection::query();
             $connections->getQuery()->where('user_id', $user->id)->where('oauth_client_id', $client->id);
@@ -37,9 +38,8 @@ final readonly class ConnectOAuthApp
             if ($previous instanceof OAuthConnection) {
                 ($this->revoke)($user, $previous->personal_access_token_id);
             }
-            // Named one by one, never more than the user may do: an ability a later release adds needs a new consent.
-            $allowed = $this->create->allowedAbilities($user, $clientId !== null);
-            $abilities = $write ? $allowed : CreateApiToken::readAbilities($allowed);
+            // Named one by one, never more than the user approved or may do now: an ability a later release adds needs a new consent.
+            $abilities = array_values(array_intersect($this->create->allowedAbilities($user, $clientId !== null), $approved));
             // The plain text ends here: only the app's OAuth tokens may act as this API token.
             $token = PersonalAccessToken::findToken(($this->create)($user, $client->displayName(), $abilities, $clientId)) ?? throw new \LogicException('The created API token is missing.');
             OAuthConnection::query()->create(['user_id' => $user->id, 'oauth_client_id' => $client->id, 'personal_access_token_id' => $token->id]);

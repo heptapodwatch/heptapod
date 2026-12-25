@@ -120,7 +120,14 @@ export default function AuthorizeApp({
                                 ),
                             },
                         ]}
+                        invalid={!!errors.access}
+                        describedBy={
+                            fieldErrorProps('access', errors.access)[
+                                'aria-describedby'
+                            ]
+                        }
                     />
+                    <InputError field="access" message={errors.access} />
                 </div>
                 <div className="grid gap-1.5">
                     <Label id="reach-label">{t('oauth.consent.reach')}</Label>
@@ -168,8 +175,11 @@ export default function AuthorizeApp({
                     )}
                 </div>
                 <Alert tone="info">
-                    <AlertDescription>
-                        {t('oauth.consent.provider_notice')}
+                    <AlertDescription className="space-y-2">
+                        <p>{t('oauth.consent.provider_notice')}</p>
+                        {access === 'write' && (
+                            <p>{t('oauth.consent.write_notice')}</p>
+                        )}
                     </AlertDescription>
                 </Alert>
                 <div className="grid gap-2">
