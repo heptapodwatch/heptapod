@@ -14,7 +14,7 @@ use Laravel\Passport\Client as PassportClient;
  *
  * @property string $id
  * @property string $name
- * @property CarbonImmutable|null $connected_at the last consent
+ * @property CarbonImmutable|null $connected_at the last day it was known to be connected (PruneOAuth moves it on); null before the first consent
  */
 final class OAuthClient extends PassportClient
 {

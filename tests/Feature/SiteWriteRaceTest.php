@@ -356,19 +356,55 @@ it('refuses a write by an admin demoted while it waits', function (Closure $prep
     }],
 ]);
 
-it('refuses to end an AI connection by an Owner demoted while it waits', function (): void {
+it('refuses to end someone else\'s AI connection by an Owner demoted while it waits', function (): void {
     $fixture = siteWriteRaceFixture();
     $demoted = User::factory()->owner()->create(['last_active_at' => now()]);
     McpApp::register($this, 'Claude')->connect($fixture['owner']);
     $connection = OAuthConnection::query()->sole();
 
     $response = siteWriteRace(static fn (): mixed => app(ChangeMemberAccess::class)($fixture['owner'], $demoted, ['role' => 'Member', 'client_ids' => [$fixture['from']->id]]),
-        'DELETE', '/settings/instance/ai-connections/'.$connection->id, webUser: $demoted);
+        'DELETE', '/settings/ai-apps/'.$connection->id, webUser: $demoted);
 
-    expect($response['status'])->toBe(403, (string) $response['blocked_on'])
+    expect($response['status'])->toBe(404, (string) $response['blocked_on'])
         ->and(OAuthConnection::query()->whereKey($connection->id)->exists())->toBeTrue()
         ->and($response['waited'])->toBeTrue();
 });
+
+it('keeps a connection whose login is renewed at the moment the prune finds it lapsed', function (bool $waits): void {
+    $app = McpApp::register($this, 'Claude')->connect(User::factory()->owner()->create());
+    McpApp::register($this, 'Idle')->connect(User::factory()->owner()->create());
+    // Over for the prune, which runs on the real clock; this request's clock is still a minute before the end.
+    foreach (['oauth_auth_codes', 'oauth_access_tokens', 'oauth_refresh_tokens'] as $table) {
+        DB::table($table)->update(['expires_at' => now()->subMinute()]);
+    }
+    DB::commit();
+    $prune = RaceProcess::php('exit($app->make(Illuminate\\Contracts\\Console\\Kernel::class)->call("heptapod:prune-oauth"));');
+    DB::beginTransaction();
+    if ($waits) {
+        // The prune has chosen its connections and waits for its turn while the renewal commits.
+        NotificationLocks::accessExclusive();
+    }
+    $this->travel(-2)->minutes();
+    $app->keep($app->renew()->assertOk());
+
+    // Not committed, so only its lock tells the prune that the login lives. The prune passes that connection and then waits
+    // for the renewal's token rows.
+    try {
+        $prune->start();
+        expect(RaceProcess::await(static fn (): bool => RaceProcess::lockWaiters() > 0, $prune))->toBeTrue(RaceProcess::output($prune));
+        DB::commit();
+        $prune->wait();
+        expect($prune->getExitCode())->toBe(0, RaceProcess::output($prune));
+    } finally {
+        $prune->stop(1);
+        if (DB::transactionLevel() > 0) {
+            DB::rollBack();
+        }
+        DB::beginTransaction();
+    }
+
+    expect(DB::table('personal_access_tokens')->pluck('name')->all())->toBe(['Claude'])->and($app->status())->toBe(200);
+})->with(['before the renewal is saved' => false, 'after the prune has chosen it' => true]);
 
 it('refuses a client channel mute once its site has moved to another client', function (): void {
     $fixture = siteWriteRaceFixture();
