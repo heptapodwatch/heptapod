@@ -16,8 +16,8 @@ return new class extends Migration
             $table->boolean('alert_confirms_other_checks')->nullable();
             $table->string('alert_reminders', 16)->nullable();
         });
-        // Same mapping as the instance settings migration of this date: a former preset (2/1, 5/3, 10/3, 30/3) moves to its
-        // current settings; any other (Custom) override keeps its numbers, no confirmation and standard reminders.
+        // A former preset (2/1, 5/3, 10/3, 30/3) moves to that preset's settings of this release; any other (Custom) override keeps its
+        // numbers, no confirmation and standard reminders.
         DB::statement(<<<'SQL'
             UPDATE sites SET
                 alert_after_minutes = CASE WHEN alert_recovery_checks = 3 AND alert_after_minutes = 10 THEN 30

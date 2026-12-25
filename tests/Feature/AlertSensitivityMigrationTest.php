@@ -57,7 +57,7 @@ it('moves a team default equal to a former preset to that preset and keeps a cus
     expect([instanceSetting('alert_after_minutes'), instanceSetting('alert_recovery_checks'), instanceSetting('alert_confirms_other_checks'), instanceSetting('alert_reminders')])
         ->toBe($after);
 })->with([
-    'Relaxed' => [[10, 3], [30, 3, true, 'daily']],
+    'Relaxed and fresh installs' => [[10, 3], [15, 3, true, 'daily']],
     'Patient' => [[30, 3], [60, 3, true, 'daily']],
     'Strict' => [[2, 1], [2, 1, false, 'standard']],
     'custom' => [[20, 5], [20, 5, false, 'standard']],
