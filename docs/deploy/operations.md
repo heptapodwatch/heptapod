@@ -720,6 +720,17 @@ Settings → General → Mail canary, mail delivery checks show "Mail canary not
 and `POST /mail/canary` answers 404. The image's web server refuses canary reports above 8 KiB on `/mail/canary`; a
 reverse proxy in front without that image needs the same limit. User documentation: `docs/checks/mail-delivery.md`.
 
+## AI connections (experimental)
+
+`HEPTAPOD_MCP_ENABLED=true` plus the toggle in Settings → General. While either is off, `/api/mcp`, `/oauth/*`, `/.well-known/oauth-protected-resource*` and `/.well-known/oauth-authorization-server*` answer like unknown paths and existing connections stop; their data stays, so switching on again brings them back.
+
+- **Reachability:** ChatGPT, claude.ai and other hosted apps call the instance from their own servers, so it needs a public HTTPS address equal to `APP_URL`. Apps on the user's machine (Claude Code, Codex) need only that machine's access. A proxy in front must pass the paths above unchanged, `/.well-known/` included, and keep the `Authorization` header and `WWW-Authenticate`.
+- **What a connection is:** one API token of the user (Settings → API tokens) and one row in `oauth_connections` that points to it. Codes, access tokens (1 hour) and refresh tokens (60 days, renewed on use) hang below that row by cascading foreign keys, so everything that deletes the API token (revoking, removing or changing a member, a password reset) ends the login in the same statement. A used refresh token keeps working for 60 seconds, for apps that renew from two processes at once.
+- **Keys:** the signing pair and the token encryption key are generated on the first use and stored in `oauth_keys`, encrypted with `APP_KEY`. Database backups contain them; no file or volume does. They count as encrypted data for APP_KEY rotation: keep the old key in `APP_PREVIOUS_KEYS`. If `APP_KEY` is lost, delete the row in `oauth_keys`; new keys are generated and every app must connect again.
+- **Cleanup:** `heptapod:prune-oauth` runs hourly. It deletes expired codes and tokens, apps that registered but were never connected after 24 hours, and disconnected apps 60 days after their last consent.
+- **Limits:** the API's 60 requests per minute and address before authentication, and 60 per minute per user and per token for tool calls; 10 registrations and 60 token requests per minute and address. People behind one hosted AI provider can share its addresses.
+- **Logs:** the access log redacts the query of `/oauth/authorize` and of the redirect back to the app, which carries the code. Tokens travel only in request and response bodies and the `Authorization` header, which are not logged. A denied consent, an expired token and a refused renewal are normal and are not reported as errors.
+
 ## Rust check engine
 
 The app image also contains `heptapod-engine`, the Rust check engine. It claims due checks, runs every check type and

@@ -35,6 +35,7 @@
                 request>uri regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
                 request>headers>Referer delete
                 resp_headers>Location regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
+                resp_headers>X-Inertia-Location regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
             }
         }
     }
@@ -115,6 +116,7 @@ http://:8081 {
                 request>uri regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
                 request>headers>Referer delete
                 resp_headers>Location regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
+                resp_headers>X-Inertia-Location regexp "([?&][^=&#]*=)[^&#]*|[^/?&=#]{24,}" "$1[redacted]"
             }
         }
     }

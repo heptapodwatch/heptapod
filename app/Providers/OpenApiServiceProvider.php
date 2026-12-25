@@ -9,6 +9,7 @@ use Dedoc\Scramble\Support\Generator\Tag;
 use Heptapod\Support\OpenApi\ApiContract;
 use Heptapod\Support\OpenApi\DocumentApi;
 use Heptapod\Support\OpenApi\DocumentApiOperation;
+use Illuminate\Routing\Route;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -26,7 +27,10 @@ final class OpenApiServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Scramble::throwOnError();
-        Scramble::configure()
+        $api = Scramble::configure();
+        // The REST API; the MCP endpoint beside it describes itself to its clients.
+        $api->routes(static fn (Route $route): bool => str_starts_with($route->uri(), 'api/') && $route->uri() !== 'api/mcp');
+        $api
             ->withTags(array_map(static fn (string $name, string $description): Tag => new Tag($name, $description), array_keys(ApiContract::tags()), ApiContract::tags()), createMissingParents: false)
             ->withOperationTransformers(DocumentApiOperation::class)
             ->withDocumentTransformers(DocumentApi::class);

@@ -51,6 +51,7 @@ services:
             REVERB_SCHEME: http
             TRUSTED_PROXIES: ${OPS_BACKEND_SUBNET:-172.31.106.0/24}
             HEPTAPOD_BROWSER_ENABLED: 'false'
+            HEPTAPOD_MCP_ENABLED: 'true'
             HEPTAPOD_STORAGE_DISK: s3
             BACKUP_ARCHIVE_PASSWORD: ops-test-backup-password
             AWS_ACCESS_KEY_ID: ops-test-key

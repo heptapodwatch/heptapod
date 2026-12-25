@@ -12,6 +12,7 @@ use Heptapod\Addons\CertificateHealth\CertificateMetrics;
 use Heptapod\Addons\Uptime\UptimeMetrics;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckRegistry;
+use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
 use Heptapod\Models\CheckRun;
@@ -211,6 +212,25 @@ foreach ($serverApiOperations as [$method, $path]) {
 $openApiOn = $apiCall('GET', '/api/openapi.json');
 verify(str_contains((string) $openApiOn->getBody(), '"/servers/{server}/snooze"') && str_contains($openApiOn->getHeaderLine('Cache-Control'), 'no-cache'),
     'The served OpenAPI document must list the servers API and be revalidated: '.$openApiOn->getHeaderLine('Cache-Control'));
+// AI connections: hidden until an Owner switches them on, then every address an app discovers is on the canonical HTTPS origin.
+$oauthPaths = ['/api/mcp', '/oauth/authorize', '/.well-known/oauth-protected-resource/api/mcp', '/.well-known/oauth-authorization-server'];
+foreach ($oauthPaths as $path) {
+    $hidden = $apiCall('GET', $path);
+    verify($hidden->getStatusCode() === 404 && $hidden->getHeader('Location') === [] && $hidden->getHeader('WWW-Authenticate') === [], "{$path} must answer 404 while AI connections are off: ".$hidden->getStatusCode());
+}
+InstanceFeature::Mcp->turn(true);
+$mcpGuest = $http->request('POST', '/api/mcp', ['headers' => ['Host' => 'monitor.example.com:8443'], 'json' => ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']]);
+verify($mcpGuest->getStatusCode() === 401 && $mcpGuest->getHeader('Location') === []
+    && $mcpGuest->getHeaderLine('WWW-Authenticate') === 'Bearer realm="mcp", resource_metadata="https://monitor.example.com:8443/.well-known/oauth-protected-resource/api/mcp"',
+    'MCP without a token must name its metadata on the canonical HTTPS origin: '.$mcpGuest->getStatusCode().' '.$mcpGuest->getHeaderLine('WWW-Authenticate'));
+$oauthMetadata = json_decode((string) $apiCall('GET', '/.well-known/oauth-authorization-server')->getBody(), true, flags: JSON_THROW_ON_ERROR);
+verify([$oauthMetadata['issuer'], $oauthMetadata['authorization_endpoint'], $oauthMetadata['token_endpoint'], $oauthMetadata['registration_endpoint']]
+    === ['https://monitor.example.com:8443', 'https://monitor.example.com:8443/oauth/authorize', 'https://monitor.example.com:8443/oauth/token', 'https://monitor.example.com:8443/oauth/register'],
+    'OAuth metadata must be on the canonical HTTPS origin: '.json_encode($oauthMetadata, JSON_THROW_ON_ERROR));
+$oauthGuest = $http->request('GET', '/oauth/authorize', ['headers' => ['Host' => 'monitor.example.com:8443', 'Accept' => 'text/html']]);
+verify($oauthGuest->getStatusCode() === 302 && $oauthGuest->getHeaderLine('Location') === 'https://monitor.example.com:8443/login', 'A guest must sign in before the consent page: '.$oauthGuest->getHeaderLine('Location'));
+InstanceFeature::Mcp->turn(false);
+echo "PASS: AI connections answer 404 while off; on, the login challenge, the metadata and the sign-in redirect are on the canonical HTTPS origin\n";
 $serversPage = $request('GET', '/servers');
 verify($serversPage->getStatusCode() === 200 && str_contains((string) $serversPage->getBody(), 'https://monitor.example.com:8443'), 'Owner servers page must be served on the canonical HTTPS origin');
 $addServer = $request('POST', '/servers', ['headers' => ['X-XSRF-TOKEN' => urldecode(substr($cookies['XSRF-TOKEN'], strlen('XSRF-TOKEN=')))], 'form_params' => ['name' => 'ops-server']]);
