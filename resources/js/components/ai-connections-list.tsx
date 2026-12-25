@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AbsoluteTime } from '@/components/absolute-time';
 import { ActionNoteSlot } from '@/components/action-note-slot';
+import { AiConnectionAccess } from '@/components/ai-connection-access';
 import { ClientMark } from '@/components/client-mark';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import InputError from '@/components/input-error';
@@ -115,24 +116,9 @@ export function AiConnectionsList({
                                     <ConnectionClients
                                         clients={connection.clients}
                                     />
-                                    <TooltipHint
-                                        content={connection.abilities.join(
-                                            ', ',
-                                        )}
-                                    >
-                                        <Badge className="font-normal">
-                                            {t(
-                                                connection.abilities.every(
-                                                    (ability) =>
-                                                        ability.endsWith(
-                                                            ':read',
-                                                        ),
-                                                )
-                                                    ? 'instance.ai_connections.read'
-                                                    : 'instance.ai_connections.write',
-                                            )}
-                                        </Badge>
-                                    </TooltipHint>
+                                    <AiConnectionAccess
+                                        abilities={connection.abilities}
+                                    />
                                     {!enabled && (
                                         <TooltipHint
                                             content={t(

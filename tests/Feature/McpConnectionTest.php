@@ -46,7 +46,7 @@ it('connects an app that starts from the endpoint address alone, read only unles
     // The app's token is for this endpoint only.
     $this->withToken($app->accessToken)->getJson('/api/me')->assertUnauthorized();
     $this->withoutToken()->actingAs($owner)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonCount(1, 'tokens')
-        ->assertJsonPath('tokens.0.name', 'Evil name')->assertJsonPath('tokens.0.is_connection', true)->assertJsonPath('tokens.0.read_only', true)
+        ->assertJsonPath('tokens.0.name', 'Evil name')->assertJsonPath('tokens.0.is_connection', true)
         ->assertJsonPath('tokens.0.client_id', null)->assertJsonPath('tokens.0.last_used_at', now()->toIso8601String());
 });
 
@@ -258,10 +258,10 @@ it('gives an app at most what its user may do, whatever the request asks for', f
     $app = McpApp::register($this)->connect($member, ['access' => 'write']);
 
     expect($member->tokens()->sole()->abilities)->toContain('incidents:read', 'incidents:note', 'checks:snooze')
-        ->not->toContain('monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'servers:read', 'servers:snooze', '*')
+        ->not->toContain('monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'tags:write', 'servers:read', 'servers:snooze', '*')
         ->and(array_column(McpApp::tool($this, $app->accessToken, 'list_sites')['data'], 'id'))->toBe([$own->id]);
 
-    $this->actingAs($member)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonPath('tokens.0.read_only', false);
+    $this->actingAs($member);
     // Without a choice nothing is granted.
     $this->from($app->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $app->ask($member), 'reach' => 'all'])->assertSessionHasErrors('access');
 

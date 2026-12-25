@@ -46,6 +46,7 @@ import { TextLink } from '@/components/text-link';
 import { TooltipHint, TruncatedText } from '@/components/truncated-text';
 import { Badge } from '@/components/ui/badge';
 import { AbsoluteTime } from '@/components/absolute-time';
+import { AiConnectionAccess } from '@/components/ai-connection-access';
 import { cn } from '@/lib/utils';
 import { data as readData, destroy, store } from '@/routes/settings/api-tokens';
 import 'virtual:page-catalog/settings';
@@ -704,17 +705,10 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                         {
                             label: 'Can',
                             value: token.is_connection ? (
-                                <TooltipHint
-                                    content={`${t('api_tokens.connection.hint')} ${token.abilities.join(', ')}`}
-                                >
-                                    <Badge className="font-normal">
-                                        {t(
-                                            token.read_only
-                                                ? 'api_tokens.connection.read'
-                                                : 'api_tokens.connection.write',
-                                        )}
-                                    </Badge>
-                                </TooltipHint>
+                                <AiConnectionAccess
+                                    abilities={token.abilities}
+                                    hint={t('api_tokens.connection.hint')}
+                                />
                             ) : (
                                 <TokenGrant
                                     abilities={token.abilities}
