@@ -144,7 +144,7 @@ final readonly class UpdateCheckConfig
 
         /** @var array{frequency_value?: int|numeric-string, frequency_unit?: 'minute'|'hour'|'day', failed_notification_threshold?: int|numeric-string|null} $validated */
         $validated = Validator::make(Arr::only($settings, ['frequency_value', 'frequency_unit', 'failed_notification_threshold']), [
-            'frequency_value' => ['required_with:frequency_unit', 'filled', 'integer', 'min:1', 'max:60'], 'frequency_unit' => ['required_with:frequency_value', 'filled', 'in:minute,hour,day'],
+            'frequency_value' => ['bail', 'filled', 'required_with:frequency_unit', 'integer', 'min:1', 'max:60'], 'frequency_unit' => ['bail', 'filled', 'required_with:frequency_value', 'in:minute,hour,day'],
             'failed_notification_threshold' => ['sometimes', $uptime ? 'nullable' : 'filled', 'integer',
                 'min:'.AlertSensitivity::MinStoredMinutes, 'max:'.AlertSensitivity::MaxStoredMinutes],
         ], array_fill_keys(['frequency_value.required_with', 'frequency_unit.required_with'], __('checks.interval_incomplete')))->validate();
