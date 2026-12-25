@@ -21,8 +21,8 @@ final class InstanceSettings extends Settings
 
     public bool $updates_enabled;
 
-    // Whether AI apps may connect (AiConnections).
-    public bool $ai_connections;
+    // Whether AI apps may connect (AiConnections). The default covers a database whose migration has not run yet.
+    public bool $ai_connections = true;
 
     public int $alert_after_minutes;
 

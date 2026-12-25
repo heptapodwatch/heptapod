@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -27,6 +28,9 @@ return new class extends Migration
             $table->timestampTz('connected_at')->nullable();
             $table->timestampsTz();
         });
+        // For PruneOAuth: apps that never connected, by registration, and the others by their last consent.
+        DB::statement('CREATE INDEX oauth_clients_never_connected_index ON oauth_clients (created_at) WHERE connected_at IS NULL');
+        DB::statement('CREATE INDEX oauth_clients_connected_at_index ON oauth_clients (connected_at) WHERE connected_at IS NOT NULL');
         Schema::create('oauth_connections', static function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();

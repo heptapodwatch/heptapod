@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Testing\AssertableInertia as Assert;
 use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\ResourceServer;
@@ -23,7 +24,7 @@ beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-20T12:00:00Z'));
 });
 
-it('connects an app that starts from the endpoint address alone, read-only unless the user chooses more', function (): void {
+it('connects an app that starts from the endpoint address alone, with read access only', function (): void {
     $owner = User::factory()->owner()->create();
     $challenge = McpApp::send($this, '', 'ping')->assertUnauthorized()->headers->get('WWW-Authenticate');
     preg_match('/resource_metadata="([^"]+)"/', (string) $challenge, $metadata);
@@ -86,6 +87,53 @@ it('registers only apps that take their answer over HTTPS or on the user\'s own 
         $register('https://claude.example/callback')->assertCreated();
     }
     $register('https://claude.example/callback')->assertTooManyRequests();
+});
+
+it('bounds what strangers can register: small rows, IPv6 by network and a limit for the whole instance', function (): void {
+    $register = fn (string $ip, array $addresses = ['https://claude.example/callback']) => $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/oauth/register', ['client_name' => 'App', 'redirect_uris' => $addresses]);
+    $long = 'https://claude.example/'.str_repeat('a', 477);
+
+    $register('10.0.0.1', array_fill(0, 5, $long))->assertCreated();
+    $register('10.0.0.1', array_fill(0, 6, 'https://claude.example/callback'))->assertBadRequest()->assertJsonPath('error', 'invalid_redirect_uri');
+    $register('10.0.0.1', [$long.'a'])->assertBadRequest()->assertJsonPath('error', 'invalid_redirect_uri');
+
+    foreach (range(1, 10) as $host) {
+        $register('2001:db8:1:2::'.$host)->assertCreated();
+    }
+    $register('2001:db8:1:2:ffff::1')->assertTooManyRequests();
+    $register('2001:db8:1:3::1')->assertCreated();
+
+    // Other addresses have used up the instance's hour.
+    foreach (range(1, 1000) as $hit) {
+        RateLimiter::hit(md5('oauth-registerinstance'), 3600);
+    }
+    $register('10.0.0.2')->assertTooManyRequests();
+    $this->travel(61)->minutes();
+    $register('10.0.0.2')->assertCreated();
+});
+
+it('limits how often one address reads the metadata', function (): void {
+    foreach (range(1, 120) as $read) {
+        $this->getJson($read % 2 === 0 ? '/.well-known/oauth-authorization-server' : '/.well-known/oauth-protected-resource/api/mcp')->assertOk();
+    }
+    $this->getJson('/.well-known/oauth-protected-resource')->assertTooManyRequests();
+});
+
+it('makes its keys when a user first opens a consent page, not for anything a stranger sends', function (): void {
+    $keys = static fn (): int => DB::table('oauth_keys')->count();
+    $app = McpApp::register($this);
+    $exchange = ['grant_type' => 'authorization_code', 'client_id' => $app->clientId, 'redirect_uri' => McpApp::Redirect, 'code' => 'made-up', 'code_verifier' => McpApp::Verifier];
+
+    McpApp::send($this, 'aaa.bbb.ccc', 'ping')->assertUnauthorized();
+    $this->post('/oauth/token')->assertBadRequest()->assertJsonPath('error', 'unsupported_grant_type');
+    $this->post('/oauth/token', [...$exchange, 'client_id' => '01a2acc2-e400-7000-8000-000000000000'])->assertUnauthorized()->assertJsonPath('error', 'invalid_client');
+    $this->post('/oauth/token', $exchange)->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
+    $app->renew('made-up')->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
+    expect($keys())->toBe(0);
+
+    $app->connect(User::factory()->owner()->create());
+    expect($keys())->toBe(1)->and($app->status())->toBe(200);
 });
 
 it('takes a code once and only with its verifier', function (): void {
@@ -269,7 +317,13 @@ it('is on for a new and an upgraded instance until an Owner forbids it, which no
     [$owner, $member] = [User::factory()->owner()->create(), User::factory()->member()->create()];
     expect($address($member))->toBe(url('/api/mcp'));
 
+    // Before its migration has run, or on a restored older database, the setting has no row yet.
     DB::table('settings')->where('group', 'instance')->where('name', 'ai_connections')->delete();
+    app()->forgetScopedInstances();
+    $this->actingAs($owner)->get('/settings/instance')->assertOk();
+    $this->patchJson('/settings/instance', ['name' => 'Renamed'])->assertOk();
+    app()->forgetScopedInstances();
+    expect($address($member))->toBe(url('/api/mcp'));
     $migration->up();
     app()->forgetScopedInstances();
     expect($address($member))->toBe(url('/api/mcp'));
@@ -278,7 +332,9 @@ it('is on for a new and an upgraded instance until an Owner forbids it, which no
     expect($address($member))->toBe(url('/api/mcp'));
     // A save that does not name it keeps the choice.
     $this->actingAs($owner)->patchJson('/settings/instance', ['name' => 'Heptapod', 'ai_connections' => false])->assertOk();
-    $this->patchJson('/settings/instance', ['name' => 'Renamed'])->assertOk();
+    $this->patchJson('/settings/instance', ['name' => 'Renamed again'])->assertOk();
+    $migration->up();
+    app()->forgetScopedInstances();
     expect($address($member))->toBeNull();
 });
 

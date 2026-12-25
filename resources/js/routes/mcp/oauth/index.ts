@@ -3,7 +3,7 @@ import protectedResourceCb2df8 from './protected-resource'
 import authorizationServer94ebaf from './authorization-server'
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::register
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 export const register = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -18,7 +18,7 @@ register.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::register
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 register.url = (options?: RouteQueryOptions) => {
@@ -27,7 +27,7 @@ register.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::register
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 register.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -37,7 +37,7 @@ register.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::register
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 const registerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -47,7 +47,7 @@ const registerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> 
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::register
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 registerForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The keys behind every connection: the pair that signs access tokens and the key that encrypts codes and refresh tokens.
- * Made on the first use of OAuth and kept in the database, encrypted with APP_KEY, so they outlive the container, every
+ * Made when a user first opens a consent page and kept in the database, encrypted with APP_KEY, so they outlive the container, every
  * process shares them and a database backup holds them. The encryption key is its own, not APP_KEY, so apps stay
  * connected when APP_KEY is rotated with APP_PREVIOUS_KEYS.
  */
@@ -20,6 +20,12 @@ final class OAuthKeys
 
     /** @var array{private: string, public: string, encryption: string}|null */
     private ?array $keys = null;
+
+    /** Without keys no code or token was ever issued, so whatever a request presents is invalid. */
+    public function exist(): bool
+    {
+        return ($this->keys ??= $this->stored()) !== null;
+    }
 
     public function privateKey(): string
     {

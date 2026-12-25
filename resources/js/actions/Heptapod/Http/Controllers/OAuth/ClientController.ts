@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::store
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::store
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::store
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::store
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -45,7 +45,7 @@ const storeForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => 
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\ClientController::store
-* @see app/Http/Controllers/OAuth/ClientController.php:14
+* @see app/Http/Controllers/OAuth/ClientController.php:19
 * @route '/oauth/register'
 */
 storeForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

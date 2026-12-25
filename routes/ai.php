@@ -21,7 +21,7 @@ Route::middleware(['web', 'auth', 'verified'])->group(static function (): void {
 });
 Route::post('oauth/token', TokenController::class)->middleware('throttle:oauth-token')->name('passport.token');
 Route::post('oauth/register', [ClientController::class, 'store'])->middleware('throttle:oauth-register')->name('mcp.oauth.register');
-Mcp::oauthRoutes(registration: false);
+Route::middleware('throttle:oauth-metadata')->group(static fn () => Mcp::oauthRoutes(registration: false));
 
 // The api entry throttle bounds every message. A tool call is one request of its API route, which counts it in the api limit.
 Mcp::web('api/mcp', HeptapodServer::class)->middleware([AuthenticateMcp::class, RequireApiToken::class]);

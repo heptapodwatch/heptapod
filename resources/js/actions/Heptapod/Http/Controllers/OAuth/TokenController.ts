@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\OAuth\TokenController::__invoke
-* @see app/Http/Controllers/OAuth/TokenController.php:16
+* @see app/Http/Controllers/OAuth/TokenController.php:20
 * @route '/oauth/token'
 */
 const TokenController = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ TokenController.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\TokenController::__invoke
-* @see app/Http/Controllers/OAuth/TokenController.php:16
+* @see app/Http/Controllers/OAuth/TokenController.php:20
 * @route '/oauth/token'
 */
 TokenController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ TokenController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\TokenController::__invoke
-* @see app/Http/Controllers/OAuth/TokenController.php:16
+* @see app/Http/Controllers/OAuth/TokenController.php:20
 * @route '/oauth/token'
 */
 TokenController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -35,7 +35,7 @@ TokenController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> =>
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\TokenController::__invoke
-* @see app/Http/Controllers/OAuth/TokenController.php:16
+* @see app/Http/Controllers/OAuth/TokenController.php:20
 * @route '/oauth/token'
 */
 const TokenControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -45,7 +45,7 @@ const TokenControllerForm = (options?: RouteQueryOptions): RouteFormDefinition<'
 
 /**
 * @see \Heptapod\Http\Controllers\OAuth\TokenController::__invoke
-* @see app/Http/Controllers/OAuth/TokenController.php:16
+* @see app/Http/Controllers/OAuth/TokenController.php:20
 * @route '/oauth/token'
 */
 TokenControllerForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

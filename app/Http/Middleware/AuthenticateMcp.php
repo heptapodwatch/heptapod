@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Heptapod\Http\Middleware;
 
 use Closure;
+use Heptapod\Mcp\OAuth\OAuthKeys;
 use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\User;
 use Illuminate\Auth\AuthenticationException;
@@ -39,6 +40,9 @@ final readonly class AuthenticateMcp
 
     private function connectionUser(): User
     {
+        if (! app(OAuthKeys::class)->exist()) {
+            throw new AuthenticationException;
+        }
         try {
             $accessTokenId = app(ResourceServer::class)->validateAuthenticatedRequest(app(ServerRequestInterface::class))->getAttribute('oauth_access_token_id');
         } catch (OAuthServerException) {
