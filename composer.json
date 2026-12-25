@@ -46,8 +46,10 @@
     "jeremykendall/php-domain-parser": "^6.4",
     "laravel/fortify": "^1.37.2",
     "laravel/framework": "^13.34",
+    "laravel/mcp": "^1.4",
     "laravel/octane": "^2.25",
     "laravel/passkeys": "^0.3",
+    "laravel/passport": "^13.14",
     "laravel/reverb": "^1.12",
     "laravel/sanctum": "^4.3",
     "laravel/tinker": "^3.0",
@@ -163,6 +165,7 @@
   "extra": {
     "laravel": {
       "dont-discover": [
+        "laravel/passport",
         "spatie/laravel-schedule-monitor"
       ],
       "installer": {
