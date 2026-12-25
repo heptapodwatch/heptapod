@@ -452,7 +452,7 @@
     "api_tokens.connection.revoke_description": ":name verliert den Zugriff sofort. Um die App wieder zu verwenden, verbinden Sie sie dort erneut.",
     "api_tokens.connection.revoke": "Verbindung beenden",
     "api_tokens.connection.revoked": "Verbindung beendet.",
-    "api_tokens.connection.lifetime": ":days Tage ungenutzt",
+    "api_tokens.connection.lifetime": "Nach :days Tagen ohne Nutzung",
     "api_tokens.connection.lifetime.detail": "Die Verbindung endet, wenn die App sie :days Tage lang nicht verwendet hat.",
     "api_tokens.connection.end": "Beenden",
     "api_tokens.client_unavailable": "Auf diesen Kunden haben Sie keinen Zugriff. Wählen Sie einen anderen."

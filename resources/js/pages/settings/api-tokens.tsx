@@ -759,7 +759,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                                         { days: page.connection_days },
                                     )}
                                 >
-                                    <span className="whitespace-nowrap text-muted-foreground">
+                                    <span className="text-right text-muted-foreground @3xl/table:text-left">
                                         {t('api_tokens.connection.lifetime', {
                                             days: page.connection_days,
                                         })}
