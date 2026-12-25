@@ -196,8 +196,8 @@ export function AbilityMatrix({
 
 /**
  * A token's stored grant on one line: one pill per area with its levels and the raw scopes in the pill tooltip. More than
- * two areas collapse behind "+N", which expands the row inline. A grant equal to everything the role may issue right now
- * reads "Full access"; a later ability breaks that match. The legacy `*` keeps its own label.
+ * two areas collapse behind "+N", which expands the row inline. A grant of everything the role may issue right now reads
+ * "Full access", also when it holds more that has no effect; a later ability breaks that match. The legacy `*` keeps its own label.
  */
 export function TokenGrant({
     abilities,
@@ -220,10 +220,7 @@ export function TokenGrant({
                 </Badge>
             </TooltipHint>
         );
-    if (
-        JSON.stringify([...abilities].sort()) ===
-        JSON.stringify([...grantable].sort())
-    )
+    if (grantable.every((ability) => abilities.includes(ability)))
         return (
             <TooltipHint content={abilities.join(', ')}>
                 <Badge className="font-normal">{t('Full access')}</Badge>

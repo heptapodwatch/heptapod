@@ -30,7 +30,7 @@ final readonly class CreateApiToken
     public const array AgentReadPreset = ['identity:read', 'monitors:read', 'checks:read', 'incidents:read', 'activity:read', 'upcoming:read'];
 
     /** Abilities only Owners and Admins can issue. */
-    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write'];
+    public const array AdminAbilities = ['monitors:write', 'checks:write', 'checks:run', 'maintenance:write', 'clients:write', 'tags:write'];
 
     /**
      * The UI starting point for CI deploys: open a window, request a run, and the reads to look up IDs and poll the receipt;

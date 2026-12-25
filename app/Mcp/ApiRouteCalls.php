@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Mcp;
 
+use Heptapod\Actions\CreateApiToken;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mcp\ApiCalls;
 use Heptapod\Contracts\Mcp\ApiRefusal;
@@ -23,7 +24,7 @@ use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
  */
 final readonly class ApiRouteCalls implements ApiCalls
 {
-    public function __construct(private Router $router, private RunRoute $run) {}
+    public function __construct(private Router $router, private RunRoute $run, private CreateApiToken $tokens) {}
 
     public function allows(string $route): bool
     {
@@ -32,12 +33,14 @@ final readonly class ApiRouteCalls implements ApiCalls
         if (! $target instanceof Route || ! $user instanceof User) {
             return false;
         }
+        // An older token can hold more than its user's role may use (`*` does), which every such route answers with a 403.
+        $usable = $this->tokens->allowedAbilities($user, $user->tokenClientConstraint() !== null);
         foreach ($target->gatherMiddleware() as $middleware) {
             if (! is_string($middleware)) {
                 continue;
             }
             [$class, $abilities] = [...explode(':', $middleware, 2), ''];
-            $held = array_filter(explode(',', $abilities), $user->tokenCan(...));
+            $held = array_filter(explode(',', $abilities), static fn (string $ability): bool => in_array($ability, $usable, true) && $user->tokenCan($ability));
             if (($class === CheckAbilities::class && count($held) < count(explode(',', $abilities))) || ($class === CheckForAnyAbility::class && $held === [])) {
                 return false;
             }

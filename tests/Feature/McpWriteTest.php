@@ -146,7 +146,7 @@ it('lets a restricted Member only snooze and write notes, and only for the clien
     [$ownCalls, $hiddenCalls] = [mcpWriteCalls($own), mcpWriteCalls($hidden)];
     $token = mcpWriter($this, $member)->accessToken;
     $offered = array_values(array_intersect(McpApp::tools($this, $token), array_column($ownCalls, 0)));
-    expect($offered)->toBe(['snooze', 'unsnooze', 'set_incident_note', 'create_tag']);
+    expect($offered)->toBe(['snooze', 'unsnooze', 'set_incident_note']);
 
     foreach ($hiddenCalls as [$tool, $arguments]) {
         $before = mcpWritableState();
@@ -155,11 +155,30 @@ it('lets a restricted Member only snooze and write notes, and only for the clien
         expect(mcpWritableState())->toBe($before, $tool);
     }
     foreach ($ownCalls as [$tool, $arguments]) {
-        if (in_array($tool, ['snooze', 'unsnooze', 'set_incident_note'], true)) {
+        if (in_array($tool, $offered, true)) {
             McpApp::tool($this, $token, $tool, $arguments);
         }
     }
 });
+
+it('offers a Member no tool their role cannot use, even with an older token that holds more', function (array $abilities, array $offered): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::All]);
+    $site = Site::factory()->create();
+    // Issued before tags:write became an Owner and Admin ability.
+    $token = $member->createToken('Older', $abilities)->plainTextToken;
+
+    expect(array_values(array_filter(McpApp::tools($this, $token), static fn (string $tool): bool => preg_match('/^(list|get)_|^whoami$/', $tool) !== 1)))->toBe($offered);
+    $this->withToken($token)->getJson('/api/tags')->assertOk();
+    // The ability never did more than this for a Member.
+    app('auth')->forgetGuards();
+    $this->withToken($token)->postJson('/api/tags', ['team_id' => 1, 'name' => 'new', 'monitors' => [$site->id]])->assertForbidden();
+    $this->withoutToken()->actingAs($member)->getJson(route('settings.api-tokens.data'))->assertOk()->assertJsonPath('tokens.0.abilities', $abilities)
+        ->assertJsonPath('abilities', static fn (array $grantable): bool => ! in_array('tags:write', $grantable, true));
+    $this->postJson(route('settings.api-tokens.store'), ['name' => 'New', 'abilities' => ['tags:write']])->assertUnprocessable();
+})->with([
+    'tags:write' => [['tags:read', 'tags:write', 'incidents:note'], ['set_incident_note']],
+    'every ability' => [['*'], ['snooze', 'unsnooze', 'set_incident_note']],
+]);
 
 it('keeps every write of a connection limited to one client inside that client', function (): void {
     [$own, $other] = [Site::factory()->create(), Site::factory()->create()];

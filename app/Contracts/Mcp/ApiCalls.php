@@ -7,7 +7,7 @@ namespace Heptapod\Contracts\Mcp;
 /** Calls the REST API for an MCP tool, in process and as the caller of the MCP request. */
 interface ApiCalls
 {
-    /** Whether the caller's token holds the abilities the route asks for; false when no addon registered the route. */
+    /** Whether the caller's token holds the abilities the route asks for and their role may use them; false when no addon registered the route. */
     public function allows(string $route): bool;
 
     /**
