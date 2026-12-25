@@ -25,10 +25,10 @@ final class UpdateSite extends ApiChange
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['site_id' => self::id($schema)->required(), 'url' => self::url($schema)->description('A new address, only one the user gave you.'), 'name' => $schema->string()->max(255),
+        return ['site_id' => self::id($schema)->required(), 'url' => self::url($schema)->description('A new address, only one the user gave you.'), 'name' => $schema->string()->pattern('\S')->max(255),
             'client_id' => self::id($schema)->description('Moves the site to this client.'),
             'tags' => $schema->array()->items($schema->string()->min(1)->max(255))->max(50)->description('Replaces all its tags. To add one, use create_tag.'),
-            'settings' => $schema->object()->description('Only the settings to change, by check type, as in get_check_settings: {"uptime": {"frequency_value": 5}}.')];
+            'settings' => $schema->object()->description('Only the settings to change, by check type, as in get_check_settings: {"uptime": {"frequency_value": 5, "frequency_unit": "minute"}}.')];
     }
 
     protected function route(array $arguments = []): string

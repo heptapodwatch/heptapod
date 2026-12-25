@@ -28,11 +28,11 @@ final class CreateSite extends ApiChange
         $types = array_values(array_filter($registry->keys(), $registry->isAvailable(...)));
         $recommended = array_filter($types, static fn (CheckKey $type): bool => $registry->get($type)->definition()->recommended);
 
-        return ['url' => self::url($schema)->required(), 'name' => $schema->string()->max(255), 'client_id' => self::id($schema)->description('From list_clients. Left out: the site belongs to no client.'),
+        return ['url' => self::url($schema)->required(), 'name' => $schema->string()->pattern('\S')->max(255), 'client_id' => self::id($schema)->description('From list_clients. Left out: the site belongs to no client.'),
             'tags' => $schema->array()->items($schema->string()->min(1)->max(255))->max(50),
             'checks' => $schema->array()->items($schema->string()->enum(array_column($types, 'value')))->unique()
                 ->description('Exactly the checks to turn on. Left out: '.implode(', ', array_column($recommended, 'value')).'.'),
-            'settings' => $schema->object()->description('Check settings by check type, as in get_check_settings: {"uptime": {"frequency_value": 5}}. Left out: the defaults.')];
+            'settings' => $schema->object()->description('Check settings by check type, as in get_check_settings: {"uptime": {"frequency_value": 5, "frequency_unit": "minute"}}. Left out: the defaults.')];
     }
 
     protected function route(array $arguments = []): string

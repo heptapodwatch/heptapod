@@ -9,9 +9,11 @@ use Heptapod\Contracts\Mcp\ApiChange;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Description('Reports that a deploy of the site starts now. New alerts of the site wait until grace_until.')]
+#[IsDestructive]
 #[IsIdempotent]
 #[Name('start_deploy')]
 final class StartDeploy extends ApiChange

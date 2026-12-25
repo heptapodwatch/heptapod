@@ -186,8 +186,11 @@ it('keeps every write of a connection limited to one client inside that client',
     $token = mcpWriter($this, User::factory()->owner()->create(), ['reach' => 'client', 'client_id' => $own->client_id])->accessToken;
     $before = mcpWritableState();
 
+    // Only an unlimited account may add clients.
+    expect(McpApp::tools($this, $token))->toContain('update_client', 'create_tag')->not->toContain('create_client');
+    $calls = array_filter($calls, static fn (array $call): bool => $call[0] !== 'create_client');
     foreach ([...$calls, ['create_site', ['url' => 'https://nobody.example.test']], ['update_site', ['site_id' => $own->id, 'client_id' => $other->client_id]],
-        ['create_tag', ['name' => 'both', 'site_ids' => [$own->id, $other->id]]]] as $number => [$tool, $arguments]) {
+        ['create_tag', ['name' => 'both', 'site_ids' => [$own->id, $other->id]]], ['create_tag', ['name' => 'loose']]] as $number => [$tool, $arguments]) {
         $answer = McpApp::tool($this, $token, $tool, $arguments, refused: true);
         expect($answer['status'])->toBeIn([403, 404, 422], $number.' '.$tool)->and(mcpWritableState())->toBe($before, $number.' '.$tool);
     }
@@ -196,13 +199,10 @@ it('keeps every write of a connection limited to one client inside that client',
         ->and(McpApp::tool($this, $token, 'update_site', ['site_id' => $own->id, 'name' => 'Mine'])['label'])->toBe('Mine');
 });
 
-it('acts once when a call is repeated with its key, and says that it did not act again', function (string $tool, string $table): void {
+it('acts once when a call is repeated with its key, and says that it did not act again', function (string $tool, string $table, array $extra = []): void {
     $calls = array_column(mcpWriteCalls(Site::factory()->create()), null, 0);
     $token = mcpWriter($this, User::factory()->owner()->create())->accessToken;
-    $arguments = [...$calls[$tool][1], 'idempotency_key' => 'one-wish-of-the-user'];
-    if ($tool === 'start_maintenance') {
-        unset($arguments['starts_at']);
-    }
+    $arguments = [...Arr::except($calls[$tool][1], 'starts_at'), ...$extra, 'idempotency_key' => 'one-wish-of-the-user'];
 
     $first = McpApp::tool($this, $token, $tool, $arguments);
     $count = DB::table($table)->count();
@@ -221,6 +221,7 @@ it('acts once when a call is repeated with its key, and says that it did not act
 })->with([
     ['run_check', 'check_run_attempts'],
     ['start_maintenance', 'maintenance_periods'],
+    'a planned window' => ['start_maintenance', 'maintenance_periods', ['starts_at' => '2026-10-21T09:00:00+02:00']],
     ['start_deploy', 'deploys'],
     ['create_client', 'clients'],
     ['create_scheduled_task', 'cron_checks'],
@@ -344,6 +345,37 @@ it('ends every running maintenance of the site and names it, but leaves planned 
         ->and(MaintenancePeriod::query()->findOrFail($planned['id'])->ends_at->toIso8601String())->toBe('2026-10-20T23:00:00+00:00');
 });
 
+it('moves the sites of a client it archives to the client the user named', function (): void {
+    $token = mcpWriter($this, User::factory()->owner()->create())->accessToken;
+    $site = Site::factory()->create();
+    $target = Client::factory()->create();
+
+    expect(McpApp::tool($this, $token, 'archive_client', ['client_id' => $site->client_id, 'sites' => 'move', 'move_to_client_id' => $target->id])['archived'])->toBeTrue()
+        ->and($site->refresh()->client_id)->toBe($target->id)->and($site->paused_at)->toBeNull();
+});
+
+it('changes only the fields a call names, and never blanks a name', function (): void {
+    $token = mcpWriter($this, User::factory()->owner()->create())->accessToken;
+    $client = Client::factory()->create(['name' => 'Bakery', 'short_name' => 'BAK', 'locale' => 'de', 'timezone' => 'Europe/Berlin']);
+    $site = Site::factory()->for($client)->create(['friendly_name' => 'Shop', 'description' => 'A shop', 'notes' => 'Call first', 'group_name' => 'Shops']);
+    Check::factory()->for($site)->create();
+    $this->withToken(User::factory()->owner()->create()->createToken('Setup', ['*'])->plainTextToken)->putJson('/api/monitors/'.$site->id, ['tags' => ['live'], 'repositories' => [['url' => 'https://github.com/acme/shop', 'label' => 'Shop']],
+        'uptime_check_settings' => ['timeout' => 7]])->assertOk();
+    $this->withoutToken();
+    $saw = fn (): array => Arr::except($this->withToken(User::query()->latest('id')->firstOrFail()->createToken('Read', ['*'])->plainTextToken)->getJson('/api/monitors/'.$site->id)->assertOk()->json(), ['label', 'updated_at']);
+    $before = $saw();
+    $this->withoutToken();
+
+    expect(McpApp::tool($this, $token, 'update_site', ['site_id' => $site->id, 'name' => 'Renamed'])['label'])->toBe('Renamed')
+        ->and(McpApp::tool($this, $token, 'update_client', ['client_id' => $client->id, 'name' => 'Bakery Ltd']))->toMatchArray(['name' => 'Bakery Ltd', 'short_name' => 'BAK', 'locale' => 'de', 'timezone' => 'Europe/Berlin']);
+    foreach (['', '  '] as $blank) {
+        McpApp::tool($this, $token, 'update_site', ['site_id' => $site->id, 'name' => $blank], refused: true);
+        McpApp::tool($this, $token, 'create_site', ['url' => 'https://blank.example.test', 'name' => $blank], refused: true);
+    }
+    $client->refresh()->update(['name' => 'Bakery']);
+    expect($saw())->toBe($before)->and($site->refresh()->friendly_name)->toBe('Renamed');
+});
+
 it('never shows the ping address of a scheduled task it adds or changes', function (): void {
     $token = mcpWriter($this, User::factory()->owner()->create())->accessToken;
     $site = Site::factory()->create();
@@ -388,7 +420,7 @@ it('tells clients which tools overwrite, end or silence something and which make
     $with = static fn (TestResponse $response, string $hint): array => array_column(array_filter($response->json('result.tools'), static fn (array $tool): bool => $tool['annotations'][$hint] ?? false), 'name');
     $changes = array_filter($response->json('result.tools'), static fn (array $tool): bool => ! $tool['annotations']['readOnlyHint']);
 
-    expect($with($response, 'destructiveHint'))->toBe(['update_site', 'pause_site', 'disable_check', 'snooze', 'update_maintenance', 'end_maintenance', 'set_incident_note', 'update_scheduled_task', 'delete_scheduled_task', 'update_client', 'archive_client'])
+    expect($with($response, 'destructiveHint'))->toBe(['update_site', 'pause_site', 'disable_check', 'snooze', 'start_maintenance', 'update_maintenance', 'end_maintenance', 'set_incident_note', 'update_scheduled_task', 'delete_scheduled_task', 'update_client', 'archive_client', 'start_deploy'])
         ->and($with($response, 'openWorldHint'))->toBe(['create_site', 'update_site', 'resume_site', 'enable_check', 'run_check', 'restore_client'])
         ->and(array_unique(array_map(static fn (array $tool): array => array_keys($tool['annotations']), $changes), SORT_REGULAR))->toHaveCount(1);
 });

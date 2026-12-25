@@ -10,9 +10,11 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
+use Laravel\Mcp\Server\Tools\Annotations\IsDestructive;
 use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 
 #[Description('Starts maintenance of one site now, or plans it with starts_at: its alerts wait until the window ends.')]
+#[IsDestructive]
 #[IsIdempotent]
 #[Name('start_maintenance')]
 final class StartMaintenance extends ApiChange
