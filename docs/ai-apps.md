@@ -75,7 +75,7 @@ Behind a reverse proxy, also check:
 
 ## Add Heptapod in the app
 
-Every app needs the same address. Copy it from **Settings → API tokens**, under **Connect an AI app**. It is your instance URL followed by `/api/mcp`, for example `https://monitor.example.com/api/mcp`. If the address is missing there, an Owner [turned AI connections off](#turn-ai-connections-off).
+Every app needs the same address. Copy it from **Settings → AI apps**, under **Connect an AI app**. It is your instance URL followed by `/api/mcp`, for example `https://monitor.example.com/api/mcp`. If the address is missing there, an Owner [turned AI connections off](#turn-ai-connections-off).
 
 After you add it, the app opens Heptapod in your browser, where you sign in and [allow the access](#allow-the-access).
 
@@ -140,7 +140,12 @@ A connection keeps the access you gave it, also after an update of Heptapod. To 
 
 ## See and end connections
 
-**Settings → API tokens** lists your connections next to your API tokens, marked **AI app · read only** or **AI app · read and write**. Each row shows the client access and the last use. You see only your own connections.
+**Settings → AI apps** lists your connections under **Connected apps**, the last used first. Each row shows:
+
+- the app, by the name it gave itself
+- the clients it reaches
+- its access: **Read only** or **Read and write**
+- when it was last used and when it was connected
 
 To end one, select **End**, then **End connection**. The app loses access immediately. Removing Heptapod in the app does not end the connection here.
 
@@ -148,27 +153,22 @@ Claude Code registers as a new app at every login, so it can appear several time
 
 A connection also ends when:
 
-- the app has not used it for 60 days
+- the app has not used it for 60 days; it then disappears from the list
 - you reset your password
 - an Owner or Admin changes your role or client access, or removes your account
 - it reaches the maximum token age, if the server sets `SANCTUM_EXPIRATION`
 
 ### See the connections of everyone
 
-Owners find all connections under **Settings → General**, in the list **Connected apps** under **AI connections**. Each row shows:
+Owners can switch the list from **Mine** to **Everyone**. It then shows the connections of all people, with the person's name in each row.
 
-- the person and the app, by the name the app gave itself
-- the clients it reaches
-- **AI app · read only** or **AI app · read and write**
-- when it was last used and when it was connected
+An Owner can end any of them with **End**, then **End connection**. The person can connect the app again. To prevent that for everyone, [turn AI connections off](#turn-ai-connections-off).
 
-To end a connection, select **End**, then **End connection**. The app loses access immediately, but the person can connect it again. To prevent that for everyone, [turn AI connections off](#turn-ai-connections-off).
-
-The list leaves out API tokens, including those used at `/api/mcp`.
+Apps that use an API token at `/api/mcp` are not in this list. Each person sees their own tokens under **Settings → API tokens**.
 
 ## Turn AI connections off
 
-AI connections are on by default. To turn them off for everyone, an Owner clears **Allow AI connections** under **Settings → General** and selects **Save**. All connections stop, and API tokens stop working at `/api/mcp`. The connections stay in the list, marked **Stopped**, and you can still end them. Turning the setting on again brings them back.
+AI connections are on by default. To turn them off for everyone, an Owner clears **Allow AI connections** under **Settings → AI apps** and selects **Save**. All connections stop, and API tokens stop working at `/api/mcp`. The connections stay in the list, and you can still end them. Turning the setting on again brings them back.
 
 ## What the AI provider receives
 

@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
 
 Browser session cookies do not authenticate API requests.
 
-The same token also works for MCP clients at `https://monitor.example.com/api/mcp`, unless an Owner turned [AI connections](./ai-apps.md#turn-ai-connections-off) off. The client gets the tools that the token's abilities and your role allow, including tools that make changes. For a client that only reads, choose the **Read everything** starting point. **Settings → API tokens** also lists connected AI apps; their sign-in works only for MCP, not for the REST API.
+The same token also works for MCP clients at `https://monitor.example.com/api/mcp`, unless an Owner turned [AI connections](./ai-apps.md#turn-ai-connections-off) off. The client gets the tools that the token's abilities and your role allow, including tools that make changes. For a client that only reads, choose the **Read everything** starting point. Connected AI apps are listed under **Settings → AI apps**, not with your tokens. Their sign-in works only for MCP, not for the REST API.
 
 ### Create a token in the UI
 

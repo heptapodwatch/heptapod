@@ -8,6 +8,7 @@ The installer writes `.env.prod` with mode `0600` in your installation directory
 Day-to-day settings live in the web interface rather than `.env.prod`:
 
 - **Settings → General**: instance name, timezone, experimental feature toggles, backup retention summary, and watchdog status.
+- **Settings → AI apps**: whether [AI apps](../ai-apps.md) may connect, and the connected apps.
 - **Settings → Email**: email branding (logo, colors, and footer).
 - **Settings → Alerts** and **Client settings → Notifications**: notification channels, routing, quiet hours, and alert sensitivity.
 - **System → Health**: worker, queue, scheduler, check engine, database, and backup status.
