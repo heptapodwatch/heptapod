@@ -45,13 +45,13 @@ final class UpdateSite extends ApiChange
     #[\Override]
     protected function body(array $arguments): array
     {
-        return [...self::only($arguments, ['url', 'client_id', 'tags']), ...(isset($arguments['name']) ? ['friendly_name' => $arguments['name']] : []), ...app(CheckSettings::class)->body(self::settings($arguments))];
+        return [...self::only($arguments, ['url', 'client_id', 'tags']), ...(isset($arguments['name']) ? ['friendly_name' => $arguments['name']] : []), ...app(CheckSettings::class)->body($this->settings($arguments))];
     }
 
     #[\Override]
     protected function present(array $body, array $arguments): array
     {
-        $given = self::settings($arguments);
+        $given = $this->settings($arguments);
         /** @var list<array<string, mixed>> $checks */
         $checks = $body['checks'];
         $settings = [];
@@ -70,9 +70,11 @@ final class UpdateSite extends ApiChange
      * @param  array<string, mixed>  $arguments
      * @return array<string, mixed>
      */
-    private static function settings(array $arguments): array
+    private function settings(array $arguments): array
     {
-        /** @var array<string, mixed> */
-        return $arguments['settings'] ?? [];
+        /** @var array<string, mixed> $settings */
+        $settings = $arguments['settings'] ?? [];
+
+        return $settings;
     }
 }

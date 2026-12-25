@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Mcp\Tools;
 
+use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Mcp\ApiChange;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
@@ -40,7 +41,8 @@ final class StartMaintenance extends ApiChange
         $minutes = Arr::integer($arguments, 'minutes');
         $start = self::instant($arguments, 'starts_at');
 
-        return [...self::only($arguments, ['name']), ...($start === null ? ['stop_maintenance_after_seconds' => $minutes * 60]
-            : ['monitor_id' => $arguments['site_id'], 'starts_at' => $start->format('Y-m-d H:i'), 'ends_at' => $start->addMinutes($minutes)->format('Y-m-d H:i')])];
+        return [...self::only($arguments, ['name']), ...($start instanceof CarbonImmutable
+            ? ['monitor_id' => $arguments['site_id'], 'starts_at' => $start->format('Y-m-d H:i'), 'ends_at' => $start->addMinutes($minutes)->format('Y-m-d H:i')]
+            : ['stop_maintenance_after_seconds' => $minutes * 60])];
     }
 }

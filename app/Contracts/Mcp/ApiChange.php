@@ -56,7 +56,7 @@ abstract class ApiChange extends ApiTool
 
     /**
      * The model makes the key up, because only it knows whether a call repeats an earlier one or is a new wish: two equal
-     * calls can be either, and the IDs of the protocol start over with every session. It is required, so a client that
+     * calls can be either, and the message numbers of the protocol start over with every session. It is required, so a client that
      * sends a call again after a lost answer sends the key with it.
      */
     protected static function idempotencyKey(JsonSchema $schema): StringType

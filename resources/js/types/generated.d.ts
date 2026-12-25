@@ -2608,9 +2608,6 @@ readonly disabled: 7,
 readonly unavailable: 7,
 };
 }
-namespace Mcp {
-export type SnoozeTarget = 'check' | 'scheduled_task' | 'incident' | 'server';
-}
 namespace SystemHealth {
 export type CheckDataMaintenanceHealth = {
 readonly status: Heptapod.Enums.HealthStatus,

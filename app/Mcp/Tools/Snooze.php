@@ -7,7 +7,7 @@ namespace Heptapod\Mcp\Tools;
 use Carbon\CarbonImmutable;
 use Heptapod\Contracts\Mcp\ApiCalls;
 use Heptapod\Contracts\Mcp\ApiChange;
-use Heptapod\Mcp\SnoozeTarget;
+use Heptapod\Mcp\SnoozeTargets;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
@@ -25,41 +25,36 @@ final class Snooze extends ApiChange
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
-        return ['target' => $schema->string()->enum(SnoozeTarget::offered(app(ApiCalls::class)))->required(), 'id' => self::id($schema)->required()->description('The ID of that check, task, incident or server.'),
+        return ['target' => $schema->string()->enum(array_keys(app(SnoozeTargets::class)->offered()))->required(), 'id' => self::id($schema)->required()->description('The ID of that check, task, incident or server.'),
             'until' => self::time($schema, withOffset: true)->required()];
     }
 
     #[\Override]
     protected function offered(ApiCalls $api): bool
     {
-        return SnoozeTarget::offered($api) !== [];
+        return app(SnoozeTargets::class)->offered() !== [];
     }
 
     protected function route(array $arguments = []): string
     {
-        return SnoozeTarget::from(Arr::string($arguments, 'target'))->snooze();
+        return app(SnoozeTargets::class)->named($arguments)->snooze;
     }
 
     #[\Override]
     protected function parameters(array $arguments): array
     {
-        return [SnoozeTarget::from(Arr::string($arguments, 'target'))->parameter() => $arguments['id']];
+        return [app(SnoozeTargets::class)->named($arguments)->parameter => $arguments['id']];
     }
 
     #[\Override]
     protected function body(array $arguments): array
     {
         $until = self::instant($arguments, 'until');
-        $seconds = CarbonImmutable::now('UTC')->diffInSeconds($until);
-        if (! $until instanceof CarbonImmutable || $seconds <= 0) {
+        if (! $until instanceof CarbonImmutable || $until->lessThanOrEqualTo(CarbonImmutable::now('UTC'))) {
             throw ValidationException::withMessages(['until' => 'until must be in the future.']);
         }
 
-        // The API takes a time for checks and servers, and only minutes for the other two: whole ones, never too few.
-        return match (SnoozeTarget::from(Arr::string($arguments, 'target'))) {
-            SnoozeTarget::Check, SnoozeTarget::Server => ['snooze_until' => $until->toIso8601String()],
-            SnoozeTarget::ScheduledTask, SnoozeTarget::Incident => ['minutes' => (int) ceil($seconds / 60)],
-        };
+        return app(SnoozeTargets::class)->named($arguments)->until($until);
     }
 
     #[\Override]
