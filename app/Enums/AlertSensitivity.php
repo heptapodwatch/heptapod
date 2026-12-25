@@ -10,6 +10,7 @@ enum AlertSensitivity: string
     case Balanced = 'balanced';
     case Relaxed = 'relaxed';
     case Patient = 'patient';
+    case Yolo = 'yolo';
 
     public const self DEFAULT = self::Relaxed;
 
@@ -43,8 +44,9 @@ enum AlertSensitivity: string
         return match ($this) {
             self::Strict => 2,
             self::Balanced => 5,
-            self::Relaxed => 30,
-            self::Patient => 60,
+            self::Relaxed => 15,
+            self::Patient => 30,
+            self::Yolo => 60,
         };
     }
 
@@ -61,7 +63,7 @@ enum AlertSensitivity: string
 
     public function reminders(): AlertReminders
     {
-        return in_array($this, [self::Relaxed, self::Patient], true) ? AlertReminders::Daily : AlertReminders::Standard;
+        return in_array($this, [self::Relaxed, self::Patient, self::Yolo], true) ? AlertReminders::Daily : AlertReminders::Standard;
     }
 
     /** The preset whose four settings equal these values; null is Custom. */

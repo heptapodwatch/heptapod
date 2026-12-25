@@ -92,7 +92,7 @@ const recipient = (
     migration_report: report,
 });
 const relaxed: Heptapod.Data.Ui.AlertSensitivityData = {
-    alert_after_minutes: 30,
+    alert_after_minutes: 15,
     alert_recovery_checks: 3,
     alert_confirms_other_checks: true,
     alert_reminders: 'daily',

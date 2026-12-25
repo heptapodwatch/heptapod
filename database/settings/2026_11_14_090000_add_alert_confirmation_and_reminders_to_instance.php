@@ -22,7 +22,8 @@ return new class extends SettingsMigration
         $this->migrator->update('instance.alert_after_minutes', static function (int $minutes) use ($checks, &$confirms, &$reminders): int {
             [$minutes, $confirms, $reminders] = match ([$minutes, $checks]) {
                 [5, 3] => [5, true, 'standard'],
-                [10, 3] => [30, true, 'daily'],
+                // Also the path of a fresh install: this is where the default of a new instance comes from.
+                [10, 3] => [15, true, 'daily'],
                 [30, 3] => [60, true, 'daily'],
                 default => [$minutes, false, 'standard'],
             };

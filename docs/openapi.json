@@ -2327,6 +2327,7 @@
                                     "balanced",
                                     "relaxed",
                                     "patient",
+                                    "yolo",
                                     null
                                 ],
                                 "type": [
@@ -4662,7 +4663,7 @@
                                     "performance_unavailable": null,
                                     "settings": {
                                         "uptime_check_settings": {
-                                            "failed_notification_threshold": 30,
+                                            "failed_notification_threshold": 15,
                                             "frequency_unit": "minute",
                                             "frequency_value": 1
                                         }
@@ -10757,7 +10758,7 @@
                                     "data": [
                                         {
                                             "alert_sensitivity": {
-                                                "alert_after_minutes": 30,
+                                                "alert_after_minutes": 15,
                                                 "confirms_other_checks": true,
                                                 "inherited": true,
                                                 "preset": "relaxed",
@@ -10798,7 +10799,7 @@
                                                     "performance_unavailable": null,
                                                     "settings": {
                                                         "uptime_check_settings": {
-                                                            "failed_notification_threshold": 30,
+                                                            "failed_notification_threshold": 15,
                                                             "frequency_unit": "minute",
                                                             "frequency_value": 1
                                                         }
@@ -10925,7 +10926,7 @@
                                             "type": "http",
                                             "updated_at": "2026-10-01 07:25:00",
                                             "uptime_check_settings": {
-                                                "failed_notification_threshold": 30,
+                                                "failed_notification_threshold": 15,
                                                 "frequency_unit": "minute",
                                                 "frequency_value": 1
                                             },
@@ -12171,7 +12172,7 @@
                             "application/json": {
                                 "example": {
                                     "alert_sensitivity": {
-                                        "alert_after_minutes": 30,
+                                        "alert_after_minutes": 15,
                                         "confirms_other_checks": true,
                                         "inherited": true,
                                         "preset": "relaxed",
@@ -12212,7 +12213,7 @@
                                             "performance_unavailable": null,
                                             "settings": {
                                                 "uptime_check_settings": {
-                                                    "failed_notification_threshold": 30,
+                                                    "failed_notification_threshold": 15,
                                                     "frequency_unit": "minute",
                                                     "frequency_value": 1
                                                 }
@@ -12339,7 +12340,7 @@
                                     "type": "http",
                                     "updated_at": "2026-10-01 07:25:00",
                                     "uptime_check_settings": {
-                                        "failed_notification_threshold": 30,
+                                        "failed_notification_threshold": 15,
                                         "frequency_unit": "minute",
                                         "frequency_value": 1
                                     },
@@ -12478,7 +12479,7 @@
                             "application/json": {
                                 "example": {
                                     "alert_sensitivity": {
-                                        "alert_after_minutes": 30,
+                                        "alert_after_minutes": 15,
                                         "confirms_other_checks": true,
                                         "inherited": true,
                                         "preset": "relaxed",
@@ -12519,7 +12520,7 @@
                                             "performance_unavailable": null,
                                             "settings": {
                                                 "uptime_check_settings": {
-                                                    "failed_notification_threshold": 30,
+                                                    "failed_notification_threshold": 15,
                                                     "frequency_unit": "minute",
                                                     "frequency_value": 1
                                                 }
@@ -12646,7 +12647,7 @@
                                     "type": "http",
                                     "updated_at": "2026-10-01 07:25:00",
                                     "uptime_check_settings": {
-                                        "failed_notification_threshold": 30,
+                                        "failed_notification_threshold": 15,
                                         "frequency_unit": "minute",
                                         "frequency_value": 1
                                     },
@@ -12861,7 +12862,7 @@
                             "application/json": {
                                 "example": {
                                     "alert_sensitivity": {
-                                        "alert_after_minutes": 30,
+                                        "alert_after_minutes": 15,
                                         "confirms_other_checks": true,
                                         "inherited": true,
                                         "preset": "relaxed",
@@ -12902,7 +12903,7 @@
                                             "performance_unavailable": null,
                                             "settings": {
                                                 "uptime_check_settings": {
-                                                    "failed_notification_threshold": 30,
+                                                    "failed_notification_threshold": 15,
                                                     "frequency_unit": "minute",
                                                     "frequency_value": 1
                                                 }
@@ -13029,7 +13030,7 @@
                                     "type": "http",
                                     "updated_at": "2026-10-01 07:25:00",
                                     "uptime_check_settings": {
-                                        "failed_notification_threshold": 30,
+                                        "failed_notification_threshold": 15,
                                         "frequency_unit": "minute",
                                         "frequency_value": 1
                                     },
@@ -14235,7 +14236,7 @@
                             "application/json": {
                                 "example": {
                                     "alert_sensitivity": {
-                                        "alert_after_minutes": 30,
+                                        "alert_after_minutes": 15,
                                         "confirms_other_checks": true,
                                         "inherited": true,
                                         "preset": "relaxed",
@@ -14276,7 +14277,7 @@
                                             "performance_unavailable": null,
                                             "settings": {
                                                 "uptime_check_settings": {
-                                                    "failed_notification_threshold": 30,
+                                                    "failed_notification_threshold": 15,
                                                     "frequency_unit": "minute",
                                                     "frequency_value": 1
                                                 }
@@ -14404,7 +14405,7 @@
                                     "type": "http",
                                     "updated_at": "2026-10-01 07:25:00",
                                     "uptime_check_settings": {
-                                        "failed_notification_threshold": 30,
+                                        "failed_notification_threshold": 15,
                                         "frequency_unit": "minute",
                                         "frequency_value": 1
                                     },

@@ -9,10 +9,11 @@ import {
     type SensitivityDraft,
 } from '@/components/alert-sensitivity-options';
 
-// Strict, Balanced, Relaxed, Patient and Custom 60 min / 10 checks.
+// Strict, Balanced, Relaxed, Patient, YOLO and Custom 60 min / 10 checks.
 const timings = [
     [2, 1, 'standard'],
     [5, 3, 'standard'],
+    [15, 3, 'daily'],
     [30, 3, 'daily'],
     [60, 3, 'daily'],
     [60, 10, 'standard'],
@@ -44,15 +45,16 @@ const preset = (
     alert_recovery_checks: checks,
     alert_confirms_other_checks: name !== 'strict',
     alert_reminders:
-        name === 'relaxed' || name === 'patient' ? 'daily' : 'standard',
+        name === 'strict' || name === 'balanced' ? 'standard' : 'daily',
     inherited: false,
     preset: name,
 });
 const presets = [
     preset('strict', 2, 1),
     preset('balanced', 5, 3),
-    preset('relaxed', 30, 3),
-    preset('patient', 60, 3),
+    preset('relaxed', 15, 3),
+    preset('patient', 30, 3),
+    preset('yolo', 60, 3),
 ];
 const bounds = {
     minutes_min: 2,

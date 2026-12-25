@@ -2527,7 +2527,7 @@ readonly interrupted_seconds: number,
 }
 namespace Enums {
 export type AlertReminders = 'standard' | 'daily';
-export type AlertSensitivity = 'strict' | 'balanced' | 'relaxed' | 'patient';
+export type AlertSensitivity = 'strict' | 'balanced' | 'relaxed' | 'patient' | 'yolo';
 export type BucketStatus = 'failed' | 'interrupted' | 'errored' | 'warning' | 'ok' | 'maintenance' | 'no_data';
 export type Capability = 'manage-instance' | 'manage' | 'view-instance' | 'view-client';
 export type CheckPendingReason = 'dns_accept_recheck';

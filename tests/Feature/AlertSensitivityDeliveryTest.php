@@ -23,7 +23,7 @@ use Tests\Support\Recording\ResultRecorder;
 
 require_once __DIR__.'/../Support/NotificationChannels.php';
 
-// The team default is Relaxed: uptime alerts after 30 failed minutes, other checks wait for a confirming run.
+// The team default is Relaxed: uptime alerts after 15 failed minutes, other checks wait for a confirming run.
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-10-28T12:00:00Z'));
     Http::preventStrayRequests();
@@ -60,7 +60,7 @@ function sensitivityRun(Check $check, RunResult $result): void
     dispatchNotifications();
 }
 
-it('keeps a 26-minute outage quiet and alerts a 31-minute one under Relaxed', function (int $failedMinutes, int $alerts): void {
+it('keeps an 11-minute outage quiet and alerts a 16-minute one under Relaxed', function (int $failedMinutes, int $alerts): void {
     $check = Check::factory()->create(['type' => CheckKey::Uptime]);
     foreach ([...array_fill(0, $failedMinutes, RunResult::Failed), ...array_fill(0, 4, RunResult::Succeeded)] as $result) {
         sensitivityRun($check, $result);
@@ -69,7 +69,7 @@ it('keeps a 26-minute outage quiet and alerts a 31-minute one under Relaxed', fu
     // Opener and recovery, or nothing; the incident list keeps the short outage either way.
     Http::assertSentCount($alerts);
     expect(Incident::query()->where('check_id', $check->id)->whereNotNull('resolved_at')->count())->toBe(1);
-})->with(['26 minutes' => [26, 0], '31 minutes' => [31, 2]]);
+})->with(['11 minutes' => [11, 0], '16 minutes' => [16, 2]]);
 
 it('sends a Check error of an hourly check only once the re-run 10 minutes later confirms it', function (RunResult $rerun, int $alerts): void {
     $check = hourlyDnsCheck();
