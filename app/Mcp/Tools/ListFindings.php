@@ -11,7 +11,7 @@ use Illuminate\Support\Arr;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
-#[Description('Lists each broken URL and the page it is on, for a broken_links, mixed_content or sitemap check. Needs only the check_id, which list_sites shows under not_fine; use it even when that check shows a check error, since the newest run with findings answers. source.run names that run, newer_run a later one that could not check. Ignored URLs are left out, as on the site page; ignored_count says how many.')]
+#[Description('Lists each broken URL and the page it is on, for a broken_links, mixed_content or sitemap check. Needs only the check_id, which list_sites shows under not_fine; use it even when that check shows a check error, since the newest run with findings answers. source.run names that run, newer_run a later one that could not check. Ignored URLs are left out, as on the site page; ignored_count says how many. A run_ref or the opening snapshot of an incident shows everything found then.')]
 #[Name('list_findings')]
 final class ListFindings extends ApiTool
 {
@@ -33,7 +33,8 @@ final class ListFindings extends ApiTool
     #[\Override]
     protected function parameters(array $arguments): array
     {
-        return [...$arguments, 'view' => 'current'];
+        // The API hides ignored URLs for a check alone. What an incident's check finds now is the same question.
+        return ($arguments['snapshot'] ?? null) === 'current' ? [...$arguments, 'view' => 'current'] : $arguments;
     }
 
     #[\Override]

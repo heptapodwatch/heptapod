@@ -31,17 +31,25 @@ final readonly class EnsureInstanceFeature
             return $next($request);
         }
         if ($feature === null && ! $request->is('api/*')) {
-            return $this->unknownPage($request);
+            return $this->unknownPage($request, $next);
         }
 
         throw new NotFoundHttpException(sprintf('The route %s could not be found.', $request->path()));
     }
 
-    /** Runs the fallback route (routes/web.php) with its session and locale, as the router does for a path nobody registered. */
-    private function unknownPage(Request $request): Response
+    /**
+     * Runs the fallback route (routes/web.php) with its session and locale, as the router does for a path nobody registered.
+     *
+     * @param  Closure(Request): Response  $next
+     */
+    private function unknownPage(Request $request, Closure $next): Response
     {
         $fallback = array_find($this->router->getRoutes()->getRoutes(), static fn (Route $route): bool => $route->isFallback)
             ?? throw new \LogicException('The fallback route is missing.');
+        // No page route takes any other method (PROPFIND, TRACE), so the router refuses it alike on every page path.
+        if (! in_array($request->getMethod(), $fallback->methods(), true)) {
+            return $next($request);
+        }
         // As the kernel does right before routing: this gives the request its user.
         app()->instance('request', $request);
 

@@ -144,6 +144,18 @@ it('answers what is wrong with a check from its ID alone: the newest run with fi
     $runs = McpApp::tool($this, $token, 'list_check_runs', ['site_id' => $site->id, 'check_type' => 'broken_links'])['data'];
     $then = $find(['run_ref' => $runs[2]['run_ref']]);
     expect($runs[2]['run_ref'])->toBe($older->reference()->toArray())->and($paths($then))->toBe(['/older'])->and($then['newer_run'])->toBeNull();
+
+    // What is ignored now is hidden from what is wrong now, never from the record of a run or of how an incident opened.
+    expect($paths($find(['run_ref' => $newest->reference()->toArray()])))->toContain('/ignored-1');
+    $incident = Incident::factory()->for($check)->create(['evidence' => ['run_id' => $newest->id, 'run_ended_at' => $newest->reference()->toArray()['endedAt']]]);
+    $check->update(['latest_run_id' => $newest->id, 'latest_run_ended_at' => $newest->ended_at]);
+    $ofIncident = fn (array $arguments): array => $paths(McpApp::tool($this, $token, 'list_findings', ['incident_id' => $incident->id, ...$arguments]));
+    expect($ofIncident([]))->toContain('/ignored-1')->and($ofIncident(['snapshot' => 'current']))->toBe(['/gone', '/also-gone']);
+
+    // Runs can end in the same microsecond; then the later ID is the newer run.
+    $tied = CheckRun::factory()->for($check)->create(['result' => RunResult::Errored, 'started_at' => $newest->started_at, 'ended_at' => $newest->ended_at]);
+    $check->update(['latest_run_id' => $tied->id, 'latest_run_ended_at' => $tied->ended_at]);
+    expect($find([])['newer_run']['run_ref'])->toBe($tied->reference()->toArray());
 });
 
 it('says when a check has no findings to list', function (): void {

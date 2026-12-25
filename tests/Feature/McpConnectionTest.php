@@ -277,8 +277,8 @@ it('hides every path while it is switched off, and brings the connections back w
             return [$response->getStatusCode(), array_keys($response->headers->all()), str_replace(ltrim($address, '/'), '', $response->getContent())];
         };
         foreach ([null, $owner] as $user) {
-            foreach (['GET', 'POST', 'DELETE', 'OPTIONS'] as $method) {
-                expect($answer($user, $method, $path))->toBe($answer($user, $method, $unknown), $method.' '.$path)->{0}->toBe(404);
+            foreach (['GET', 'POST', 'DELETE', 'OPTIONS', 'PROPFIND', 'TRACE'] as $method) {
+                expect($answer($user, $method, $path))->toBe($answer($user, $method, $unknown), $method.' '.$path)->{0}->toBeIn([404, 405]);
             }
         }
     }

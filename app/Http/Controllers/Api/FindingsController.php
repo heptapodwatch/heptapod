@@ -75,7 +75,8 @@ final class FindingsController extends Controller
             $after = null;
         }
         // The findings can be older than the check's last word: then the newer run could not check.
-        $newerRun = $newest && $check->latest_run_id !== null && $check->latest_run_ended_at !== null && $check->latest_run_ended_at->gt($run->endedAt)
+        $newerRun = $newest && $check->latest_run_id !== null && $check->latest_run_ended_at !== null
+            && ($check->latest_run_ended_at->gt($run->endedAt) || ($check->latest_run_ended_at->eq($run->endedAt) && $check->latest_run_id > $run->id))
             ? ['run_ref' => new RunReference($check->latest_run_id, $check->latest_run_ended_at)->toArray(), 'result' => $check->latest_run_result->value] : null;
         $redaction = RedactionContext::forSite(Site::findOrFail($check->site_id), $check);
 

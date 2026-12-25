@@ -22,7 +22,7 @@ final readonly class RunRoute
     public function __invoke(Route $route, Request $request): ?Response
     {
         // The registered route is shared by every request of a worker; its bound parameters are not.
-        $route = clone $route;
+        $route = (clone $route)->setContainer(app());
         if (! $route->matches($request)) {
             return null;
         }
