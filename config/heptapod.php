@@ -130,6 +130,7 @@ return [
     // Experimental features (InstanceFeature), one line per case: a hard off that an Owner's toggle cannot override.
     'features' => [
         'deploys' => $featureEnabled('HEPTAPOD_DEPLOYS_ENABLED', false),
+        'mcp' => $featureEnabled('HEPTAPOD_MCP_ENABLED', false),
     ],
     'browser' => ['enabled' => $browserEnabled],
     'maintenance' => ['horizon_days' => 30],

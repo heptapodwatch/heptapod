@@ -891,7 +891,7 @@ readonly client_name: string | null,
 };
 export type FilterKind = 'select' | 'combobox' | 'segmented' | 'chip' | 'boolean' | 'search' | 'date';
 export type FilterSlot = 'bar' | 'menu' | 'history-range' | 'history';
-export type InstanceFeature = 'deploys';
+export type InstanceFeature = 'deploys' | 'mcp';
 export type ListFilterData = {
 readonly kind: Heptapod.Contracts.FilterKind,
 readonly label: string,
@@ -1299,6 +1299,8 @@ client_name: string | null,
 created_at: string | null,
 last_used_at: string | null,
 expires_at: string | null,
+is_connection: boolean,
+read_only: boolean,
 }[],
 readonly abilities: string[],
 readonly client_abilities: string[],
@@ -2069,6 +2071,16 @@ label_key: string,
 }[],
 readonly timezones: string[],
 readonly migration_report: string[] | null,
+};
+export type OAuthConsentPageData = {
+readonly app_name: string,
+readonly redirect_uri: string,
+readonly account: string,
+readonly has_clients: boolean,
+readonly auth_token: string,
+readonly csrf_token: string,
+readonly instance: string,
+readonly host: string,
 };
 export type PerformanceNoiseData = {
 readonly minimum_increase_ms: number,

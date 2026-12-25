@@ -61,7 +61,7 @@ final readonly class CreateApiToken
     {
         $allowed = $this->allowedAbilities($user);
 
-        return ['read-everything' => array_values(array_filter($allowed, static fn (string $ability): bool => str_ends_with($ability, ':read'))),
+        return ['read-everything' => self::readAbilities($allowed),
             'deploy-automation' => array_diff(self::DeployAutomation, $allowed) === [] ? array_values(array_intersect($allowed, [...self::DeployAutomation, ...array_keys(InstanceFeature::Deploys->abilities())])) : null,
             // Every ability the role may issue today, listed: never `*`, so a later ability is not granted silently.
             'full-access' => $allowed];
@@ -113,6 +113,15 @@ final readonly class CreateApiToken
 
         return Capability::Manage->allows($user) ? $abilities
             : array_values(array_diff($abilities, [...self::AdminAbilities, ...self::ServerAbilities, ...array_keys(array_filter($experimental))]));
+    }
+
+    /**
+     * @param  list<string>  $abilities
+     * @return list<string>
+     */
+    public static function readAbilities(array $abilities): array
+    {
+        return array_values(array_filter($abilities, static fn (string $ability): bool => str_ends_with($ability, ':read')));
     }
 
     /** @return list<string> every ability the API knows, those of the experimental features whether on or off (the API document's list) */

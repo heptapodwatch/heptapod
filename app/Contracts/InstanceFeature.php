@@ -17,6 +17,7 @@ use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 enum InstanceFeature: string
 {
     case Deploys = 'deploys';
+    case Mcp = 'mcp';
 
     private const string Group = 'features';
 
@@ -44,14 +45,14 @@ enum InstanceFeature: string
     public function addonContract(): ?string // @phpstan-ignore return.unusedType (no addon feature now)
     {
         return match ($this) {
-            self::Deploys => null,
+            self::Deploys, self::Mcp => null,
         };
     }
 
     public function hasOwnerToggle(): bool
     {
         return match ($this) {
-            self::Deploys => true,
+            self::Deploys, self::Mcp => true,
         };
     }
 
@@ -65,6 +66,7 @@ enum InstanceFeature: string
     {
         return match ($this) {
             self::Deploys => ['label_key' => 'instance.deploys.label', 'description_key' => 'instance.deploys.description'],
+            self::Mcp => ['label_key' => 'instance.mcp.label', 'description_key' => 'instance.mcp.description'],
         };
     }
 
@@ -78,14 +80,17 @@ enum InstanceFeature: string
     {
         return match ($this) {
             self::Deploys => ['deploys:read' => false, 'deploys:write' => true],
+            self::Mcp => [],
         };
     }
 
     /** @return list<string> paths gated before routing, so every method on them answers like an unknown path while off */
-    public function apiPaths(): array
+    public function gatedPaths(): array
     {
         return match ($this) {
             self::Deploys => ['api/deploys', 'api/deploys/*'],
+            self::Mcp => ['api/mcp', 'api/mcp/*', 'oauth', 'oauth/*', '.well-known/oauth-protected-resource', '.well-known/oauth-protected-resource/*',
+                '.well-known/oauth-authorization-server', '.well-known/oauth-authorization-server/*'],
         };
     }
 

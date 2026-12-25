@@ -13,6 +13,7 @@ use Heptapod\Data\Ui\ApiTokensPageData;
 use Heptapod\Enums\Capability;
 use Heptapod\Http\Controllers\Controller;
 use Heptapod\Models\Client;
+use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -53,7 +54,11 @@ final class ApiTokensController extends Controller
         $hasClients = $teamRole && $policy->visibleClients($user, includeArchived: true)->getQuery()->exists();
         /** @var array<int, string> $names */
         $names = $clients->mapWithKeys(static fn (Client $client): array => [$client->id => $client->displayName()])->all();
-        $tokens = $tokenRows->sortBy('id')->map(static function (PersonalAccessToken $token) use ($names): array {
+        $connections = OAuthConnection::query();
+        $connections->getQuery()->where('user_id', $user->id);
+        /** @var list<int> $connected */
+        $connected = $connections->pluck('personal_access_token_id')->all();
+        $tokens = $tokenRows->sortBy('id')->map(static function (PersonalAccessToken $token) use ($names, $connected): array {
             /** @var int|null $clientId */
             $clientId = $token->getAttribute('client_id');
             /** @var list<string> $abilities */
@@ -62,7 +67,8 @@ final class ApiTokensController extends Controller
             return ['id' => $token->id, 'name' => $token->name, 'abilities' => $abilities,
                 'client_id' => $clientId, 'client_name' => $clientId === null ? null : ($names[$clientId] ?? null),
                 'created_at' => $token->created_at?->toIso8601String(),
-                'last_used_at' => $token->last_used_at?->toIso8601String(), 'expires_at' => $token->expires_at?->toIso8601String()];
+                'last_used_at' => $token->last_used_at?->toIso8601String(), 'expires_at' => $token->expires_at?->toIso8601String(),
+                'is_connection' => in_array($token->id, $connected, true), 'read_only' => CreateApiToken::readAbilities($abilities) === $abilities];
         })->all();
 
         return new ApiTokenSettingsData(array_values($tokens), $create->allowedAbilities($user), $create->allowedAbilities($user, limitedToClient: true), $create->presets($user), $create->startingPoints($user),

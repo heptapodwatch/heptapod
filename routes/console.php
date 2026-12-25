@@ -17,6 +17,7 @@ Schedule::command('heptapod:maintain-check-data')->hourly()->withoutOverlapping(
 
 Schedule::command('heptapod:generate-maintenance')->daily()->withoutOverlapping(720);
 Schedule::command('heptapod:prune-api-idempotency')->hourly()->withoutOverlapping(120);
+Schedule::command('heptapod:prune-oauth')->hourly()->withoutOverlapping(120);
 Schedule::command('model:prune', ['--model' => [DispatcherHeartbeat::class]])->hourly()->withoutOverlapping(120);
 Schedule::command('queue:prune-failed', ['--hours' => config()->integer('monitoring.failed_job_retention_days') * 24])->daily()->withoutOverlapping(720);
 Schedule::command('activitylog:clean', ['--days' => config()->integer('monitoring.history_retention_days'), '--force'])->daily()->withoutOverlapping(720);

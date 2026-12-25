@@ -511,7 +511,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
     const [revokeError, setRevokeError] = useState<string | null>(null);
     const revokeNoteId = useId();
     const [failureMessage, setFailureMessage] = useState<string | null>(null);
-    const [revoked, setRevoked] = useState(false);
+    const [revoked, setRevoked] = useState<'token' | 'connection' | null>(null);
     const query = useHttpRequest<Record<string, never>, TokenPage>();
     const revoke = useHttpRequest<Record<string, never>, null>();
     useEffect(() => {
@@ -605,7 +605,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
             ...current,
             tokens: current.tokens.filter((token) => token.id !== revoking.id),
         }));
-        setRevoked(true);
+        setRevoked(revoking.is_connection ? 'connection' : 'token');
         setRevokeError(null);
         return true;
     };
@@ -621,7 +621,7 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             data-shortcut-create
                             onClick={() => {
                                 setCreating(true);
-                                setRevoked(false);
+                                setRevoked(null);
                             }}
                         >
                             <Plus />
@@ -638,7 +638,11 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
             <InputError className="mb-3" message={failureMessage} />
             {revoked && (
                 <p role="status" className="mb-3 text-sm">
-                    {t('Token revoked.')}
+                    {t(
+                        revoked === 'connection'
+                            ? 'api_tokens.connection.revoked'
+                            : 'Token revoked.',
+                    )}
                 </p>
             )}
             <div className="@container/table overflow-hidden rounded-lg border">
@@ -679,7 +683,19 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     const cells = [
                         {
                             label: 'Can',
-                            value: (
+                            value: token.is_connection ? (
+                                <TooltipHint
+                                    content={token.abilities.join(', ')}
+                                >
+                                    <Badge className="font-normal">
+                                        {t(
+                                            token.read_only
+                                                ? 'api_tokens.connection.read'
+                                                : 'api_tokens.connection.write',
+                                        )}
+                                    </Badge>
+                                </TooltipHint>
+                            ) : (
                                 <TokenGrant
                                     abilities={token.abilities}
                                     grantable={page.abilities}
@@ -772,13 +788,26 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                             className="gap-y-2 @3xl/table:items-center @3xl/table:gap-x-3"
                         >
                             {/* Created sits in the name's tooltip so the row stays on one line. */}
-                            <TooltipHint
-                                content={`${token.name} · ${t('Created')} ${token.created_at === null ? t('Unknown') : format.exact(token.created_at, page.timezone)}`}
-                            >
-                                <SectionHeading className="truncate">
-                                    {token.name}
-                                </SectionHeading>
-                            </TooltipHint>
+                            <div className="flex min-w-0 items-center gap-2">
+                                <TooltipHint
+                                    content={`${token.name} · ${t('Created')} ${token.created_at === null ? t('Unknown') : format.exact(token.created_at, page.timezone)}`}
+                                >
+                                    <SectionHeading className="truncate">
+                                        {token.name}
+                                    </SectionHeading>
+                                </TooltipHint>
+                                {token.is_connection && (
+                                    <TooltipHint
+                                        content={t(
+                                            'api_tokens.connection.hint',
+                                        )}
+                                    >
+                                        <Badge className="shrink-0 font-normal">
+                                            {t('api_tokens.connection.badge')}
+                                        </Badge>
+                                    </TooltipHint>
+                                )}
+                            </div>
                             {cells.map(({ label, value }) => (
                                 <div
                                     key={label}
@@ -844,12 +873,22 @@ export default function ApiTokens({ tokensPage }: { tokensPage: TokenPage }) {
                     }
                 }}
                 destructive
-                title={t('Revoke token?')}
+                title={t(
+                    revoking?.is_connection
+                        ? 'api_tokens.connection.revoke_title'
+                        : 'Revoke token?',
+                )}
                 description={t(
-                    'Requests using :name will stop working immediately. This cannot be undone.',
+                    revoking?.is_connection
+                        ? 'api_tokens.connection.revoke_description'
+                        : 'Requests using :name will stop working immediately. This cannot be undone.',
                     { name: revoking?.name },
                 )}
-                confirmLabel={t('Revoke token')}
+                confirmLabel={t(
+                    revoking?.is_connection
+                        ? 'api_tokens.connection.revoke'
+                        : 'Revoke token',
+                )}
                 confirmTestId="confirm-revoke-token"
                 confirmDescribedBy={revokeError ? revokeNoteId : undefined}
                 onConfirm={revokeToken}

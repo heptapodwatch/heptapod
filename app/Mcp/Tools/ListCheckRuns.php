@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Heptapod\Mcp\Tools;
+
+use Heptapod\Contracts\CheckKey;
+use Heptapod\Contracts\Mcp\ApiTool;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+
+final class ListCheckRuns extends ApiTool
+{
+    protected string $name = 'list_check_runs';
+
+    protected string $description = 'Lists the runs of one check of a site, newest first: when it ran and what came out.';
+
+    #[\Override]
+    public function schema(JsonSchema $schema): array
+    {
+        return ['site_id' => $schema->integer()->min(1)->required(), 'check_type' => $schema->string()->enum(CheckKey::class)->required(),
+            'result' => $schema->string()->enum(['succeeded', 'warning', 'failed'])->description('failed also covers check errors.'),
+            'from' => $schema->string()->description('ISO 8601 time.'), 'until' => $schema->string()->description('ISO 8601 time.'), ...$this->pageSchema($schema, 50)];
+    }
+
+    protected function route(array $arguments = []): string
+    {
+        return 'listCheckRuns';
+    }
+
+    #[\Override]
+    protected function parameters(array $arguments): array
+    {
+        return ['monitor' => $arguments['site_id'], 'checkType' => $arguments['check_type'], 'page' => $arguments['page'], 'per_page' => $arguments['per_page'],
+            'filter' => ['started_after' => self::apiTime($arguments, 'from'), 'started_before' => self::apiTime($arguments, 'until'), 'result' => $arguments['result'] ?? null]];
+    }
+
+    #[\Override]
+    protected function present(array $body, array $arguments): array
+    {
+        return $this->page($body, static fn (array $run): array => self::only($run, ['id', 'check_id', 'result', 'started_at', 'ended_at']));
+    }
+}

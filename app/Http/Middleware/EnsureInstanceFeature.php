@@ -14,7 +14,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * A switched-off feature answers exactly like a route that does not exist (the router's own 404, message included), so an
  * instance with it off cannot be told apart from one without it; the data stays. As route middleware (`feature:<value>`,
  * sorted before authentication) it gates the feature's pages. As the last global middleware, right before routing and
- * inside CORS and the API entry throttle like the router, it gates every method on the features' apiPaths(), so OPTIONS
+ * inside CORS and the API entry throttle like the router, it gates every method on the features' gatedPaths(), so OPTIONS
  * and wrong methods never reach the router's method handling.
  */
 final readonly class EnsureInstanceFeature
@@ -23,7 +23,7 @@ final readonly class EnsureInstanceFeature
     public function handle(Request $request, Closure $next, ?string $feature = null): Response
     {
         $gated = $feature === null
-            ? array_filter(InstanceFeature::cases(), static fn (InstanceFeature $case): bool => $request->is(...$case->apiPaths()))
+            ? array_filter(InstanceFeature::cases(), static fn (InstanceFeature $case): bool => $request->is(...$case->gatedPaths()))
             : [InstanceFeature::from($feature)];
         foreach ($gated as $case) {
             if (! $case->enabled()) {
