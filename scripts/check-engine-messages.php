@@ -9,6 +9,7 @@ use Heptapod\Contracts\EngineMessage;
 use Heptapod\Contracts\Http\FetchException;
 use Heptapod\Contracts\Http\FetchFailure;
 use Heptapod\Contracts\Http\FetchFailureKind;
+use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Contracts\OhDear\OhDearIdentityConflict;
 use Heptapod\Contracts\TargetAvailabilityException;
 use Heptapod\Exceptions\CheckConfigurationValidationException;
@@ -79,6 +80,7 @@ $notEngineText = [
     UndeclaredImportNotice::class => 'Oh Dear import developer error (an undeclared notice code), not a run',
     ImportAccessRevoked::class => 'Oh Dear import control flow (its starter lost access), caught in RunOhDearImport; not a run',
     ApiProblem::class => 'HTTP problem response, not a run',
+    ApiRefusal::class => 'the API error body handed to an MCP client, not a run',
     ExpectedRefusal::class => 'expected web/Inertia HTTP refusal carrying a translated catalog key, not a check run',
     CrawlArtifactTooLarge::class => 'crawl staging refusal of an oversized artifact, not a run message',
     DiskReadException::class => 'system-health filesystem read, not a run; UI and mail show its typed reason',

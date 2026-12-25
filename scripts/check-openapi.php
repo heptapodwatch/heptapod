@@ -140,7 +140,8 @@ try {
     $routes = [];
     foreach (app(Router::class)->getRoutes()->getRoutes() as $route) {
         /** @var Route $route */
-        if (! str_starts_with($route->uri(), 'api/')) {
+        // The MCP endpoint is no part of the REST API; it describes itself to its clients.
+        if (! str_starts_with($route->uri(), 'api/') || $route->uri() === 'api/mcp') {
             continue;
         }
         if ($route->getName() === null) {

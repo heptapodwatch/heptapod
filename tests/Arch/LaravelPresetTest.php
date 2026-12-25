@@ -18,6 +18,7 @@ use Heptapod\Contracts\Http\PaginationRequest;
 use Heptapod\Contracts\Http\RedirectPolicy;
 use Heptapod\Contracts\Http\TargetResolutionException;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\Mcp\ApiRefusal;
 use Heptapod\Contracts\Notifications\AlertSeverity;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Contracts\OhDear\OhDearIdentityConflict;
@@ -70,7 +71,7 @@ pest()->presets()->custom('heptapodLaravel', fn (): array => [
     // Addons catch typed transport failures without importing core-only Exceptions.
     expect('Heptapod')
         ->not->toImplement(Throwable::class)
-        ->ignoring([...ArchDrift::ThrowablesOutsideExceptions, 'Heptapod\Exceptions', ExternalNetworkException::class, ExternalTimeoutException::class, FetchException::class, TargetResolutionException::class, OhDearIdentityConflict::class]),
+        ->ignoring([...ArchDrift::ThrowablesOutsideExceptions, 'Heptapod\Exceptions', ApiRefusal::class, ExternalNetworkException::class, ExternalTimeoutException::class, FetchException::class, TargetResolutionException::class, OhDearIdentityConflict::class]),
 
     expect('Heptapod\Http\Middleware')
         ->classes()

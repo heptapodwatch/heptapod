@@ -9,8 +9,12 @@ use Heptapod\Addons\Servers\Actions\EvaluateServerIssues;
 use Heptapod\Addons\Servers\Console\ProvisionHostAgentCommand;
 use Heptapod\Addons\Servers\Http\AgentResponses;
 use Heptapod\Addons\Servers\Http\Api\ServersApiDocument;
+use Heptapod\Addons\Servers\Mcp\GetServer;
+use Heptapod\Addons\Servers\Mcp\ListServerIssues;
+use Heptapod\Addons\Servers\Mcp\ListServers;
 use Heptapod\Contracts\ApiDocumentPart;
 use Heptapod\Contracts\HostServer;
+use Heptapod\Contracts\Mcp\ApiTool;
 use Heptapod\Contracts\ServerIssues;
 use Heptapod\Contracts\ServerSearch;
 use Heptapod\Contracts\SiteServers;
@@ -32,6 +36,7 @@ final class ServersServiceProvider extends ServiceProvider
         $this->app->scoped(ServerIssues::class, DatabaseServerIssues::class);
         $this->app->bind(HostServer::class, DatabaseHostServer::class);
         $this->app->tag([ServersApiDocument::class], ApiDocumentPart::class);
+        $this->app->tag([ListServers::class, GetServer::class, ListServerIssues::class], ApiTool::class);
     }
 
     public function boot(): void

@@ -164,6 +164,7 @@ export default function Instance({
         name: instancePage.name,
         timezone: instancePage.timezone,
         features: featureToggles(instancePage),
+        ai_connections: instancePage.ai_connections,
         canary_mail_address: instancePage.canary_mail_address ?? '',
     });
 
@@ -197,7 +198,14 @@ export default function Instance({
                     // and a hidden toggle (the environment's hard off) is never changed.
                     const loaded = featureToggles(instancePage);
                     form.transform(
-                        ({ features, canary_mail_address, ...data }) => {
+                        ({
+                            features,
+                            ai_connections,
+                            canary_mail_address,
+                            ...data
+                        }) => {
+                            if (ai_connections !== instancePage.ai_connections)
+                                Object.assign(data, { ai_connections });
                             // The canary address is sent only while mail delivery shows its section.
                             if (instancePage.canary_mail_endpoint !== null) {
                                 Object.assign(data, { canary_mail_address });
@@ -224,6 +232,7 @@ export default function Instance({
                                 name: page.name,
                                 timezone: page.timezone,
                                 features: featureToggles(page),
+                                ai_connections: page.ai_connections,
                                 canary_mail_address:
                                     page.canary_mail_address ?? '',
                             };
@@ -319,6 +328,21 @@ export default function Instance({
                             </div>
                         </div>
                     </div>
+                </FormSection>
+                <FormSection
+                    title={t('instance.ai_connections.title')}
+                    description={t('instance.ai_connections.description')}
+                >
+                    <CheckboxField
+                        checked={form.data.ai_connections}
+                        disabled={form.processing}
+                        onCheckedChange={(checked) =>
+                            form.setData('ai_connections', checked === true)
+                        }
+                        description={t('instance.ai_connections.consequence')}
+                    >
+                        {t('instance.ai_connections.label')}
+                    </CheckboxField>
                 </FormSection>
                 {instancePage.feature_toggles.length > 0 && (
                     <FormSection

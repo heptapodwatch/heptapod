@@ -203,6 +203,13 @@ it('hides ignored findings at once and records the recovery on the next evaluati
     expect($check->latest_run_result)->toBe(CheckResult::Failed);
     expect($check->runs()->count())->toBe(1);
     expect($incident->refresh()->resolved_at)->toBeNull();
+    // The API answers for the check as its page does; a named run stays the record of its time unless the caller asks otherwise.
+    $this->withToken(User::factory()->owner()->create()->createToken('findings', ['checks:read'])->plainTextToken);
+    $named = ['check_id' => $check->id, 'run_ref' => ['id' => $original->id, 'endedAt' => $original->ended_at->utc()->format('Y-m-d\TH:i:s.u\Z')]];
+    foreach ([[['check_id' => $check->id], 'current', 0, 2], [$named, 'raw', 2, 0], [[...$named, 'view' => 'current'], 'current', 0, 2]] as [$query, $view, $rows, $ignored]) {
+        $this->getJson('/api/findings?'.http_build_query($query))->assertOk()->assertJsonPath('view', $view)->assertJsonCount($rows, 'rows')->assertJsonPath('ignored_count', $ignored)
+            ->assertJsonPath('source.run.id', $original->id)->assertJsonPath('newer_run', null);
+    }
 
     recordCrawl($check, ignoredFindingsLinks());
 
@@ -211,9 +218,13 @@ it('hides ignored findings at once and records the recovery on the next evaluati
     expect($original->refresh()->getAttributes())->toBe($originalAttributes);
     expect((array) DB::table('crawl_snapshots')->where('id', $originalSnapshot->id)->sole())->toBe((array) $originalSnapshot);
     expect($incident->refresh()->resolved_at)->not->toBeNull();
+    // A finding this run left out as ignored shows again as soon as its URL is no longer ignored, on the page and in the API.
+    $this->actingAs(User::factory()->owner()->create())->from($page)->patch($page, ['ignore_finding' => ['url' => $internal, 'ignore' => false]])->assertSessionHasNoErrors();
+    $this->get($page)->assertInertia(fn (Assert $props): AssertableInertia => $props->has('history.findings', 1)->where('history.ignored_count', 1));
+    $this->getJson('/api/findings?check_id='.$check->id)->assertOk()->assertJsonPath('rows.0.url', $internal)->assertJsonCount(1, 'rows')->assertJsonPath('ignored_count', 1);
     expect(Event::query()->where('incident_id', $incident->id)->where('type', 'incident.resolved')->sole()->suppressed)->toBeFalse();
     $audit = Activity::query()->where('subject_type', $check->getMorphClass())->where('subject_id', $check->id)->where('event', 'updated')->whereNotNull('causer_id')->get();
-    expect($audit->count())->toBe(2);
+    expect($audit->count())->toBe(3);
 });
 
 it('restores an exact finding through a regular evaluation and confirms it with the next one', function (): void {

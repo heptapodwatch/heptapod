@@ -14,6 +14,7 @@ use Heptapod\Contracts\Findings\FindingsFilter;
 use Heptapod\Contracts\Findings\FindingsPosition;
 use Heptapod\Contracts\Findings\FindingsRow;
 use Heptapod\Contracts\Findings\FindingStatus;
+use Heptapod\Contracts\Findings\FindingsView;
 use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 use Heptapod\Contracts\FindingsQueryProvider;
 use Heptapod\Contracts\RunReference;
@@ -40,7 +41,7 @@ final class FindingsController extends Controller
     public function __invoke(#[CurrentUser] User $user, FindingsRequest $request, IncidentsReader $incidents, CheckRegistry $registry, CursorCodec $cursors): JsonResponse
     {
         $token = $user->currentAccessToken();
-        /** @var array{incident_id?: int|string, snapshot?: string, check_id?: int|string, run_ref?: array{id: int|string, endedAt: string}, baseline_run_ref?: array{id: int|string, endedAt: string}, status?: string, only_new_since?: string, limit?: int|string, cursor?: string} $input */
+        /** @var array{incident_id?: int|string, snapshot?: string, check_id?: int|string, run_ref?: array{id: int|string, endedAt: string}, baseline_run_ref?: array{id: int|string, endedAt: string}, status?: string, view?: string, only_new_since?: string, limit?: int|string, cursor?: string} $input */
         $input = $request->validated();
         $incident = isset($input['incident_id']) ? $incidents->scoped($user, includeArchived: true)->findOrFail($input['incident_id']) : null;
         $check = $incident instanceof Incident ? Check::findOrFail($incident->check_id) : Check::query()->findOrFail($input['check_id'] ?? throw new \LogicException('Validated selector requires check_id.'));
@@ -51,8 +52,15 @@ final class FindingsController extends Controller
             ? ['incident_id' => $incident->id, 'snapshot' => $snapshotSelector]
             : ['check_id' => $check->id, 'run_ref' => $explicitRun?->toArray()];
         $baselineInput = isset($input['baseline_run_ref']) ? $this->reference($input['baseline_run_ref']) : null;
-        $filter = new FindingsFilter(isset($input['status']) ? FindingStatus::from($input['status']) : null, isset($input['only_new_since']));
+        // Without a named run the caller asks what is wrong now, as the check page answers it. A named run is a record of its time.
+        $newest = ! $incident instanceof Incident && ! $explicitRun instanceof RunReference;
+        $filter = new FindingsFilter(isset($input['status']) ? FindingStatus::from($input['status']) : null, isset($input['only_new_since']),
+            isset($input['view']) ? FindingsView::from($input['view']) : ($newest ? FindingsView::Current : FindingsView::Raw));
         $limit = (int) ($input['limit'] ?? 50);
+        $provider = $registry->get($check->type)->persistence();
+        if (! $provider instanceof FindingsQueryProvider) {
+            throw new ApiProblem('unsupported', 409);
+        }
         $binding = $cursors->binding($user, $token, [$selector, $baselineInput?->toArray(), $filter->toArray(), $input['only_new_since'] ?? null, $limit]);
         $state = isset($input['cursor']) ? $cursors->decode($input['cursor'], 'findings', $binding) : null;
         if ($state !== null) {
@@ -62,17 +70,17 @@ final class FindingsController extends Controller
         } else {
             $run = $incident instanceof Incident
                 ? (($snapshotSelector === 'opening') ? ($this->opening($incident) ?? throw new ApiProblem('no_dataset', 409, ['reason' => 'legacy_metadata_missing'])) : $this->latest($check))
-                : ($explicitRun ?? throw new \LogicException('Validated check selector requires a run.'));
+                : ($explicitRun ?? $provider->latest($check->type, $check->id) ?? throw new ApiProblem('no_dataset', 409, ['reason' => $check->latest_run_id === null ? 'no_observation' : 'not_retained']));
             $baselineRun = $incident instanceof Incident ? $this->opening($incident) : $baselineInput;
             $after = null;
         }
-        $provider = $registry->get($check->type)->persistence();
-        if (! $provider instanceof FindingsQueryProvider) {
-            throw new ApiProblem('unsupported', 409);
-        }
+        // The findings can be older than the check's last word: then the newer run could not check.
+        $newerRun = $newest && $check->latest_run_id !== null && $check->latest_run_ended_at !== null
+            && ($check->latest_run_ended_at->gt($run->endedAt) || ($check->latest_run_ended_at->eq($run->endedAt) && $check->latest_run_id > $run->id))
+            ? ['run_ref' => new RunReference($check->latest_run_id, $check->latest_run_ended_at)->toArray(), 'result' => $check->latest_run_result->value] : null;
         $redaction = RedactionContext::forSite(Site::findOrFail($check->site_id), $check);
 
-        return DB::transaction(function () use ($provider, $check, $run, $baselineRun, $state, $after, $filter, $limit, $selector, $incident, $redaction, $cursors, $binding): JsonResponse {
+        return DB::transaction(function () use ($provider, $check, $run, $baselineRun, $state, $after, $filter, $limit, $selector, $incident, $redaction, $cursors, $binding, $newerRun): JsonResponse {
             $source = $provider->snapshot($check->type, $check->id, $run);
             $raw = $state === null ? $this->owned($check, $run, $source, $incident) : null;
             if ($source instanceof UnavailableFindingsSnapshot) {
@@ -145,7 +153,7 @@ final class FindingsController extends Controller
                 ['run' => $run->toArray(), 'baseline_run' => $baselineRun?->toArray(), 'snapshot_ref' => $source->snapshot_ref,
                     'baseline_ref' => $baseline?->snapshot_ref, 'dataset_version' => $source->dataset_version, 'after' => $page->next_position->toArray()]) : null;
 
-            return response()->json(['selector' => $selector, 'source' => $page->snapshot->toArray(),
+            return response()->json(['selector' => $selector, 'source' => $page->snapshot->toArray(), 'newer_run' => $newerRun, 'view' => $filter->view->value, 'ignored_count' => $page->ignored_count,
                 'baseline' => ['status' => $baselineStatus, 'definition' => $incident instanceof Incident ? 'since_opening' : ($baselineRun instanceof RunReference ? 'since_baseline' : null), 'source' => $baseline?->toArray()],
                 'rows' => $rows, 'has_more' => $page->has_more, 'next_cursor' => $cursor])->header('Cache-Control', 'private, no-store');
         });

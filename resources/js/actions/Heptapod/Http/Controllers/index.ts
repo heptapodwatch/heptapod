@@ -1,3 +1,4 @@
+import OAuth from './OAuth'
 import Api from './Api'
 import InvitationController from './InvitationController'
 import LiveChangesController from './LiveChangesController'
@@ -53,6 +54,7 @@ import CronPingController from './CronPingController'
 import MailCanaryController from './MailCanaryController'
 
 const Controllers = {
+    OAuth: Object.assign(OAuth, OAuth),
     Api: Object.assign(Api, Api),
     InvitationController: Object.assign(InvitationController, InvitationController),
     LiveChangesController: Object.assign(LiveChangesController, LiveChangesController),

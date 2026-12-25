@@ -84,6 +84,11 @@ final readonly class SitemapPersistence implements FindingsExportProvider, Findi
             'not_verifiable' => $notVerifiableRows, 'not_verifiable_pagination' => PaginationData::fromPaginator($notVerifiable)];
     }
 
+    public function latest(CheckKey $type, int $checkId): ?RunReference
+    {
+        return $this->findings->latest($type, $checkId);
+    }
+
     public function snapshot(CheckKey $type, int $checkId, RunReference $run): AvailableFindingsSnapshot|UnavailableFindingsSnapshot
     {
         return $this->findings->snapshot($type, $checkId, $run);

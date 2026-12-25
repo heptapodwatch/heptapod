@@ -12,6 +12,9 @@ use Heptapod\Contracts\Findings\UnavailableFindingsSnapshot;
 
 interface FindingsQueryProvider
 {
+    /** The check's newest run whose findings are retained, from the snapshot index; null without one. */
+    public function latest(CheckKey $type, int $checkId): ?RunReference;
+
     public function snapshot(CheckKey $type, int $checkId, RunReference $run): AvailableFindingsSnapshot|UnavailableFindingsSnapshot;
 
     /** Must reread and share-lock source and baseline in the caller's short page transaction. */

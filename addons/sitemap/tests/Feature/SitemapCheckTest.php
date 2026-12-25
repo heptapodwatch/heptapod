@@ -506,6 +506,8 @@ it('lists, marks and counts carried page findings beside the current issues wher
     ]))->assertOk();
     expect(collect($api->json('rows'))->where('status', 'broken')->map(static fn (array $finding): array => [$finding['url'], $finding['carried_forward']])->values()->all())
         ->toBe([[$missing['url'], false], [$broken['url'], true]]);
+    // Without a named run the newest one with findings answers.
+    $this->getJson('/api/findings?check_id='.$check->id)->assertOk()->assertJsonPath('source.run.id', $run->id)->assertJsonPath('rows', $api->json('rows'));
     $export = DB::transaction(fn (): array => iterator_to_array(app(SitemapPersistence::class)->exportFindings(CheckKey::Sitemap, $check->id, $run->reference()), false));
     expect(array_column(array_slice($export, 0, 2), 'result', 'url'))->toBe([$missing['url'] => '404 · URL did not return HTTP 200.', $broken['url'] => '404 · URL did not return HTTP 200. · Not rechecked in this run']);
 });

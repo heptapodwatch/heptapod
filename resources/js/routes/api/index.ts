@@ -2821,7 +2821,7 @@ listUpcoming.form = listUpcomingForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 export const findings = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2836,7 +2836,7 @@ findings.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 findings.url = (options?: RouteQueryOptions) => {
@@ -2845,7 +2845,7 @@ findings.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 findings.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -2855,7 +2855,7 @@ findings.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 findings.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -2865,7 +2865,7 @@ findings.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 const findingsForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2875,7 +2875,7 @@ const findingsForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> =
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 findingsForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
@@ -2885,7 +2885,7 @@ findingsForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\FindingsController::__invoke
-* @see app/Http/Controllers/Api/FindingsController.php:40
+* @see app/Http/Controllers/Api/FindingsController.php:41
 * @route '/api/findings'
 */
 findingsForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({

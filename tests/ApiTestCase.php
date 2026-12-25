@@ -23,7 +23,8 @@ abstract class ApiTestCase extends TestCase
             // actingAs() outlives the API request. A real sign-in needs nothing: the next web request reads its session.
             app('auth')->guard('web')->setUser($this->actingWebUser);
         }
-        if (str_starts_with((string) parse_url($uri, PHP_URL_PATH), '/api/') && ! str_starts_with((string) parse_url($uri, PHP_URL_PATH), '/api/internal/')) {
+        // /api/mcp speaks MCP and is left out of docs/openapi.json.
+        if ($api && ! str_starts_with((string) parse_url($uri, PHP_URL_PATH), '/api/internal/') && parse_url($uri, PHP_URL_PATH) !== '/api/mcp') {
             app(ApiSpec::class)->validate($method, $uri, $response->baseResponse);
         }
 

@@ -135,7 +135,7 @@ The installer verifies the bundle checksum, unpacks it into `/opt/heptapod`, wri
 The `docs/` directory is the reference for this release and is also published at https://heptapod.watch/docs/:
 
 - Checks: [runs and queues](docs/checks/runs.md), [broken links and mixed content](docs/checks/broken-links-and-mixed-content.md), [performance](docs/checks/performance.md), [sitemap limits](docs/checks/sitemap.md), [servers](docs/servers.md) and [mail delivery](docs/checks/mail-delivery.md).
-- Alerts and workflow: [notifications](docs/notifications.md), [channels](docs/channels.md), [webhook receivers](docs/webhook-receivers.md), [maintenance](docs/maintenance.md), [Oh Dear migration](docs/migrate-from-oh-dear.md), [API](docs/api.md) and [UI behavior](docs/ui.md).
+- Alerts and workflow: [notifications](docs/notifications.md), [channels](docs/channels.md), [webhook receivers](docs/webhook-receivers.md), [maintenance](docs/maintenance.md), [Oh Dear migration](docs/migrate-from-oh-dear.md), [API](docs/api.md), [AI apps](docs/ai-apps.md) and [UI behavior](docs/ui.md).
 
 The app itself does not serve `/docs/api`; read `docs/api.md` or fetch `/api/openapi.json` from any running instance.
 

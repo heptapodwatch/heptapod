@@ -593,6 +593,9 @@
                         ],
                         "type": "string"
                     },
+                    "run_ref": {
+                        "$ref": "#/components/schemas/RunReference"
+                    },
                     "started_at": {
                         "format": "date-time",
                         "type": [
@@ -608,6 +611,7 @@
                     "result",
                     "started_at",
                     "ended_at",
+                    "run_ref",
                     "ohdear_url"
                 ],
                 "title": "CheckRunResource",
@@ -1092,6 +1096,35 @@
                     "has_more": {
                         "type": "boolean"
                     },
+                    "ignored_count": {
+                        "description": "Findings of this run left out because their URL is ignored now. Always 0 in the raw view.",
+                        "minimum": 0,
+                        "type": "integer"
+                    },
+                    "newer_run": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": false,
+                                "properties": {
+                                    "result": {
+                                        "$ref": "#/components/schemas/RunResult"
+                                    },
+                                    "run_ref": {
+                                        "$ref": "#/components/schemas/RunReference"
+                                    }
+                                },
+                                "required": [
+                                    "run_ref",
+                                    "result"
+                                ],
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Only when no run was named: the latest run of the check, if it is newer than `source.run` and left no findings, for example because it could not check."
+                    },
                     "next_cursor": {
                         "description": "Opaque cursor for the next page; null on the last page. Bound to this token and these filters; expires after 15 minutes (410 cursor_expired).",
                         "type": [
@@ -1135,7 +1168,15 @@
                                         "type": "integer"
                                     },
                                     "run_ref": {
-                                        "$ref": "#/components/schemas/RunReference"
+                                        "anyOf": [
+                                            {
+                                                "$ref": "#/components/schemas/RunReference"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "null when no run was named: `source.run` is the one that was chosen."
                                     }
                                 },
                                 "required": [
@@ -1148,11 +1189,22 @@
                     },
                     "source": {
                         "$ref": "#/components/schemas/AvailableFindingsSnapshot"
+                    },
+                    "view": {
+                        "description": "The view these rows are from; see the `view` parameter.",
+                        "enum": [
+                            "raw",
+                            "current"
+                        ],
+                        "type": "string"
                     }
                 },
                 "required": [
                     "selector",
                     "source",
+                    "newer_run",
+                    "view",
+                    "ignored_count",
                     "baseline",
                     "rows",
                     "has_more",
@@ -8004,7 +8056,7 @@
         },
         "/findings": {
             "get": {
-                "description": "One page of row-level findings (broken links, mixed content, sitemap) from one retained run. Select the run by incident (`incident_id` + `snapshot`) or by run (`check_id` + `run_ref[id]` + `run_ref[endedAt]`). Read `source.coverage` before you report totals: the stored rows can be incomplete.\n\nToken abilities: `checks:read`.",
+                "description": "One page of row-level findings (broken links, mixed content, sitemap) from one retained run. Select the run by incident (`incident_id` + `snapshot`) by run (`check_id` + `run_ref[id]` + `run_ref[endedAt]`), or name only the check (`check_id`) for the newest run that has findings. Read `source.coverage` before you report totals: the stored rows can be incomplete.\n\nToken abilities: `checks:read`.",
                 "operationId": "findings",
                 "parameters": [
                     {
@@ -8029,7 +8081,7 @@
                         }
                     },
                     {
-                        "description": "Select the run by check, together with `run_ref[id]` and `run_ref[endedAt]`.",
+                        "description": "Select the run by check: the newest one with findings, or the one named by `run_ref[id]` and `run_ref[endedAt]`.",
                         "in": "query",
                         "name": "check_id",
                         "schema": {
@@ -8038,7 +8090,7 @@
                         }
                     },
                     {
-                        "description": "With `check_id`: the run ID, from `result.run_ref` of a receipt or `current_evidence.run_ref`.",
+                        "description": "With `check_id`: the run ID, from `run_ref` of a listed run, a receipt or `current_evidence`.",
                         "in": "query",
                         "name": "run_ref[id]",
                         "schema": {
@@ -8084,6 +8136,18 @@
                         }
                     },
                     {
+                        "description": "`current` leaves out findings whose URL is on the site's list of ignored URLs now, as the check page does; `raw` returns what the run stored. Default: `current` when only `check_id` is given, otherwise `raw`.",
+                        "in": "query",
+                        "name": "view",
+                        "schema": {
+                            "enum": [
+                                "raw",
+                                "current"
+                            ],
+                            "type": "string"
+                        }
+                    },
+                    {
                         "description": "Only rows that are not in the comparison run: `opening` (incidents) or `baseline` (with `baseline_run_ref`).",
                         "in": "query",
                         "name": "only_new_since",
@@ -8126,6 +8190,8 @@
                                         "status": "not_requested"
                                     },
                                     "has_more": false,
+                                    "ignored_count": 0,
+                                    "newer_run": null,
                                     "next_cursor": null,
                                     "rows": [
                                         {
@@ -8194,7 +8260,8 @@
                                             "unchecked"
                                         ],
                                         "type": "broken_links"
-                                    }
+                                    },
+                                    "view": "raw"
                                 },
                                 "schema": {
                                     "$ref": "#/components/schemas/FindingsPage"
@@ -14787,6 +14854,10 @@
                                             "id": 200,
                                             "ohdear_url": "https://monitoring.example.com/checks/100/runs/200",
                                             "result": "succeeded",
+                                            "run_ref": {
+                                                "endedAt": "2026-10-01T07:29:02.000000+00:00",
+                                                "id": 200
+                                            },
                                             "started_at": "2026-10-01T07:29:01+00:00"
                                         }
                                     ],

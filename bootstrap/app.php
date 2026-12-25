@@ -67,7 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global entry throttles run before route authentication and session startup, so invalid tokens and passkey floods are bounded before DB or Redis session writes.
         $middleware->append(ThrottleApiEntry::class);
         $middleware->append(ThrottlePasskeyEntry::class);
-        // Last, right before routing: a switched-off feature's API paths answer like unknown paths for every method.
+        // Last, right before routing: a switched-off feature's gated paths answer like unknown paths for every method.
         $middleware->append(EnsureInstanceFeature::class);
         $middleware->alias(['throttle' => ThrottleRequestsExactly::class, 'auth.session' => RequireBoundSession::class, 'feature' => EnsureInstanceFeature::class]);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state', 'locale', 'list_page_sizes']);

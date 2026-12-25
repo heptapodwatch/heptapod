@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Heptapod\Contracts;
 
+use Illuminate\Support\Str;
 use LogicException;
 use Spatie\LaravelSettings\SettingsRepositories\SettingsRepository;
 
@@ -87,6 +88,12 @@ enum InstanceFeature: string
         return match ($this) {
             self::Deploys => ['api/deploys', 'api/deploys/*'],
         };
+    }
+
+    /** Whether a request path is served: false for a gated path of a feature that is off. */
+    public static function serves(string $path): bool
+    {
+        return array_all(self::cases(), static fn (self $feature): bool => ! Str::is($feature->apiPaths(), $path) || $feature->enabled());
     }
 
     public function turn(bool $on): void

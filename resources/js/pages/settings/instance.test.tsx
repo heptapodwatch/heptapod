@@ -75,6 +75,7 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
             description_key: 'instance.deploys.description',
         },
     ],
+    ai_connections: true,
     canary_mail_endpoint: null,
     canary_mail_address: null,
     canary_mail_secret_set: false,
@@ -91,6 +92,22 @@ const submitted = async (change: () => void) => {
     const [, options] = visit.mock.lastCall ?? [];
     return (options as Partial<Visit>).data;
 };
+
+it('sends the AI connections choice only when it changed here', async () => {
+    const data = await submitted(() =>
+        fireEvent.click(
+            screen.getByRole('checkbox', {
+                name: 'instance.ai_connections.label',
+            }),
+        ),
+    );
+
+    expect(data).toEqual({
+        name: 'Heptapod',
+        timezone: 'UTC',
+        ai_connections: false,
+    });
+});
 
 it('sends no feature toggle when only the name changed, so a stale tab keeps the other Owner’s switch', async () => {
     const data = await submitted(() =>

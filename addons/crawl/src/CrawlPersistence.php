@@ -21,7 +21,6 @@ use Heptapod\Contracts\ListPaging;
 use Heptapod\Contracts\PaginationData;
 use Heptapod\Contracts\RunPersistence;
 use Heptapod\Contracts\RunReference;
-use Heptapod\Contracts\SiteCheckSettingsReader;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,7 +38,12 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
     /** Aggregate byte budget for one crawl artifact (3-5 MiB for a 10,000-page site; 16 MiB leaves >3x headroom). */
     public const int MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 
-    public function __construct(private CrawlFindingsQuery $findingsQuery, private ListPaging $paging, private SiteCheckSettingsReader $settingsReader) {}
+    public function __construct(private CrawlFindingsQuery $findingsQuery, private ListPaging $paging, private IgnoredFindings $ignored) {}
+
+    public function latest(CheckKey $type, int $checkId): ?RunReference
+    {
+        return $this->findingsQuery->latest($type, $checkId);
+    }
 
     public function snapshot(CheckKey $type, int $checkId, RunReference $run): AvailableFindingsSnapshot|UnavailableFindingsSnapshot
     {
@@ -145,7 +149,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 });
         }
         $ignoredView = ! $mixed && $view === FindingsView::Ignored;
-        $whitelist = $mixed ? null : $this->whitelist($latest->site_id);
+        $whitelist = $mixed ? null : $this->ignored->whitelist($latest->site_id);
         $ignored = $mixed ? [] : $this->filterFindings($findingQuery, $whitelist, $legacy, $view);
         if (! $mixed && ! $ignoredView) {
             // Not-verifiable rows that are not ignored have their own group.
@@ -252,30 +256,12 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
             CarbonImmutable::parse($latest->run_ended_at)->utc()->toIso8601String(), $latest->time_limit_reached, $latest->page_cap_reached, $latest->resource_cap_reached, $settings['max_pages'] ?? 0, $findings, $weekly, new RunReference($latest->run_id, CarbonImmutable::parse($latest->run_ended_at)), PaginationData::fromPaginator($findingsPage), $notVerifiable, PaginationData::fromPaginator($notVerifiablePage), count($ignored), $ignoredView, $sort);
     }
 
-    private function whitelist(int $siteId): ?CrawlWhitelist
-    {
-        $settings = $this->settingsReader->read($siteId, CheckKey::BrokenLinks);
-        /** @var list<string> $entries */
-        $entries = $settings->config['whitelisted_urls'] ?? [];
-
-        return $entries === [] ? null : new CrawlWhitelist(CrawlWhitelist::redact($entries, $settings->crawlerSecrets ?? [], $settings->siteUrl ?? ''));
-    }
-
     /** @param literal-string $legacy
      * @return array<int, string>
      */
     private function filterFindings(Builder $query, ?CrawlWhitelist $whitelist, string $legacy, FindingsView $view): array
     {
-        $ignored = [];
-        if ($whitelist instanceof CrawlWhitelist && $view !== FindingsView::Raw) {
-            // Ignored URLs cover every reported class: broken, unchecked and not verifiable.
-            foreach ((clone $query)->select(['id', 'crawled_url'])->addSelect(LinkClassificationPolicy::labelSql($legacy))->cursor() as $row) {
-                /** @var \stdClass&object{id: int, crawled_url: string, error_message: string|null} $row */
-                if ($row->error_message !== 'invalid URL' && ($kind = $whitelist->match($row->crawled_url)) !== null) {
-                    $ignored[$row->id] = $kind;
-                }
-            }
-        }
+        $ignored = $view === FindingsView::Raw ? [] : $this->ignored->among($query, $whitelist, $legacy);
         $this->applyFindingsView($query, $ignored, $view);
 
         return $ignored;
@@ -309,7 +295,7 @@ final readonly class CrawlPersistence implements FindingsExportProvider, Finding
                 ->addSelect(LinkClassificationPolicy::labelSql($legacy = LinkClassificationPolicy::legacySql($snapshot->classification_policy_version)));
             $query->where(static fn (Builder $query) => $query->where('status_code', '>=', 400)->orWhereNull('status_code'));
             if ($view !== FindingsView::Raw) {
-                $this->filterFindings($query, $this->whitelist($snapshot->site_id), $legacy, $view);
+                $this->filterFindings($query, $this->ignored->whitelist($snapshot->site_id), $legacy, $view);
             }
         }
 
