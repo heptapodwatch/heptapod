@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import type { Visit } from '@inertiajs/core';
+import { http, HttpResponseError } from '@inertiajs/core';
+import type { ActiveVisit, Visit } from '@inertiajs/core';
 import {
     act,
     cleanup,
@@ -8,6 +9,7 @@ import {
     screen,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import Instance from '@/pages/settings/instance';
 
 vi.mock('@inertiajs/react', async (importOriginal) => ({
@@ -81,9 +83,30 @@ const instancePage: Heptapod.Data.Ui.InstanceSettingsData = {
     canary_mail_secret_set: false,
 };
 
+const instance = (
+    connections: Heptapod.Data.Ui.InstancePageData['connections'] = [],
+    page = instancePage,
+) => (
+    <TooltipProvider>
+        <Instance
+            instancePage={page}
+            connections={connections}
+            connections_pagination={{
+                current_page: 1,
+                per_page: 50,
+                total: connections.length,
+                last_page: 1,
+                next_page_url: null,
+                previous_page_url: null,
+                page_name: 'ai_connections_page',
+            }}
+        />
+    </TooltipProvider>
+);
+
 const submitted = async (change: () => void) => {
     const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
-    render(<Instance instancePage={instancePage} />);
+    render(instance());
     change();
     await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -133,4 +156,53 @@ it('sends only the toggle changed in this tab', async () => {
         timezone: 'UTC',
         features: { deploys: true },
     });
+});
+
+it('marks connections as stopped by the saved switch only, and keeps the dialog open when ending one fails', async () => {
+    const reload = vi
+        .spyOn(router, 'reload')
+        .mockImplementation((options) =>
+            options?.onFinish?.({} as ActiveVisit),
+        );
+    vi.spyOn(http.getClient(), 'request').mockRejectedValue(
+        new HttpResponseError(
+            'gone',
+            { status: 404, data: '', headers: {} },
+            '/settings/instance/ai-connections/7',
+        ),
+    );
+    const connections = [
+        {
+            id: 7,
+            person: 'Mia Keller',
+            email: 'mia@example.test',
+            app: 'Claude',
+            abilities: ['identity:read'],
+            clients: null,
+            connected_at: '2026-10-20T12:00:00+00:00',
+            last_used_at: null,
+        },
+    ];
+    const { rerender } = render(instance(connections));
+    fireEvent.click(
+        screen.getByRole('checkbox', { name: 'instance.ai_connections.label' }),
+    );
+    expect(screen.queryByText('instance.ai_connections.stopped')).toBeNull();
+    rerender(instance(connections, { ...instancePage, ai_connections: false }));
+    screen.getByText('instance.ai_connections.stopped');
+
+    fireEvent.click(
+        screen.getByRole('button', { name: 'api_tokens.connection.end' }),
+    );
+    await act(async () => {
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'api_tokens.connection.revoke',
+            }),
+        );
+    });
+    expect(screen.getByRole('dialog').textContent).toContain(
+        'errors.404.action',
+    );
+    expect(reload).toHaveBeenCalledOnce();
 });

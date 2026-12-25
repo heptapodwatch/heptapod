@@ -31,6 +31,7 @@ use Heptapod\Models\Incident;
 use Heptapod\Models\Invitation;
 use Heptapod\Models\MaintenancePeriod;
 use Heptapod\Models\NotificationDestination;
+use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -38,6 +39,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Symfony\Component\Process\Process;
+use Tests\Support\McpApp;
 use Tests\Support\RaceProcess;
 
 require_once __DIR__.'/../Support/SiteWriteRace.php';
@@ -335,6 +337,20 @@ it('refuses a write by an admin demoted while it waits', function (Closure $prep
         return ['PATCH', '/sites/'.$site->id.'/checks/'.$check->id, ['timeout' => 12], static fn (): mixed => Check::query()->findOrFail($check->id)->config, 403];
     }],
 ]);
+
+it('refuses to end an AI connection by an Owner demoted while it waits', function (): void {
+    $fixture = siteWriteRaceFixture();
+    $demoted = User::factory()->owner()->create(['last_active_at' => now()]);
+    McpApp::register($this, 'Claude')->connect($fixture['owner']);
+    $connection = OAuthConnection::query()->sole();
+
+    $response = siteWriteRace(static fn (): mixed => app(ChangeMemberAccess::class)($fixture['owner'], $demoted, ['role' => 'Member', 'client_ids' => [$fixture['from']->id]]),
+        'DELETE', '/settings/instance/ai-connections/'.$connection->id, webUser: $demoted);
+
+    expect($response['status'])->toBe(403, (string) $response['blocked_on'])
+        ->and(OAuthConnection::query()->whereKey($connection->id)->exists())->toBeTrue()
+        ->and($response['waited'])->toBeTrue();
+});
 
 it('refuses a client channel mute once its site has moved to another client', function (): void {
     $fixture = siteWriteRaceFixture();

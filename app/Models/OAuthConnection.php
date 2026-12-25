@@ -23,6 +23,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  * @property string $oauth_client_id
  * @property int $personal_access_token_id
  * @property CarbonImmutable $created_at
+ * @property-read User $user
+ * @property-read PersonalAccessToken $token
  */
 #[Guarded(['id'])]
 #[Table('oauth_connections')]
@@ -58,6 +60,12 @@ final class OAuthConnection extends Model
     public function token(): BelongsTo
     {
         return $this->belongsTo(PersonalAccessToken::class, 'personal_access_token_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     protected function casts(): array

@@ -10,6 +10,7 @@ import PlanOhDearImportController from './PlanOhDearImportController'
 import StartOhDearImportController from './StartOhDearImportController'
 import RetryOhDearImportController from './RetryOhDearImportController'
 import InstanceController from './InstanceController'
+import EndAiConnectionController from './EndAiConnectionController'
 import CanaryMailSecretController from './CanaryMailSecretController'
 import EmailController from './EmailController'
 import EmailPreviewController from './EmailPreviewController'
@@ -32,6 +33,7 @@ const Settings = {
     StartOhDearImportController: Object.assign(StartOhDearImportController, StartOhDearImportController),
     RetryOhDearImportController: Object.assign(RetryOhDearImportController, RetryOhDearImportController),
     InstanceController: Object.assign(InstanceController, InstanceController),
+    EndAiConnectionController: Object.assign(EndAiConnectionController, EndAiConnectionController),
     CanaryMailSecretController: Object.assign(CanaryMailSecretController, CanaryMailSecretController),
     EmailController: Object.assign(EmailController, EmailController),
     EmailPreviewController: Object.assign(EmailPreviewController, EmailPreviewController),

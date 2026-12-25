@@ -1266,6 +1266,24 @@ readonly selected_client_id: number | null,
 readonly timezones: string[],
 readonly only_client_id: number | null,
 };
+export type AiConnectionData = {
+readonly id: number,
+readonly person: string,
+readonly email: string,
+readonly app: string,
+readonly abilities: string[],
+readonly clients: {
+id: number,
+name: string,
+archived: boolean,
+short_name: string | null,
+accent_color: string | null,
+avatar: Heptapod.Data.Ui.ClientAvatarData,
+is_internal: boolean,
+}[] | null,
+readonly connected_at: string,
+readonly last_used_at: string | null,
+};
 export type AlertSensitivityData = {
 readonly alert_after_minutes: number,
 readonly alert_recovery_checks: number,
@@ -1825,6 +1843,8 @@ readonly summary: Heptapod.Data.Ui.IncidentSummaryData,
 };
 export type InstancePageData = {
 readonly instancePage: Heptapod.Data.Ui.InstanceSettingsData,
+readonly connections: Heptapod.Data.Ui.AiConnectionData[],
+readonly connections_pagination: Heptapod.Contracts.PaginationData,
 };
 export type InstanceSettingsData = {
 readonly name: string,

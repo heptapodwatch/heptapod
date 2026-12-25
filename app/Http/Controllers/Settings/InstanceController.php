@@ -7,9 +7,11 @@ namespace Heptapod\Http\Controllers\Settings;
 use Heptapod\Actions\SaveInstanceSettings;
 use Heptapod\Contracts\InstanceFeature;
 use Heptapod\Contracts\Mail\MailDesign;
+use Heptapod\Contracts\PaginationData;
 use Heptapod\Data\Ui\InstancePageData;
 use Heptapod\Data\Ui\InstanceSettingsData;
 use Heptapod\Http\Controllers\Controller;
+use Heptapod\Queries\AiConnectionsReader;
 use Heptapod\Settings\InstanceSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,10 +23,14 @@ use Inertia\Response;
 
 final class InstanceController extends Controller
 {
-    public function edit(InstanceSettings $settings): Response
+    public function edit(InstanceSettings $settings, AiConnectionsReader $reader): Response
     {
+        $connections = $reader->read();
+
         return Inertia::render('settings/instance', new InstancePageData(
             instancePage: InstanceSettingsData::current($settings),
+            connections: array_values($connections->items()),
+            connections_pagination: PaginationData::fromPaginator($connections),
         ));
     }
 
