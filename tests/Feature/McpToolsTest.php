@@ -8,10 +8,13 @@ use Heptapod\Addons\Servers\Server;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\CheckResult;
 use Heptapod\Contracts\InstanceFeature;
+use Heptapod\Contracts\RunResult;
 use Heptapod\Models\Check;
+use Heptapod\Models\CheckRun;
 use Heptapod\Models\Incident;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\McpApp;
 
 beforeEach(function (): void {
@@ -73,6 +76,22 @@ it('reads every list and record through its API route', function (): void {
     }
     // A task's ping address is a secret: whoever has it can report the task.
     expect(json_encode($read('list_scheduled_tasks', ['site_id' => $site->id])))->toContain('Nightly backup')->not->toContain($task->uuid)->not->toContain('ping_url');
+});
+
+it('lists the findings of a run as an assistant names it', function (): void {
+    $token = mcpToken(User::factory()->owner()->create());
+    $check = Check::factory()->create(['type' => CheckKey::BrokenLinks, 'latest_run_result' => CheckResult::Failed]);
+    $run = CheckRun::factory()->for($check)->create(['result' => RunResult::Failed, 'summary' => 'broken_links.failed', 'started_at' => now()->subMinutes(2), 'ended_at' => now()->subMinute()]);
+    $snapshot = DB::table('crawl_snapshots')->insertGetId(['site_id' => $check->site_id, 'check_id' => $check->id, 'run_id' => $run->id, 'claim_token' => '00000000-0000-4000-8000-000000000001',
+        'run_ended_at' => $run->ended_at, 'collected_at' => $run->ended_at, 'settings' => '{}', 'truncated' => false, 'observed_urls' => '[]', 'observed_pages' => '[]', 'discovered_urls' => '[]',
+        'discovery_complete' => true, 'evaluated_finding_ids' => '[]', 'site_url' => $check->site->url, 'target_fingerprint' => str_repeat('a', 64), 'classification_policy_version' => null]);
+    DB::table('crawl_findings')->insert(['snapshot_id' => $snapshot, 'crawled_url' => $check->site->url.'/members', 'relative_crawled_url' => '/members',
+        'status_code' => 403, 'error_message' => 'bot_protection', 'found_on_url' => $check->site->url.'/', 'link_text' => 'Members', 'type' => 'link', 'internal' => true]);
+
+    $found = McpApp::tool($this, $token, 'list_findings', ['check_id' => $check->id, 'run_ref' => $run->reference()->toArray(), 'status' => 'not_verifiable']);
+
+    expect($found['rows'])->toHaveCount(1)->and($found['rows'][0])->toMatchArray(['status' => 'not_verifiable', 'http_status' => 403, 'url' => $check->site->url.'/members', 'link_text' => 'Members'])
+        ->and($found['has_more'])->toBeFalse();
 });
 
 it('pages the lists the API returns whole', function (): void {

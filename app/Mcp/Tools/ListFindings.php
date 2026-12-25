@@ -7,6 +7,7 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Arr;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
@@ -25,5 +26,17 @@ final class ListFindings extends ApiTool
     protected function route(array $arguments = []): string
     {
         return 'findings';
+    }
+
+    #[\Override]
+    protected function present(array $body, array $arguments): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $body['rows'];
+
+        // Without the storage references and the fields a row does not use, a full page stays small.
+        return ['source' => $body['source'], 'baseline' => self::only(Arr::array($body, 'baseline'), ['status', 'definition']),
+            'rows' => array_map(static fn (array $row): array => array_filter(self::without($row, ['row_ref', 'finding_identity']),
+                static fn (mixed $value): bool => $value !== null && $value !== []), $rows), ...self::only($body, ['has_more', 'next_cursor'])];
     }
 }

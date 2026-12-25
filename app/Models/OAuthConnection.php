@@ -28,12 +28,6 @@ final class OAuthConnection extends Model
 {
     public const null UPDATED_AT = null;
 
-    /** @return BelongsTo<OAuthClient, $this> */
-    public function client(): BelongsTo
-    {
-        return $this->belongsTo(OAuthClient::class, 'oauth_client_id');
-    }
-
     /** @return BelongsTo<PersonalAccessToken, $this> */
     public function token(): BelongsTo
     {
