@@ -7,6 +7,7 @@ namespace Heptapod\Queries;
 use Heptapod\Actions\ResolveClientAvatar;
 use Heptapod\Contracts\ListPaging;
 use Heptapod\Data\Ui\AiConnectionData;
+use Heptapod\Enums\Capability;
 use Heptapod\Models\Client;
 use Heptapod\Models\OAuthConnection;
 use Heptapod\Models\User;
@@ -52,12 +53,15 @@ final readonly class AiConnectionsReader
     }
 
     /**
-     * The clients whose data the app can read: the connection's own limit within its user's reach (Capability::reaches).
+     * The clients whose data the app can read: the connection's own limit within what its user may see now.
      *
      * @return list<int>|null null: all clients
      */
     private function reach(OAuthConnection $connection): ?array
     {
+        if (! Capability::ViewInstance->allows($connection->user)) {
+            return [];
+        }
         /** @var int|null $limit */
         $limit = $connection->token->getAttribute('client_id');
         if (! $connection->user->isRestrictedMember()) {

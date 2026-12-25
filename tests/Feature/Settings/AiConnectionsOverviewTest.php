@@ -42,6 +42,16 @@ it('shows an Owner every connection of the team with its person, app, clients, a
         ->where('connections.2.person', 'Olivia Owner')->where('connections.2.app', 'Claude')->where('connections.2.clients', null));
 });
 
+it('shows no clients for an account that may see none', function (array $change): void {
+    $member = User::factory()->member()->create(['client_scope' => ClientScope::All]);
+    McpApp::register($this, 'Claude')->connect($member);
+    McpApp::register($this, 'ChatGPT')->connect($member, ['reach' => 'client', 'client_id' => Client::factory()->create()->id]);
+    isset($change['disabled_at']) ? $member->forceFill($change)->save() : $member->syncRoles([]);
+
+    $this->actingAs(User::factory()->owner()->create())->get('/settings/instance')->assertInertia(fn (Assert $page): Assert => $page
+        ->has('connections', 2)->where('connections.0.clients', [])->where('connections.1.clients', []));
+})->with(['without a role' => [[]], 'disabled' => [['disabled_at' => '2026-10-20 12:00:00+00']]]);
+
 it('gives Admins and Members neither the list nor the action', function (string $role): void {
     $user = User::factory()->create(['client_scope' => ClientScope::All]);
     $user->assignRole($role);
