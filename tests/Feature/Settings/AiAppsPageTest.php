@@ -113,7 +113,7 @@ it('never ends a plain API token of another person', function (): void {
 it('still lists and ends connections while AI connections are switched off', function (): void {
     $owner = User::factory()->owner()->create();
     McpApp::register($this, 'Claude')->connect($owner);
-    $this->actingAs($owner)->patch('/settings/ai-apps', ['ai_connections' => false])->assertRedirect();
+    $this->actingAs($owner)->patch('/settings/ai-apps?show=everyone', ['ai_connections' => false])->assertRedirect('/settings/ai-apps?show=everyone');
 
     $this->get('/settings/ai-apps')->assertOk()->assertInertia(fn (Assert $page): Assert => $page->where('enabled', false)->where('mcp_url', null)->has('connections', 1));
     $this->deleteJson(route('settings.ai-apps.end', OAuthConnection::query()->sole()->id))->assertNoContent();

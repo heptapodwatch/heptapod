@@ -68,7 +68,7 @@ final class PruneOAuth
                 NotificationLocks::accessExclusive();
                 $free = ConnectionLock::ofUnused($ids);
 
-                return DB::table('personal_access_tokens')->whereIn('id', $lapsed()->whereIn('id', $free)->select('personal_access_token_id'))->delete();
+                return $free === [] ? 0 : DB::table('personal_access_tokens')->whereIn('id', $lapsed()->whereIn('id', $free)->select('personal_access_token_id'))->delete();
             });
         }
 

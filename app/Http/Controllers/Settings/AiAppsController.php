@@ -46,7 +46,7 @@ final class AiAppsController extends Controller
         $allow($data['ai_connections']);
         Inertia::flash('toast', ['type' => 'success', 'message' => __('ai_apps.saved')]);
 
-        return to_route('settings.ai-apps.edit');
+        return to_route('settings.ai-apps.edit', $request->query('show') === 'everyone' ? ['show' => 'everyone'] : []);
     }
 
     public function destroy(#[CurrentUser] User $user, int $connection, EndAiConnection $end): JsonResponse

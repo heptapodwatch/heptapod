@@ -270,7 +270,7 @@ function ConnectionRow({
                 <TooltipHint
                     content={`${connection.app} · ${t('ai_apps.connections.name_hint')}`}
                 >
-                    <SectionHeading className="truncate">
+                    <SectionHeading level={3} className="truncate">
                         {connection.app}
                     </SectionHeading>
                 </TooltipHint>

@@ -71,12 +71,20 @@ export default function AiApps({
                     canShowEveryone={auth.canManageInstance}
                 />
             </div>
-            {auth.canManageInstance && <AllowAiConnections enabled={enabled} />}
+            {auth.canManageInstance && (
+                <AllowAiConnections enabled={enabled} everyone={everyone} />
+            )}
         </>
     );
 }
 
-function AllowAiConnections({ enabled }: { enabled: boolean }) {
+function AllowAiConnections({
+    enabled,
+    everyone,
+}: {
+    enabled: boolean;
+    everyone: boolean;
+}) {
     const { t } = useTranslation();
     const form = useForm({ ai_connections: enabled });
     return (
@@ -87,7 +95,8 @@ function AllowAiConnections({ enabled }: { enabled: boolean }) {
             className="mt-6 border-t"
             onSubmit={(event) => {
                 event.preventDefault();
-                form.patch(update.url(), {
+                const query = everyone ? { show: 'everyone' } : undefined;
+                form.patch(update.url({ query }), {
                     preserveScroll: true,
                     onSuccess: () => form.setDefaults(),
                 });
