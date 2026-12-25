@@ -15,8 +15,9 @@ Each sensitivity profile combines four settings. Picking a preset fills all four
 | ------------ | ---------------------------- | ---------------------------- | ------------------------- | ------------------------ |
 | **Strict**   | 2                            | 1                            | No                        | After 1 h, 4 h and 1 day |
 | **Balanced** | 5                            | 3                            | Yes                       | After 1 h, 4 h and 1 day |
-| **Relaxed**  | 30                           | 3                            | Yes                       | Once, after a day        |
-| **Patient**  | 60                           | 3                            | Yes                       | Once, after a day        |
+| **Relaxed**  | 15                           | 3                            | Yes                       | Once, after a day        |
+| **Patient**  | 30                           | 3                            | Yes                       | Once, after a day        |
+| **YOLO**     | 60                           | 3                            | Yes                       | Once, after a day        |
 | **Custom**   | 2–60                         | 1–10                         | Yes or No                 | Either schedule          |
 
 - The sheet highlights whichever preset matches all four settings, or **Custom** when your combination does not match a preset. The four fields and the preview sit under **Custom timing and example**, which opens on its own while **Custom** is saved.
