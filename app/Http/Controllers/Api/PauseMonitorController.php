@@ -30,7 +30,7 @@ final class PauseMonitorController extends Controller
         Gate::authorize('update', $monitor);
         $this->rejectUnsupportedFields($request->all(), ['resume_at']);
         /** @var array{resume_at?: string|null} $data */
-        $data = Validator::make($request->all(), ['resume_at' => [$request->input('resume_at') === null ? 'nullable' : 'filled', 'string', 'date', 'regex:/(Z|[+-]\d{2}:\d{2})$/',
+        $data = Validator::make($request->all(), ['resume_at' => [$request->input('resume_at') === null ? 'nullable' : 'filled', 'string', 'date', 'regex:/(Z|[+-]\d{2}:\d{2})$/D',
             'after:now', 'before_or_equal:'.CarbonImmutable::now('UTC')->addDays(365)->toIso8601String()]], ['resume_at' => __('api.invalid_resume_at')])->validate();
         $resumeAt = isset($data['resume_at']) ? CarbonImmutable::parse($data['resume_at'])->utc() : null;
         $authorize($user, 'update', static fn () => $pause($monitor, $resumeAt), $monitor);

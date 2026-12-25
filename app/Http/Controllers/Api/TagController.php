@@ -53,6 +53,10 @@ final class TagController extends Controller
             throw ValidationException::withMessages(['monitors' => __('api.conflicting_aliases')]);
         }
         $ids = $data['monitors'] ?? $data['sites'] ?? [];
+        // Tags belong to no client: only one on a site of the client is within the token's reach.
+        if ($ids === [] && $user->tokenClientConstraint() !== null) {
+            throw ValidationException::withMessages(['monitors' => __('api.tag_needs_monitor')]);
+        }
         $tag = $authorize($user, 'update', static fn (): Tag => $create($data['name'], $ids), ...Site::query()->whereKey($ids)->get()->all());
 
         return new TagResource($tag)->response()->setStatusCode(201);

@@ -536,7 +536,7 @@ final class ApiContract
             'requestCheckRun' => [409 => ['busy_try_again'], 429 => ['queue_admission_limited', 'manual_run_budget']],
             'createMaintenancePeriod' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
             'startMaintenance' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
-            'createClient' => [409 => ['idempotency_conflict'], 422 => ['invalid_idempotency_key']],
+            'createClient' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
             'createCronCheck' => [409 => ['idempotency_conflict', 'busy_try_again'], 422 => ['invalid_idempotency_key']],
             'internal.saveIncidentNote' => [409 => ['note_exists', 'busy_try_again']],
             ...array_fill_keys(self::SharedAccessWrites, [409 => ['busy_try_again']]),
@@ -640,7 +640,7 @@ final class ApiContract
             'pauseMonitor' => 'Pauses a monitor (Owners and Admins): its checks stop, alerts stop and its open incidents end without a recovery notification. It resumes at `resume_at`, or when resumeMonitor is called. '
                 .'Pausing a paused monitor only sets a new `resume_at`; without one it stays paused until someone resumes it.',
             'resumeMonitor' => 'Resumes a paused monitor (Owners and Admins). A monitor that is not paused stays as it is. Repeats are harmless.',
-            'createTag' => 'Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`).',
+            'createTag' => 'Creates a tag and adds it to the listed monitors (`monitors`, or its alias `sites`). A token limited to a client must name at least one of its monitors.',
             'listClients' => 'Clients the token can see, by ID, without archived clients unless `filter[include_archived]=true`. The internal client (`is_internal: true`) holds the monitors shown as "No client" in the app. '
                 .'A token limited to a client sees only that client. Page with `page`/`per_page` or `page[number]`/`page[size]` (1–200, default 200).',
             'getClient' => 'One client, archived or not. A hidden client returns 404 like a missing one.',

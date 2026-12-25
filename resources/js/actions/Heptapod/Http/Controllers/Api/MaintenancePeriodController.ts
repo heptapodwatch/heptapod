@@ -162,7 +162,7 @@ store.form = storeForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::update
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 export const update = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -177,7 +177,7 @@ update.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::update
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 update.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -204,7 +204,7 @@ update.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod:
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::update
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 update.put = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -214,7 +214,7 @@ update.put = (args: { maintenancePeriod: string | number } | [maintenancePeriod:
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::update
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 const updateForm = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -229,7 +229,7 @@ const updateForm = (args: { maintenancePeriod: string | number } | [maintenanceP
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::update
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:106
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:105
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 updateForm.put = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -246,7 +246,7 @@ update.form = updateForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::destroy
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 export const destroy = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -261,7 +261,7 @@ destroy.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::destroy
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 destroy.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -288,7 +288,7 @@ destroy.url = (args: { maintenancePeriod: string | number } | [maintenancePeriod
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::destroy
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 destroy.delete = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -298,7 +298,7 @@ destroy.delete = (args: { maintenancePeriod: string | number } | [maintenancePer
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::destroy
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 const destroyForm = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -313,7 +313,7 @@ const destroyForm = (args: { maintenancePeriod: string | number } | [maintenance
 
 /**
 * @see \Heptapod\Http\Controllers\Api\MaintenancePeriodController::destroy
-* @see app/Http/Controllers/Api/MaintenancePeriodController.php:128
+* @see app/Http/Controllers/Api/MaintenancePeriodController.php:127
 * @route '/api/maintenance-periods/{maintenancePeriod}'
 */
 destroyForm.delete = (args: { maintenancePeriod: string | number } | [maintenancePeriod: string | number ] | string | number, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

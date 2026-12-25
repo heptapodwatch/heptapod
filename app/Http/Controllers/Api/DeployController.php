@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Heptapod\Http\Controllers\Api;
 
 use Dedoc\Scramble\Attributes\Group;
-use Heptapod\Actions\AuthorizeSiteWrite;
 use Heptapod\Actions\StartDeploy;
 use Heptapod\Contracts\Http\PaginatedCollection;
 use Heptapod\Contracts\Http\PaginationRequest;
@@ -37,7 +36,7 @@ final class DeployController extends Controller
         return PaginatedCollection::ofBodies($page);
     }
 
-    public function store(#[CurrentUser] User $user, Request $request, DeployApi $api, StartDeploy $start, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
+    public function store(#[CurrentUser] User $user, Request $request, DeployApi $api, StartDeploy $start, Idempotency $idempotency): JsonResponse
     {
         /** @var array{site: int|string, ref?: string|null, version?: string|null, message?: string|null, grace_minutes?: int|null, expects_finish?: bool} $data */
         $data = Validator::make($request->all(), [
@@ -62,7 +61,7 @@ final class DeployController extends Controller
             'expects_finish' => $data['expects_finish'] ?? false];
         $tokenId = $user->currentAccessToken()->id;
 
-        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'deploys.start', 'site:'.$site->id, $effective,
-            static fn (): JsonResponse => response()->json(DeployApi::body($start($site, $effective['ref'], $effective['message'], $effective['grace_minutes'], $tokenId, $effective['expects_finish'])), 201)), $site);
+        return $idempotency->run($user, $request, 'deploys.start', $site, $effective,
+            static fn (): JsonResponse => response()->json(DeployApi::body($start($site, $effective['ref'], $effective['message'], $effective['grace_minutes'], $tokenId, $effective['expects_finish'])), 201));
     }
 }

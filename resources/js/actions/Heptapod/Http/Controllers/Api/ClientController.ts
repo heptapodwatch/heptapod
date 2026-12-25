@@ -243,7 +243,7 @@ store.form = storeForm
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::update
-* @see app/Http/Controllers/Api/ClientController.php:81
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 export const update = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -258,7 +258,7 @@ update.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::update
-* @see app/Http/Controllers/Api/ClientController.php:81
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 update.url = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -291,7 +291,7 @@ update.url = (args: { client: number | { id: number } } | [client: number | { id
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::update
-* @see app/Http/Controllers/Api/ClientController.php:81
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 update.put = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -301,7 +301,7 @@ update.put = (args: { client: number | { id: number } } | [client: number | { id
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::update
-* @see app/Http/Controllers/Api/ClientController.php:81
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 const updateForm = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -316,7 +316,7 @@ const updateForm = (args: { client: number | { id: number } } | [client: number 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ClientController::update
-* @see app/Http/Controllers/Api/ClientController.php:81
+* @see app/Http/Controllers/Api/ClientController.php:82
 * @route '/api/clients/{client}'
 */
 updateForm.put = (args: { client: number | { id: number } } | [client: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

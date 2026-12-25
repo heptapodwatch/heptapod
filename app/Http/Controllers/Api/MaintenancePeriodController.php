@@ -78,7 +78,7 @@ final class MaintenancePeriodController extends Controller
         }, $query->get()->all())]);
     }
 
-    public function store(#[CurrentUser] User $user, Request $request, CreateMaintenanceWindow $create, Idempotency $idempotency, SitePolicy $sites, AuthorizeSiteWrite $authorize): JsonResponse
+    public function store(#[CurrentUser] User $user, Request $request, CreateMaintenanceWindow $create, Idempotency $idempotency, SitePolicy $sites): JsonResponse
     {
         /** @var array{monitor_id: int, starts_at: string, ends_at: string, name?: string|null} $data */
         $data = Validator::make($request->all(), [
@@ -91,8 +91,7 @@ final class MaintenancePeriodController extends Controller
             'starts_local' => $data['starts_at'], 'ends_local' => $data['ends_at'], 'timezone' => 'UTC',
             'recurrence_type' => 'once', 'name' => $data['name'] ?? null];
 
-        // The site lock comes first, before the idempotency record (it names the user), and a replay is authorized too.
-        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'maintenance_period.create', 'site:'.$site->id, $window,
+        return $idempotency->run($user, $request, 'maintenance_period.create', $site, $window,
             static function () use ($create, $user, $window): JsonResponse {
                 $period = $create($user, $window);
                 if (! $period instanceof MaintenancePeriod) {
@@ -100,7 +99,7 @@ final class MaintenancePeriodController extends Controller
                 }
 
                 return new MaintenancePeriodResource($period)->response()->setStatusCode(201);
-            }), $site);
+            });
     }
 
     public function update(#[CurrentUser] User $user, Request $request, int $maintenancePeriod, UpdateMaintenancePeriod $update,

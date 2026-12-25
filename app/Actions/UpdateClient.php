@@ -15,8 +15,13 @@ use Illuminate\Validation\ValidationException;
 
 final class UpdateClient
 {
-    /** @param array<string, mixed> $attributes */
-    public function __invoke(Client $client, array $attributes): Client
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array{name?: string, short_name?: string|null, locale?: string, timezone?: string|null, accent_color?: string, logo?: UploadedFile|null, remove_logo?: bool, avatar_site_id?: int|numeric-string|null}
+     *
+     * @throws ValidationException
+     */
+    public function validate(Client $client, array $attributes): array
     {
         $incoming = $attributes['logo'] ?? null;
         if ($incoming instanceof UploadedFile && in_array($incoming->getError(), [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
@@ -40,6 +45,14 @@ final class UpdateClient
             'logo.mimetypes' => __('Format not supported. Use PNG, JPEG or WebP.'),
             'logo.extensions' => __('Format not supported. Use PNG, JPEG or WebP.'),
         ])->validate();
+
+        return $data;
+    }
+
+    /** @param array<string, mixed> $attributes */
+    public function __invoke(Client $client, array $attributes): Client
+    {
+        $data = $this->validate($client, $attributes);
         if (isset($data['avatar_site_id'])) {
             $data['avatar_site_id'] = (int) $data['avatar_site_id'];
         }

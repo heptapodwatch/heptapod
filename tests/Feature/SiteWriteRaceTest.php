@@ -283,6 +283,24 @@ it('refuses a write whose API token is revoked while it waits', function (): voi
         ->and($response['waited'])->toBeTrue();
 });
 
+/*
+ * Only the role changes here: ChangeMemberAccess also deletes the account's tokens, and a request that comes after that waits
+ * and fails on its token row before it reaches the write.
+ */
+it('refuses to create a client for an API token whose account is demoted while the request waits', function (array $headers): void {
+    $admin = User::factory()->admin()->create(['last_active_at' => now()]);
+    $token = $admin->createToken('Script', ['*'])->plainTextToken;
+
+    $response = siteWriteRace(static function () use ($admin): void {
+        NotificationLocks::accessExclusive();
+        $admin->syncRoles(['Member']);
+    }, 'POST', '/api/clients', ['name' => 'Raced'], $token, headers: $headers);
+
+    expect($response['status'])->toBe(403, json_encode($response['body']))
+        ->and(Client::query()->where('name', 'Raced')->exists())->toBeFalse()
+        ->and($response['waited'])->toBeTrue();
+})->with(['with a key' => [['Idempotency-Key' => 'raced-client']], 'without a key' => [[]]]);
+
 /* Activity was recorded within the minute, so the admin's request takes no lock on the account before it authorizes. */
 it('refuses a write by an admin demoted while it waits', function (Closure $prepare): void {
     $fixture = siteWriteRaceFixture();

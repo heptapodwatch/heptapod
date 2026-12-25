@@ -73,8 +73,8 @@ final readonly class FieldSchemas
                     'description' => $key === CheckKey::Uptime
                         ? 'Failed minutes before an uptime alert. Null inherits the team default. Writing a number also sets recovery confirmation to 1 good check for values up to 2, otherwise 3. Incident opening thresholds are unchanged.'
                         : 'Failed checks before an incident opens.'],
-                'frequency_value' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 60],
-                'frequency_unit' => ['type' => 'string', 'enum' => ['minute', 'hour', 'day']],
+                'frequency_value' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 60, 'description' => 'Only together with frequency_unit.'],
+                'frequency_unit' => ['type' => 'string', 'enum' => ['minute', 'hour', 'day'], 'description' => 'Only together with frequency_value.'],
             ];
             // Schema::validate rejects unknown settings, so the object is closed after adding the scheduling keys.
             $schema['additionalProperties'] = false;

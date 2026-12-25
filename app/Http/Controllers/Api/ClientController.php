@@ -72,9 +72,10 @@ final class ClientController extends Controller
         abort_if($user->tokenClientConstraint() !== null, 403);
 
         $attributes = $this->clientAttributes($request);
+        $valid = $create->validate($attributes);
 
-        return $idempotency->run($request, 'client.create', 'clients', $attributes,
-            static fn (): JsonResponse => new ClientResource($create($attributes))->response()->setStatusCode(201));
+        return $idempotency->run($user, $request, 'client.create', null, [...array_fill_keys(self::Fields, null), ...$valid],
+            static fn (): JsonResponse => new ClientResource($create($valid))->response()->setStatusCode(201));
     }
 
     /** @throws ValidationException from the UpdateClient rules */

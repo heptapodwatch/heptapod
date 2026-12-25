@@ -34,15 +34,15 @@ final class CronTaskController extends Controller
         return response()->json(['data' => CronTaskResource::collection($check instanceof Check ? $this->store()->list($check->id) : [])->resolve()]);
     }
 
-    public function create(#[CurrentUser] User $user, Request $request, Site $monitor, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
+    public function create(#[CurrentUser] User $user, Request $request, Site $monitor, Idempotency $idempotency): JsonResponse
     {
         $this->parent($monitor, 'update');
         /** @var array<string, mixed> $values */
         $values = $request->all();
+        $definition = $this->store()->definition($values);
 
-        // The site lock comes first, before the idempotency record (it names the user), and a replay is authorized too.
-        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'cron_check.create', 'site:'.$monitor->id, $values,
-            static fn (): JsonResponse => new CronTaskResource(app(CreateCronTask::class)($monitor, $values))->response()->setStatusCode(201)), $monitor);
+        return $idempotency->run($user, $request, 'cron_check.create', $monitor, $definition,
+            static fn (): JsonResponse => new CronTaskResource(app(CreateCronTask::class)($monitor, $definition))->response()->setStatusCode(201));
     }
 
     public function update(#[CurrentUser] User $user, Request $request, int $cronTask, AuthorizeSiteWrite $authorize): CronTaskResource

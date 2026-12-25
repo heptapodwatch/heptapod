@@ -31,9 +31,10 @@ it('pauses and resumes a monitor as the web app does, and shows both in the answ
     expect($incident->refresh()->resolved_at)->not->toBeNull();
     $this->travel(1)->hours();
     $pause()->assertOk()->assertJsonPath('paused_at', '2026-10-03 12:00:00')->assertJsonPath('resume_at', null);
-    foreach ([['resume_at' => '2026-10-03T12:59:00Z'], ['resume_at' => '2026-10-04 08:00'], ['resume_at' => ''], ['until' => 'tomorrow']] as $wrong) {
+    foreach ([['resume_at' => "2026-10-04T08:00:00Z\n"], ['resume_at' => '2026-10-03T12:59:00Z'], ['resume_at' => '2026-10-04 08:00'], ['resume_at' => ''], ['until' => 'tomorrow']] as $wrong) {
         $pause($wrong)->assertUnprocessable();
     }
+    $post('resume', ['resume_at' => '2026-10-04T08:00:00Z'])->assertUnprocessable()->assertJsonValidationErrors('resume_at');
     foreach (range(1, 2) as $time) {
         $post('resume')->assertOk()->assertJsonPath('paused_at', null)->assertJsonPath('resume_at', null);
     }

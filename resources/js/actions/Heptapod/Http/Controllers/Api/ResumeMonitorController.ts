@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
-* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
 * @route '/api/monitors/{monitor}/resume'
 */
 const ResumeMonitorController = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ ResumeMonitorController.definition = {
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
-* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
 * @route '/api/monitors/{monitor}/resume'
 */
 ResumeMonitorController.url = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ ResumeMonitorController.url = (args: { monitor: number | { id: number } } | [mon
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
-* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
 * @route '/api/monitors/{monitor}/resume'
 */
 ResumeMonitorController.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -59,7 +59,7 @@ ResumeMonitorController.post = (args: { monitor: number | { id: number } } | [mo
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
-* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
 * @route '/api/monitors/{monitor}/resume'
 */
 const ResumeMonitorControllerForm = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -69,7 +69,7 @@ const ResumeMonitorControllerForm = (args: { monitor: number | { id: number } } 
 
 /**
 * @see \Heptapod\Http\Controllers\Api\ResumeMonitorController::__invoke
-* @see app/Http/Controllers/Api/ResumeMonitorController.php:20
+* @see app/Http/Controllers/Api/ResumeMonitorController.php:24
 * @route '/api/monitors/{monitor}/resume'
 */
 ResumeMonitorControllerForm.post = (args: { monitor: number | { id: number } } | [monitor: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
