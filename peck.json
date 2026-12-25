@@ -124,7 +124,8 @@
             "dkim",
             "dmarc",
             "subaddress",
-            "systemd"
+            "systemd",
+            "yolo"
         ],
         "paths": [".worktrees", "agent/testdata"]
     }
