@@ -7,7 +7,7 @@ Heptapod exposes a 59-operation REST API at `https://monitor.example.com/api` fo
 
 For endpoint-by-endpoint request and response schemas, browse the generated [API reference](https://heptapod.watch/docs/reference/api/endpoints/) or try calls interactively in the [API explorer](https://heptapod.watch/docs/reference/api-explorer/). Every running instance also serves its live OpenAPI 3.1 schema at `GET /api/openapi.json` without authentication (each operation lists its required token abilities under `x-sanctum-abilities`).
 
-If you are connecting Claude Code, Codex, or another AI tool, see the [coding agents guide](https://heptapod.watch/docs/reference/coding-agents/).
+If you are connecting Claude Code, Codex, or another AI tool, see the [coding agents guide](https://heptapod.watch/docs/reference/coding-agents/). To ask Claude or ChatGPT about your sites without a token, [connect an AI app](./ai-apps.md).
 
 ## Authentication and tokens
 
@@ -20,6 +20,8 @@ curl -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
 ```
 
 Browser session cookies do not authenticate API requests.
+
+While experimental [AI connections](./ai-apps.md) are on, the same token also works for MCP clients at `https://monitor.example.com/api/mcp`. The client gets only the read tools that the token's abilities allow. **Settings → API tokens** also lists connected AI apps; their sign-in works only for MCP, not for the REST API.
 
 ### Create a token in the UI
 
@@ -71,6 +73,31 @@ The triage and findings endpoints (`GET /api/incidents`, `GET /api/activity`, `G
 
 - Pass `cursor=<next_cursor>` (or `timeline_cursor`) with the exact same query filters to fetch the next page.
 - Cursors are bound to the token, endpoint, and filter set, and expire after **15 minutes** (`410 cursor_expired`). Start again from page one if a cursor expires or becomes stale.
+
+### Findings of a check or run
+
+`GET /api/findings` lists the rows of a broken links, mixed content or sitemap check. Your parameters decide which run answers:
+
+| You send                             | Run that answers                       | Default `view` |
+| ------------------------------------ | -------------------------------------- | -------------- |
+| `check_id`                           | The newest run that has findings       | `current`      |
+| `check_id` and `run_ref`             | That run                               | `raw`          |
+| `incident_id`                        | The run that opened the incident       | `raw`          |
+| `incident_id` and `snapshot=current` | The latest run of the incident's check | `raw`          |
+
+```sh
+curl -H "Authorization: Bearer $HEPTAPOD_TOKEN" \
+  -H "Accept: application/json" \
+  "https://monitor.example.com/api/findings?check_id=101"
+```
+
+- **`view`:** `current` leaves out URLs that are ignored at the time of the request, like the check page. `raw` returns everything the run stored. Send `view=current` or `view=raw` to override the default.
+- **`ignored_count`:** How many findings `current` left out. It is always `0` with `raw`.
+- **`source.run`:** The run the rows come from.
+- **`newer_run`:** With `check_id` alone, a later run that has no findings to list, usually because it could not check. It holds that run's `run_ref` and `result`, otherwise `null`.
+- **`run_ref`:** `GET /api/monitors/{monitor}/checks/{checkType}/runs` returns one for each run. Send it back unchanged as `run_ref[id]` and `run_ref[endedAt]`, URL-encoded.
+
+A check without stored findings returns `409 no_dataset`. Other check types return `409 unsupported`.
 
 ### Numbered pagination (monitors and clients)
 

@@ -147,3 +147,4 @@ Setting both target lists to empty strings turns the outage guard off.
 Experimental features use a two-step opt-in: enable the server variable in `.env.prod` and recreate the containers, then turn the feature on as an Owner under **Settings → General**. Leaving the variable `false` is a hard off that the UI cannot override.
 
 - `HEPTAPOD_DEPLOYS_ENABLED=true` enables [Deploys](../deploys.md).
+- `HEPTAPOD_MCP_ENABLED=true` enables [AI connections](../ai-apps.md) for Claude, ChatGPT and other AI apps.
