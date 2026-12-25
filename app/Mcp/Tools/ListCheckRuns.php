@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\CheckKey;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the runs of one check of a site, newest first: when it ran and what came out.')]
+#[Name('list_check_runs')]
 final class ListCheckRuns extends ApiTool
 {
-    protected string $name = 'list_check_runs';
-
-    protected string $description = 'Lists the runs of one check of a site, newest first: when it ran and what came out.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

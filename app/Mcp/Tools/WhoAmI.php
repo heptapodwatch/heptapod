@@ -8,13 +8,13 @@ use Heptapod\Actions\CreateApiToken;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Heptapod\Models\User;
 use Illuminate\Support\Arr;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Shows the Heptapod account behind this connection, the instance, whether it may only read, and the one client it is limited to, if any.')]
+#[Name('whoami')]
 final class WhoAmI extends ApiTool
 {
-    protected string $name = 'whoami';
-
-    protected string $description = 'Shows the Heptapod account behind this connection, the instance, whether it may only read, and the one client it is limited to, if any.';
-
     protected function route(array $arguments = []): string
     {
         return 'getMe';

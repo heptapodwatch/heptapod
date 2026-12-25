@@ -8,13 +8,13 @@ use Heptapod\Addons\Servers\ServerReader;
 use Heptapod\Addons\Servers\ServerState;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the monitored servers with their state and latest values.')]
+#[Name('list_servers')]
 final class ListServers extends ApiTool
 {
-    protected string $name = 'list_servers';
-
-    protected string $description = 'Lists the monitored servers with their state and latest values.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

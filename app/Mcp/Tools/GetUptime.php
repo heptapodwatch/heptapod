@@ -6,13 +6,13 @@ namespace Heptapod\Mcp\Tools;
 
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Shows the uptime percentage of a site per hour, day or month. Without from and until: the last 24 hours.')]
+#[Name('get_uptime')]
 final class GetUptime extends ApiTool
 {
-    protected string $name = 'get_uptime';
-
-    protected string $description = 'Shows the uptime percentage of a site per hour, day or month. Without from and until: the last 24 hours.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

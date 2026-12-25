@@ -6,13 +6,13 @@ namespace Heptapod\Mcp\Tools;
 
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists what happened on the monitored sites, newest first, with repeated events grouped.')]
+#[Name('list_activity')]
 final class ListActivity extends ApiTool
 {
-    protected string $name = 'list_activity';
-
-    protected string $description = 'Lists what happened on the monitored sites, newest first, with repeated events grouped.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

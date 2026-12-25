@@ -6,13 +6,13 @@ namespace Heptapod\Mcp\Tools;
 
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the clients whose sites this account can see.')]
+#[Name('list_clients')]
 final class ListClients extends ApiTool
 {
-    protected string $name = 'list_clients';
-
-    protected string $description = 'Lists the clients whose sites this account can see.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

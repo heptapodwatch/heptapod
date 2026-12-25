@@ -50,10 +50,13 @@ final class OAuthKeys
     /** @return array{private: string, public: string, encryption: string}|null */
     private function stored(): ?array
     {
-        /** @var (\stdClass&object{private_key: string, public_key: string, encryption_key: string})|null $row */
         $row = DB::table('oauth_keys')->where('id', self::Row)->first();
+        if ($row === null) {
+            return null;
+        }
+        /** @var \stdClass&object{private_key: string, public_key: string, encryption_key: string} $row */
 
-        return $row === null ? null : ['private' => Crypt::decryptString($row->private_key), 'public' => Crypt::decryptString($row->public_key),
+        return ['private' => Crypt::decryptString($row->private_key), 'public' => Crypt::decryptString($row->public_key),
             'encryption' => Crypt::decryptString($row->encryption_key)];
     }
 

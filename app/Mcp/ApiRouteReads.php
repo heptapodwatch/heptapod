@@ -19,8 +19,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Sends a tool's read through the API's own route, middleware included: token abilities, policies, client limits, the
- * per-token rate limit and validation are the API's, so a tool cannot see more than the same token sees there.
+ * Sends a tool's read through the real API route, middleware included: token abilities, policies, client limits, the
+ * per-token rate limit and validation all apply there, so a tool cannot see more than the same token sees on the API.
  */
 final readonly class ApiRouteReads implements ApiReads
 {
@@ -39,7 +39,7 @@ final readonly class ApiRouteReads implements ApiReads
                 continue;
             }
             [$class, $abilities] = [...explode(':', $middleware, 2), ''];
-            $held = array_filter(explode(',', $abilities), static fn (string $ability): bool => $user->tokenCan($ability));
+            $held = array_filter(explode(',', $abilities), $user->tokenCan(...));
             if (($class === CheckAbilities::class && count($held) < count(explode(',', $abilities))) || ($class === CheckForAnyAbility::class && $held === [])) {
                 return false;
             }

@@ -9,8 +9,10 @@ use Laravel\Mcp\Server;
 
 final class HeptapodServer extends Server
 {
+    #[\Override]
     protected string $name = 'Heptapod';
 
+    #[\Override]
     protected string $instructions = <<<'MARKDOWN'
         Heptapod monitors websites: uptime, certificates, domains, DNS, broken links, performance, scheduled tasks and more. These tools read what this account may see.
 
@@ -22,12 +24,16 @@ final class HeptapodServer extends Server
         MARKDOWN;
 
     /** Every tool on one page: clients do not all ask for a second one. */
+    #[\Override]
     public int $defaultPaginationLength = 100;
 
+    #[\Override]
     public int $maxPaginationLength = 100;
 
+    #[\Override]
     protected array $capabilities = [self::CAPABILITY_TOOLS => ['listChanged' => false]];
 
+    #[\Override]
     protected array $tools = [
         Tools\WhoAmI::class,
         Tools\ListSites::class,

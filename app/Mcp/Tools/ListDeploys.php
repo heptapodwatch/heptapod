@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the deploys reported for a site, newest first.')]
+#[Name('list_deploys')]
 final class ListDeploys extends ApiTool
 {
-    protected string $name = 'list_deploys';
-
-    protected string $description = 'Lists the deploys reported for a site, newest first.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

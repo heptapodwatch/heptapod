@@ -45,6 +45,7 @@
             "loopback",
             "mailable",
             "mailpit",
+            "mcp",
             "mib",
             "multicast",
             "nameserver",

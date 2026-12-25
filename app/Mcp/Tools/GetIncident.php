@@ -6,13 +6,13 @@ namespace Heptapod\Mcp\Tools;
 
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Shows one incident: what failed first, what the check sees now, and the timeline with the alerts sent. The internal note is left out unless asked for; note.present says whether there is one.')]
+#[Name('get_incident')]
 final class GetIncident extends ApiTool
 {
-    protected string $name = 'get_incident';
-
-    protected string $description = 'Shows one incident: what failed first, what the check sees now, and the timeline with the alerts sent. The internal note is left out unless asked for; note.present says whether there is one.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

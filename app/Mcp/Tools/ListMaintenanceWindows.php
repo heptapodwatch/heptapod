@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the maintenance windows of a site, latest start first.')]
+#[Name('list_maintenance_windows')]
 final class ListMaintenanceWindows extends ApiTool
 {
-    protected string $name = 'list_maintenance_windows';
-
-    protected string $description = 'Lists the maintenance windows of a site, latest start first.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

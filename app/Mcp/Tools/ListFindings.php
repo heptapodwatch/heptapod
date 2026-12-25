@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Findings\FindingStatus;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the single findings behind a check: broken links, mixed content, sitemap entries. Name an incident, or a check with the run_ref that get_run or get_incident returned.')]
+#[Name('list_findings')]
 final class ListFindings extends ApiTool
 {
-    protected string $name = 'list_findings';
-
-    protected string $description = 'Lists the single findings behind a check: broken links, mixed content, sitemap entries. Name an incident, or a check with the run_ref that get_run or get_incident returned.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

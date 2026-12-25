@@ -25,8 +25,8 @@ use League\OAuth2\Server\AuthorizationServer;
 use League\OAuth2\Server\CryptKey;
 
 /**
- * OAuth for AI apps (InstanceFeature::Mcp, routes/ai.php). Replaces Passport's own provider (composer.json
- * dont-discover): only the authorization code and refresh token grants exist, there is no Passport guard, command or
+ * OAuth for AI apps (InstanceFeature::Mcp, routes/ai.php). Replaces Passport's own provider, which composer.json excludes
+ * from discovery: only the authorization code and refresh token grants exist, there is no Passport guard, command or
  * cookie, and the keys come from the database (OAuthKeys), read only when a request needs the OAuth server.
  */
 final class McpServiceProvider extends PassportServiceProvider
@@ -61,7 +61,7 @@ final class McpServiceProvider extends PassportServiceProvider
     #[\Override]
     protected function registerAuthorizationServer(): void
     {
-        $this->app->singleton(AuthorizationServer::class, function (): AuthorizationServer {
+        $this->app->singleton(function (): AuthorizationServer {
             $server = $this->makeAuthorizationServer();
             $server->enableGrantType($this->makeAuthCodeGrant(), Passport::tokensExpireIn());
             $server->enableGrantType($this->makeRefreshTokenGrant(), Passport::tokensExpireIn());

@@ -54,7 +54,11 @@ final class McpApp
         return $this->test->from($this->authorizeUrl())->post('/oauth/authorize', ['auth_token' => $this->ask($user), 'access' => 'read', 'reach' => 'all', ...$choice]);
     }
 
-    /** The whole way from the consent page to the tokens. @param array<string, mixed> $choice */
+    /**
+     * The whole way from the consent page to the tokens.
+     *
+     * @param  array<string, mixed>  $choice
+     */
     public function connect(User $user, array $choice = []): self
     {
         return $this->keep($this->exchange(self::code($this->allow($user, $choice)))->assertOk());

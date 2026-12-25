@@ -73,7 +73,7 @@ abstract class ApiTool extends Tool
     }
 
     /**
-     * The given arguments, with the schema's defaults. An unknown one is refused, since leaving it out could answer a
+     * The given arguments, with the defaults of the schema. An unknown one is refused, since leaving it out could answer a
      * different question than the assistant asked.
      *
      * @return array<string, mixed>
@@ -98,7 +98,7 @@ abstract class ApiTool extends Tool
     }
 
     /**
-     * An ISO 8601 argument as the compatibility routes take it (YmdHis, UTC).
+     * An ISO 8601 argument in the compact UTC form the compatibility routes take.
      *
      * @param  array<string, mixed>  $arguments
      */
@@ -138,7 +138,7 @@ abstract class ApiTool extends Tool
         $rows = $body['data'] ?? [];
         $page = Arr::integer($body, 'meta.current_page');
 
-        return ['data' => $row === null ? $rows : array_map($row, $rows), 'page' => $page, 'total' => Arr::integer($body, 'meta.total'),
+        return ['data' => $row instanceof \Closure ? array_map($row, $rows) : $rows, 'page' => $page, 'total' => Arr::integer($body, 'meta.total'),
             'has_more' => $page < Arr::integer($body, 'meta.last_page')];
     }
 
@@ -157,11 +157,11 @@ abstract class ApiTool extends Tool
         /** @var list<array<string, mixed>> $cut */
         $cut = array_slice(array_values($rows), ($page - 1) * $size, $size);
 
-        return ['data' => $row === null ? $cut : array_map($row, $cut), 'page' => $page, 'total' => count($rows), 'has_more' => $page * $size < count($rows)];
+        return ['data' => $row instanceof \Closure ? array_map($row, $cut) : $cut, 'page' => $page, 'total' => count($rows), 'has_more' => $page * $size < count($rows)];
     }
 
     /**
-     * The API's headline without its two repetitions: the parts it is built from, and the display text, which mixes text
+     * The headline of the API without its two repetitions: the parts it is built from, and the display text, which mixes text
      * of the monitored site into the sentence. The site's text stays apart in headline_data.
      *
      * @param  array<string, mixed>  $row

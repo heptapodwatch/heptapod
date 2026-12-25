@@ -6,13 +6,13 @@ namespace Heptapod\Addons\Servers\Mcp;
 
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the issues of one server, open and resolved.')]
+#[Name('list_server_issues')]
 final class ListServerIssues extends ApiTool
 {
-    protected string $name = 'list_server_issues';
-
-    protected string $description = 'Lists the issues of one server, open and resolved.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

@@ -8,13 +8,13 @@ use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Shows one site with every check: its ID, result, last run and snooze. Give site_id or the exact monitored URL. Settings and notes are left out unless asked for.')]
+#[Name('get_site')]
 final class GetSite extends ApiTool
 {
-    protected string $name = 'get_site';
-
-    protected string $description = 'Shows one site with every check: its ID, result, last run and snooze. Give site_id or the exact monitored URL. Settings and notes are left out unless asked for.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

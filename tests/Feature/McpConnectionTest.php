@@ -20,8 +20,8 @@ use League\OAuth2\Server\ResourceServer;
 use Tests\Support\McpApp;
 
 beforeEach(function (): void {
-    // Frozen at the start of the test, not at a fixed date: the OAuth library dates its tokens by the system clock.
-    $this->freezeSecond();
+    // The OAuth library dates its tokens by the system clock, always after this instant: a test of an end moves to the stored one.
+    $this->travelTo(CarbonImmutable::parse('2026-10-20T12:00:00Z'));
     McpApp::switchOn();
 });
 
@@ -252,7 +252,7 @@ it('hides every path while it is switched off, and brings the connections back w
         $unknown = str_starts_with($path, '/api/') ? '/api/internal/no-such-path' : '/no-such-path';
         // What could tell the two apart: the status, the login challenge, the session's traces and the message.
         $answer = function (?User $user, string $method, string $address): array {
-            $user === null ? auth('web')->logout() : $this->actingAs($user);
+            $user instanceof User ? $this->actingAs($user) : auth('web')->logout();
             $response = $this->call($method, $address, server: ['HTTP_ACCEPT' => 'application/json']);
 
             return [$response->getStatusCode(), array_keys($response->headers->all()), str_replace(ltrim($address, '/'), '', $response->getContent())];
@@ -290,26 +290,39 @@ it('keeps apps connected through a new container and a rotated APP_KEY', functio
     expect(DB::table('oauth_keys')->count())->toBe(1)->and((string) DB::table('oauth_keys')->value('private_key'))->not->toContain('PRIVATE KEY');
 });
 
-it('prunes unused apps and dead tokens hourly but nothing a login still needs', function (): void {
+it('prunes apps that never got a connection after a day, and disconnected ones only after two months', function (): void {
     $owner = User::factory()->owner()->create();
     McpApp::register($this, 'Abandoned');
-    $connected = McpApp::register($this, 'Connected')->connect($owner);
+    McpApp::register($this, 'Connected')->connect($owner);
     $revoked = McpApp::register($this, 'Revoked')->connect($owner);
     $owner->tokens()->getQuery()->where('name', 'Revoked')->delete();
-    $names = static fn (): array => DB::table('oauth_clients')->orderBy('name')->pluck('name')->all();
+    $kept = function (): array {
+        $this->artisan('heptapod:prune-oauth')->assertSuccessful();
+
+        return DB::table('oauth_clients')->orderBy('name')->pluck('name')->all();
+    };
 
     $this->travel(23)->hours();
-    $this->artisan('heptapod:prune-oauth')->assertSuccessful();
-    expect($names())->toBe(['Abandoned', 'Connected', 'Revoked']);
-
-    // An app keeps its registration after a revoke: it would otherwise come back with an ID nobody knows.
+    expect($kept())->toBe(['Abandoned', 'Connected', 'Revoked']);
+    // The app still knows its registration, so the user can connect it again.
     $this->travel(2)->hours();
+    expect($kept())->toBe(['Connected', 'Revoked']);
+    $revoked->allow($owner)->assertRedirect();
+    $owner->tokens()->getQuery()->where('name', 'Revoked')->delete();
+    $this->travel(61)->days();
+    expect($kept())->toBe(['Connected']);
+});
+
+it('prunes dead codes and tokens but nothing a login still needs', function (): void {
+    $app = McpApp::register($this)->connect(User::factory()->owner()->create());
+
+    $this->travelTo(CarbonImmutable::parse((string) DB::table('oauth_access_tokens')->max('expires_at')));
     $this->artisan('heptapod:prune-oauth')->assertSuccessful();
-    expect($names())->toBe(['Connected', 'Revoked'])->and(DB::table('oauth_auth_codes')->count())->toBe(0);
-    $connected->keep($connected->renew()->assertOk());
-    $revoked->connect($owner);
+    expect(DB::table('oauth_auth_codes')->count())->toBe(0)->and(DB::table('oauth_access_tokens')->count())->toBe(1);
+    $app->keep($app->renew()->assertOk());
 
     $this->travel(61)->seconds();
     $this->artisan('heptapod:prune-oauth')->assertSuccessful();
-    $connected->renew()->assertOk();
+    expect(DB::table('oauth_refresh_tokens')->count())->toBe(1);
+    $app->renew()->assertOk();
 });

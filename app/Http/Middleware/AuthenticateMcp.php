@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\PersonalAccessToken;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\ResourceServer;
-use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
+use Psr\Http\Message\ServerRequestInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -28,7 +28,7 @@ final readonly class AuthenticateMcp
         $bearer = $request->bearerToken() ?? throw new AuthenticationException;
         // A JWT has two dots; an API token is "id|secret" or, without an ID, a plain string.
         if (substr_count($bearer, '.') === 2) {
-            Auth::guard('sanctum')->setUser($this->connectionUser($request));
+            Auth::guard('sanctum')->setUser($this->connectionUser());
         } elseif (! Auth::guard('sanctum')->check()) {
             throw new AuthenticationException;
         }
@@ -37,10 +37,10 @@ final readonly class AuthenticateMcp
         return $next($request);
     }
 
-    private function connectionUser(Request $request): User
+    private function connectionUser(): User
     {
         try {
-            $accessTokenId = app(ResourceServer::class)->validateAuthenticatedRequest(new PsrHttpFactory()->createRequest($request))->getAttribute('oauth_access_token_id');
+            $accessTokenId = app(ResourceServer::class)->validateAuthenticatedRequest(app(ServerRequestInterface::class))->getAttribute('oauth_access_token_id');
         } catch (OAuthServerException) {
             // An expired or ended login is the app's cue to renew or to ask for consent again.
             throw new AuthenticationException;

@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Lists the scheduled tasks (cron jobs) a site reports, with the latest result of each. Their secret ping addresses are never shown.')]
+#[Name('list_scheduled_tasks')]
 final class ListScheduledTasks extends ApiTool
 {
-    protected string $name = 'list_scheduled_tasks';
-
-    protected string $description = 'Lists the scheduled tasks (cron jobs) a site reports, with the latest result of each. Their secret ping addresses are never shown.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {

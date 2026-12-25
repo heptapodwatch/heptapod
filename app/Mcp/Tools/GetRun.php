@@ -7,13 +7,13 @@ namespace Heptapod\Mcp\Tools;
 use Heptapod\Contracts\Mcp\ApiTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Arr;
+use Laravel\Mcp\Server\Attributes\Description;
+use Laravel\Mcp\Server\Attributes\Name;
 
+#[Description('Shows the receipt of one requested check run: its phase and, once it ended, its result.')]
+#[Name('get_run')]
 final class GetRun extends ApiTool
 {
-    protected string $name = 'get_run';
-
-    protected string $description = 'Shows the receipt of one requested check run: its phase and, once it ended, its result.';
-
     #[\Override]
     public function schema(JsonSchema $schema): array
     {
