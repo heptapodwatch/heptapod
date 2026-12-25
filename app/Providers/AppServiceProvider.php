@@ -121,7 +121,9 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
+use Laravel\Sanctum\PersonalAccessToken;
 use Psr\Log\LoggerInterface;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Events\BackupWasSuccessful;
 use Spatie\MediaLibrary\Conversions\Events\ConversionHasBeenCompletedEvent;
@@ -220,6 +222,15 @@ class AppServiceProvider extends ServiceProvider
         Client::observe(ClientLiveObserver::class);
         Site::observe(SiteLiveObserver::class);
         Incident::observe(IncidentLiveObserver::class);
+        // The causer of an audit row is a person; the token says which script or AI app made the change for them.
+        Activity::creating(static function (Activity $activity): void {
+            $user = Auth::user();
+            /** @var object|null $token Sanctum declares a token, but a web session has none */
+            $token = $user instanceof User ? $user->currentAccessToken() : null; // @phpstan-ignore varTag.type
+            if ($token instanceof PersonalAccessToken) {
+                $activity->properties = ($activity->properties ?? collect())->put('token', ['id' => $token->id, 'name' => $token->name]);
+            }
+        });
         Event::listen(LiveSignal::class, static function (LiveSignal $signal): void {
             rescue(static function () use ($signal): void {
                 app(LiveChannels::class)->recordChange($signal);

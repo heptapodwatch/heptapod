@@ -4945,7 +4945,7 @@
                                 }
                             }
                         },
-                        "description": "Run accepted. With Idempotency-Key, a repeat returns the stored response.",
+                        "description": "Run accepted. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "Location": {
                                 "description": "Relative URL of the run receipt.",
@@ -5798,8 +5798,19 @@
                 }
             },
             "post": {
-                "description": "Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor.\n\nToken abilities: `clients:write`.",
+                "description": "Creates a client (Owners and Admins). A token limited to a client returns 403. Create monitors in it with `client_id` on createMonitor. Send an `Idempotency-Key`: a retry without it creates a second client.\n\nToken abilities: `clients:write`.",
                 "operationId": "createClient",
+                "parameters": [
+                    {
+                        "description": "Optional. One stable key per intended write, reused on every retry of it. A repeat within 24 hours returns the stored response; the same key with a different request returns 409 idempotency_conflict.",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "schema": {
+                            "pattern": "^[\\x21-\\x7E]{1,128}$",
+                            "type": "string"
+                        }
+                    }
+                ],
                 "requestBody": {
                     "content": {
                         "application/json": {
@@ -5885,7 +5896,7 @@
                                 }
                             }
                         },
-                        "description": "`ClientResource`",
+                        "description": "The new client. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -5925,6 +5936,31 @@
                         },
                         "description": "The token lacks a required ability, or the user's role or client access does not allow this action."
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Problem"
+                                        },
+                                        {
+                                            "properties": {
+                                                "code": {
+                                                    "enum": [
+                                                        "idempotency_conflict"
+                                                    ],
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "type": "object"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Domain error.\n- `idempotency_conflict`: The Idempotency-Key was used for another operation, target or request."
+                    },
                     "422": {
                         "content": {
                             "application/json": {
@@ -5934,11 +5970,33 @@
                                     }
                                 },
                                 "schema": {
-                                    "$ref": "#/components/schemas/ValidationError"
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Problem"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "code": {
+                                                            "enum": [
+                                                                "invalid_idempotency_key"
+                                                            ],
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        }
+                                    ]
                                 }
                             }
                         },
-                        "description": "Invalid input."
+                        "description": "Invalid input.\n- `invalid_idempotency_key`: Idempotency-Key must be 1 to 128 visible ASCII characters."
                     },
                     "429": {
                         "content": {
@@ -9451,7 +9509,7 @@
                 }
             },
             "put": {
-                "description": "Sets the note of an incident (at most 10000 characters), or clears it with `null`. Notifications never include the note.\n\nToken abilities: `incidents:note`.",
+                "description": "Sets the note of an incident (at most 10000 characters), or clears it with `null`. With `replace: false` a note that exists stays and the answer is 409 `note_exists`, with the note in `details` for tokens with `incidents:read`. Notifications never include the note.\n\nToken abilities: `incidents:note`.",
                 "operationId": "internal.saveIncidentNote",
                 "parameters": [
                     {
@@ -9478,6 +9536,9 @@
                                             "string",
                                             "null"
                                         ]
+                                    },
+                                    "replace": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -9596,6 +9657,7 @@
                                             "properties": {
                                                 "code": {
                                                     "enum": [
+                                                        "note_exists",
                                                         "busy_try_again"
                                                     ],
                                                     "type": "string"
@@ -9607,7 +9669,7 @@
                                 }
                             }
                         },
-                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "description": "Domain error.\n- `note_exists`: The incident has a note and the request said `replace: false`. `details` holds the note for tokens with `incidents:read`.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"
@@ -10102,7 +10164,7 @@
                                 }
                             }
                         },
-                        "description": "The scheduled window. With Idempotency-Key, a repeat returns the stored response.",
+                        "description": "The scheduled window. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -15183,7 +15245,7 @@
                 }
             },
             "post": {
-                "description": "Adds a scheduled task to the cron check of the monitor.\n\nToken abilities: `checks:write`.",
+                "description": "Adds a scheduled task to the cron check of the monitor. Send an `Idempotency-Key`: a retry without it adds a second task.\n\nToken abilities: `checks:write`.",
                 "operationId": "createCronCheck",
                 "parameters": [
                     {
@@ -15193,6 +15255,15 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Optional. One stable key per intended write, reused on every retry of it. A repeat within 24 hours returns the stored response; the same key with a different request returns 409 idempotency_conflict.",
+                        "in": "header",
+                        "name": "Idempotency-Key",
+                        "schema": {
+                            "pattern": "^[\\x21-\\x7E]{1,128}$",
+                            "type": "string"
                         }
                     }
                 ],
@@ -15425,7 +15496,7 @@
                                 }
                             }
                         },
-                        "description": "`CronTaskResource`",
+                        "description": "The new task. With Idempotency-Key, a repeat returns the stored response with the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -15492,6 +15563,7 @@
                                             "properties": {
                                                 "code": {
                                                     "enum": [
+                                                        "idempotency_conflict",
                                                         "busy_try_again"
                                                     ],
                                                     "type": "string"
@@ -15503,12 +15575,49 @@
                                 }
                             }
                         },
-                        "description": "Domain error.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
+                        "description": "Domain error.\n- `idempotency_conflict`: The Idempotency-Key was used for another operation, target or request.\n- `busy_try_again`: A change of sites, clients or access was being saved for longer than this write waits for it; retry after Retry-After.",
                         "headers": {
                             "Retry-After": {
                                 "$ref": "#/components/headers/Retry-After"
                             }
                         }
+                    },
+                    "422": {
+                        "content": {
+                            "application/json": {
+                                "examples": {
+                                    "ValidationFailed": {
+                                        "$ref": "#/components/examples/ValidationFailed"
+                                    }
+                                },
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/Problem"
+                                                },
+                                                {
+                                                    "properties": {
+                                                        "code": {
+                                                            "enum": [
+                                                                "invalid_idempotency_key"
+                                                            ],
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "type": "object"
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        "description": "Invalid input.\n- `invalid_idempotency_key`: Idempotency-Key must be 1 to 128 visible ASCII characters."
                     },
                     "429": {
                         "content": {
@@ -17386,7 +17495,7 @@
                                 }
                             }
                         },
-                        "description": "The started window. With Idempotency-Key, a repeat returns the first window with its original start and end.",
+                        "description": "The started window. With Idempotency-Key, a repeat returns the first window with its original start and end and the header `Idempotency-Replayed: true`.",
                         "headers": {
                             "X-RateLimit-Limit": {
                                 "$ref": "#/components/headers/X-RateLimit-Limit"

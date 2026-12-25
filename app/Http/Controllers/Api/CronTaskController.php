@@ -16,6 +16,7 @@ use Heptapod\Http\Resources\OhDear\CronTaskResource;
 use Heptapod\Models\Check;
 use Heptapod\Models\Site;
 use Heptapod\Models\User;
+use Heptapod\Support\Api\Idempotency;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,14 +34,15 @@ final class CronTaskController extends Controller
         return response()->json(['data' => CronTaskResource::collection($check instanceof Check ? $this->store()->list($check->id) : [])->resolve()]);
     }
 
-    public function create(#[CurrentUser] User $user, Request $request, Site $monitor, AuthorizeSiteWrite $authorize): JsonResponse
+    public function create(#[CurrentUser] User $user, Request $request, Site $monitor, Idempotency $idempotency, AuthorizeSiteWrite $authorize): JsonResponse
     {
         $this->parent($monitor, 'update');
         /** @var array<string, mixed> $values */
         $values = $request->all();
-        $task = $authorize($user, 'update', static fn (): CronTaskData => app(CreateCronTask::class)($monitor, $values), $monitor);
 
-        return new CronTaskResource($task)->response()->setStatusCode(201);
+        // The site lock comes first, before the idempotency record (it names the user), and a replay is authorized too.
+        return $authorize($user, 'update', static fn (): JsonResponse => $idempotency->run($request, 'cron_check.create', 'site:'.$monitor->id, $values,
+            static fn (): JsonResponse => new CronTaskResource(app(CreateCronTask::class)($monitor, $values))->response()->setStatusCode(201)), $monitor);
     }
 
     public function update(#[CurrentUser] User $user, Request $request, int $cronTask, AuthorizeSiteWrite $authorize): CronTaskResource

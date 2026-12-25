@@ -28,13 +28,14 @@ final class IncidentNoteController extends Controller
 
     public function update(#[CurrentUser] User $user, Request $request, int $incident, IncidentsReader $reader, SaveIncidentNote $save, AuthorizeSiteWrite $authorize): JsonResponse
     {
-        $data = Validator::make($request->all(), ['note' => ['present', 'nullable', 'string', 'max:10000']])->validate();
+        $data = Validator::make($request->all(), ['note' => ['present', 'nullable', 'string', 'max:10000'], 'replace' => ['sometimes', 'boolean:strict']])->validate();
+        $replace = $request->boolean('replace', true);
         $note = $data['note'];
         if ($note !== null && ! is_string($note)) {
             throw new \LogicException('Validated incident note must be text.');
         }
 
-        return $this->note($authorize->incident($user, $reader->scoped($user)->findOrFail($incident), static fn (Incident $visible): Incident => $save($visible, $user, $note)));
+        return $this->note($authorize->incident($user, $reader->scoped($user)->findOrFail($incident), static fn (Incident $visible): Incident => $save($visible, $user, $note, $replace)));
     }
 
     private function note(Incident $incident): JsonResponse

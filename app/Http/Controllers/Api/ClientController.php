@@ -15,6 +15,7 @@ use Heptapod\Http\Resources\ClientResource;
 use Heptapod\Models\Client;
 use Heptapod\Models\User;
 use Heptapod\Policies\SitePolicy;
+use Heptapod\Support\Api\Idempotency;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,13 +65,16 @@ final class ClientController extends Controller
     }
 
     /** @throws ValidationException from the UpdateClient rules */
-    public function store(#[CurrentUser] User $user, Request $request, CreateClient $create): JsonResponse
+    public function store(#[CurrentUser] User $user, Request $request, CreateClient $create, Idempotency $idempotency): JsonResponse
     {
         Gate::authorize('create', Client::class);
         // A token limited to one client cannot widen its own reach.
         abort_if($user->tokenClientConstraint() !== null, 403);
 
-        return new ClientResource($create($this->clientAttributes($request)))->response()->setStatusCode(201);
+        $attributes = $this->clientAttributes($request);
+
+        return $idempotency->run($request, 'client.create', 'clients', $attributes,
+            static fn (): JsonResponse => new ClientResource($create($attributes))->response()->setStatusCode(201));
     }
 
     /** @throws ValidationException from the UpdateClient rules */

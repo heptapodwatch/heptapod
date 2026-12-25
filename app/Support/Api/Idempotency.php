@@ -18,6 +18,9 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 final class Idempotency
 {
+    /** On an answer that was stored by an earlier request with the same key: this request changed nothing. */
+    public const string ReplayedHeader = 'Idempotency-Replayed';
+
     private const int RetentionHours = 24;
 
     private const int PruneChunk = 1000;
@@ -74,7 +77,7 @@ final class Idempotency
                 /** @var array<string, string> $headers */
                 $headers = json_decode($record->response_headers ?? throw new \LogicException('Stored response headers missing.'), true, flags: JSON_THROW_ON_ERROR);
 
-                return response()->json($body, $record->response_status, $headers);
+                return response()->json($body, $record->response_status, [...$headers, self::ReplayedHeader => 'true']);
             }
             $response = $perform();
             $headers = array_filter(['Location' => $response->headers->get('Location'), 'Retry-After' => $response->headers->get('Retry-After')],
