@@ -51,6 +51,10 @@ pub const MAX_EVENT_DIFF_ISSUES: usize = 100;
 /// Reachability probes only need status, headers, and bot-block prefix (16 KiB).
 pub const MAX_REACHABILITY_PROBE_BYTES: usize = 64 * 1024;
 
+/// One slow answer is not a broken URL: a timed-out probe is asked once more, with the crawl's retry timeout and cap.
+const TIMEOUT_RETRY_SECONDS: f64 = 30.0;
+const MAX_TIMEOUT_RETRIES: usize = 10;
+
 #[derive(Debug, Error)]
 pub enum SitemapError {
     #[error("invalid sitemap configuration: {0}")]
@@ -1067,6 +1071,7 @@ impl SitemapCheck {
         let mut recheck_next: usize = 0;
         let mut rotation_next: usize = rotation_start;
         let mut checked: usize = 0;
+        let mut timeout_retries_left = MAX_TIMEOUT_RETRIES;
         let mut probed_urls: HashSet<String> = HashSet::new();
 
         if stop == StopReason::Complete && batch_size > 0 {
@@ -1191,6 +1196,39 @@ impl SitemapCheck {
                     if let Some(replaced) = fallback_map.remove(target) {
                         *slot = replaced;
                     }
+                }
+
+                let timed_out: Vec<usize> = results
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, res))| {
+                        res.as_ref()
+                            .and_then(|r| r.failure.as_ref())
+                            .is_some_and(|f| f.kind == FetchFailureKind::Timeout)
+                    })
+                    .map(|(index, _)| index)
+                    .take(timeout_retries_left)
+                    .collect();
+                timeout_retries_left -= timed_out.len();
+                let mut retry_reqs = Vec::with_capacity(timed_out.len());
+                for &index in &timed_out {
+                    let target = &results[index].0;
+                    retry_reqs.push(
+                        build_sitemap_request(
+                            context,
+                            "GET",
+                            target,
+                            MAX_REACHABILITY_PROBE_BYTES,
+                            false,
+                        )?
+                        .timeout_seconds(TIMEOUT_RETRY_SECONDS),
+                    );
+                    fallback_targets.insert(target.clone());
+                }
+                // None means no time was left for the retry: the URL stays unchecked, as its timeout is unconfirmed.
+                let retried = fetcher.fetch_many(retry_reqs).await?;
+                for (index, answer) in timed_out.into_iter().zip(retried) {
+                    results[index].1 = answer.map(classify_response);
                 }
 
                 for (target, maybe_res) in &results {
@@ -2248,6 +2286,129 @@ mod tests {
                 .iter()
                 .any(|r| r.status == "broken" && r.carried_forward)
         );
+    }
+
+    /// The sitemap lists p-1 to p-12; `answer` gets the page and how often it was asked before.
+    async fn run_with_pages(
+        answer: impl Fn(&str, usize) -> Option<FetchResult> + Send + Sync + 'static,
+    ) -> (CheckOutcome, Vec<FetchRequest>) {
+        let clock = TestClock::new(Utc::now());
+        let ctx = base_context(json!({"speed": "fastest"}), &clock);
+        let urls: Vec<String> = (1..=12)
+            .map(|n| format!("http://fixtures.test/p-{n}"))
+            .collect();
+        let asked: Mutex<HashMap<String, usize>> = Mutex::new(HashMap::new());
+        let fetcher = FakeFetcher::new(move |req| {
+            if req.url == "http://fixtures.test/sitemap.xml" {
+                let listed: Vec<&str> = urls.iter().map(String::as_str).collect();
+                return Some(ok_result(200, sitemap_xml(&listed, false)));
+            }
+            let mut asked = asked.lock().expect("asked lock");
+            let before = asked.entry(req.url.clone()).or_default();
+            *before += 1;
+            answer(
+                req.url.trim_start_matches("http://fixtures.test/"),
+                *before - 1,
+            )
+        });
+        let outcome = SitemapCheck::new(SitemapLimits::default())
+            .expect("limits")
+            .execute_with(&fetcher, &InMemoryStore::default(), &ctx, None, &clock)
+            .await
+            .expect("outcome");
+        (outcome, fetcher.recorded())
+    }
+
+    #[tokio::test]
+    async fn a_url_that_times_out_once_is_not_a_finding() {
+        let (outcome, requests) = run_with_pages(|page, before| {
+            Some(if page == "p-1" && before == 0 {
+                failed_result(FetchFailureKind::Timeout, None)
+            } else {
+                ok_result(200, "")
+            })
+        })
+        .await;
+
+        assert_eq!(outcome.result, RunResult::Succeeded);
+        let retry = requests.last().expect("retry");
+        assert_eq!(
+            (
+                retry.method.as_str(),
+                retry.url.as_str(),
+                retry.timeout_seconds
+            ),
+            ("GET", "http://fixtures.test/p-1", Some(30.0))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_retried_timeout_reports_what_the_retry_found() {
+        let (outcome, _) = run_with_pages(|page, before| {
+            Some(match (page, before) {
+                ("p-1", _) | ("p-2", 0) => failed_result(FetchFailureKind::Timeout, None),
+                ("p-2", _) => ok_result(404, ""),
+                _ => ok_result(200, ""),
+            })
+        })
+        .await;
+
+        assert_eq!(outcome.result, RunResult::Failed);
+        let evidence = outcome.evidence.expect("evidence");
+        let found: Vec<(&Value, &Value, &Value)> = evidence["issues"]
+            .as_array()
+            .expect("issues")
+            .iter()
+            .map(|issue| (&issue["url"], &issue["kind"], &issue["status"]))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (
+                    &json!("http://fixtures.test/p-2"),
+                    &json!("http_status"),
+                    &json!(404)
+                ),
+                (
+                    &json!("http://fixtures.test/p-1"),
+                    &json!("timeout"),
+                    &Value::Null
+                ),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_timeout_without_time_for_a_retry_stays_unchecked() {
+        let (outcome, _) = run_with_pages(|page, before| match (page, before) {
+            ("p-1", 0) => Some(failed_result(FetchFailureKind::Timeout, None)),
+            ("p-1", _) => None,
+            _ => Some(ok_result(200, "")),
+        })
+        .await;
+
+        assert_eq!(outcome.result, RunResult::Succeeded);
+        assert!(outcome.time_budget_reached);
+        let evidence = outcome.evidence.expect("evidence");
+        assert_eq!(evidence["issues"], json!([]));
+        assert_eq!(evidence["time_limit"]["done"], json!(11));
+    }
+
+    #[tokio::test]
+    async fn retries_at_most_ten_timeouts_per_run() {
+        let (outcome, requests) =
+            run_with_pages(|_, _| Some(failed_result(FetchFailureKind::Timeout, None))).await;
+
+        assert_eq!(outcome.result, RunResult::Failed);
+        assert_eq!(
+            outcome.evidence.expect("evidence")["issues"]
+                .as_array()
+                .expect("issues")
+                .len(),
+            12
+        );
+        // The sitemap, twelve probes and ten retries.
+        assert_eq!(requests.len(), 1 + 12 + 10);
     }
 
     #[tokio::test]

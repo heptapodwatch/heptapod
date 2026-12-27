@@ -11,17 +11,18 @@ use Heptapod\Models\Site;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Support\Facades\Schedule;
 
-// Overlap locks expire after a few cadences (Laravel's default is a day), so a hung run blocks only its next ticks; the
-// background statement timeout bounds each query of a scheduled command (AppServiceProvider::configureDefaults).
-Schedule::command('heptapod:maintain-check-data')->hourly()->withoutOverlapping(120);
+// Overlap locks outlive a killed run (a reboot, an OOM kill). Hourly and daily locks expire before the next due time, so
+// such a run costs no later one; more frequent ones after a few cadences. The background statement timeout bounds each
+// query of a scheduled command (AppServiceProvider::configureDefaults).
+Schedule::command('heptapod:maintain-check-data')->hourly()->withoutOverlapping(55);
 
 Schedule::command('heptapod:generate-maintenance')->daily()->withoutOverlapping(720);
-Schedule::command('heptapod:prune-api-idempotency')->hourly()->withoutOverlapping(120);
-Schedule::command('heptapod:prune-oauth')->hourly()->withoutOverlapping(120);
-Schedule::command('model:prune', ['--model' => [DispatcherHeartbeat::class]])->hourly()->withoutOverlapping(120);
+Schedule::command('heptapod:prune-api-idempotency')->hourly()->withoutOverlapping(55);
+Schedule::command('heptapod:prune-oauth')->hourly()->withoutOverlapping(55);
+Schedule::command('model:prune', ['--model' => [DispatcherHeartbeat::class]])->hourly()->withoutOverlapping(55);
 Schedule::command('queue:prune-failed', ['--hours' => config()->integer('monitoring.failed_job_retention_days') * 24])->daily()->withoutOverlapping(720);
 Schedule::command('activitylog:clean', ['--days' => config()->integer('monitoring.history_retention_days'), '--force'])->daily()->withoutOverlapping(720);
-Schedule::command('heptapod:record-database-size')->hourly()->withoutOverlapping(120);
+Schedule::command('heptapod:record-database-size')->hourly()->withoutOverlapping(55);
 Schedule::command('heptapod:client-messages:sweep')->daily()->withoutOverlapping(720);
 Schedule::command('heptapod:resume-due-sites')->everyMinute()->withoutOverlapping(10);
 // Resumes every pending site deletion whose queued slice was lost or failed; a slice already queued is not doubled.

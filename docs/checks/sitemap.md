@@ -38,6 +38,8 @@ Choosing **As many as fit** (`max`) checks URLs in batches of 100 for as long as
 When **Sitemap path** is left at the default `/sitemap.xml` and that URL returns `404`, Heptapod automatically checks `/robots.txt` for `Sitemap:` directives. If you configure a custom path instead and it returns `404`, the check fails immediately.
 :::
 
+A listed URL that does not answer within 10 seconds is requested once more in the same run, with a 30-second timeout, and the second answer counts. This applies to the first 10 timeouts per run; any further URL that times out becomes a finding right away.
+
 The sitemap check does not apply `robots.txt` disallow rules when requesting listed URLs. For User-Agent and header handling, see [Request headers](./runs.md#request-headers).
 
 ## How large sitemaps rotate
@@ -57,7 +59,7 @@ URLs outside the current run's rotation window are unchecked (neither healthy no
 
 ### Reaching the 300-second time budget
 
-If a run reaches its 300-second time budget, it stops cleanly and adds a coverage note (for example, `"Time budget reached after checking 900 of 18,000 URLs; the rest was not checked in this run"`). Any real issues already discovered still mark the run **Failed**, and unreached findings stay open as **Not rechecked in this run**. Requests cut short by the run timer are left unchecked, unlike URLs that hit their own 10-second timeout and count as findings. A time-limited run never resolves an existing incident and does not open an incident on its own.
+If a run reaches its 300-second time budget, it stops cleanly and adds a coverage note (for example, `"Time budget reached after checking 900 of 18,000 URLs; the rest was not checked in this run"`). Any real issues already discovered still mark the run **Failed**, and unreached findings stay open as **Not rechecked in this run**. Requests cut short by the run timer are left unchecked, and so is a URL that timed out when no time is left to request it again. A time-limited run never resolves an existing incident and does not open an incident on its own.
 
 ## Limits and environment variables
 
@@ -84,6 +86,7 @@ When a run hits one of Heptapod's reading limits, it leaves the remaining files 
 | `robots.txt` download size      | `2 MiB`                                                                                                             |
 | Sitemap index nesting depth     | `5` levels                                                                                                          |
 | Run time budget                 | `300` seconds                                                                                                       |
-| Timeout per HTTP request        | `10` seconds (bounded by remaining run time)                                                                        |
+| Timeout per HTTP request        | `10` seconds, `30` for the second request after a timeout (bounded by remaining run time)                           |
+| Second requests after a timeout | `10` per run                                                                                                        |
 | Concurrent requests per host    | `4`                                                                                                                 |
-| Base gap between request starts | `110 ms` plus the configured speed delay (shared across sitemaps, redirects, and `HEAD`-to-`GET` retries)           |
+| Base gap between request starts | `110 ms` plus the configured speed delay (shared across sitemaps, redirects, and second requests)                   |

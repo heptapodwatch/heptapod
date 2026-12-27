@@ -840,6 +840,46 @@ it('opens scheduler_stale when the scheduled evaluation stops succeeding while b
     expect(SystemIssue::open()->where('kind', 'scheduler_stale')->exists())->toBeFalse();
 });
 
+it('counts the scheduler as stale only from the end of the instance downtime', function (): void {
+    $fallback = fn () => $this->artisan('heptapod:evaluate-system-issues', ['--fallback' => true])->assertSuccessful();
+    $stale = static fn (): bool => SystemIssue::open()->where('kind', 'scheduler_stale')->exists();
+    evaluateSystemIssues();
+
+    // An upgrade: /up answers during maintenance, the scheduler and the engine stand still.
+    $this->artisan('down')->assertSuccessful();
+    try {
+        $this->travel(16)->minutes();
+        $this->get('/up')->assertOk();
+    } finally {
+        $this->artisan('up')->assertSuccessful();
+    }
+    // The first evaluation can run before the first /up after maintenance.
+    $fallback();
+    expect($stale())->toBeFalse();
+
+    $this->get('/up')->assertOk();
+    foreach (range(1, 10) as $_) {
+        $this->travel(1)->minutes();
+        $this->get('/up')->assertOk();
+    }
+    $fallback();
+    expect($stale())->toBeFalse();
+
+    // A scheduler that never came back is stale ten minutes after the instance did.
+    $this->travel(1)->minutes();
+    $this->get('/up')->assertOk();
+    $fallback();
+    expect($stale())->toBeTrue();
+
+    // Neither a web that stops answering nor its return is a recovery of the scheduler: the open issue stays.
+    $this->travel(5)->minutes();
+    $fallback();
+    $this->get('/up')->assertOk();
+    $fallback();
+    expect($stale())->toBeTrue()
+        ->and(SystemIssue::query()->where('kind', 'scheduler_stale')->count())->toBe(1);
+});
+
 it('tells open pages once a system issue opens or resolves, with no site change and no details', function (): void {
     Event::fake([LiveSignal::class]);
 
