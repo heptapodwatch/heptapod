@@ -303,7 +303,7 @@ final readonly class EvaluateSystemIssues
             SystemIssueKind::MaintenanceFailed => $this->maintenanceFailed($now),
             SystemIssueKind::BackupFailed => $this->backupFailed(),
             SystemIssueKind::BackupStale => $this->backupStale($now),
-            SystemIssueKind::SchedulerStale => $this->schedulerStale($now),
+            SystemIssueKind::SchedulerStale => $this->schedulerStale($now, $open instanceof SystemIssue),
             SystemIssueKind::ChecksNotRunning => $this->checksNotRunning($now),
             SystemIssueKind::MailLogOnly => MailDeliveryMode::includesLocalTransport() ? ['mailer' => config()->string('mail.default'), 'mode' => MailDeliveryMode::logOnly() ? 'local' : 'mixed'] : null,
             SystemIssueKind::MailTransportDead => $this->mailTransportDead($now, $open instanceof SystemIssue),
@@ -444,15 +444,15 @@ final readonly class EvaluateSystemIssues
     }
 
     /** @return array<string, int|string|null>|null */
-    private function schedulerStale(CarbonImmutable $now): ?array
+    private function schedulerStale(CarbonImmutable $now, bool $open): ?array
     {
         $scheduler = Cache::store('redis')->get(config()->string('heptapod.health.scheduler_cache_key'));
         if ($scheduler !== null && ! is_string($scheduler)) {
             throw new \UnexpectedValueException('Scheduler heartbeat must be an ISO-8601 string.');
         }
         $dispatcher = DispatcherHeartbeat::newestSeenAt();
-        // Nothing could tick while the instance was down: silence counts from its return.
-        $servingSince = $this->instance->current($now)->since;
+        // Nothing could tick while the instance was down: silence counts from its return. An open issue needs a real tick.
+        $servingSince = $open ? null : $this->instance->current($now)->since;
         $stale = static fn (?CarbonImmutable $at, int $seconds = self::HeartbeatStaleAfterSeconds): bool => ! $at instanceof CarbonImmutable
             || $at->max($servingSince ?? $at)->diffInSeconds($now) > $seconds;
         $schedulerAt = $scheduler === null ? null : CarbonImmutable::parse($scheduler);

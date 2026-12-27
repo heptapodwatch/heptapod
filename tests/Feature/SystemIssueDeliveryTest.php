@@ -871,10 +871,13 @@ it('counts the scheduler as stale only from the end of the instance downtime', f
     $fallback();
     expect($stale())->toBeTrue();
 
-    // A web that stops answering says nothing about the scheduler: the open issue stays.
+    // Neither a web that stops answering nor its return is a recovery of the scheduler: the open issue stays.
     $this->travel(5)->minutes();
     $fallback();
-    expect($stale())->toBeTrue();
+    $this->get('/up')->assertOk();
+    $fallback();
+    expect($stale())->toBeTrue()
+        ->and(SystemIssue::query()->where('kind', 'scheduler_stale')->count())->toBe(1);
 });
 
 it('tells open pages once a system issue opens or resolves, with no site change and no details', function (): void {
