@@ -96,8 +96,7 @@ impl PacedHttpClient {
         for (index, request) in requests.into_iter().enumerate() {
             let ceiling_secs = request
                 .timeout_seconds
-                .unwrap_or(DEFAULT_REQUEST_CEILING_SECONDS)
-                .min(DEFAULT_REQUEST_CEILING_SECONDS);
+                .unwrap_or(DEFAULT_REQUEST_CEILING_SECONDS);
             match self.http.prepare_hop(request, &self.context)? {
                 Ok(hop) => {
                     let budget_limited =
