@@ -9,6 +9,7 @@ use Heptapod\Actions\ClaimNotificationDelivery;
 use Heptapod\Actions\CompleteNotificationDelivery;
 use Heptapod\Actions\SendNotificationDelivery;
 use Heptapod\Contracts\HostServer;
+use Heptapod\Contracts\InstanceAvailability;
 use Heptapod\Contracts\Mail\MailDeliveryMode;
 use Heptapod\Contracts\Notifications\DeliveryState;
 use Heptapod\Events\Notifications\UptimeAlertEpisode;
@@ -71,7 +72,7 @@ final readonly class EvaluateSystemIssues
 
     private const string EngineSilentSinceKey = 'heptapod:system-issues:engine-silent-since';
 
-    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage) {}
+    public function __construct(private CheckDataMaintenanceRecord $maintenance, private MailTransportRecord $transport, private SystemIssueMailer $mailer, private SystemTransportProbe $probe, private SendNotificationDelivery $send, private FinishedCheckAge $finishedChecks, private DiskSpaceIssues $diskSpace, private CheckFreshnessIssues $freshness, private MonitorOutageDetector $monitorOutage, private InstanceAvailability $instance) {}
 
     /**
      * @param  bool  $skipWhileRunning  the engine's fallback: return at once instead of waiting for a running evaluation
@@ -240,6 +241,10 @@ final readonly class EvaluateSystemIssues
 
     private function apply(SystemIssueKind $kind, CarbonImmutable $now): void
     {
+        // While the web does not answer (an upgrade is just ending), silence says nothing about the scheduler: no verdict then.
+        if ($kind === SystemIssueKind::SchedulerStale && ! $this->instance->current($now)->serving) {
+            return;
+        }
         $open = SystemIssue::open()->where('kind', $kind->value)->where('scope', '')->first();
         $this->transition($kind, $now, $open, $this->detect($kind, $now, $open));
     }
@@ -446,7 +451,10 @@ final readonly class EvaluateSystemIssues
             throw new \UnexpectedValueException('Scheduler heartbeat must be an ISO-8601 string.');
         }
         $dispatcher = DispatcherHeartbeat::newestSeenAt();
-        $stale = static fn (?CarbonImmutable $at): bool => ! $at instanceof CarbonImmutable || $at->diffInSeconds($now) > self::HeartbeatStaleAfterSeconds;
+        // Nothing could tick while the instance was down: silence counts from its return.
+        $servingSince = $this->instance->current($now)->since;
+        $stale = static fn (?CarbonImmutable $at, int $seconds = self::HeartbeatStaleAfterSeconds): bool => ! $at instanceof CarbonImmutable
+            || $at->max($servingSince ?? $at)->diffInSeconds($now) > $seconds;
         $schedulerAt = $scheduler === null ? null : CarbonImmutable::parse($scheduler);
         $commandEvaluation = Cache::store('redis')->get(self::CommandEvaluationKey);
         if ($commandEvaluation !== null && ! is_string($commandEvaluation)) {
@@ -455,7 +463,7 @@ final readonly class EvaluateSystemIssues
         // Before the command ever succeeded (fresh install or upgrade), the last evaluation of any kind is the reference.
         $evaluationReference = $commandEvaluation ?? $this->lastEvaluatedAt();
         $evaluationStale = $evaluationReference !== null
-            && CarbonImmutable::parse($evaluationReference)->diffInSeconds($now) > self::EvaluationStaleAfterSeconds;
+            && $stale(CarbonImmutable::parse($evaluationReference), self::EvaluationStaleAfterSeconds);
 
         return $stale($schedulerAt) || $stale($dispatcher) || $evaluationStale
             ? ['scheduler_seen_at' => $schedulerAt?->toIso8601String(), 'dispatcher_seen_at' => $dispatcher?->toIso8601String(),
